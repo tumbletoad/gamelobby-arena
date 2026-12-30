@@ -13,7 +13,7 @@ function duel(distance = 10, teams = [-1, -1]) {
   return { world, a, b }
 }
 
-test('a perfect Riveter kill takes about 1.5 seconds and breaks the shield on the way', () => {
+test('a perfect Riveter kill takes about 1.6 seconds and breaks the shield on the way', () => {
   const { world, b } = duel()
   let broke = 0, ticks = 0
   // Hold the target still. Its own push would move it otherwise.
@@ -24,7 +24,7 @@ test('a perfect Riveter kill takes about 1.5 seconds and breaks the shield on th
     ticks++
   }
   assert.equal(broke, 1)
-  assert.ok(ticks / 120 > 1.3 && ticks / 120 < 1.6, 'seconds to kill ' + ticks / 120)
+  assert.ok(ticks / 120 > 1.5 && ticks / 120 < 1.7, 'seconds to kill ' + ticks / 120)
   assert.equal(world.tally[0].kills, 1)
   assert.equal(world.tally[1].deaths, 1)
   assert.equal(world.tally[0].damage, 200)
@@ -33,12 +33,12 @@ test('a perfect Riveter kill takes about 1.5 seconds and breaks the shield on th
 test('head hits end a fight sooner, but only once the shield is down', () => {
   const { world, b } = duel()
   world.step([press({ buttons: Button.fire, pitch: 0 })])
-  assert.equal(b.shield, 82)
+  assert.equal(b.shield, 100 - tools.riveter.damage)
   Object.assign(b, { shield: 0 })
   world.runners[0].ready[0] = 0
   put(world, 1, 0, 0, -10)
   world.step([press({ buttons: Button.fire, pitch: 0 })])
-  assert.equal(b.health, 73)
+  assert.equal(b.health, 100 - tools.riveter.damage * tools.riveter.head)
   assert.ok(world.events.some(e => e.type === 'hit' && e.head))
 })
 
@@ -164,7 +164,7 @@ test('a shot is judged where the target was seen, but never further back than th
     world.step([press({ buttons: Button.fire, yaw, pitch: pitchDegrees(-1.6), view: world.tick - late }), press({ right: 1 })])
     return b.shield
   }
-  assert.equal(run(12), 82, '100 ms ago')
+  assert.equal(run(12), 100 - tools.riveter.damage, '100 ms ago')
   assert.equal(run(rewind + 24), 100, '400 ms ago')
 })
 

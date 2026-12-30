@@ -25,6 +25,7 @@ export interface WorldOptions {
 
 export interface Tally { kills: number; deaths: number; damage: number; shots: number; hits: number; streak: number; best: number }
 
+type Blow = { args: Parameters<World['hurt']>; seq: number | undefined }
 interface Past { x: number; y: number; z: number; low: boolean; alive: boolean }
 
 /** The whole round. Only the authority runs one. */
@@ -45,10 +46,14 @@ export class World implements Outside {
   outcome: Outcome | null = null
   private readonly random: () => number
   private readonly past: Past[][]
+  private lastRemembered = 0
   private readonly active: boolean[]
   private readonly lastSpawn: number[]
   private nextId = 1
   private seq: number | undefined
+  /** While hands act, damage and launches wait here, so nobody is faster because of a slot number. */
+  private blows: Blow[] | null = null
+  private readonly launched: Projectile[] = []
 
   constructor(map: MapSim, options: WorldOptions) {
     this.map = map
@@ -80,18 +85,35 @@ export class World implements Outside {
     this.events = []
     this.space.turn()
     this.rules.machine(this.tick, this.space.machine)
-    for (const r of this.runners) {
-      if (!this.active[r.slot]) continue
-      const cmd = commands[r.slot] ?? idle(-1, r.yaw, r.pitch, this.tick)
-      this.seq = cmd.seq >= 0 ? cmd.seq : undefined
-      if (!r.alive) { this.wait(r, cmd); continue }
-      this.act(r, cmd)
-      this.seq = undefined
+    // Ties that have to be broken, for example two hands on one valve, go to another slot each step.
+    const count = this.runners.length
+    const order = this.runners.map((_, i) => this.runners[(i + this.tick) % count]).filter(r => this.active[r.slot])
+    const orders = this.runners.map(r => commands[r.slot] ?? idle(-1, r.yaw, r.pitch, this.tick))
+    const held = this.runners.map(r => r.held)
+    const acting = order.filter(r => {
+      this.follow(orders[r.slot])
+      if (r.alive) return this.move(r, orders[r.slot])
+      this.wait(r, orders[r.slot])
+      return false
+    })
+    this.blows = []
+    for (const r of acting) {
+      this.follow(orders[r.slot])
+      useHands(r, orders[r.slot], held[r.slot], this)
+      settle(r)
     }
+    const blows = this.blows
+    this.blows = null
+    for (const { args, seq } of blows) { this.seq = seq; this.hurt(...args) }
+    this.seq = undefined
+    this.projectiles.push(...this.launched.splice(0))
     this.fly()
+    for (const p of this.projectiles) {
+      p.vx = snap(p.vx); p.vy = snap(p.vy); p.vz = snap(p.vz)
+    }
     if (this.live) {
       for (const r of this.runners) if (r.alive) this.sustain(r)
-      this.stock()
+      this.stock(order, orders)
       this.rules.step(this)
       this.outcome = this.rules.outcome(this)
       if (this.outcome) this.overAt = this.tick
@@ -99,7 +121,11 @@ export class World implements Outside {
     this.remember()
   }
 
-  private act(r: Runner, cmd: Command): void {
+  /** Events from here on belong to this command. */
+  private follow(cmd: Command): void { this.seq = cmd.seq >= 0 ? cmd.seq : undefined }
+
+  /** Returns whether the hands may act afterwards. */
+  private move(r: Runner, cmd: Command): boolean {
     if (!this.live) {
       // Everybody may look around before the start and after the end.
       r.yaw = cmd.yaw; r.pitch = cmd.pitch; r.held = cmd.buttons
@@ -107,15 +133,13 @@ export class World implements Outside {
       still.buttons = 0
       moveRunner(r, still, this.space, this.emit)
       r.held = cmd.buttons
-      return
+      return false
     }
-    const held = r.held
-    if (!free(r, this.space)) { this.kill(r, null, 'machine'); return }
+    if (!free(r, this.space)) { this.kill(r, null, 'machine'); return false }
     this.rules.affect?.(r, cmd, this.tick)
     moveRunner(r, cmd, this.space, this.emit)
-    useHands(r, cmd, held, this)
-    settle(r)
     if (r.y < this.map.level.floor) this.kill(r, null, 'fall')
+    return r.alive
   }
 
   private wait(r: Runner, cmd: Command): void {
@@ -178,19 +202,18 @@ export class World implements Outside {
   /** Where a runner was at an earlier step, as its opponent saw it. */
   at(slot: number, view: number): Past {
     const r = this.runners[slot], history = this.past[slot], was = this.was
-    const back = Math.min(rewind, Math.max(0, this.tick - view))
-    if (back <= 0 || history.length < 2) { was.x = r.x; was.y = r.y; was.z = r.z; was.low = r.low; was.alive = r.alive; return was }
-    // history[length - 1] belongs to the previous step.
-    const place = history.length - back
-    const i = Math.max(0, Math.min(history.length - 1, Math.floor(place)))
-    const a = history[i], b = history[Math.min(history.length - 1, i + 1)]
-    const f = Math.max(0, Math.min(1, place - i))
+    if (view >= this.tick || !history.length) { was.x = r.x; was.y = r.y; was.z = r.z; was.low = r.low; was.alive = r.alive; return was }
+    // During step() the newest record is the previous step. Between steps it is this one.
+    const place = Math.max(0, history.length - 1 + Math.max(view, this.tick - rewind) - this.lastRemembered)
+    const i = Math.floor(place)
+    const a = history[i], b = history[i + 1] ?? r
+    const f = place - i
     const jumped = Math.abs(b.x - a.x) + Math.abs(b.y - a.y) + Math.abs(b.z - a.z) > 3
-    was.x = jumped ? b.x : a.x + (b.x - a.x) * f
-    was.y = jumped ? b.y : a.y + (b.y - a.y) * f
-    was.z = jumped ? b.z : a.z + (b.z - a.z) * f
+    was.x = jumped ? a.x : a.x + (b.x - a.x) * f
+    was.y = jumped ? a.y : a.y + (b.y - a.y) * f
+    was.z = jumped ? a.z : a.z + (b.z - a.z) * f
     was.low = f < 0.5 ? a.low : b.low
-    was.alive = a.alive && b.alive
+    was.alive = a.alive && (f === 0 || b.alive)
     return was
   }
 
@@ -262,7 +285,7 @@ export class World implements Outside {
 
   launch(r: Runner, cmd: Command, kind: ProjectileKind, index: number, x: number, y: number, z: number, vx: number, vy: number, vz: number): void {
     if (index === 0) this.tally[r.slot].shots++
-    this.projectiles.push({
+    this.launched.push({
       id: this.nextId++, kind, owner: r.slot, seq: cmd.seq, index, x: snap(x), y: snap(y), z: snap(z), vx, vy, vz,
       age: 0, bounces: 0, stuck: -1, ox: 0, oy: 0, oz: 0,
     })
@@ -270,8 +293,20 @@ export class World implements Outside {
 
   detonate(r: Runner): void {
     for (const p of [...this.projectiles]) {
-      if (p.kind === 'slug' && p.owner === r.slot && p.age >= tools.piledriver.alt.arm) this.burst(p, r.slot)
+      if (p.kind !== 'slug' || p.owner !== r.slot) continue
+      if (p.age >= tools.piledriver.alt.arm) this.burst(p, r.slot)
+      else p.bounces = 1
     }
+  }
+
+  steers(r: Runner): boolean { return this.projectiles.some(p => p.kind === 'slug' && p.owner === r.slot) }
+
+  /** Nothing solid between two places, up to `short` metres before the second. */
+  private open(x: number, y: number, z: number, tx: number, ty: number, tz: number, short: number): boolean {
+    const dx = tx - x, dy = ty - y, dz = tz - z, far = Math.sqrt(dx * dx + dy * dy + dz * dz)
+    if (far <= short) return true
+    const k = (far - short) / far
+    return this.space.ray(this.wall, x, y, z, x + dx * k, y + dy * k, z + dz * k, Blocks.shots).t === 1
   }
 
   shove(r: Runner, cmd: Command, x: number, y: number, z: number): 'runner' | 'projectile' | 'target' | null {
@@ -283,23 +318,24 @@ export class World implements Outside {
       return far <= reach && (far < 0.5 || (dx * x + dy * y + dz * z) / far >= ram.cone)
     }
     for (const target of this.rules.targets) {
-      if (facing(target.x, target.y, target.z, ram.grip + target.radius)) { this.rules.rammed?.(target.id, r, this); met = 'target' }
+      if (facing(target.x, target.y, target.z, ram.grip + target.radius) && this.open(ex, ey, ez, target.x, target.y, target.z, target.radius)) { this.rules.rammed?.(target.id, r, this); met = 'target' }
     }
     for (const p of this.projectiles) {
-      if (p.kind === 'fragment' || !facing(p.x, p.y, p.z, ram.grip) || (p.owner === r.slot && p.age < 12)) continue
+      if (p.kind === 'fragment' || !facing(p.x, p.y, p.z, ram.grip) || (p.owner === r.slot && p.age < 12) || !this.open(ex, ey, ez, p.x, p.y, p.z, 0.15)) continue
       const speed = Math.max(18, Math.sqrt(p.vx * p.vx + p.vy * p.vy + p.vz * p.vz)) * ram.returnSpeed
       p.vx = x * speed; p.vy = y * speed; p.vz = z * speed
       p.owner = r.slot
       p.stuck = -1
       p.age = Math.min(p.age, 30)
       p.seq = -1
+      if (p.kind === 'slug') p.bounces = 0
       met ??= 'projectile'
     }
     for (const other of this.runners) {
       if (other === r || !other.alive) continue
       const was = this.at(other.slot, cmd.view)
       if (!was.alive || !facing(was.x, was.y + (was.low ? 0.5 : 0.95), was.z, ram.reach + 0.35)) continue
-      if (!this.space.sees(ex, ey, ez, other.x, other.y + 0.8, other.z)) continue
+      if (!this.open(ex, ey, ez, other.x, other.y + 0.8, other.z, 0)) continue
       const lift = ram.lift + Math.max(0, y) * 5
       if (this.enemies(r, other)) this.hurt(other, ram.damage, r, 'ram', x * ram.shove, y * ram.shove * 0.6 + lift, z * ram.shove, 1, other.x, other.y + 1, other.z)
       else this.throwBack(other, x * ram.shove, y * ram.shove * 0.6 + lift, z * ram.shove)
@@ -316,6 +352,7 @@ export class World implements Outside {
   }
 
   hurt(victim: Runner, amount: number, attacker: Runner | null, cause: Cause, vx: number, vy: number, vz: number, head = 1, x = victim.x, y = victim.y + 1, z = victim.z): void {
+    if (this.blows) { this.blows.push({ args: [victim, amount, attacker, cause, vx, vy, vz, head, x, y, z], seq: this.seq }); return }
     if (!victim.alive || this.overAt) return
     this.throwBack(victim, vx, vy, vz)
     if (victim.safeLeft > 0) return
@@ -387,7 +424,7 @@ export class World implements Outside {
           if (!bounced) { this.remove(p); continue }
         }
       }
-      if (p.age >= spec.life) {
+      if (p.age >= spec.life || (p.kind === 'slug' && p.bounces && p.age >= tools.piledriver.alt.arm)) {
         if (p.kind === 'charge' || p.kind === 'slug') this.burst(p, p.owner)
         else this.remove(p)
       }
@@ -485,25 +522,27 @@ export class World implements Outside {
     r.shield = snap(Math.min(vitals.shield, r.shield + vitals.refill))
   }
 
-  private stock(): void {
+  /** The closest runner gets an item. */
+  private stock(order: Runner[], orders: Command[]): void {
     this.items.forEach((item, index) => {
       if (item.wait > 0) {
         if (--item.wait === 0) this.events.push({ type: 'return', item: index, kind: item.kind, tick: this.tick, slot: -1 })
         return
       }
-      for (const r of this.runners) {
-        if (!r.alive) continue
-        const dx = r.x - item.x, dz = r.z - item.z, dy = item.y - r.y
-        if (dx * dx + dz * dz > items.radius * items.radius || dy < -0.6 || dy > 1.7) continue
-        if (!take(r, item.kind)) continue
-        item.wait = items[item.kind].wait
-        this.emit(r, { type: 'pickup', item: index, kind: item.kind })
-        break
-      }
+      const far = (r: Runner) => (r.x - item.x) * (r.x - item.x) + (r.z - item.z) * (r.z - item.z)
+      const near = order.filter(r => r.alive && far(r) <= items.radius * items.radius && item.y - r.y >= -0.6 && item.y - r.y <= 1.7)
+      if (near.length > 1) near.sort((a, b) => far(a) - far(b))
+      const r = near.find(r => take(r, item.kind))
+      if (!r) return
+      item.wait = items[item.kind].wait
+      this.follow(orders[r.slot])
+      this.emit(r, { type: 'pickup', item: index, kind: item.kind })
+      this.seq = undefined
     })
   }
 
   private remember(): void {
+    this.lastRemembered = this.tick
     for (const r of this.runners) {
       const history = this.past[r.slot]
       const entry = history.length > rewind + 2 ? history.shift()! : { x: 0, y: 0, z: 0, low: false, alive: false }

@@ -1,7 +1,6 @@
 import type { Frame } from '../net/client.ts'
 import type { View } from '../render/engine.ts'
 import { ANGLE, clamp } from '../sim/math.ts'
-import { eyeHeight } from '../sim/move.ts'
 import { Blocks, createTrace } from '../sim/solids.ts'
 import { tools } from '../sim/tuning.ts'
 import { Button, Tool, type GameEvent } from '../sim/types.ts'
@@ -9,7 +8,7 @@ import type { Preferences } from './preferences.ts'
 
 /** How far the picture may move without the player asking for it. Aim is never touched. */
 const feel = {
-  /** Seconds to forget most of a step, a stair or a crouch. */
+  /** Seconds to forget most of a stair. */
   settle: 0.055,
   dipPerSpeed: 0.0035, dipMost: 0.045, dipRate: 15,
   strafeRoll: 0.0011, slideRoll: 0.02, kickRoll: 0.022, rollRate: 11,
@@ -22,7 +21,7 @@ const nearest = (angle: number) => angle - Math.round(angle / turn) * turn
 export function createCamera(slot: number) {
   const view: View = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, fov: 1.8, zoom: 1 }
   const hit = createTrace()
-  let offset = 0, eye = 0, low = false, dip = 0, dipSpeed = 0, roll = 0, away = 0, killer = -1, alive = false
+  let offset = 0, dip = 0, dipSpeed = 0, roll = 0, away = 0, killer = -1, alive = false
 
   function event(e: GameEvent, motion: boolean) {
     if (e.slot !== slot) return
@@ -38,12 +37,8 @@ export function createCamera(slot: number) {
     const r = frame.self, dt = Math.min(0.1, frame.dt)
     view.fov = preferences.fov * Math.PI / 180
     if (r.alive) {
-      const height = eyeHeight(r)
-      if (!alive) { alive = true; low = r.low; eye = height }
-      // A crouch changes the height of the eye at once. The picture follows quickly instead.
-      if (r.low !== low) { offset += eye - height; low = r.low }
-      eye = height
-      offset = clamp(offset * Math.exp(-dt / feel.settle), -1.1, 1.1)
+      alive = true
+      offset = clamp(offset * Math.exp(-dt / feel.settle), -0.7, 0.7)
       // Exact critically damped spring, the same at every frame rate.
       const e = Math.exp(-feel.dipRate * dt), push = dipSpeed + feel.dipRate * dip
       dip = (dip + push * dt) * e
@@ -55,7 +50,7 @@ export function createCamera(slot: number) {
       roll += (lean - roll) * (1 - Math.exp(-feel.rollRate * dt))
       view.roll = roll
       view.x = r.x; view.z = r.z
-      view.y = r.y + eye + offset + dip
+      view.y = r.y + r.eye + offset + dip
       const zoomed = r.tool === Tool.plumbline && (r.held & Button.alt) !== 0 && frame.phase !== 'over'
       view.zoom += ((zoomed ? tools.plumbline.alt.zoom : 1) - view.zoom) * (1 - Math.exp(-dt / feel.zoomTime))
       return view

@@ -36,16 +36,14 @@ export class Space {
     this.fixed.sweep(out, x0, y0, z0, x1, y1, z1, hx, hy, hz, blocks)
     for (let i = 0; i < this.movers.length; i++) {
       if (out.inside && out.t === 0) break
-      const pose = this.machine.poses[i]
-      if (!pose.yaw) {
-        this.movers[i].sweep(out, x0 - pose.x, y0 - pose.y, z0 - pose.z, x1 - pose.x, y1 - pose.y, z1 - pose.z, hx, hy, hz, blocks, i)
-        continue
-      }
+      const pose = this.machine.poses[i], part = this.movers[i]
+      const ax = x0 - pose.x, ay = y0 - pose.y, az = z0 - pose.z, bx = x1 - pose.x, by = y1 - pose.y, bz = z1 - pose.z
+      if (part.misses(ax, ay, az, bx, by, bz, hx, hy, hz)) continue
+      if (!pose.yaw) { part.sweep(out, ax, ay, az, bx, by, bz, hx, hy, hz, blocks, i); continue }
       // Turned parts see the box unturned. It is nearly round, so the difference stays small.
       const c = cos(pose.yaw), s = sin(pose.yaw)
-      const ax = x0 - pose.x, az = z0 - pose.z, bx = x1 - pose.x, bz = z1 - pose.z
       const t = out.t
-      this.movers[i].sweep(out, c * ax - s * az, y0 - pose.y, s * ax + c * az, c * bx - s * bz, y1 - pose.y, s * bx + c * bz, hx, hy, hz, blocks, i)
+      part.sweep(out, c * ax - s * az, ay, s * ax + c * az, c * bx - s * bz, by, s * bx + c * bz, hx, hy, hz, blocks, i)
       if (out.t < t) {
         const nx = out.nx, nz = out.nz
         out.nx = c * nx + s * nz; out.nz = c * nz - s * nx

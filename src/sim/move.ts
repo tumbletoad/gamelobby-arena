@@ -12,7 +12,7 @@ const look = { x: 0, y: 0, z: 0 }
 const wish = { x: 0, z: 0, speed: 0 }
 
 const height = (r: Runner) => r.low ? body.low : body.tall
-export const eyeHeight = (r: Runner) => r.low ? body.eyeLow : body.eye
+export const eyeHeight = (r: Runner) => r.eye
 
 /** Sweep the runner's box by a distance from where it stands. */
 function sweep(space: Space, r: Runner, dx: number, dy: number, dz: number) {
@@ -40,16 +40,19 @@ export function moveRunner(r: Runner, cmd: Command, space: Space, emit: Emit): v
   findGround(r, space, wasGrounded)
   if (r.grounded && !wasGrounded) {
     r.kicks = 0
-    emit(r, { type: 'land', speed: snap(Math.max(0, fallSpeed)), surface: ground.solid?.surface ?? null })
+    if (r.water < 2) emit(r, { type: 'land', speed: snap(Math.max(0, fallSpeed)), surface: ground.solid?.surface ?? null })
   }
   r.airborne = r.grounded ? 0 : Math.min(r.airborne + 1, 60000)
   if (r.slideRest > 0) r.slideRest--
   if (r.loose > 0) r.loose--
 
   const wantsJump = (cmd.buttons & Button.jump) !== 0
-  if (wantsJump && r.water < 2) {
-    if (r.grounded || (!r.jumped && r.airborne <= move.coyote && pressed & Button.jump)) jump(r, emit)
-    else if (pressed & Button.jump) wallKick(r, space, emit)
+  if (r.hop > 0) r.hop--
+  if (r.water >= 2) r.hop = 0
+  else if (r.grounded) { if (wantsJump || r.hop > 0) jump(r, emit) }
+  else if (pressed & Button.jump) {
+    if (!r.jumped && r.airborne <= move.coyote) jump(r, emit)
+    else if (!wallKick(r, space, emit)) r.hop = move.buffer
   }
 
   if (r.tether) reel(r, space, cmd, emit)
@@ -82,12 +85,14 @@ function posture(r: Runner, cmd: Command, space: Space) {
   if (cmd.buttons & Button.slide) r.low = true
   else if (r.low && fits(space, r, r.x, r.y, r.z, true)) r.low = false
   if (!r.low) r.sliding = false
+  const target = r.low ? body.eyeLow : body.eye, left = target - r.eye
+  r.eye = Math.abs(left) < 0.006 ? target : snap(r.eye + left * 0.16)
 }
 
 function wet(r: Runner, space: Space) {
   const surface = space.water(r.x, r.y, r.z)
   const depth = surface - r.y
-  r.water = depth <= 0.05 ? 0 : depth < height(r) * 0.55 ? 1 : depth < eyeHeight(r) + 0.05 ? 2 : 3
+  r.water = depth <= 0.05 ? 0 : depth < height(r) * 0.55 ? 1 : depth < (r.low ? body.eyeLow : body.eye) + 0.05 ? 2 : 3
 }
 
 function direction(cmd: Command) {
@@ -100,6 +105,8 @@ function direction(cmd: Command) {
 }
 
 function findGround(r: Runner, space: Space, wasGrounded: boolean) {
+  // A tether that lifts has the last word.
+  if (r.tether && r.jumped && r.vy > 0) { r.grounded = false; r.ride = -1; return }
   const h = height(r) / 2
   space.sweep(ground, r.x, r.y + h, r.z, r.x, r.y + h - 0.03, r.z, body.half, h, body.half, Blocks.runners)
   const away = r.vx * ground.nx + r.vy * ground.ny + r.vz * ground.nz
@@ -112,6 +119,7 @@ function jump(r: Runner, emit: Emit) {
   r.grounded = false
   r.ride = -1
   r.jumped = true
+  r.hop = 0
   r.sliding = false
   r.airborne = move.coyote + 1
   emit(r, { type: 'jump' })
@@ -119,8 +127,8 @@ function jump(r: Runner, emit: Emit) {
 
 const compass = [[1, 0], [0.7071, 0.7071], [0, 1], [-0.7071, 0.7071], [-1, 0], [-0.7071, -0.7071], [0, -1], [0.7071, -0.7071]]
 
-function wallKick(r: Runner, space: Space, emit: Emit) {
-  if (r.kicks >= kick.up.length) return
+function wallKick(r: Runner, space: Space, emit: Emit): boolean {
+  if (r.kicks >= kick.up.length) return false
   let best = 1, nx = 0, nz = 0
   for (const [dx, dz] of compass) {
     const hit = sweep(space, r, dx * kick.reach, 0, dz * kick.reach)
@@ -130,7 +138,7 @@ function wallKick(r: Runner, space: Space, emit: Emit) {
     if (r.kicks > 0 && x * r.kickX + z * r.kickZ > kick.same) continue
     best = hit.t; nx = x; nz = z
   }
-  if (best === 1) return
+  if (best === 1) return false
   const into = Math.min(0, r.vx * nx + r.vz * nz)
   // Speed along the wall stays. Speed into it is turned around by the legs.
   r.vx += nx * (kick.out - into)
@@ -140,6 +148,7 @@ function wallKick(r: Runner, space: Space, emit: Emit) {
   r.kickX = snap(nx); r.kickZ = snap(nz)
   r.tether = false
   emit(r, { type: 'kick', nx: r.kickX, nz: r.kickZ })
+  return true
 }
 
 function onFoot(r: Runner, cmd: Command, emit: Emit) {
@@ -287,7 +296,8 @@ function reel(r: Runner, space: Space, cmd: Command, emit: Emit) {
   const along = r.vx * x + r.vy * y + r.vz * z
   const gain = Math.min(Math.max(0, spec.top - along), spec.pull * DT)
   r.vx += x * gain; r.vy += y * gain; r.vz += z * gain
-  if (r.grounded && r.vy > 0.5) { r.grounded = false; r.ride = -1 }
+  // Any pull that beats gravity lifts the feet.
+  if (r.grounded && y * spec.pull > move.gravity * spec.gravity) { r.grounded = false; r.ride = -1; r.jumped = true }
 }
 
 /** Moves along the velocity and around what is in the way. Ledges within reach are taken. */

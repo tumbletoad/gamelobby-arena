@@ -59,10 +59,26 @@ export class SolidSet {
   readonly solids: Solid[]
   private readonly root: Node | null
   private readonly stack: Node[] = []
+  /** The upright cylinder around the origin that holds everything, however it is turned. */
+  private radius = 0
+  private low = Infinity
+  private high = -Infinity
 
   constructor(solids: Solid[]) {
     this.solids = solids
     this.root = solids.length ? build(solids) : null
+    for (const { min, max } of solids) {
+      const x = Math.max(Math.abs(min[0]), Math.abs(max[0])), z = Math.max(Math.abs(min[2]), Math.abs(max[2]))
+      this.radius = Math.max(this.radius, Math.sqrt(x * x + z * z))
+      this.low = Math.min(this.low, min[1]); this.high = Math.max(this.high, max[1])
+    }
+  }
+
+  /** A quick test that never turns anything. True when a path cannot meet any solid. */
+  misses(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, hx: number, hy: number, hz: number): boolean {
+    const r = this.radius + SKIN * 2
+    return Math.min(x0, x1) - hx > r || Math.max(x0, x1) + hx < -r || Math.min(z0, z1) - hz > r || Math.max(z0, z1) + hz < -r ||
+      Math.min(y0, y1) - hy - SKIN * 2 > this.high || Math.max(y0, y1) + hy + SKIN * 2 < this.low
   }
 
   /** Improves `out` when something is nearer than what it already holds. Points are box centres. */
@@ -120,7 +136,8 @@ function clip(out: Trace, solid: Solid, x0: number, y0: number, z0: number, x1: 
     if (b > 0) getsOut = true
     if (a > 0) startsOut = true
     // Stops at the full skin, but only when half of it would be lost. Gliding along a surface stays free.
-    if (a > 0 && (b >= SKIN / 2 || b >= a)) return
+    // The small margin is for a velocity laid along a slope, which float rounding can tilt into it.
+    if (a > 0 && (b >= SKIN / 2 || b >= a - 1e-6)) return
     if (a <= 0 && b <= 0) continue
     if (a > b) {
       // Not cut off at zero here: at the foot of a ramp the box may already be within the skin of

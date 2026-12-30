@@ -37,6 +37,8 @@ export interface Runner {
   vx: number; vy: number; vz: number
   yaw: number; pitch: number
   low: boolean
+  /** Height of the eye above the soles. Follows `low` within a tenth of a second. Shots leave from here. */
+  eye: number
   grounded: boolean
   /** Index of the moving part underfoot, or -1. */
   ride: number
@@ -49,6 +51,8 @@ export interface Runner {
   /** Steps since the ground was left. */
   airborne: number
   jumped: boolean
+  /** Steps for which a jump pressed just before landing is remembered. */
+  hop: number
   kicks: number
   kickX: number; kickZ: number
   /** Buttons of the previous step, for presses. */
@@ -88,6 +92,7 @@ export interface Projectile {
   vx: number; vy: number; vz: number
   /** Steps lived. */
   age: number
+  /** Times it bounced. On a slug, 1 means it goes off as soon as it is armed. */
   bounces: number
   /** Slot this rivet sticks to, -1 in flight, -2 on a surface. */
   stuck: number

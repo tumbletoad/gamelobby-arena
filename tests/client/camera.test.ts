@@ -17,17 +17,15 @@ function setup() {
 }
 const ahead = { yaw: ANGLE_STEPS / 4, pitch: 0 }
 
-test('A crouch and a stair move the picture smoothly to where the eye really is', () => {
+test('The picture sits exactly in the eye, and a stair is spread out', () => {
   const { self, frame, camera } = setup()
-  const standing = camera.update(frame, ahead, preferences()).y
-  self.low = true
-  const heights = Array.from({ length: 40 }, () => camera.update(frame, ahead, preferences()).y)
-  assert.ok(standing - heights[0] < 0.2, 'no jump in the first picture')
-  assert.ok(Math.abs(heights.at(-1)! - 0.82) < 0.01, 'settled within a third of a second')
-  assert.ok(heights.every((y, i) => i === 0 || y <= heights[i - 1] + 1e-9), 'one direction only')
+  assert.equal(camera.update(frame, ahead, preferences()).y, self.eye)
+  self.eye = 1.1
+  const low = camera.update(frame, ahead, preferences()).y
+  assert.equal(low, 1.1, 'shots leave from the middle of the picture during a crouch')
   self.y += 0.3
   camera.event({ tick: 1, slot: 0, type: 'step', rise: 0.3 }, true)
-  assert.ok(Math.abs(camera.update(frame, ahead, preferences()).y - heights.at(-1)!) < 0.06, 'the stair is spread out')
+  assert.ok(Math.abs(camera.update(frame, ahead, preferences()).y - low) < 0.06, 'the stair is spread out')
 })
 
 test('Aim passes through untouched, whatever the picture does', () => {

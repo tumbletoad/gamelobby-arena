@@ -1,3 +1,5 @@
+import { snap } from './math.ts'
+
 /** Every number that decides how the game feels. Metres, seconds and steps. */
 export const TICK = 120
 export const DT = 1 / TICK
@@ -8,8 +10,8 @@ export const body = {
   half: 0.4,
   tall: 1.8,
   low: 1.0,
-  eye: 1.62,
-  eyeLow: 0.82,
+  eye: snap(1.62),
+  eyeLow: snap(0.82),
 }
 
 export const move = {
@@ -21,6 +23,8 @@ export const move = {
   jump: 6.87,
   /** A jump still counts this long after walking off an edge. */
   coyote: steps(0.07),
+  /** A jump pressed this long before landing still counts. */
+  buffer: steps(0.1),
   step: 0.46,
   /** Height of a ledge that a jump just missed and still takes. */
   ledge: 0.62,
@@ -105,9 +109,9 @@ export const push = {
 
 export const tools = {
   riveter: {
-    wait: steps(0.1333), damage: 18, head: 1.5, range: 120,
+    wait: steps(0.1333), damage: 16, head: 1.5, range: 120,
     /** Damage falls to `farDamage` between these distances. Long shots belong to the Plumbline. */
-    near: 25, far: 50, farDamage: 11,
+    near: 25, far: 50, farDamage: 10,
     alt: { wait: steps(0.75), speed: 42, damage: 45, radius: 2.6, life: steps(3), fuse: steps(0.1) },
   },
   breaker: {

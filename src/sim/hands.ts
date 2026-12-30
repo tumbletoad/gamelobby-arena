@@ -12,8 +12,10 @@ export interface Outside {
   /** A straight, instant line from the eye. */
   line(r: Runner, cmd: Command, tool: number, x: number, y: number, z: number): void
   launch(r: Runner, cmd: Command, kind: ProjectileKind, index: number, x: number, y: number, z: number, vx: number, vy: number, vz: number): void
-  /** Sets off the slugs of a runner that are in the air. */
+  /** Sets off the slugs of a runner that are in the air, or as soon as they are armed. */
   detonate(r: Runner, cmd: Command): void
+  /** Whether a runner has a slug in the air. */
+  steers(r: Runner): boolean
   /** Shoves runners, projectiles and machine parts in front. Says what was met. */
   shove(r: Runner, cmd: Command, x: number, y: number, z: number): 'runner' | 'projectile' | 'target' | null
 }
@@ -45,7 +47,10 @@ export function useHands(r: Runner, cmd: Command, before: number, out: Outside):
   if (pressed & Button.charge && r.chargeWait === 0 && r.charges > 0) throwCharge(r, cmd, ex, ey, ez, out)
 
   if (cmd.tool >= 0 && cmd.tool < r.ready.length && has(r, cmd.tool)) r.toolNext = cmd.tool
-  if (!has(r, r.toolNext)) r.toolNext = Tool.riveter
+  const fire = (cmd.buttons & Button.fire) !== 0
+  // An empty tool goes away by itself. The Piledriver waits while its last slug can still be set off.
+  if (!has(r, r.toolNext) && (fire || r.toolNext !== Tool.piledriver || !out.steers(r))) r.toolNext = Tool.riveter
+  if (r.tool === Tool.piledriver && pressed & Button.alt) out.detonate(r, cmd)
   if (r.toolWait > 0) return
   if (r.toolNext !== r.tool) {
     r.tool = r.toolNext
@@ -53,15 +58,13 @@ export function useHands(r: Runner, cmd: Command, before: number, out: Outside):
     out.emit(r, { type: 'swap', tool: r.tool })
     return
   }
-  const fire = (cmd.buttons & Button.fire) !== 0
   if (cmd.buttons & Button.alt) second(r, cmd, (pressed & Button.alt) !== 0, ex, ey, ez, out)
-  if (fire && !r.tether && r.ready[r.tool] === 0) first(r, cmd, ex, ey, ez, out)
+  if (fire && !r.tether && r.ready[r.tool] === 0 && has(r, r.tool)) first(r, cmd, ex, ey, ez, out)
 }
 
 function spend(r: Runner, tool: number, amount = 1) {
   if (tool === Tool.riveter) return
   r.ammo[tool] = Math.max(0, r.ammo[tool] - amount)
-  if (r.ammo[tool] === 0) r.toolNext = Tool.riveter
 }
 
 const busy = (wait: number) => Math.min(wait, 42)
@@ -142,10 +145,7 @@ function second(r: Runner, cmd: Command, press: boolean, ex: number, ey: number,
       r.tetherZ = snap(ez + z * spec.range * hit.t)
       r.jumped = true
       out.emit(r, { type: 'tether', on: true, x: r.tetherX, y: r.tetherY, z: r.tetherZ })
-      return
     }
-    case Tool.piledriver:
-      if (press) out.detonate(r, cmd)
   }
 }
 

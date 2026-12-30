@@ -98,7 +98,7 @@ test('two facing walls can be climbed three kicks high', () => {
     world.step([press({ buttons: held, right: kicks % 2 ? -1 : 1 })])
     kicks += world.events.filter(e => e.type === 'kick').length
     top = Math.max(top, r.y)
-    if (kicks && r.grounded) break
+    if (kicks && world.events.some(e => e.type === 'land' && e.slot === 0)) break
   }
   assert.equal(kicks, 3)
   assert.ok(top > 2.2, 'height ' + top)
