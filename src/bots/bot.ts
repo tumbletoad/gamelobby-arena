@@ -1555,9 +1555,9 @@ export class Bot {
     // Standing or holding: watch the openings. Whatever stirs in view stops a look around, then draws the eye.
     const stir = this.senses.contacts.find(c => c.visible && c.notice > 0.3)
     if (stir) {
-      const o = world.runners[stir.slot], drawn = stir.notice > 0.55
-      this.gazeYaw = drawn ? yawTo(o.x - r.x, o.z - r.z) : hand.yaw
-      this.gazePitch = drawn ? Math.atan2(o.y + 1 - ey, flatOf(o.x - r.x, o.z - r.z)) : hand.pitch
+      const dx = stir.seenX - r.x, dz = stir.seenZ - r.z, drawn = stir.notice > 0.55
+      this.gazeYaw = drawn ? yawTo(dx, dz) : hand.yaw
+      this.gazePitch = drawn ? Math.atan2(stir.seenY + 1 - ey, flatOf(dx, dz)) : hand.pitch
       this.gazeUntil = now + steps(0.3)
       hand.aim(this.gazeYaw, this.gazePitch, 0, 0, 8 * DEG, 1.7)
       return

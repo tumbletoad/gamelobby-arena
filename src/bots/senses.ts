@@ -12,6 +12,8 @@ export interface Contact {
   x: number; y: number; z: number
   vx: number; vy: number; vz: number
   low: boolean; grounded: boolean
+  /** Where it stood at the last look that reached it. Also known of somebody who is not noticed yet. */
+  seenX: number; seenY: number; seenZ: number
   /** Step at which this was true, or -Infinity. */
   tick: number
   /** Size of the area it may be in. 0 when seen. */
@@ -112,25 +114,37 @@ export class Senses {
   constructor(watch: Watch, me: Runner, skill: Ability, random: () => number) {
     this.watch = watch; this.me = me; this.skill = skill; this.random = random
     this.contacts = watch.world.runners.map(r => ({
-      slot: r.slot, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, low: false, grounded: true, tick: -Infinity, blur: 0,
+      slot: r.slot, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, seenX: 0, seenY: 0, seenZ: 0, low: false, grounded: true, tick: -Infinity, blur: 0,
       visible: false, noticed: false, notice: 0, since: 0, brokeAt: -Infinity, dealt: 0, dealtAt: -Infinity, hurtAt: -Infinity,
     }))
   }
 
   forget(): void {
-    for (const c of this.contacts) { c.tick = -Infinity; c.visible = c.noticed = false; c.notice = 0; c.dealt = 0; c.brokeAt = c.hurtAt = c.dealtAt = -Infinity }
+    for (const c of this.contacts) this.lose(c)
     this.late.length = 0
+  }
+
+  /** Nothing of an old life says where the next one is, not even a glimpse that nobody had noticed yet. */
+  private lose(c: Contact) {
+    c.tick = -Infinity; c.visible = c.noticed = false; c.notice = 0; c.dealt = 0; c.brokeAt = c.hurtAt = c.dealtAt = -Infinity
+  }
+
+  private gone(slot: number) {
+    this.lose(this.contacts[slot])
+    for (let i = this.late.length; i--;) if (this.late[i].sound.slot === slot) this.late.splice(i, 1)
   }
 
   /** One step. `yaw` and `pitch` are where the bot looks. */
   step(yaw: number, pitch: number): void {
     const { watch, me, skill } = this, { world } = watch, now = world.tick
+    // A new round puts everybody somewhere else in one step, and nobody is seen dead before.
+    for (const e of world.events) if (e.type === 'spawn' && e.tick === now && e.slot !== me.slot) this.gone(e.slot)
     for (const other of world.runners) {
       if (other === me || !world.enemies(me, other)) continue
       const c = this.contacts[other.slot]
       if (!other.alive) {
         // Everybody reads who fell.
-        if (c.tick > -Infinity) { c.tick = -Infinity; c.visible = c.noticed = false; c.notice = 0; c.dealt = 0; c.brokeAt = -Infinity }
+        this.gone(other.slot)
         continue
       }
       if ((now + other.slot + me.slot * 2) % LOOK === 0) this.look(other, c, yaw, pitch, now)
@@ -159,6 +173,7 @@ export class Senses {
     if (visible && !c.visible) c.since = now
     c.visible = visible
     if (visible) {
+      c.seenX = other.x; c.seenY = other.y; c.seenZ = other.z
       const known = now - c.tick < 1.5 * TICK
       // What stands far off, at the edge of view or still is noticed later.
       const motion = Math.sqrt(other.vx * other.vx + other.vz * other.vz)
@@ -207,7 +222,8 @@ export class Senses {
         if (e.slot === me.slot && e.attacker >= 0 && e.attacker !== me.slot) {
           const c = this.contacts[e.attacker], by = world.runners[e.attacker]
           c.hurtAt = now
-          if (!(c.visible && c.noticed)) {
+          // Like the red arrow of a player: it points at somebody in the open, also behind one's back. What comes from behind a wall gives nobody away.
+          if (!(c.visible && c.noticed) && by.alive && world.space.shows(me, by)) {
             const far = Math.sqrt((by.x - me.x) ** 2 + (by.z - me.z) ** 2), blur = 1 + far * 0.2
             c.x = by.x + (this.random() - 0.5) * 2 * blur; c.y = by.y; c.z = by.z + (this.random() - 0.5) * 2 * blur
             c.vx = c.vy = c.vz = 0

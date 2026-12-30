@@ -5,16 +5,19 @@ import game from '../../game.json' with { type: 'json' }
 import { buildNav, printOf } from '../../src/bots/build.ts'
 import { Hand, turnTo } from '../../src/bots/hand.ts'
 import { createBots, type Skill } from '../../src/bots/index.ts'
+import type { Bot, Crew } from '../../src/bots/bot.ts'
 import { MOVER, Nav, STATIC, VERSION, halves } from '../../src/bots/nav.ts'
 import { abilities } from '../../src/bots/skill.ts'
 import { LevelBuilder } from '../../src/map/build.ts'
 import type { MapSim } from '../../src/map/contract.ts'
 import { createRandom } from '../../src/sim/random.ts'
+import { eyeHeight } from '../../src/sim/move.ts'
 import { TICK } from '../../src/sim/tuning.ts'
-import { Button, Tool, type Command, type Projectile } from '../../src/sim/types.ts'
+import { Button, Tool, type Command, type Projectile, type Runner } from '../../src/sim/types.ts'
 import { World } from '../../src/sim/world.ts'
 import { loadMap, navPath, readNav } from '../../tools/play/maps.ts'
 import { playBack, playRound } from '../../tools/play/round.ts'
+import { put, start } from '../sim/yard.ts'
 import { loftMap } from './loft.ts'
 
 const { data: nav, report } = buildNav(loftMap)
@@ -196,6 +199,80 @@ test('the eyes of a bot do not give away somebody whom it neither saw nor heard'
       assert.deepEqual([a.bot.hand.yaw, a.bot.hand.pitch], [b.bot.hand.yaw, b.bot.hand.pitch], `${skill}, seed ${seed}, step ${i}`)
     }
   }
+})
+
+test('whoever falls after a glimpse is forgotten, and the next life behind a wall draws no eye', () => {
+  /** An expert has somebody quiet in view for three looks, not long enough to notice. That one falls, or a new round begins, and stands behind the wall in the east. */
+  const course = (seed: number, z: number, round: boolean) => {
+    const world = start(), crew = createBots(world, { slots: [0], skill: 'expert', random: createRandom(seed), nav: null }), rival = world.runners[1]
+    const place = (x: number, z: number) => { put(world, 0, -6, 0, 3); if (rival.alive) put(world, 1, x, 0, z) }
+    const step = (x: number, z: number) => { place(x, z); world.step([crew.command(0), idle(world)]); place(x, z) }
+    step(25, 3)
+    const bot = crew.bots.get(0)!, c = bot.senses.contacts[1], views: number[][] = []
+    bot.hand.set(0, 0)
+    for (let i = 0; i < TICK && c.notice < 0.5; i++) step(-6, -2)
+    assert.ok(c.visible && c.notice > 0.5 && !c.noticed, `a glimpse: ${c.notice}`)
+    if (round) { world.step([crew.command(0), idle(world)]); world.restart(1); place(25, z) } else world.kill(rival, null, 'fall')
+    for (let i = 0, back = 0; back < TICK; i++) {
+      step(25, z)
+      if (rival.alive) { back++; assert.ok(!world.space.shows(world.runners[0], rival)) }
+      assert.ok(!c.visible && c.notice === 0, `still in mind ${i} steps later`)
+      views.push([bot.hand.yaw, bot.hand.pitch])
+    }
+    return views
+  }
+  for (const round of [false, true]) for (let seed = 1; seed <= 6; seed++) assert.deepEqual(course(seed, 3, round), course(seed, -25, round), `seed ${seed}`)
+})
+
+test('what a bot knows of the place of others comes from its eyes, its ears, a friend or a hit from the open', async () => {
+  const from = { eye: 0, ear: 0, hit: 0, friend: 0 }
+  const follow = (map: MapSim, data: typeof nav, bots: number, seconds: number) => {
+    const teams = Array.from({ length: bots }, (_, i) => map.teams ? i % map.teams : -1), world = new World(map, { teams, settings: {}, random: createRandom(11), countdown: 1 })
+    const crew = createBots(world, { slots: teams.map((_, i) => i), skill: teams.map((_, i) => skills[(i >> 1) % 4]), random: createRandom(12), nav: data }), { runners } = world
+    const all = [...crew.bots.values()], { watch } = (all[0] as unknown as { crew: Crew }).crew
+    // Only the senses may ask where an opponent is. Whoever else does it while a bot thinks is caught here.
+    let thinks: Runner | null = null
+    for (const r of runners) for (const key of ['x', 'y', 'z', 'vx', 'vy', 'vz', 'yaw', 'pitch', 'low', 'grounded', 'eye'] as const) {
+      let value: unknown = r[key]
+      Object.defineProperty(r, key, { set(v) { value = v }, get() { if (thinks && world.enemies(thinks, r)) assert.fail(`${map.id}: ${key} of an opponent is read outside the senses`); return value } })
+    }
+    const freely = <T extends { step(...args: never[]): void }>(o: T) => { const step = o.step.bind(o); o.step = (...args: never[]) => { const was = thinks; thinks = null; step(...args); thinks = was } }
+    freely(watch); for (const bot of all) freely(bot.senses)
+
+    const past: { x: number; y: number; z: number; seen: boolean[] }[][] = [], sounds: typeof watch.sounds = [], known = all.map(b => b.senses.contacts.map(c => ({ x: c.x, y: c.y, z: c.z })))
+    const near = (a: number, b: number, far: number) => Math.abs(a - b) <= far + 0.001
+    for (let now = 0; now < seconds * TICK; now++) {
+      const commands = all.map(bot => { thinks = bot.r; const command = crew.command(bot.r.slot); thinks = null; return command })
+      sounds.push(...watch.sounds); while (sounds.length && sounds[0].tick < world.tick - 1.5 * TICK) sounds.shift()
+      past[now] = runners.map(o => ({ x: Math.fround(o.x), y: Math.fround(o.y), z: Math.fround(o.z),
+        // Checked for whoever says to see them.
+        seen: all.map(({ r, senses }) => senses.contacts[o.slot].visible && [0.55, 0.85, 1.15, 1.6].some(up => world.space.sees(r.x, r.y + eyeHeight(r), r.z, o.x, o.y + up, o.z))) }))
+      const was = (slot: number, back: number) => past[Math.max(0, now - back)][slot]
+      all.forEach((bot: Bot, i) => bot.senses.contacts.forEach((c, slot) => {
+        const me = bot.r, o = runners[slot], old = known[i][slot]
+        if (!me.alive || !world.enemies(me, o)) return
+        const where = `${map.id}, step ${now}, ${me.slot} of ${slot}`
+        if (!o.alive) assert.ok(!c.visible && c.notice === 0 && c.tick === -Infinity, `${where}: remembers the fallen`)
+        // The last look is five steps old at most.
+        if (c.visible) assert.ok([0, 1, 2, 3, 4, 5].some(k => { const p = was(slot, k); return p.seen[me.slot] && near(p.x, c.seenX, 0) && near(p.z, c.seenZ, 0) }), `${where}: the glimpse is from no look`)
+        if (c.x === old.x && c.y === old.y && c.z === old.z) return
+        Object.assign(old, { x: c.x, y: c.y, z: c.z })
+        const at = (p: { x: number; y: number; z: number }, far: number) => near(p.x, c.x, far) && near(p.y, c.y, 0) && near(p.z, c.z, far)
+        if (c.visible && c.noticed) {
+          const looked = Array.from({ length: 50 }, (_, k) => k).some(k => at(was(slot, k), 0) && [0, 1, 2, 3, 4, 5].some(j => was(slot, k + j).seen[me.slot]))
+          assert.ok(looked, `${where}: follows somebody out of sight`); from.eye++
+        } else if (world.events.some(e => e.type === 'hit' && e.slot === me.slot && e.attacker === slot) && world.space.shows(me, o) && at(o, c.blur)) from.hit++
+        else if (sounds.some(s => s.slot === slot && s.tick === c.tick && at(s, c.blur))) from.ear++
+        else {
+          assert.ok(all.some(mate => mate !== bot && mate.r.team === me.team && me.team >= 0 && at(mate.senses.contacts[slot], 2)), `${where}: nobody told the place`); from.friend++
+        }
+      }))
+      world.step(commands)
+    }
+  }
+  follow(loftMap, nav, 4, 20)
+  for (const id of ['heliostat', 'sluice', 'counterweight']) follow(await loadMap(id), readNav(id)!, 6, id === 'counterweight' ? 45 : 15)
+  assert.ok(Math.min(from.eye, from.ear, from.hit, from.friend) > 5, JSON.stringify(from))
 })
 
 test('whoever watches a bot sees where it goes, not a wall', () => {
