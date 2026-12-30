@@ -241,10 +241,25 @@ export function signals(add) {
   // Score information on the same tuned brass as the machinery.
   const strokes = {
     minute: [371, 371, 371],
-    gained: [445, 667], lost: [445, 334], won: [222, 556, 667, 891],
+    gained: [572, 1210], lost: [572, 287], won: [222, 556, 667, 891],
     lostRound: [222, 415, 334, 167], draw: [222, 445, 222],
   }
   for (const [name, pattern] of Object.entries(strokes)) {
+    if (name === 'gained' || name === 'lost') {
+      const up = name === 'gained'
+      add(name, 'score', 4, .88, up ? -18.4 : -15.5, ({ air, strike, mode }) => {
+        const t = up ? .105 : .167
+        strike(0, up ? .85 : .66, pattern[0], .024, [1, 1.63, 3.14])
+        air(0, up ? .87 : .48, up ? 7150 : 2470, 2, up ? .009 : .015, up ? .0002 : .0007)
+        air(.004, .47, 580, 4, .032)
+        strike(t, .93, pattern[1], .041, [1, 1.49, 2.71], up ? -.09 : .12)
+        air(t, .74, up ? 3260 : 1250, 3, .021)
+        mode(t, .51, up ? 870 : 164, .034, .001, up ? -.42 : .68, .012)
+        // The pawl hits the frame before it clears the upper stop.
+        if (up) mode(0, 1.15, 464, .026, .0003, .11, .008)
+      })
+      continue
+    }
     const end = ['won', 'lostRound', 'draw'].includes(name)
     add(name, 'score', end ? 1 : 4, end ? 2.57 : .88, -18, ({ air, strike, mode }) => {
       pattern.forEach((f, i) => {

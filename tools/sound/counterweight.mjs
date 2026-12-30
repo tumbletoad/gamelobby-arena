@@ -116,7 +116,18 @@ export function counterweight(add) {
     })
   }
   for (const [name, f] of [['won', 540], ['lost', 185], ['draw', 318]]) {
-    add('cw.round.' + name, 'objective', 4, 1.42, -18, ({ air, strike, mode }) => {
+    add('cw.round.' + name, 'objective', 4, 1.42, name === 'draw' ? -18.8 : -18, ({ air, strike, mode }) => {
+      if (name === 'draw') {
+        // Match the three evenly spaced contacts of the match draw.
+        for (const [i, hz] of [222, 445, 222].entries()) {
+          const t = .002 + i * .215
+          strike(t, .74, hz, .115, [1, 2.012, 2.74, 4.52])
+          mode(t, .52, hz * .5, .15, .023, -.032, .025, .003)
+          air(t, .53, 146, 1.23, .102)
+          air(t, .62, 2130, 1.52, .026)
+        }
+        return
+      }
       air(.002, .84, 212, 1.3, .144)
       strike(.002, .72, 318, .157)
       strike(.142, .68, f, .185, [1, 1.42, 3.78])
