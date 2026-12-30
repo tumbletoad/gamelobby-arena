@@ -4,6 +4,7 @@ import { TICK, tools, vitals } from '../sim/tuning.ts'
 import { ramReady } from '../sim/runner.ts'
 import { Tool, toolNames, type Cause, type Feat, type GameEvent } from '../sim/types.ts'
 import type { ItemKind } from '../map/contract.ts'
+import type { Mouse } from '../client/input.ts'
 import type { Preferences } from '../client/preferences.ts'
 import { crosshair } from './crosshair.ts'
 import { createScore } from './score.ts'
@@ -110,6 +111,8 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   const showCount = toggle(countBox, 'hidden')
   const promptBox = element(hud, 'prompt hidden'), promptKey = text(element(promptBox, '', 'kbd')), promptText = text(element(promptBox, '', 'span'))
   const showPrompt = toggle(promptBox, 'hidden'), promptReady = toggle(promptBox, 'ready')
+  const grab = element(hud, 'grab'), grabText = text(element(grab, '', 'b')), grabMore = text(element(grab, '', 'span'))
+  const showGrab = toggle(grab, 'hidden')
   const death = element(hud, 'death hidden')
   const deathWho = element(death, '', 'span'), deathName = element(death, '', 'b'), deathHow = element(death, '', 'span')
   const respawn = scale(element(element(death, 'line'), '', 'i'))
@@ -213,6 +216,17 @@ export function createHud(root: HTMLElement, options: HudOptions) {
     promptKey(keyName(preferences, 'ram'))
   }
 
+  let hands: Mouse = 'free'
+  /** Without the mouse nothing answers, so the way back is always on the screen. */
+  function mouse(now: Mouse) {
+    hands = now
+    grabText(now === 'refused' ? 'The browser kept the mouse' : 'Click to take control')
+    grabMore(now === 'refused' ? 'Click to try again, or press Enter to play with a free mouse' : '')
+    if (now === 'refused') grab.animate([{ transform: 'translateX(-50%) scale(1.06)' }, { transform: 'translateX(-50%)' }], { duration: 160, easing: 'ease-out' })
+    if (now === 'open') say('Free mouse. Push it to an edge to keep turning, Escape lets go.', 5000)
+  }
+  mouse(hands)
+
   let watched = -1
   /** Names the runner on the picture while the own one waits for the next round. */
   function watch(slot: number) {
@@ -257,7 +271,8 @@ export function createHud(root: HTMLElement, options: HudOptions) {
     const wait = (frame.liveFrom - frame.tick) / TICK
     showCount(!(frame.phase === 'countdown' || (frame.phase === 'live' && wait > -0.8)))
     count(wait > 0 ? Math.ceil(wait) : 'Go')
-    countNote(wait <= 0 ? '' : document.pointerLockElement ? goal : 'Click to take control')
+    countNote(wait > 0 ? goal : '')
+    showGrab(hands === 'held' || hands === 'open' || scores || frame.phase === 'over')
     showDeath(alive || frame.phase !== 'live')
     respawn(1 - r.respawnLeft / respawnTotal)
     score.update(frame)
@@ -274,7 +289,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   }
 
   return {
-    panel, event, update, say, watch, prompt,
+    panel, event, update, say, watch, prompt, mouse,
     /** The sentence below the countdown. */
     set goal(value: string) { goal = value },
     configure(next: Preferences) { preferences = next; aim.configure(next) },

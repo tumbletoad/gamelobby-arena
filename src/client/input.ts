@@ -142,22 +142,62 @@ export class Input {
   }
 }
 
+/** `refused` follows a click that did not capture the mouse. `open` is play without capture. */
+export type Mouse = 'free' | 'refused' | 'held' | 'open'
+
+/** An open mouse turns the view by itself in this part of the screen along its edges. */
+const EDGE = 0.12
+/** Counts per second at the very edge. */
+const EDGE_TURN = 3200
+
 /** Connects a canvas to an Input. The browser owns when the mouse can be captured. */
-export function listen(canvas: HTMLCanvasElement, input: Input, captured: (active: boolean) => void): () => void {
+export function listen(canvas: HTMLCanvasElement, input: Input, changed: (mouse: Mouse) => void): () => void {
   const stop = new AbortController()
   const on = <K extends keyof DocumentEventMap>(type: K, run: (event: DocumentEventMap[K]) => void, options: AddEventListenerOptions = {}) =>
     document.addEventListener(type, run, { signal: stop.signal, ...options })
-  const active = () => document.pointerLockElement === canvas
+  const locked = () => document.pointerLockElement === canvas
+  let mouse: Mouse = 'free', asking = false, turning: ReturnType<typeof setInterval> | undefined
+  const edge = { x: 0, y: 0 }
+  const active = () => mouse === 'held' || mouse === 'open'
+
+  function become(next: Mouse) {
+    if (next === mouse && next !== 'refused') return
+    mouse = next
+    input.release()
+    canvas.style.cursor = next === 'open' ? 'none' : ''
+    clearInterval(turning)
+    edge.x = edge.y = 0
+    if (next === 'open') turning = setInterval(() => { if (edge.x || edge.y) input.turn(performance.now(), edge.x * EDGE_TURN / 125, edge.y * EDGE_TURN / 125) }, 8)
+    changed(next)
+  }
+
+  /** Browsers answer with a promise, with an event, with both a moment apart, or not at all. */
+  const ask = (options?: PointerLockOptions) => new Promise<boolean>(done => {
+    const answer = new AbortController(), { signal } = answer
+    const end = (got: boolean) => { answer.abort(); clearTimeout(late); done(got) }
+    let late = setTimeout(end, 800, false)
+    // The second half of a refusal must not count as the answer to the next question.
+    const refuse = () => { clearTimeout(late); late = setTimeout(end, 40, false) }
+    document.addEventListener('pointerlockchange', () => end(locked()), { signal })
+    document.addEventListener('pointerlockerror', refuse, { signal })
+    try { Promise.resolve(canvas.requestPointerLock(options)).catch(refuse) } catch { refuse() }
+  })
 
   async function capture() {
-    if (active()) return
-    try {
-      // Raw counts, without the acceleration of the desktop.
-      await canvas.requestPointerLock({ unadjustedMovement: true })
-    } catch {
-      try { await canvas.requestPointerLock() } catch { /* The next click tries again. */ }
-    }
+    if (asking) return
+    asking = true
+    // Raw counts, without the acceleration of the desktop, where the system has them.
+    const got = await ask({ unadjustedMovement: true }) || await ask()
+    asking = false
+    if (!got && !active() && !stop.signal.aborted) become('refused')
   }
+
+  /** How far into the edge a place is, from -1 to 1. */
+  const depth = (at: number, size: number) => {
+    const from = at / size
+    return from < EDGE ? -((1 - from / EDGE) ** 2) : from > 1 - EDGE ? (1 - (1 - from) / EDGE) ** 2 : 0
+  }
+
   canvas.addEventListener('mousedown', event => {
     if (active()) return
     event.preventDefault()
@@ -165,12 +205,13 @@ export function listen(canvas: HTMLCanvasElement, input: Input, captured: (activ
     canvas.focus({ preventScroll: true })
     void capture()
   }, { signal: stop.signal })
-  on('pointerlockchange', () => { input.release(); captured(active()) })
+  on('pointerlockchange', () => become(locked() ? 'held' : 'free'))
   on('pointermove', event => {
     if (!active()) return
     const parts = event.getCoalescedEvents?.() ?? []
     if (parts.length) for (const part of parts) input.turn(part.timeStamp, part.movementX, part.movementY)
     else input.turn(event.timeStamp, event.movementX, event.movementY)
+    if (mouse === 'open') { edge.x = depth(event.clientX, innerWidth); edge.y = depth(event.clientY, innerHeight) }
   })
   on('mousedown', event => { if (active() && input.press(event.timeStamp, 'Mouse' + event.button, true)) event.preventDefault() })
   on('mouseup', event => { if (active() && input.press(event.timeStamp, 'Mouse' + event.button, false)) event.preventDefault() })
@@ -181,10 +222,12 @@ export function listen(canvas: HTMLCanvasElement, input: Input, captured: (activ
     if (input.press(event.timeStamp, code, true)) { input.press(event.timeStamp, code, false); event.preventDefault() }
   }, { passive: false })
   on('keydown', event => {
+    if (mouse === 'refused' && event.code === 'Enter') { event.preventDefault(); become('open'); return }
+    if (mouse === 'open' && event.code === 'Escape') { become('free'); return }
     if (!active()) return
     if (event.repeat ? input.uses(event.code) : input.press(event.timeStamp, event.code, true)) event.preventDefault()
   })
   on('keyup', event => { if (active() && input.press(event.timeStamp, event.code, false)) event.preventDefault() })
-  window.addEventListener('blur', () => input.release(), { signal: stop.signal })
-  return () => { stop.abort(); if (active()) document.exitPointerLock() }
+  window.addEventListener('blur', () => { if (mouse === 'open') become('free'); else input.release() }, { signal: stop.signal })
+  return () => { stop.abort(); clearInterval(turning); if (locked()) document.exitPointerLock() }
 }

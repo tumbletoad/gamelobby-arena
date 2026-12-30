@@ -78,6 +78,10 @@ export const style = `
 .hud .prompt.ready { opacity: 1 }
 .hud .prompt.hidden { opacity: 0 }
 .hud .prompt kbd { font: inherit; font-weight: 600; min-width: 1.7em; padding: .12em .45em .06em; text-align: center; color: #15181a; background: #ffd02e; border-radius: .22em; text-shadow: none }
+.hud .grab { left: 50%; top: 63%; transform: translateX(-50%); padding: .7em 1.4em .75em; text-align: center; background: rgba(12,16,18,.72); text-shadow: none }
+.hud .grab b { display: block; font-size: 1.25em; font-weight: 600 }
+.hud .grab span { display: block; margin-top: .25em }
+.hud .grab span:empty { display: none }
 .hud .death { left: 50%; bottom: 20%; transform: translateX(-50%); text-align: center; padding: .7em 1.5em .8em; background: rgba(12,16,18,.5) }
 .hud .death b { display: block; font-size: 1.7em; font-weight: 600 }
 .hud .death .line { height: .28em; margin-top: .55em; background: rgba(246,242,234,.22) }

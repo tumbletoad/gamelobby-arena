@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { Input } from '../../src/client/input.ts'
+import { Input, listen, type Mouse } from '../../src/client/input.ts'
 import { readPreferences } from '../../src/client/preferences.ts'
 import { ANGLE_STEPS } from '../../src/sim/math.ts'
 import { createRunner } from '../../src/sim/runner.ts'
@@ -70,4 +70,80 @@ test('keys can be bound anew and releasing the mouse lets go of everything', () 
   assert.ok(wish.buttons & Button.jump)
   input.release()
   assert.deepEqual({ ...input.take(3), yaw: 0, pitch: 0 }, { yaw: 0, pitch: 0, forward: 0, right: 0, buttons: 0, tool: -1 })
+})
+
+/** A page with a mouse the browser may or may not hand over. */
+function page(lock: (doc: EventTarget & { pointerLockElement: unknown }, canvas: EventTarget) => unknown) {
+  const doc = Object.assign(new EventTarget(), { pointerLockElement: null as unknown, exitPointerLock() {} })
+  const canvas = Object.assign(new EventTarget(), { style: { cursor: '' }, focus() {}, requestPointerLock: () => lock(doc, canvas) })
+  Object.assign(globalThis, { document: doc, window: new EventTarget(), innerWidth: 1000, innerHeight: 500 })
+  const input = create({ sensitivity: 1 }), seen: Mouse[] = []
+  const stop = listen(canvas as never, input, mouse => seen.push(mouse))
+  const send = (type: string, more = {}) => doc.dispatchEvent(Object.assign(new Event(type), more))
+  /** Clicks, and waits until both questions have an answer. */
+  const click = async (timers: { tick(ms: number): void }) => {
+    canvas.dispatchEvent(new Event('mousedown', { cancelable: true }))
+    for (let i = 0; i < 90; i++) { await new Promise(setImmediate); timers.tick(20) }
+  }
+  return { doc, canvas, input, seen, send, click, stop }
+}
+
+test('a mouse the browser refuses is reported, however it refuses, and a later click still works', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] })
+  const ways = {
+    promise: () => Promise.reject(new Error('no')),
+    throws: () => { throw new Error('no') },
+    event: (doc: EventTarget) => { queueMicrotask(() => doc.dispatchEvent(new Event('pointerlockerror'))) },
+    both: (doc: EventTarget) => { setTimeout(() => doc.dispatchEvent(new Event('pointerlockerror')), 5); return Promise.reject(new Error('no')) },
+    silence: () => undefined,
+  }
+  for (const [name, way] of Object.entries(ways)) {
+    let willing = false
+    const p = page((doc, canvas) => {
+      if (!willing) return way(doc)
+      doc.pointerLockElement = canvas
+      queueMicrotask(() => doc.dispatchEvent(new Event('pointerlockchange')))
+    })
+    await p.click(t.mock.timers)
+    assert.deepEqual(p.seen, ['refused'], name)
+    willing = true
+    await p.click(t.mock.timers)
+    assert.deepEqual(p.seen, ['refused', 'held'], name)
+    p.stop()
+  }
+})
+
+test('raw counts that the browser does not have fall back to plain ones without a word', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] })
+  let asked = 0
+  const p = page((doc, canvas) => {
+    if (!asked++) { setTimeout(() => doc.dispatchEvent(new Event('pointerlockerror')), 5); return Promise.reject(new Error('no raw counts')) }
+    setTimeout(() => { doc.pointerLockElement = canvas; doc.dispatchEvent(new Event('pointerlockchange')) }, 10)
+  })
+  await p.click(t.mock.timers)
+  assert.deepEqual(p.seen, ['held'])
+  p.stop()
+})
+
+test('without capture the game never takes the mouse by itself, and Enter plays with a free one', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] })
+  let asked = 0
+  const p = page(() => { asked++; return Promise.reject(new Error('no')) })
+  p.send('keydown', { code: 'Enter' })
+  assert.deepEqual(p.seen, [])
+  await p.click(t.mock.timers)
+  const once = asked
+  p.send('keydown', { code: 'Enter' })
+  assert.deepEqual(p.seen, ['refused', 'open'])
+  p.send('pointermove', { movementX: 100, movementY: 0, clientX: 500, clientY: 250 })
+  assert.ok(Math.abs(toDegrees(p.input.aim().yaw) + 2.2) < 0.001)
+  t.mock.timers.tick(400)
+  assert.ok(Math.abs(toDegrees(p.input.aim().yaw) + 2.2) < 0.001, 'rests away from the edges')
+  p.send('pointermove', { movementX: 0, movementY: 0, clientX: 999, clientY: 250 })
+  t.mock.timers.tick(400)
+  assert.ok(toDegrees(p.input.aim().yaw) < -20, 'keeps turning at the edge')
+  p.send('keydown', { code: 'Escape' })
+  assert.deepEqual(p.seen, ['refused', 'open', 'free'])
+  assert.equal(asked, once)
+  p.stop()
 })
