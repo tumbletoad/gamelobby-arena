@@ -143,14 +143,16 @@ function rules({ settings, slots }: RulesOptions): Rules {
     },
 
     affect(r: Runner, _command, tick) {
-      // The water that a sinking raft displaces carries a diver out from under it.
+      // The water that a sinking raft displaces carries a diver out from under it, by the nearest side.
       const now = balance(tick)
       for (let team = 0; team < 2; team++) {
         const { at } = stairs[team], bottom = raftAt(levelOf(team, now)) - stair.hull
         const dx = r.x - at[0], dz = r.z - at[2]
         if (bottom - deep > 2.3 || r.y > bottom || Math.abs(dx) > 7.35 || Math.abs(dz) > 2.85) continue
-        const out = dz < 0 ? -4 : 4
-        if (out < 0 ? r.vz > out : r.vz < out) r.vz = out
+        if (7.35 - Math.abs(dx) < 2.85 - Math.abs(dz)) r.vx = push(r.vx, dx)
+        else r.vz = push(r.vz, dz)
+        // Over the rim of the cradle as well. It would hold on to whoever lies in there until the raft comes down.
+        if (r.y < deep) r.vy = Math.max(r.vy, 2)
       }
     },
 
@@ -237,6 +239,8 @@ function rules({ settings, slots }: RulesOptions): Rules {
   return self
 }
 
+/** A speed that leads out on this side, at least. */
+const push = (speed: number, side: number) => side < 0 ? Math.min(speed, -4) : Math.max(speed, 4)
 const away = (r: Runner, x: number, y: number, z: number) => Math.sqrt((r.x - x) * (r.x - x) + (r.y - y) * (r.y - y) * 4 + (r.z - z) * (r.z - z))
 
 export const sim: MapSim = { id: 'sluice', teams: 2, level, rules }

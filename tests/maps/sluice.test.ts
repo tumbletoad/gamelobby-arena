@@ -508,6 +508,22 @@ test('the machine never crushes or traps anybody', () => {
   assert.equal(floods, 6)
 })
 
+test('a raft that sinks carries everybody out from under it, also those who lie still in its cradle', () => {
+  for (const flow of ['normal', 'fast']) {
+    const world = begin({ flow }, [0, 1, 0, 1, 0, 1, 0, 1]), [x, , z] = level.marks['tide/stair'].at, raft = level.movers.findIndex(m => m.id === 'tide/stair')
+    // Just above the height at which the push begins, in the last gear.
+    Object.assign(world.rules.state, { balance: Math.round(full * 0.65), since: world.tick, begun: world.tick - gears.at(-1)!.from * TICK, pump0: 1, pump1: 1, pump2: 1 })
+    world.step([])
+    world.runners.forEach((_, i) => put(world, i, x - 6 + i * 1.7, deep - 0.4, z + (i % 4 - 1.5) * 1.3))
+    const commands = world.runners.map((_, i) => press({ forward: i > 3 ? 1 : 0, yaw: degrees(i * 100), buttons: i % 2 ? Button.slide : 0 }))
+    for (let i = 0; i < 20 * TICK && world.space.machine.poses[raft].y > deep + 0.46; i++) {
+      world.step(commands)
+      for (const e of world.events) if (e.type === 'death') assert.fail(`${flow}: slot ${e.slot} died by ${e.cause} after ${i} steps`)
+    }
+    for (const r of world.runners) assert.ok(Math.abs(r.z - z) > 2.8 || Math.abs(r.x - x) > 7.3 || r.y > deep + 0.4, `slot ${r.slot} is still under it`)
+  }
+})
+
 test('the Storm Gate falls over the side that drowns, and hangs again before anybody runs', () => {
   const world = begin(), leaf = followGate(), heard: [GateCue, number][] = []
   world.rules.teamPoints[0] = 0
