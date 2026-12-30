@@ -232,6 +232,8 @@ function rules({ settings, slots, random }: RulesOptions): Rules {
         if (event.type !== 'hit' || event.attacker < 0 || event.attacker === event.slot) continue
         pushed[event.slot] = state.who === event.slot
       }
+      // The next step harms again. What was fired without danger must not wait for it.
+      if (landing(state, tick) === 1) world.projectiles = []
       hold(world, tick)
       const left = state.end - tick
       if (!hurry && left <= steps(30)) { hurry = true; say(world, 'time', 30, stations.throat.at) }
@@ -242,7 +244,7 @@ function rules({ settings, slots, random }: RulesOptions): Rules {
 
     rammed(id: number, runner: Runner, world: World) {
       const { tick } = world
-      if (!world.live || state.called || tick < state['wheel' + id] || state.to === id) return
+      if (!world.live || landing(state, tick) || state.called || tick < state['wheel' + id] || state.to === id) return
       const there = arrival()
       const soon = Math.max(tick + clock.call, there + clock.stay)
       // The station that was next anyway only gets the light earlier.

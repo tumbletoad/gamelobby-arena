@@ -6,7 +6,7 @@ A free for all for 2 to 8 runners on a desert plateau, 60 x 58 m, with floors at
 
 ## A round
 
-- At Go the light is still on its way. It needs 7 s down its beam to the Dish, the Kiln or the Throat, and a sign shows the place from the count on. Until it lands nobody takes harm from a tool. From every start there is time to look around, to take a tool, and to be there first.
+- At Go the light is still on its way. It needs 7 s down its beam to the Dish, the Kiln or the Throat, and a sign shows the place from the count on. Until it lands nobody takes harm from a tool, no wheel answers, and whatever still flies or lies ready then is gone. From every start there is time to look around, to take a tool, and to be there first.
 - Alone in the light you are its holder and gain a point per second. Started seconds are kept for later.
 - With two or more runners in it, nobody gains. The holder stays the holder until they leave or fall.
 - Bringing the holder down is worth 5 points, from anywhere and also with a push over the edge. No other kill counts. Half a second outside the light does not save a holder.

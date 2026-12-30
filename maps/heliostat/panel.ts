@@ -50,7 +50,7 @@ export function createPanel({ panel, slot, names: runners, colors }: Pick<ViewKi
     goal: `Stand alone in the light to score, or bring its holder down for ${worth.holder} points`,
     signs: [here, there] as const,
     prompt(target: number, { state, tick }: ViewFrame) {
-      return state.called || target === state.to || tick < state['wheel' + target] ? null : 'Call the light here'
+      return landing(state, tick) || state.called || target === state.to || tick < state['wheel' + target] ? null : 'Call the light here'
     },
     update({ state, tick, dt, points, runners: seen }: ViewFrame) {
       const gone = state.next >= 0 && tick >= state.go, at = gone ? state.next : state.to, falls = landing(state, tick), coming = falls ? state.to : gone ? -1 : state.next

@@ -206,6 +206,20 @@ describe('the opening', () => {
     assert.equal(state.holder, CONTESTED)
     assert.ok(world.runners.every((r, i) => r.health + r.shield < full[i]))
   })
+
+  test('leaves nothing dangerous behind and lets nobody call the light away', () => {
+    const world = begin(), { state } = world.rules, name = stationNames[state.to], other = landings.find(l => l !== name)!
+    until(world, 9, 'one second before', () => landing(state, world.tick) === TICK)
+    assert.deepEqual(ram(world, 0, other), [])
+    assert.equal(state.next, -1)
+    const victim = stand(world, 1, name, 2), thrower = stand(world, 0, name)
+    for (const kind of ['rivet', 'charge'] as const) for (let i = 0; i < 4; i++) world.launch(thrower, press(), kind, 0, victim.x, victim.y + 0.3, victim.z, 0, 0, 0)
+    until(world, 2, 'the light lands', () => !landing(state, world.tick), () => stand(world, 1, name, 2))
+    const full = victim.health + victim.shield
+    run(world, 2)
+    assert.equal(victim.health + victim.shield, full)
+    assert.deepEqual(ram(world, 0, other), ['call'])
+  })
 })
 
 describe('its journey', () => {
