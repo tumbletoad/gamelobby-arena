@@ -110,7 +110,7 @@ test('nine fragments up close hurt far more than from a distance', () => {
 test('the Ram hurts and throws an enemy, throws a friend without harm and returns after 3.5 seconds', () => {
   const { world, a, b } = duel(2)
   world.step([press({ buttons: Button.ram })])
-  assert.equal(b.shield, 55)
+  assert.equal(b.shield, 100 - ram.damage)
   assert.ok(b.vz < -8 && b.vy > 2)
   for (let i = 0; i < ram.wait - 1; i++) world.step([press()])
   assert.ok(a.ramWait > 0)
@@ -120,6 +120,18 @@ test('the Ram hurts and throws an enemy, throws a friend without harm and return
   friends.world.step([press({ buttons: Button.ram })])
   assert.equal(friends.b.shield, 100)
   assert.ok(friends.b.vz < -8)
+})
+
+test('no tool together with a Ram takes a fresh runner out in one blow', () => {
+  for (const tool of [Tool.breaker, Tool.piledriver, Tool.plumbline]) for (const distance of [1.2, 1.6, 2, 2.5]) for (const second of [0, 1, 4]) {
+    const { world, a, b } = duel(distance)
+    Object.assign(a, { owned: 31, ammo: [0, 5, 0, 5, 5], tool, toolNext: tool })
+    // At the chest, where the whole fan lands. The Ram comes with the shot or right behind it.
+    const pitch = pitchDegrees(-Math.atan(0.6 / distance) * 180 / Math.PI)
+    for (let i = 0; i < 60; i++) world.step([press({ pitch, buttons: (i === 0 ? Button.fire : 0) | (i === second ? Button.ram : 0) })])
+    assert.ok(b.alive, `tool ${tool} at ${distance} m, Ram ${second} steps later`)
+    if (tool === Tool.breaker && distance < 2 && !second) assert.ok(b.shield + b.health < 40, 'still a heavy blow, left ' + (b.shield + b.health))
+  }
 })
 
 test('a slug rammed at the right moment goes back to its sender', () => {

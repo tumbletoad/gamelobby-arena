@@ -91,7 +91,8 @@ export const ram = {
   launch: 7.6,
   shove: 13,
   lift: 3.2,
-  damage: 45,
+  /** It moves people. With every fragment of a Breaker it still leaves a fresh runner standing. */
+  damage: 15,
   /** Cosine of the half angle in which people and projectiles are caught. */
   cone: 0.6,
   grip: 3.1,
@@ -119,7 +120,7 @@ export const tools = {
     alt: { wait: steps(0.95), speed: 34, damage: 65, life: steps(2.6), bounces: 3 },
   },
   arc: {
-    wait: steps(0.05), damage: 6, range: 14, push: 0.24, ammo: 140,
+    wait: steps(0.05), damage: 6.5, range: 14, push: 0.24, ammo: 140,
     alt: { range: 17, pull: 30, top: 15.5, drain: steps(0.05), gravity: 0.35 },
   },
   piledriver: {
