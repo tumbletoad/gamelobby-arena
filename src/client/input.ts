@@ -161,6 +161,8 @@ export function listen(canvas: HTMLCanvasElement, input: Input, captured: (activ
   canvas.addEventListener('mousedown', event => {
     if (active()) return
     event.preventDefault()
+    // Without this the keys can stay with the page around the game.
+    canvas.focus({ preventScroll: true })
     void capture()
   }, { signal: stop.signal })
   on('pointerlockchange', () => { input.release(); captured(active()) })
