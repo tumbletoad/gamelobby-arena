@@ -311,3 +311,21 @@ test('reconnect sends a full state, retires old inputs and does not replay a sus
   assert.ok(silent.epoch > fresh.epoch)
   assert.ok(silent.notices.every(n => n.event.tick >= 1960))
 })
+
+test('somebody who leaves while dead is out of the next round, and back in the one after they return', () => {
+  const game = new ArenaAuthority(speaking([]), match(2), { send() {}, update() {}, finish() {} })
+  const w = game.world, runner = w.runners[0]
+  const until = (end: number) => { while (w.tick < end) game.tick(w.tick + 1) }
+  w.rules.respawn = () => 1e9
+  w.rules.step = () => { if (w.tick % 300 === 0) w.restart(10) }
+  until(310)
+  w.kill(runner, null, 'fall')
+  game.disconnect('p0')
+  until(610)
+  assert.ok(!runner.alive && w.runners[1].alive)
+  game.reconnect('p0')
+  until(890)
+  assert.ok(!runner.alive)
+  until(910)
+  assert.ok(runner.alive)
+})
