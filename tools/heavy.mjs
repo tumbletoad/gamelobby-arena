@@ -3,6 +3,7 @@
 // Two heavy jobs run at a time. --light has four places of its own, for looks and checks that need little memory. Blender grows while it works, so it is never light. A browser always is, or the line for the card would wait for a bake to end.
 // --quiet waits until nothing else runs and keeps it that way. Use it for timing, for a minute at most.
 // Whoever asks first goes first. A quiet job passes only those who came in the last four minutes. Jobs start only while enough memory is free, and run below normal priority.
+// Whatever holds a light place keeps every quiet job waiting, so a group of looks that takes longer than six minutes goes in as two.
 // A heavy job beside another one needs twice as much free, because the other one still grows. After three minutes it has done most of that.
 // The graphics card either bakes or draws: Blender and a browser never run at the same time, and one browser runs at a time. Whoever came first goes first here as well.
 // --card says that a job opens a browser or the desktop app, --no-card that it does not. Without them the queue reads the scripts and what they import or start. What it cannot read, such as a shell, has to say.
