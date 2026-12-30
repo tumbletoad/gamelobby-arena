@@ -1,9 +1,11 @@
 import type { MapView, ViewKit } from '../map/view.ts'
+import { Blocks } from '../sim/solids.ts'
 
 /** Draws any level from its solids alone, so a new map is playable before it has art. */
 export async function plainView({ THREE, engine, level }: ViewKit): Promise<MapView> {
   const { materials } = engine
-  engine.still.add(materials.greybox(level.solids))
+  // What stops only runners is a border nobody sees. Drawn, its lid would hide the sky and the sun.
+  engine.still.add(materials.greybox(level.solids.filter(solid => solid.blocks !== Blocks.runners)))
   const movers = level.movers.map(mover => {
     const mesh = materials.greybox(mover.solids)
     mesh.castShadow = true

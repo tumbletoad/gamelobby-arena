@@ -1,6 +1,6 @@
 // The tools in the hands of the others and the things that lie in the arena. All copies share their geometry and materials.
 import { Box3, Color, Group, LOD, Mesh, Object3D, type Material } from 'three/webgpu'
-import { float, mix, uniform, uv, vec3 } from 'three/tsl'
+import { float, mix, uniform, uv } from 'three/tsl'
 import type { ItemKind } from '../../map/contract.ts'
 import type { Load } from '../../render/assets.ts'
 import type { Engine } from '../../render/engine.ts'
