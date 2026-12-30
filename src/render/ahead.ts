@@ -8,7 +8,7 @@ const traffic = new WeakMap<object, Traffic>()
 /** The kinds of things that asked for a program before. */
 const known = new WeakMap<object, Set<string>>()
 /** What a program counts in the progress against a thing that shares one. A compiler takes about that much longer than the page. */
-const PROGRAM = 40
+const PROGRAM = 200
 /** Things of one kind share a program. Close enough to say how many programs a row will need before the first is written. */
 const kind = ({ object, material, side, renderContext }: any): string =>
   [material.id, side, renderContext.id, object.isInstancedMesh, object.isSkinnedMesh, ...Object.keys(object.geometry.attributes)].join()
