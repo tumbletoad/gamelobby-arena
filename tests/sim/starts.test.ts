@@ -69,6 +69,21 @@ test('a marked place serves only the opening, and a side that has one opens nowh
   }
 })
 
+test('a side with more runners than places never starts among the enemy', () => {
+  const b = new LevelBuilder()
+  b.box([-80, -1, -80], [80, 0, 80])
+  b.mover('lift', () => b.box([-2, -0.25, -2], [2, 0, 2]))
+  b.water('pool', [70, -1, 70], [71, 1, 71])
+  // The place of the other side is the first of all.
+  b.spawn([-40, 0, 0], 0, 0); b.spawn([40, 0, 0], 0, 1); b.spawn([20, 0, 0], 0, 1, true)
+  const world = start([1, 1, 1], { id: 'field', teams: 2, level: b.finish(-30), rules: plainRules }), all = () => world.runners.map(r => Math.round(r.x))
+  world.restart(5)
+  assert.deepEqual(all(), [20, 40, 40])
+  for (let k = 0; k < 10; k++) world.step([])
+  for (const r of world.runners) { r.alive = false; world.spawn(r) }
+  assert.deepEqual(all().filter(x => x < 0), [])
+})
+
 test('a map without a marked place deals its starts exactly as before there were marks', () => {
   // Written down with the core of 30 December 2026. The number at the end shows that chance was asked equally often.
   const places: Point[] = [[-40, 0, 0], [-40, 0, 9], [-30, 0, -20], [40, 0, 0], [40, 0, 9], [30, 0, -20]], before = {

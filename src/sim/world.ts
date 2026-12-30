@@ -207,7 +207,7 @@ export class World implements Outside {
 
   /**
    * Out of sight of every enemy, and not the place used a moment ago. At the opening no part of an enemy may be in view, and farther is better.
-   * Places marked for the opening serve nothing else, and a side that has them opens nowhere else.
+   * Places marked for the opening serve nothing else, and a side that has them opens nowhere else, as long as there is room.
    * Whoever returns needs no more than `far` metres to the nearest enemy, and in a free for all starts nearer to what the round is about.
    */
   private chooseSpawn(r: Runner): Spawn {
@@ -215,29 +215,32 @@ export class World implements Outside {
     const goals = opening || r.team !== -1 ? [] : this.rules.goals(this, r), top = Math.max(...goals.map(g => g.value))
     const away = (a: Goal | Runner, [x, y, z]: Point) => Math.sqrt((a.x - x) * (a.x - x) + (a.y - y) * (a.y - y) + (a.z - z) * (a.z - z))
     const own = (spot: Spawn) => spot.team === -1 || spot.team === r.team, marked = spawns.some(spot => spot.opening && own(spot))
-    let best = -Infinity, choice = spawns[0], index = 0
+    const taken = (at: Point) => this.runners.some(other => other.alive && other !== r && away(other, at) < 1.4)
+    let best = -Infinity, index = -1
     spawns.forEach((spot, i) => {
       if (!own(spot) || (marked && opening !== !!spot.opening)) return
       const [x, y, z] = spot.at
-      let least = 45, seen = 0, blocked = false
+      if (taken(spot.at)) return
+      let least = 45, seen = 0
       for (const other of this.runners) {
         if (!other.alive || other === r) continue
-        const distance = away(other, spot.at)
-        if (distance < 1.4) blocked = true
         if (other.team === r.team && r.team !== -1) continue
+        const distance = away(other, spot.at)
         least = Math.min(least, distance)
         if (opening) { if (this.space.shows({ x, y, z }, other) || this.space.shows(other, { x, y, z })) seen += 9 }
         else if (distance < 60 && this.space.sees(x, y + 1.5, z, other.x, other.y + eyeHeight(other), other.z)) seen++
       }
-      if (blocked) return
       const way = goals.length ? Math.min(60, ...goals.filter(g => g.value === top).map(g => away(g, spot.at))) : 0
       const place = opening ? least - seen * 16 : Math.min(far, least) * 2 - Math.max(0, near - least) * 3 - seen * 40 - way * 0.7
       const rested = Math.min(1, (this.tick - this.lastSpawn[i]) / 600)
       const score = place + rested * 10 + this.random() * 9
-      if (score > best) { best = score; choice = spot; index = i }
+      if (score > best) { best = score; index = i }
     })
+    // Nobody starts on the side of the enemy. If all places of a kind are taken, the other kind serves, and if all are, two stand together.
+    if (index < 0) index = spawns.findIndex(spot => own(spot) && !taken(spot.at))
+    if (index < 0) index = Math.max(0, spawns.findIndex(own))
     this.lastSpawn[index] = this.tick
-    return choice
+    return spawns[index]
   }
 
   readonly emit = <T extends EventBody>(r: Runner, event: T) => {
