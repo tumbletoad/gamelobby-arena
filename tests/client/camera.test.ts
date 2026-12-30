@@ -361,6 +361,61 @@ test('Whoever waits for the next round watches friends, and can change to anothe
   assert.deepEqual([view.x, view.z, view.yaw], [self.x, self.z, Math.PI / 2], 'the own eyes in the very first picture')
 })
 
+/** Friends 1, 2 and 3 and an opponent, 4. A wall in the east stands between the opponent and the friends 1 and 3. */
+function wait(places = [[-50, 0], [50, 0], [0, 0], [23, 0], [18, 0]]) {
+  const east = Math.round(ANGLE_STEPS * 0.75)
+  const runners = places.map(([x, z], slot) => Object.assign(createRunner(slot, slot === 4 ? 1 : 0), { alive: true, x, y: 0, z, yaw: slot === 3 ? ANGLE_STEPS / 4 : east }))
+  const frame = { self: runners[0], runners, dt: 1 / 60, time: 0, phase: 'live', space: new Space(yard()) } as unknown as Frame
+  const camera = createCamera(0), run = (seconds: number) => { for (let i = 0; i < seconds * 60; i++) camera.update(frame, ahead, preferences()) }
+  run(0.1)
+  Object.assign(runners[0], { alive: false, respawnLeft: 60000 })
+  return { runners, frame, camera, run, turn(slot: number, away = true) { runners[slot].yaw = away ? ANGLE_STEPS / 4 : east } }
+}
+
+test('Watching starts with the friend who has an opponent in view, and after a fall again', () => {
+  const { runners, camera, run } = wait()
+  run(3)
+  assert.equal(camera.watching, 2, 'the third friend is nearer, but behind a wall')
+  assert.ok(Math.abs(camera.view.x) < 0.1 && Math.abs(camera.view.y - runners[2].eye) < 0.1, 'through their eyes, so nothing that they do not see')
+  runners[2].alive = false
+  run(2)
+  assert.equal(camera.watching, 3, 'nobody has an opponent in view: nearest to where the last one fell')
+  const other = wait()
+  other.turn(2)
+  other.runners[2].x = 40
+  other.run(3)
+  assert.equal(other.camera.watching, 3, 'an opponent behind the back is not in view')
+})
+
+test('The picture moves on from a friend who has met nobody for three seconds to one who has, but never away from a friend the player chose', () => {
+  const { runners, frame, camera, run, turn } = wait(), [, first] = runners
+  // Now the first friend can meet the opponent as well.
+  first.x = 5; first.z = 6; turn(1)
+  run(3)
+  assert.equal(camera.watching, 2)
+  turn(2)
+  run(5)
+  assert.equal(camera.watching, 2, 'nobody else has met one either')
+  turn(1, false)
+  run(0.2)
+  assert.equal(camera.watching, 1)
+  turn(1); turn(2, false)
+  run(2.8)
+  assert.equal(camera.watching, 1, 'a short pause is part of a fight')
+  turn(1, false); run(0.2); turn(1)
+  run(2.8)
+  assert.equal(camera.watching, 1, 'and is counted anew')
+  run(0.5)
+  assert.equal(camera.watching, 2)
+  camera.next(frame)
+  assert.equal(camera.watching, 3, 'by hand it goes around')
+  run(8)
+  assert.equal(camera.watching, 3, 'chosen, so it stays')
+  runners[3].alive = false
+  run(2)
+  assert.equal(camera.watching, 2, 'until that friend falls')
+})
+
 test('The look back leaves out whom the fallen one does not see, with everything on them', () => {
   const all = setup(), { self, frame, camera } = all, [seen, unseen, friend] = [1, 2, 3].map(slot => Object.assign(createRunner(slot, 0), { alive: true, y: 0 }))
   const slots = () => camera.seen(frame).runners.map(r => r.slot), picture = () => { camera.update(frame, ahead, preferences()); return slots() }

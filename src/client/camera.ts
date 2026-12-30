@@ -29,10 +29,15 @@ const feel = {
   dropped: 1.5,
   /** A longer wait than this is spent with a friend. Their aim jumps. The picture follows it, by `watchSpin` radians a second at most. */
   watchAfter: 2.4, watchStay: 1.4, watchTurn: 11, watchSpin: 5.2, watchStep: 18,
+  /** Seconds without an opponent in view before the picture moves on to a friend who has one. */
+  watchQuiet: 3,
   /** From behind somebody. A look further up would lower the picture into the floor. */
   upMost: 0.1,
 }
 const turn = Math.PI * 2
+type Runner = Frame['runners'][number]
+interface Place { x: number; y: number; z: number }
+const metres = (a: Place, b: Place) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
 const nearest = (angle: number) => angle - Math.round(angle / turn) * turn
 
 export function createCamera(slot: number) {
@@ -47,6 +52,8 @@ export function createCamera(slot: number) {
   const lag = { x: 0, y: 0, z: 0, left: 0, time: 1 }
   /** Whether the death is only a guess, and how far the picture sank since. */
   let held = false, sunk = 0
+  /** Whether the player chose whom to watch, and for how long the watched one has had no opponent in view. */
+  let chosen = false, quiet = 0, glance = 0
   let offset = 0, dip = 0, dipSpeed = 0, roll = 0, away = 0, killer = -1, alive = false, gone = 0, watching = -1, fallen = 0, way = 0, fell = false, dropped = false
 
   function event(e: GameEvent, motion: boolean) {
@@ -64,7 +71,7 @@ export function createCamera(slot: number) {
     view.fov = preferences.fov * Math.PI / 180
     if (r.alive) {
       // Nothing of a death goes into the next life. The word of a new one can get lost, so this does not wait for it.
-      if (!alive) { alive = true; begun = held = fell = dropped = marked = false; killer = watching = carrier = -1; way = gone = away = fallen = lag.left = 0 }
+      if (!alive) { alive = true; begun = held = fell = dropped = marked = chosen = false; killer = watching = carrier = -1; way = gone = away = fallen = lag.left = 0 }
       news = false
       if (r.grounded) { stood.x = r.x; stood.y = r.y; stood.z = r.z }
       offset = clamp(offset * Math.exp(-dt / feel.settle), -0.7, 0.7)
@@ -139,7 +146,7 @@ export function createCamera(slot: number) {
    * The picture steps back from the body along one straight and free line, and turns to who did it. The line is chosen once, so no wall comes in between later.
    * With a floor that moves the picture moves along. It stops in front of what comes its way, and only leaves the line when the place of the body itself is taken.
    */
-  function lookBack(frame: Frame, dead: Frame['runners'][number], dt: number, motion: boolean): View {
+  function lookBack(frame: Frame, dead: Runner, dt: number, motion: boolean): View {
     const { space } = frame, other = killer >= 0 ? frame.runners.find(o => o.slot === killer && o.alive) : undefined
     // Word of the death may come later than the death. Whoever fell sees the edge by then.
     const first = !begun || news && !dropped
@@ -239,11 +246,46 @@ export function createCamera(slot: number) {
   const choices = ({ self, runners }: Frame) =>
     runners.filter(o => o.alive && o.slot !== slot && (self.team === -1 || o.team === self.team)).map(o => o.slot).sort((a, b) => a - b)
 
-  /** Goes to the next runner to watch. */
+  function watch(found: number) { quiet = 0; if (found !== watching) { watching = found; away = 0 } }
+
+  /** Goes to the next runner to watch, because the player asks for it. From then on the picture stays with that one. */
   function next(frame: Frame) {
     const all = choices(frame)
-    const found = all.find(o => o > watching) ?? all[0] ?? (frame.runners.some(o => o.slot === watching) ? watching : -1)
-    if (found !== watching) { watching = found; away = 0 }
+    watch(all.find(o => o > watching) ?? all[0] ?? (frame.runners.some(o => o.slot === watching) ? watching : -1))
+    chosen = true
+  }
+
+  /** Metres to the nearest opponent whom a runner has in view, or Infinity. */
+  function fight(frame: Frame, o: Runner) {
+    let least = Infinity
+    for (const e of frame.runners) {
+      if (!e.alive || e === o || frame.self.team !== -1 && e.team === frame.self.team) continue
+      const far = metres(o, e)
+      if (far < least && inView(frame, o, o.yaw * ANGLE, o.pitch * ANGLE, e, 0.6)) least = far
+    }
+    return least
+  }
+
+  /** Starts to watch: whoever has the nearest opponent in view, or else is nearest to where the last one fell. */
+  function start(frame: Frame) {
+    let least = Infinity, found = -1
+    for (const o of frame.runners) {
+      if (!choices(frame).includes(o.slot)) continue
+      const far = Math.min(fight(frame, o), 1000 + metres(o, from))
+      if (far < least) { least = far; found = o.slot }
+    }
+    chosen = false
+    if (found >= 0) watch(found)
+  }
+
+  /** Moves on from a friend who has met nobody for a while to one who has. Ten looks a second are enough. */
+  function moveOn(frame: Frame, now: Runner, dt: number) {
+    if (chosen || frame.self.team === -1 || frame.phase === 'over') return
+    quiet += dt
+    if ((glance -= dt) > 0) return
+    glance = 0.1
+    if (fight(frame, now) < Infinity) quiet = 0
+    else if (quiet > feel.watchQuiet && frame.runners.some(o => o !== now && choices(frame).includes(o.slot) && fight(frame, o) < Infinity)) start(frame)
   }
 
   /** Whose picture it is during a long wait. After a fall it stays a moment, and for good if nobody is left. */
@@ -251,14 +293,15 @@ export function createCamera(slot: number) {
     const find = () => frame.runners.find(o => o.slot === watching)
     const now = find()
     fallen = now && !now.alive ? fallen + dt : 0
+    if (now?.alive) { moveOn(frame, now, dt); return find() }
     if (now && (fallen < feel.watchStay || !choices(frame).length)) return now
     fallen = 0
-    next(frame)
+    start(frame)
     return find()
   }
 
   /** Through the eyes of a friend. A picture from behind them jumps to and fro in rooms, and shows armour instead of the fight. */
-  function follow(friend: Frame['runners'][number], dt: number): View {
+  function follow(friend: Runner, dt: number): View {
     const part = (rate: number) => away === 0 ? 1 : 1 - Math.exp(-rate * dt), y = friend.y + friend.eye
     const most = away === 0 ? Infinity : feel.watchSpin * dt, turn = (angle: number) => clamp(angle * part(feel.watchTurn), -most, most)
     view.yaw += turn(nearest(friend.yaw * ANGLE - view.yaw))
@@ -270,11 +313,13 @@ export function createCamera(slot: number) {
     return view
   }
 
-  /** Whether the picture itself could show a runner. */
-  const open = ({ space }: Frame, o: Frame['runners'][number]) => {
-    const x = o.x - view.x, y = o.y + 1 - view.y, z = o.z - view.z, flat = Math.cos(view.pitch)
-    return Math.sin(view.pitch) * y - (Math.sin(view.yaw) * x + Math.cos(view.yaw) * z) * flat > 0.4 * Math.hypot(x, y, z) && space.shows({ x: view.x, y: view.y - body.eye, z: view.z }, o)
+  /** Whether a runner shows to somebody who stands at a place and looks some way. `edge` is the cosine of the angle to the side. */
+  function inView({ space }: Frame, at: Place, yaw: number, pitch: number, o: Runner, edge: number) {
+    const x = o.x - at.x, y = o.y + 1 - at.y - body.eye, z = o.z - at.z, flat = Math.cos(pitch)
+    return Math.sin(pitch) * y - (Math.sin(yaw) * x + Math.cos(yaw) * z) * flat > edge * Math.hypot(x, y, z) && space.shows(at, o)
   }
+  /** Whether the picture itself could show a runner. */
+  const open = (frame: Frame, o: Runner) => inView(frame, { x: view.x, y: view.y - body.eye, z: view.z }, view.yaw, view.pitch, o, 0.4)
 
   /**
    * What the picture may show, asked after `update`. In a look back it stands behind the fallen one and sees around more corners. Opponents whom the place of
