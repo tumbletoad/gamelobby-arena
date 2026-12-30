@@ -52,6 +52,8 @@ export async function loadSounds(ctx: BaseAudioContext, core: Load, map?: Load, 
       const bytes = await load('sound/' + file + '.ogg')
       while (active.size >= 2) await Promise.race(active)
       deadline ??= performance.now() + budget
+      // A decoder that hangs still holds its place in the browser. No more work for it once the time is up.
+      if (missed && performance.now() >= deadline) return
       const job = decode(ctx, bytes, file, deadline)
       active.add(job)
       const buffer = await job

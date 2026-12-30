@@ -36,8 +36,10 @@ test('a hung decoder cannot block the other worker or publish a late result', as
   finish(good)
   await Promise.resolve()
   assert.ok(!result.samples.has('riveter.fire'))
-  const stuck = context(() => new Promise<AudioBuffer>((_, fail) => { reject = fail }))
-  const silent = await loadSounds(stuck, core, map, 20)
+  let asked = 0
+  const stuck = context(() => { asked++; return new Promise<AudioBuffer>((_, fail) => { reject = fail }) })
+  const silent = await loadSounds(stuck, core, undefined, 20)
+  assert.equal(asked, 2, 'a third file waits in vain for a decoder that hangs')
   reject(Error('after timeout'))
   await new Promise(resolve => setTimeout(resolve, 0))
   assert.equal(silent.samples.size, 0)
