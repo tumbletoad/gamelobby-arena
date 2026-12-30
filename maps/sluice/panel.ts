@@ -70,7 +70,8 @@ export function createPanel({ panel, team, level }: Pick<ViewKit, 'panel' | 'tea
         tanks[i].classList.toggle('late', part >= 0.8)
       })
       climb.y = machine.poses[raft].y + stair.deck + 1.6
-      climb.hidden = drawn[0] < 0.45
+      // Equal water fills half of the drawing. Half way from there to the red line a normal jump reaches the balcony.
+      climb.hidden = drawn[0] < 0.72
       for (let i = 0; i < 3; i++) {
         const holder = state[key(i)]
         if (holder === holders[i]) continue
