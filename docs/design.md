@@ -68,7 +68,7 @@ The water changes the map. A drained chamber opens the culvert under the wall, a
 
 ### Heliostat, free for all
 
-A solar furnace on a high desert plateau. Hundreds of mirrors hold one shaft of sunlight on the arena. **Score by holding the light.** Alone in it, you gain a point each second. With somebody else in it, nobody gains. A kill in or into the light is worth three, any other kill one. In the light your Ram returns three times as fast, so its holder is hard to catch and impossible to miss.
+A solar furnace on a high desert plateau. Hundreds of mirrors hold one shaft of sunlight on the arena. **Score by holding the light.** Alone in it, you gain a point each second. With somebody else in it, nobody gains. Bringing the holder down is worth five. No other kill scores, so every fight is about the light. In the light your Ram returns three times as fast, so its holder is hard to catch and impossible to miss.
 
 The light travels between stations on a visible course. A runner can ram a station's mirror to call the light there early. Vents under the plateau throw hot air upward, and mirror frames turn slowly with the sun as moving cover.
 

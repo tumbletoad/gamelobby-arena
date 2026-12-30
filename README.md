@@ -11,7 +11,7 @@ A map is a complete way to play. It brings its place, its machine and its own wa
 | Map | Players | In one sentence |
 |---|---|---|
 | **Sluice** | Two teams | The water level is the score. Ram the pumps, drown their chamber and use what the water uncovers. |
-| **Heliostat** | Everyone alone | Hold the moving shaft of sunlight. Alone in it you score, together nobody does. |
+| **Heliostat** | Everyone alone | Stand alone in the moving shaft of sunlight to score, or bring down whoever does. |
 
 ## Controls
 

@@ -437,7 +437,7 @@
     {
       "id": "heliostat",
       "name": "Heliostat",
-      "description": "A solar furnace in the high desert. Hold the moving shaft of sunlight to score. Everybody can see who has it.",
+      "description": "A solar furnace in the high desert. Stand alone in the moving shaft of sunlight to score, or bring down whoever does.",
       "format": "Free for all",
       "image": "heliostat.webp",
       "minPlayers": 1,
