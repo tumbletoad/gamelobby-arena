@@ -1,6 +1,6 @@
 """Builds the runner's game mesh and maps. Each stage reads what the one before it left in the scratch folder.
 
-node tools/forge/blender.mjs tools/forge/runner/build.py low ao maps mesh
+node tools/forge/blender.mjs --processor tools/forge/runner/build.py low ao maps mesh
 node tools/forge/runner/pack.mjs                          the files in assets/wedge
 
 low     light meshes, texture layout, weights
@@ -33,6 +33,8 @@ import rig                      # noqa: E402
 import sdf                      # noqa: E402
 
 SIZE = int(os.environ.get('RUNNER_SIZE', 2048))
+# Narrow grooves, ribs, stitches and fasteners of the shapes in the paint. The suits in assets/ are made without them.
+GROOVES = False
 # Triangles before hidden faces go, and texture density relative to its neighbours.
 BUDGET = {
     'undersuit': (6200, 0.85), 'helmet': (1900, 1.15), 'brow': (1700, 1.5), 'cheeks': (1200, 1.6), 'optic': (300, 1.4), 'sightplate': (900, 1.3), 'sightlip': (460, 2.2), 'jaw': (1100, 1.3), 'neckseal': (420, 0.8),
@@ -281,6 +283,8 @@ def ao():
 def maps(only=''):
     import maps as mp
     from lib import image
+    # Said here, so the paint is the same after `low` and in a run of its own.
+    sdf.DETAIL = GROOVES
     b = body()
     shapes = {p.name: p for p in b.parts}
     parts = read_low()

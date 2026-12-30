@@ -22,7 +22,7 @@ Scripts make everything in `assets/wedge`: the one body that every player wears,
 ## Making it again
 
 ```sh
-node tools/forge/blender.mjs --minutes 20 tools/forge/runner/build.py low ao maps mesh
+node tools/forge/blender.mjs --minutes 20 --processor tools/forge/runner/build.py low ao maps mesh
 node tools/heavy.mjs --light 10 -- node tools/forge/runner/pack.mjs
 ```
 
@@ -31,6 +31,8 @@ node tools/heavy.mjs --light 10 -- node tools/forge/runner/pack.mjs
 | A shape or the size of a part | `low ao maps mesh`, then `pack.mjs` |
 | Paint only | `maps`, then `pack.mjs` |
 | Clips or skin weights | `mesh`, then `pack.mjs --models` |
+
+The stages can also run one by one, with the same result. All of them work on the processor. `GROOVES` in `build.py` puts the narrow grooves, stitches and fasteners of the shapes into the paint. The suits in `assets` are made without them.
 
 `low` stops when anything stands in front of the sight. `>> HOLE` names a place where the light mesh lacks a face that one can see.
 
