@@ -24,7 +24,7 @@ function charge(owner: number, seq = 70, teams = [0, 0]) {
   return { w, p, me, restore }
 }
 
-test('two teammates shooting one charge predict the shot but the host decides who gets pushed', () => {
+test('of two teammates who shoot one charge the first one flies, and the other lands where the host has them', () => {
   const { w, p, me, restore } = charge(1)
   assert.equal(restore().projectiles[0].seq, -1)
   const shot = press({ seq: 76, buttons: Button.fire })
@@ -32,24 +32,12 @@ test('two teammates shooting one charge predict the shot but the host decides wh
   assert.ok(events.some(e => e.type === 'shot'))
   assert.ok(events.some(e => e.type === 'explode' && e.kind === 'charge'))
   assert.equal(p.projectiles.length, 0)
-  assert.equal(p.self.vz, 0)
-  assert.equal(p.self.shield, me.shield)
+  // Nobody here can know that the other one was first. Waiting for the host cost more in 96 matches than this rare push that never was.
+  assert.ok(p.self.vz > 1)
   // Tick 601 gives the other runner the first shot. A teammate gets no splash.
   w.step([shot, shot])
   assert.ok(w.runners[1].vz > 1)
   assert.equal(me.vz, 0)
-  assert.deepEqual(p.self, me)
-})
-
-test('the shooter gets the confirmed push from a foreign charge', () => {
-  const { w, p, me, restore } = charge(1)
-  restore()
-  const shot = press({ seq: 76, buttons: Button.fire })
-  p.run(shot)
-  assert.equal(p.self.vz, 0)
-  w.step([shot])
-  assert.ok(me.vz > 1)
-  assert.ok(me.shield < p.self.shield)
   restore()
   assert.deepEqual(p.self, me)
 })
@@ -84,8 +72,8 @@ test('a charge taken with Ram or kept through a resync is still ours', () => {
   }
 })
 
-test('shooting a foreign charge stays immediate without a teammate', () => {
-  for (const teams of [[-1, -1], [0, 1], [0, 1, 1]]) {
+test('shooting a foreign charge is immediate, a teammate\'s included', () => {
+  for (const teams of [[-1, -1], [0, 1], [0, 1, 1], [0, 0], [0, 0, 1]]) {
     const { w, p, me, restore } = charge(1, 70, teams)
     for (let i = 1; i < teams.length; i++) put(w, i, 8 * i, .004, 0)
     restore()
@@ -113,7 +101,7 @@ test('a rival who shoots our charge first wins the confirmed hit', () => {
   assert.deepEqual(p.self, me)
 })
 
-test('a chain judges the rivet and each charge independently', () => {
+test('a chain of a rivet and two charges counts every one at once', () => {
   const { w, p, restore } = charge(1)
   const foreign = w.projectiles[0]
   foreign.x = .8
@@ -125,9 +113,12 @@ test('a chain judges the rivet and each charge independently', () => {
   const events = p.run(shot)
   assert.equal(events.filter(e => e.type === 'explode').length, 3)
   assert.equal(events.filter(e => e.type === 'hit' && e.cause === 'riveter').length, 1)
-  assert.equal(events.filter(e => e.type === 'hit' && e.cause === 'charge').length, 1)
-  assert.ok(p.self.vx > 1)
+  assert.equal(events.filter(e => e.type === 'hit' && e.cause === 'charge').length, 2)
   w.step([shot])
   assert.equal(w.events.filter(e => e.type === 'hit' && e.slot === 0 && e.cause === 'charge').length, 2)
-  assert.ok(w.runners[0].shield < p.self.shield)
+  const me = w.runners[0]
+  assert.equal(p.self.shield, me.shield)
+  assert.equal(p.self.health, me.health)
+  // The snapshot rounds the places of the charges.
+  assert.ok(Math.hypot(p.self.vx - me.vx, p.self.vy - me.vy, p.self.vz - me.vz) < .01)
 })

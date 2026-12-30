@@ -567,9 +567,6 @@ export class World implements Outside {
     return true
   }
 
-  /** Whether the runner who set off this blast takes its damage and push. */
-  protected takesOwnBlast(_p: Projectile): boolean { return true }
-
   /** Sets a projectile off. `attacker` gets the credit. */
   private burst(p: Projectile, attacker: number, nx = 0, ny = 0, nz = 0, direct?: Runner): void {
     this.remove(p)
@@ -591,7 +588,6 @@ export class World implements Outside {
       if (far >= radius) continue
       const middle = r.y + height * 0.55
       if (!this.reaches(x, y, z, r.x, middle, r.z) && !this.reaches(x, y, z, r.x, r.y + height - 0.1, r.z) && !this.reaches(x, y, z, r.x, r.y + 0.1, r.z)) continue
-      if (r === by && !this.takesOwnBlast(p)) continue
       const amount = damage * (1 - far / radius)
       let ux = r.x - x, uy = middle + 0.35 - y, uz = r.z - z
       const size = Math.sqrt(ux * ux + uy * uy + uz * uz) || 1
