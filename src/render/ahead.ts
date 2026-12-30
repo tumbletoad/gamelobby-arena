@@ -9,6 +9,8 @@ import { Scene, type Camera, type Object3D, type WebGPURenderer } from 'three/we
 export async function rehearse(renderer: WebGPURenderer, draw: () => void, progress: (done: number) => void = () => {}, beside = false): Promise<void> {
   const jobs: Promise<void>[] = [], stage = renderer as any, { depth } = stage, row: unknown[] = []
   let done = 0, camera!: Camera
+  // A pass over the whole screen has its corners only while it is drawn. What gets built later still needs them, or it is built once more with the first picture.
+  const corners = new Map<any, unknown>()
   // three.js puts each thing that needs a pipeline into the row of its own call.
   if (beside) stage._createObjectPipeline = function (...what: unknown[]) {
     const { _compilationPromises: own } = this
@@ -18,6 +20,8 @@ export async function rehearse(renderer: WebGPURenderer, draw: () => void, progr
   }
   stage.render = (scene: Object3D, from: Camera) => {
     camera = from
+    const { isQuadMesh, material } = scene as any
+    if (isQuadMesh) corners.set(material, material.vertexNode)
     const target = renderer.getRenderTarget(), filter = renderer.getRenderObjectFunction()
     // three.js compiles for its own `depth` instead of the depth of the target, and leaves out the function that picks objects.
     if (target) stage.depth = target.depthBuffer
@@ -28,12 +32,13 @@ export async function rehearse(renderer: WebGPURenderer, draw: () => void, progr
     }
   }
   try { draw() } finally { delete stage.render; delete stage._createObjectPipeline }
+  for (const [material, node] of corners) material.vertexNode = node
   if (beside) {
     const all = new Scene()
     all.onBeforeRender = () => { stage._compilationPromises.push(...row) }
     jobs.push(renderer.compileAsync(all, camera))
   }
-  await Promise.all(jobs)
+  try { await Promise.all(jobs) } finally { for (const material of corners.keys()) material.vertexNode = null }
 }
 
 /**
