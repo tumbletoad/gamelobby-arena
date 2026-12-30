@@ -29,23 +29,39 @@ test('a predicted peek needs a confirmed line of sight across the corner', () =>
   assert.equal(p.x, s.runners[1].x)
 })
 
-test('a remote Ram cannot jump a metre between pictures', () => {
+test('a Ram against the direction of travel corrects to the displayed time on confirmation', () => {
   for (const [rtt, every] of [[180, 6], [250, 2]]) {
-    let last = 0, peak = 0
+    let last = 0, peak = 0, error = 0, landingError = 0
+    const truth: { x: number; grounded: boolean }[] = []
+    const frames: { at: number; x: number; grounded: boolean }[] = []
     play({ map: course, steps: 850, paths: [{ rtt, every }, { rtt: 50 }],
       input: i => ({ take: ms => ({ ...idle(1), right: i && ms > 4500 ? (ms < 5400 ? 1 : -1) : 0 }) }),
       afterTick(w) {
         if (w.tick === 480) { put(w, 0, 0, 0, 0); put(w, 1, 0, 0, -10) }
         if (w.tick === 720) w.shove({ ...w.runners[0], x: w.runners[1].x - 2, z: -10 }, press(), 1, 0, 0)
+        const { x, grounded } = w.runners[1]
+        truth[w.tick] = { x, grounded }
       },
       picture(i, f, tick) {
         if (i || tick < 680 || tick > 810) return
         const p = f.runners[1]
         if (last) peak = Math.max(peak, Math.abs(p.x - last))
         last = p.x
+        // The snapshot at 720 was sent before afterTick applied the shove.
+        if (f.net.serverTick > 720) frames.push({ at: f.view, x: p.x, grounded: p.grounded })
       },
     })
-    assert.ok(peak > .01 && peak < every * .15, String(peak))
+    for (const { at, x, grounded } of frames) {
+      const n = Math.floor(at), a = truth[n], b = truth[n + 1]
+      const dx = Math.abs(x - a.x - (at - n) * (b.x - a.x))
+      // Until the landing arrives the observer cannot see ground acceleration.
+      if (!grounded && a.grounded) landingError = Math.max(landingError, dx)
+      else error = Math.max(error, dx)
+    }
+    // Bound the error to one torso radius, or a diameter across the landing.
+    assert.ok(frames.length && error < .285, String(error))
+    assert.ok(landingError < .57, String(landingError))
+    assert.ok(peak > .01 && peak < 1.3, String(peak))
   }
 })
 
@@ -146,6 +162,42 @@ test('an own slug and puck wait at the visible body until confirmation without p
     assert.ok(min < -5.3 && min > -6 && held >= 3, String(min))
     assert.equal(confirmed, 1)
   }
+})
+
+test('a slug stays on the body even if it would die on the wall before the next picture', () => {
+  const missing: number[][] = []
+  for (const every of [2, 4, 6]) for (let d = 1; d <= 8; d++) {
+    const b = new LevelBuilder()
+    b.box([-4, 0, -d - 1], [4, 4, -d - .45])
+    const map = { ...course, level: { ...course.level, solids: [course.level.solids[0], ...b.finish(-20).solids] } }
+    let fired = false, impact = false, vanished = false, hits = 0
+    play({ map, steps: 700, paths: [{ rtt: 180, every }, { rtt: 180 }],
+      input: i => ({ take(ms) {
+        if (i || fired || ms <= 5000) return idle(1)
+        fired = true
+        return { ...idle(1), buttons: Button.fire }
+      } }),
+      afterTick(w) {
+        if (w.tick !== 480) return
+        put(w, 0, 0, 0, 0, { tool: Tool.piledriver, toolNext: Tool.piledriver, owned: 31, ammo: [30, 30, 30, 30, 30] })
+        put(w, 1, 0, 0, -d)
+      },
+      picture(i, f) {
+        if (i || !fired) return
+        hits += f.events.filter(e => e.type === 'hit' && e.slot === 1).length
+        if (hits) return
+        const p = f.projectiles[0]
+        if (!p) vanished = true
+        else if (!p.vz) {
+          assert.ok(p.z > -d && p.z < .4 - d)
+          impact = true
+        }
+      },
+    })
+    assert.equal(hits, 1)
+    if (!impact || vanished) missing.push([every, d])
+  }
+  assert.deepEqual(missing, [])
 })
 
 test('spawn and instant restart discard every pose of the previous life', () => {

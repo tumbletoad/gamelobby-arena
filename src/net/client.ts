@@ -226,7 +226,7 @@ export function createClient(options: ClientOptions): Client {
       if (lastRunners && !spawn && (c.buttons & Button.ram)) world.ramView.set(c, lastRunners)
       pending.push(c)
       last = c
-      for (const e of world.run(c)) {
+      for (const e of world.run(c, contacts)) {
         const key = predictionKey(e)
         if (e.slot === slot && key) { predicted.set(key, c.seq); events.push(e) }
       }
@@ -259,7 +259,7 @@ export function createClient(options: ClientOptions): Client {
     if (aim) { self.yaw = aim.yaw; self.pitch = aim.pitch }
     net.error = Math.hypot(correction.x, correction.y, correction.z)
     self.x += correction.x; self.y += correction.y; self.z += correction.z
-    const runners = playback(self, view, history, s, space, spawn ? undefined : lastRunners, elapsed / 1000)
+    const runners = playback(self, view, history, s, space)
     contacts.draw(s, self, picture.projectiles, runners, space)
     lastRunners = runners
     for (const p of picture.projectiles) if (p.stuck >= 0) {

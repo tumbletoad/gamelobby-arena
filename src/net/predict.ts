@@ -1,11 +1,18 @@
-import type { Command, GameEvent, Runner } from '../sim/types.ts'
+import type { Command, GameEvent, Projectile, Runner } from '../sim/types.ts'
 import type { Snapshot } from './snapshot.ts'
 import type { VisibleRunner } from './client.ts'
 import { copyRunner, createRunner, idle } from '../sim/runner.ts'
 import { World } from '../sim/world.ts'
 import { kinds } from './events.ts'
+import type { Contacts } from './contacts.ts'
 import type { MapSim } from '../map/contract.ts'
 import type { Settings } from 'gamelobby-sdk'
+
+// One command can throw a charge and fire nine fragments. Keep one handle
+// for each through prediction, contact and authoritative confirmation.
+function handle(p: Projectile) {
+  return -(1 + p.seq * 64 + kinds.indexOf(p.kind) * 10 + p.index)
+}
 
 /** One active runner. The same movement, hands, pickup, blast and flight paths run
  * here as on the host. Map decisions, respawns and other players' damage wait. */
@@ -15,6 +22,7 @@ export class Prediction extends World {
   private current!: Snapshot
   private readonly settings: Settings
   private preview?: Prediction
+  private contacts?: Contacts
   readonly ramView = new WeakMap<Command, readonly VisibleRunner[]>()
 
   constructor(map: MapSim, teams: number[], settings: Settings, slot: number) {
@@ -74,7 +82,17 @@ export class Prediction extends World {
     this.projectiles = s.projectiles.map(p => ({ ...p, id: -p.id }))
   }
 
-  run(c: Command) {
+  protected override strikes(p: Projectile, x: number, y: number, z: number) {
+    // Capture the segment before a wall can remove or bounce the projectile.
+    // This is a visual trace only. The simulated flight is never interrupted.
+    if (this.contacts && p.owner === this.self.slot && p.seq >= 0 && p.kind !== 'charge') {
+      this.contacts.step(p, handle(p), x, y, z)
+    }
+    return super.strikes(p, x, y, z)
+  }
+
+  run(c: Command, contacts?: Contacts) {
+    this.contacts = contacts
     this.commands[this.self.slot] = c
     this.step(this.commands)
     return this.events
@@ -120,9 +138,7 @@ export class Prediction extends World {
       branch.rules.machine(tick, branch.space.machine)
     }
     for (const p of projectiles) {
-      // One command can throw a charge and fire nine fragments. Keep the same
-      // sound/visual handle when a predicted launch gets its authoritative ID.
-      p.id = p.owner === self.slot && p.seq >= 0 ? -(1 + p.seq * 64 + kinds.indexOf(p.kind) * 10 + p.index) : -p.id
+      p.id = p.owner === self.slot && p.seq >= 0 ? handle(p) : -p.id
     }
     return { self, projectiles, items, tick, space: branch.space, machine: branch.space.machine }
   }

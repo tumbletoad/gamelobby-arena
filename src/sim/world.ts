@@ -517,7 +517,7 @@ export class World implements Outside {
   }
 
   /** Looks for a runner on the path of this step. */
-  private strikes(p: Projectile, x: number, y: number, z: number): boolean {
+  protected strikes(p: Projectile, x: number, y: number, z: number): boolean {
     if (p.kind === 'rivet' && p.bounces) return false
     const owner = this.runners[p.owner]
     const dx = p.x - x, dy = p.y - y, dz = p.z - z

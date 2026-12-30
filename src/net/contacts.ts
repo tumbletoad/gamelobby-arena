@@ -17,39 +17,55 @@ function confirmed(s: Snapshot, p: Projectile) {
 /** Presentation only. Keep the unimpeded path for a denial and hold the
  * picture at first contact until the host reaches that projectile age. */
 export class Contacts {
-  private prior: Projectile[] = []
+  private prior = new Map<number, Projectile>()
+  private readonly steps: { p: Projectile; x: number; y: number; z: number }[] = []
   private readonly held = new Map<number, Projectile>()
   private readonly meeting = { t: 0, head: false }
 
   clear() {
-    this.prior = []
+    this.prior.clear()
+    this.steps.length = 0
     this.held.clear()
+  }
+
+  step(p: Projectile, id: number, x: number, y: number, z: number) {
+    if (!this.held.has(id)) this.steps.push({ p: { ...p, id }, x, y, z })
   }
 
   draw(s: Snapshot, self: Runner, shots: Projectile[], runners: VisibleRunner[], space: Space) {
     for (const [id, stop] of this.held) if (confirmed(s, stop)) this.held.delete(id)
-    const paths: Projectile[] = []
-    for (const p of shots) {
-      if (p.owner !== self.slot || p.seq < 0 || p.stuck !== -1 || p.kind === 'charge') continue
-      paths.push(p)
-      if (this.held.has(p.id)) continue
-      const old = this.prior.find(q => q.id === p.id)
-      // A low frame rate can put the first picture several steps past launch.
-      const dt = p.age * DT
-      const x = old?.x ?? p.x - p.vx * dt, y = old?.y ?? p.y - p.vy * dt, z = old?.z ?? p.z - p.vz * dt
+    const trace = (p: Projectile, x: number, y: number, z: number, startAge: number) => {
+      if (this.held.has(p.id)) return
       const dx = p.x - x, dy = p.y - y, dz = p.z - z
+      if (!dx && !dy && !dz) return
       let nearest = 2
       for (const r of runners) {
         if (!r.alive || r.slot === self.slot || s.runners[r.slot].safeLeft || (self.team >= 0 && r.team === self.team)) continue
         if (!meetRunner(x, y, z, dx, dy, dz, r.x, r.y, r.z, r.low, flight[p.kind].radius, this.meeting)) continue
-        if (old && this.meeting.t === 0) continue
+        if (startAge && this.meeting.t === 0) continue
         if (!space.sees(self.x, self.y + self.eye, self.z, r.x, r.y + r.eye * .7, r.z)) continue
         nearest = Math.min(nearest, this.meeting.t)
       }
-      if (nearest > 1) continue
-      const age = Math.ceil((old?.age ?? 0) * (1 - nearest) + p.age * nearest)
+      if (nearest > 1) return
+      const age = Math.ceil(startAge + (p.age - startAge) * nearest)
       const stop = { ...p, age, x: x + dx * nearest, y: y + dy * nearest, z: z + dz * nearest, vx: 0, vy: 0, vz: 0 }
       if (!confirmed(s, stop)) this.held.set(p.id, stop)
+    }
+
+    // Only new whole steps were recorded. Replaying a command must not
+    // test its old path against today's bodies. Finish with the partial step.
+    for (const { p, x, y, z } of this.steps) {
+      trace(p, x, y, z, p.age - 1)
+      this.prior.set(p.id, p)
+    }
+    this.steps.length = 0
+    const paths = new Map<number, Projectile>()
+    for (const p of shots) {
+      if (p.owner !== self.slot || p.seq < 0 || p.stuck !== -1 || p.kind === 'charge') continue
+      paths.set(p.id, p)
+      const old = this.prior.get(p.id)
+      const dt = p.age * DT
+      trace(p, old?.x ?? p.x - p.vx * dt, old?.y ?? p.y - p.vy * dt, old?.z ?? p.z - p.vz * dt, old?.age ?? 0)
     }
     this.prior = paths
     for (const stop of this.held.values()) {
