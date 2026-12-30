@@ -42,7 +42,7 @@ export async function play(session: GameSession, map: MapPackage): Promise<void>
     trace: (a, b) => frame !== null && frame.space.ray(line, a.x, a.y, a.z, b.x, b.y, b.z, Blocks.sight).t < 1,
   })
   const engine = await timed('engine', createEngine(canvas, {
-    load: path => session.asset('core', path), quality: preferences.quality, onlost: () => session.failed(),
+    load: path => session.asset('core', path), map: path => session.asset('map', path), quality: preferences.quality, onlost: () => session.failed(),
   }))
   const resize = () => engine.resize(innerWidth, innerHeight, devicePixelRatio)
   resize()

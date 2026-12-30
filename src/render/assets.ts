@@ -20,7 +20,7 @@ export class Assets {
   anisotropy = 8
   /** Textures of 1024 pixels and more leave out this many of their largest pictures. Counts for what is read from now on. */
   skip = 0
-  /** Reads a file of the core package. */
+  /** Reads a file of the core package. The library of surfaces travels with the map, so its files come from there. */
   readonly load: Load
   private textures!: KTX2Loader
   /** Rejects when the decoder of textures does not work. Without it everybody would wait for its answer forever. */
@@ -31,8 +31,8 @@ export class Assets {
   private readonly models = new Map<string, Promise<Model>>()
   private readonly urls: string[] = []
 
-  constructor(load: Load) {
-    this.load = load
+  constructor(core: Load, map = core) {
+    this.load = path => (path.startsWith('surfaces/') ? map : core)(path)
     this.broken = new Promise((_, fail) => { this.fail = fail })
     this.broken.catch(() => clearInterval(this.watch))
   }
@@ -105,14 +105,14 @@ export class Assets {
     return texture
   }
 
-  /** A texture of the core package. Asking twice gives the same one. */
+  /** A texture. Asking twice gives the same one. */
   shared(path: string, use: TextureUse): Promise<Texture> {
     let texture = this.cache.get(path)
     if (!texture) this.cache.set(path, texture = timed('texture ' + path, this.load(path).then(file => this.texture(file, use))).catch(error => { throw new Error(`The texture ${path} could not be read. ${error?.message ?? error}`) }))
     return texture
   }
 
-  /** A JSON file of the core package. */
+  /** A JSON file. */
   async data<T>(path: string): Promise<T> { return JSON.parse(new TextDecoder().decode(await this.load(path))) as T }
 
   dispose(): void {

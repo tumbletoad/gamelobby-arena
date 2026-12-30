@@ -1,0 +1,27 @@
+{
+  "name": "Heliostat",
+  "description": "A solar furnace in the high desert. Stand alone in the moving shaft of sunlight to score, or bring down whoever does.",
+  "teams": 0,
+  "players": [1, 8],
+  "settings": [
+    {
+      "id": "target",
+      "label": "Points to win",
+      "kind": "number",
+      "default": 60,
+      "min": 20,
+      "max": 120,
+      "step": 10
+    },
+    {
+      "id": "minutes",
+      "label": "Time limit",
+      "kind": "number",
+      "default": 8,
+      "min": 4,
+      "max": 20,
+      "step": 1,
+      "unit": "min"
+    }
+  ]
+}

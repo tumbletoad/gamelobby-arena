@@ -8,10 +8,10 @@ A fast arena shooter for 1 to 8 friends in [GameLobby](https://github.com/tumble
 
 A map is a complete way to play. It brings its place, its machine and its own way to win.
 
-| Map | Players | In one sentence |
+| Map | Players | The idea |
 |---|---|---|
-| **Sluice** | Two teams | The water level is the score. Ram the pumps, drown their chamber and use what the water uncovers. |
-| **Heliostat** | Everyone alone | Stand alone in the moving shaft of sunlight to score, or bring down whoever does. |
+| [Sluice](maps/sluice) | Two teams | A tidal lock with a pump hall between two chambers. Ram the pumps open for your side and flood the other one. The rising water changes the routes. Two floods win. |
+| [Heliostat](maps/heliostat) | Free for all | A solar furnace in the high desert. Stand alone in the moving shaft of sunlight to score, or bring down whoever does. |
 
 ## Controls
 

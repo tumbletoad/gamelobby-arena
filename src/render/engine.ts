@@ -30,6 +30,8 @@ export type { Quality, QualityLevel, QualitySettings } from './quality.ts'
 export interface EngineOptions {
   /** Reads a file of the core package. */
   load: Load
+  /** Reads a file of the map, which brings the surfaces it uses in `surfaces/`. Without it they come from `load`. */
+  map?: Load
   /** `auto` starts with a guess from the card and the size, and corrects it in calm moments. */
   quality?: Quality
   backend?: 'auto' | 'webgpu' | 'webgl2'
@@ -154,7 +156,7 @@ class Renderer implements Engine {
   constructor(canvas: HTMLCanvasElement, options: EngineOptions) {
     this.canvas = canvas
     this.options = options
-    this.assets = new Assets(options.load)
+    this.assets = new Assets(options.load, options.map)
     this.materials = new Materials(this.light, this.assets)
     this.first.name = 'First person'
     this.still.name = 'Still'

@@ -1,0 +1,48 @@
+{
+  "name": "Sluice",
+  "description": "A tidal lock with a pump hall between two chambers. Ram the pumps open for your side and flood the other one. The rising water changes the routes. Two floods win.",
+  "teams": 2,
+  "players": [1, 8],
+  "settings": [
+    {
+      "id": "floods",
+      "label": "Floods to win",
+      "description": "With 2 a match lasts about 8 minutes.",
+      "kind": "number",
+      "default": 2,
+      "min": 1,
+      "max": 3,
+      "step": 1
+    },
+    {
+      "id": "minutes",
+      "label": "Time limit",
+      "kind": "number",
+      "default": 15,
+      "min": 5,
+      "max": 30,
+      "step": 1,
+      "unit": "min"
+    },
+    {
+      "id": "flow",
+      "label": "Water flow",
+      "kind": "choice",
+      "default": "normal",
+      "options": [
+        {
+          "value": "slow",
+          "label": "Slow"
+        },
+        {
+          "value": "normal",
+          "label": "Normal"
+        },
+        {
+          "value": "fast",
+          "label": "Fast"
+        }
+      ]
+    }
+  ]
+}
