@@ -1,0 +1,256 @@
+// Everything between the scene and the screen, in the order in which it happens.
+import {
+  DepthTexture, FloatType, Group, HalfFloatType, LinearFilter, NearestFilter, RenderTarget, Scene, type MRTNode,
+  type Object3D, type PerspectiveCamera, type WebGPURenderer
+} from 'three/webgpu'
+import { float, Fn, If, screenCoordinate, texture, uniform, uv, vec3, vec4 } from 'three/tsl'
+import type { Light } from '../light/rig.ts'
+import { decalLayers, DECALS, layers, markLayers } from '../material/lit.ts'
+import type { QualitySettings } from '../quality.ts'
+import type { Scalar, Vec2, Vec4 } from '../tsl.ts'
+import { Bloom } from './bloom.ts'
+import { Composite } from './composite.ts'
+import { Corners } from './corners.ts'
+import { FIRST, Lens } from './lens.ts'
+import { Mirror } from './mirror.ts'
+import { motion } from './motion.ts'
+import { Output, type Curve } from './output.ts'
+import { Pass } from './pass.ts'
+import { Temporal } from './temporal.ts'
+
+/** One drawing of a scene. */
+interface Step {
+  name: string
+  scene: Scene
+  camera: PerspectiveCamera
+  target: RenderTarget
+  layers: MRTNode | null
+  kind: 'solid' | 'clear'
+  layer: number
+  /** Starts with an empty target. */
+  first?: boolean
+  needed(): boolean
+}
+
+export class Frame {
+  readonly scene = named(new Scene(), 'World')
+  readonly firstScene = named(new Scene(), 'First person')
+  readonly marks = named(new Group(), 'Marks')
+  readonly late = named(new Group(), 'Late')
+  readonly lens: Lens
+  private readonly marksScene = named(new Scene(), 'Marks')
+  private readonly lateScene = named(new Scene(), 'Late')
+  /** Direct light, ambient light, and direction with movement. */
+  private readonly world = new RenderTarget(1, 1, { count: 3, type: HalfFloatType, depthTexture: new DepthTexture(1, 1, FloatType), minFilter: NearestFilter, magFilter: NearestFilter })
+  /**
+   * The lit picture, with the depth of the world for transparent things. Two targets may share a depth texture, which knows its owner,
+   * but never a colour texture. After a new size three.js would make that one again for each of them, and the first would keep the old one.
+   */
+  private readonly picture = new RenderTarget(1, 1, { type: HalfFloatType, depthTexture: this.world.depthTexture!, minFilter: NearestFilter, magFilter: NearestFilter })
+  private readonly finished = new RenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter })
+  private readonly corners: Corners
+  private readonly mirror: Mirror
+  private readonly composite: Composite
+  private readonly temporal: Temporal
+  private readonly bloom = new Bloom()
+  private readonly output: Output
+  private readonly copySource
+  private readonly copy: Pass
+  /** Part of the way between two frames that smears, 0 to 1. */
+  readonly blur = uniform(0)
+  private readonly steps: Record<'world' | 'decals' | 'first' | 'marks' | 'glass' | 'firstGlass' | 'late', Step>
+  private readonly light: Light
+  private readonly camera: PerspectiveCamera
+  /** Counts milliseconds of one part when the stage measures. */
+  measure: (part: string, draw: () => void) => void = (_, draw) => draw()
+
+  constructor(light: Light, camera: PerspectiveCamera, firstCamera: PerspectiveCamera, first: Object3D, curve?: Curve) {
+    this.light = light
+    this.camera = camera
+    const { world } = this
+    const [direct, ambient, velocity] = world.textures as [any, any, any]
+    direct.name = 'output'
+    ambient.name = 'ambient'
+    velocity.name = 'velocity'
+    world.depthTexture!.name = 'Depth'
+    this.picture.texture.name = 'Picture'
+    this.finished.texture.name = 'Finished'
+
+    this.lens = new Lens(world.depthTexture!, this.finished.texture, this.picture.texture)
+    this.corners = new Corners(this.lens, velocity, light.shadow)
+    this.mirror = new Mirror(this.lens, direct, ambient, velocity, light)
+    this.composite = new Composite(this.lens, direct, ambient, this.corners, this.mirror, light.air)
+    this.temporal = new Temporal(this.lens, this.picture.texture, velocity)
+    this.output = new Output(curve)
+    this.copySource = texture(this.finished.texture)
+    this.copy = new Pass('Copy', smear(this.lens, this.copySource, texture(velocity), this.blur as unknown as Scalar))
+
+    this.marksScene.add(this.marks)
+    this.lateScene.add(this.late)
+    this.firstScene.add(first)
+    for (const scene of [this.scene, this.firstScene, this.marksScene, this.lateScene]) scene.matrixWorldAutoUpdate = false
+    const { scene, firstScene, marksScene, lateScene, picture, finished } = this
+    const held = () => first.visible && first.children.length > 0, always = () => true
+    this.steps = {
+      world: { name: 'world', scene, camera, target: world, layers, kind: 'solid', layer: 0, first: true, needed: always },
+      decals: { name: 'decals', scene, camera, target: world, layers: decalLayers, kind: 'clear', layer: DECALS, needed: () => this.has.decals },
+      first: { name: 'first person', scene: firstScene, camera: firstCamera, target: world, layers, kind: 'solid', layer: 0, needed: held },
+      marks: { name: 'marks', scene: marksScene, camera, target: world, layers: markLayers, kind: 'clear', layer: 0, needed: () => shown(this.marks) },
+      glass: { name: 'glass', scene, camera, target: picture, layers: null, kind: 'clear', layer: 0, needed: () => this.clear.some(visible) },
+      firstGlass: { name: 'first person glass', scene: firstScene, camera: firstCamera, target: picture, layers: null, kind: 'clear', layer: 0, needed: () => held() && this.firstClear.some(visible) },
+      late: { name: 'late', scene: lateScene, camera, target: finished, layers: null, kind: 'clear', layer: 0, needed: () => shown(this.late) }
+    }
+  }
+  private readonly has = { decals: false }
+  private clear: Object3D[] = []
+  private firstClear: Object3D[] = []
+  /** Those that show the world behind them bent, such as water. */
+  private bending: Object3D[] = []
+
+  /** `drawn` is the size of the world, `full` that of the finished picture. */
+  resize(renderer: WebGPURenderer, drawn: { width: number; height: number }, full: { width: number; height: number }): void {
+    const { width, height } = drawn
+    for (const target of [this.world, this.picture]) target.setSize(width, height)
+    this.lens.resize(width, height)
+    this.corners.resize(width, height)
+    this.mirror.resize(width, height)
+    this.finished.setSize(full.width, full.height)
+    this.temporal.resize(full.width, full.height)
+    this.bloom.resize(full.width, full.height)
+    // Before its first use three.js clears the depth of a target. That has to happen before the world is drawn into it.
+    renderer.setRenderTarget(this.picture)
+    renderer.clear()
+    renderer.setRenderTarget(null)
+  }
+
+  /** Looks up what kinds of things there are. */
+  look(): void {
+    const clear = (root: Object3D) => {
+      const found: Object3D[] = []
+      root.traverse(object => {
+        const material = (object as any).material
+        if (material && [material].flat().some(part => part.transparent) && !object.layers.isEnabled(DECALS)) found.push(object)
+      })
+      return found
+    }
+    this.clear = clear(this.scene)
+    this.firstClear = clear(this.firstScene)
+    this.bending = this.clear.filter(object => [(object as any).material].flat().some(part => part.looksThrough))
+    this.has.decals = false
+    this.scene.traverse(object => { if (object.layers.isEnabled(DECALS)) this.has.decals = true })
+  }
+  /** Every pass of a frame. The smoothing has one for each half of its history. */
+  rehearse(renderer: WebGPURenderer, settings: QualitySettings): void {
+    this.draw(renderer, settings, 0, 0)
+    this.temporal.draw(renderer)
+  }
+
+  draw(renderer: WebGPURenderer, settings: QualitySettings, frame: number, sharpen: number): void {
+    const { lens, steps, measure, light } = this
+    const detailed = settings.occlusion[0] > 0 || settings.shafts > 0
+    lens.align(true)
+    measure('world', () => { for (const step of [steps.world, steps.decals, steps.first]) this.run(renderer, step); lens.measure(renderer); this.run(renderer, steps.marks) })
+    if (detailed) {
+      this.corners.set(settings.occlusion, settings.shafts)
+      measure('corners', () => this.corners.draw(renderer, frame))
+    }
+    if (settings.mirror) measure('mirror', () => this.mirror.draw(renderer, settings.mirror, frame))
+    measure('composite', () => this.composite.draw(renderer, this.picture, detailed, settings.mirror > 0))
+    const bends = settings.refraction && this.bending.some(visible)
+    lens.clear.value = bends ? 1 : 0
+    if (bends) measure('through', () => lens.keep(renderer))
+    measure('glass', () => { this.run(renderer, steps.glass); this.run(renderer, steps.firstGlass) })
+    let done!: RenderTarget
+    measure('temporal', () => { done = this.temporal.draw(renderer) })
+    if (steps.late.needed() || this.blur.value > 0) {
+      const before = done
+      measure('late', () => {
+        // The finished picture stays as it is for the next frame. Late effects are drawn on a copy.
+        this.copySource.value = lens.picture = before.texture
+        lens.align(false)
+        this.copy.draw(renderer, this.finished)
+        this.straight(true)
+        this.run(renderer, steps.late)
+        this.straight(false)
+      })
+      done = this.finished
+    }
+    if (settings.bloom) measure('bloom', () => this.bloom.draw(renderer, done.texture))
+    this.output.set(light.picture)
+    measure('output', () => this.output.draw(renderer, done.texture, settings.bloom ? this.bloom.texture : null, sharpen))
+  }
+  forget(): void { this.temporal.forget() }
+  /** Resolves when the card has finished everything before it. */
+  async readPixel(renderer: WebGPURenderer): Promise<void> { await renderer.readRenderTargetPixelsAsync(this.picture, 0, 0, 1, 1) }
+
+  /** Takes the sub-pixel shift out of the camera and puts it back. */
+  private straight(on: boolean): void {
+    const { elements } = this.camera.projectionMatrix, { jitter, size } = this.lens, sign = on ? 1 : -1
+    elements[8]! += sign * 2 * jitter.value.x * size.value.z
+    elements[9]! -= sign * 2 * jitter.value.y * size.value.w
+  }
+  /** Shifts a camera by a part of a pixel, for `frame`. */
+  shake(frame: number, on: boolean, ...cameras: PerspectiveCamera[]): void {
+    const { jitter, size } = this.lens
+    if (on) this.lens.shift(frame, Math.min(32, Math.max(8, Math.round(8 * (this.finished.width / size.value.x) ** 2))))
+    else jitter.value.set(0, 0)
+    for (const camera of cameras) {
+      camera.projectionMatrix.elements[8]! -= 2 * jitter.value.x * size.value.z
+      camera.projectionMatrix.elements[9]! += 2 * jitter.value.y * size.value.w
+      camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
+    }
+  }
+
+  private run(renderer: WebGPURenderer, step: Step): void {
+    if (!step.needed()) return
+    this.enter(renderer, step)
+    renderer.render(step.scene, step.camera)
+    this.leave(renderer)
+  }
+  private enter(renderer: WebGPURenderer, step: Step): void {
+    renderer.setRenderTarget(step.target)
+    renderer.setMRT(step.layers)
+    renderer.opaque = step.kind === 'solid'
+    renderer.transparent = step.kind === 'clear'
+    renderer.autoClear = step.first ?? false
+    step.camera.layers.set(step.layer)
+    motion.use(step.camera === this.camera ? motion.world : motion.first)
+  }
+  private leave(renderer: WebGPURenderer): void {
+    renderer.setMRT(null)
+    renderer.setRenderTarget(null)
+    renderer.opaque = renderer.transparent = renderer.autoClear = true
+  }
+
+  dispose(): void {
+    for (const part of [this.world, this.picture, this.lens, this.finished, this.corners, this.mirror, this.composite, this.temporal, this.bloom, this.output, this.copy]) part.dispose()
+  }
+}
+
+/** Copies the picture, smeared along its movement when `amount` says so. The tool in the hands stays sharp. */
+function smear(lens: Lens, picture: any, movement: any, amount: Scalar): Vec4 {
+  return Fn(() => {
+    const at = uv() as unknown as Vec2, color = picture.sample(at).level(float(0)).rgb.toVar()
+    If(amount.greaterThan(0), () => {
+      const way = movement.sample(at).level(float(0)).zw.mul(amount).toConst(), length = way.length().max(1e-6).toConst()
+      const step = way.mul(length.min(0.035).div(length)).div(9).toConst()
+      const shake = screenCoordinate.x.mul(0.06711056).add(screenCoordinate.y.mul(0.00583715)).fract().mul(52.9829189).fract().sub(0.5).toConst()
+      const sum = vec3(0).toVar(), total = float(0).toVar()
+      If(lens.distance(at).greaterThan(FIRST), () => {
+        for (let i = -4; i <= 4; i++) {
+          const other = at.add(step.mul(shake.add(i)) as Vec2).toConst(), share = lens.distance(other).greaterThan(FIRST).select(float(1), float(0)).toConst()
+          sum.addAssign(picture.sample(other).level(float(0)).rgb.mul(share))
+          total.addAssign(share)
+        }
+        color.assign(sum.div(total.max(1)))
+      })
+    })
+    return vec4(color, 1)
+  })() as unknown as Vec4
+}
+const named = <T extends Object3D>(object: T, name: string): T => { object.name = name; return object }
+const shown = (group: Group) => group.visible && group.children.some(child => child.visible)
+function visible(object: Object3D): boolean {
+  for (let at: Object3D | null = object; at; at = at.parent) if (!at.visible) return false
+  return true
+}

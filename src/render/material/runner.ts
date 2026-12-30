@@ -1,0 +1,70 @@
+// The look that all runners share. The art brings the maps. The state of each runner comes from its meshes, so all of them use one material.
+import { Color, Vector3, type Object3D, type Texture } from 'three/webgpu'
+import { float, mix, normalView, normalWorld, positionViewDirection, positionWorld, texture, uniform, uv, vec3 } from 'three/tsl'
+import type { Light } from '../light/rig.ts'
+import { noise, rgb, type Scalar, type Vec3 } from '../tsl.ts'
+import { LitMaterial } from './lit.ts'
+
+/** Put it on a mesh or on any object above it as `userData.runner`, and change its fields at any time. */
+export interface RunnerState {
+  color: Color
+  /** Strength of the coloured edge light. 1 is normal, 0 for the dead. */
+  edge: number
+  /** Shield from 0 to 1. */
+  shield: number
+  /** The last hit on the shield: place in the world, seconds since then, strength from 0 to 1. */
+  hit: Vector3
+  hitAge: number
+  hitPower: number
+}
+export const runnerState = (color: Color): RunnerState => ({ color, edge: 1, shield: 1, hit: new Vector3(), hitAge: 10, hitPower: 0 })
+
+export interface RunnerMaps {
+  map?: Texture | null
+  normalMap?: Texture | null
+  /** Occlusion, roughness, metalness. */
+  orm?: Texture | null
+  /** Red takes the colour of the runner, green glows with it. Without a mask the whole surface keeps the colours of `map`. */
+  mask?: Texture | null
+}
+const nobody = runnerState(new Color('#8a8f92'))
+function stateOf(object: Object3D | null): RunnerState {
+  for (let at = object; at; at = at.parent) if (at.userData.runner) return at.userData.runner as RunnerState
+  return nobody
+}
+const perRunner = <T>(start: T, read: (state: RunnerState, self: any) => void) => (uniform(start as any) as any).onObjectUpdate(({ object }: any, self: any) => read(stateOf(object), self)) as any
+
+const color = rgb(perRunner(new Color(), (state, self) => { self.value.copy(state.color) }))
+const edge = perRunner(1, (state, self) => { self.value = state.edge }) as Scalar
+const shield = perRunner(1, (state, self) => { self.value = state.shield }) as Scalar
+const hit = perRunner(new Vector3(), (state, self) => { self.value.copy(state.hit) }) as Vec3
+const hitAge = perRunner(10, (state, self) => { self.value = state.hitAge }) as Scalar
+const hitPower = perRunner(0, (state, self) => { self.value = state.hitPower }) as Scalar
+
+export class RunnerMaterial extends LitMaterial {
+  constructor(rig: Light, { map = null, normalMap = null, orm = null, mask = null }: RunnerMaps) {
+    super(rig)
+    this.name = 'runner'
+    this.map = map
+    this.normalMap = normalMap
+    this.roughnessMap = this.metalnessMap = this.aoMap = orm
+    this.roughness = orm ? 1 : 0.6
+    this.metalness = orm ? 1 : 0
+    const parts = mask ? texture(mask, uv()) : vec3(0, 0, 0)
+    const base = map ? (texture(map, uv()) as any).rgb as Vec3 : vec3(0.32)
+    this.colorNode = mix(base, base.mul(color).mul(2), (parts as any).x) as any
+
+    // The edge light is brightest from above and never on the side that faces the eye. It lifts a runner off any background.
+    const facing = normalView.dot(positionViewDirection).clamp(0, 1).toConst()
+    const rim = facing.oneMinus().pow(3.2).mul(normalWorld.y.mul(0.35).add(0.75)).mul(edge)
+    // A hit runs over the shield as a ring, from the place where it landed.
+    const distance = positionWorld.sub(hit).length().toConst()
+    const front = hitAge.mul(4.2).toConst(), ring = distance.sub(front).div(hitAge.mul(0.5).add(0.09)).pow(2).negate().exp()
+    const grain = noise(positionWorld.mul(38)).mul(0.7).add(0.55)
+    const flare = distance.mul(-7).exp().mul(hitAge.mul(-14).exp()).mul(2.2)
+    const answer = ring.mul(grain).add(flare).mul(hitAge.mul(3.4).oneMinus().max(0)).mul(hitPower).toConst()
+    const pale = mix(color, vec3(1), 0.45)
+    this.emissiveNode = color.mul(rim.mul(1.5)).add(pale.mul(answer.mul(2.6).add(facing.oneMinus().pow(2).mul(answer).mul(3)))).add(color.mul((parts as any).y).mul(shield.mul(1.6).add(0.25))) as any
+    this.urgencyNode = float(0.8)
+  }
+}
