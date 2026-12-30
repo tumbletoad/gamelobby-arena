@@ -1,5 +1,5 @@
 // Bundled only by check.mjs, injected into a network-free sandbox.
-import { createAudio, createHearing } from '../../src/audio/index.ts'
+import { createAudio, createHearing, silent } from '../../src/audio/index.ts'
 
 const rate = 48000
 const origin = { x: 0, y: 1.6, z: 0 }
@@ -112,15 +112,43 @@ export async function unlockProbe() {
     for (let i = 0; i < 80 && context.state !== 'running'; i++) {
       await new Promise(resolve => setTimeout(resolve, 25))
     }
-    window.latency = {
+    const latency = {
       state: context.state, sampleRate: context.sampleRate, baseLatency: context.baseLatency,
       outputLatency: context.outputLatency, secure: isSecureContext, worklet: !!context.audioWorklet,
       origin: self.origin,
     }
     audio.dispose()
+    latency.callerRetained = context.state === 'running'
     await context.close()
     button.remove()
+    window.latency = latency
   }
+}
+
+// Exercise the live constructor in a muted frame with no sources. Closing
+// twice must be harmless, even after a rejected bank closes the device.
+export async function ownership() {
+  const close = AudioContext.prototype.close, closing = []
+  AudioContext.prototype.close = function () {
+    const done = close.call(this)
+    closing.push(done)
+    return done
+  }
+  try {
+    const ok = createAudio(async () => new TextEncoder().encode('{}').buffer, { volume: 0 })
+    await ok.ready
+    ok.dispose()
+    ok.dispose()
+    await Promise.all(closing)
+    const disposed = closing.length
+    const failure = Error('missing bank')
+    const bad = createAudio(async () => { throw failure }, { volume: 0 })
+    const rejected = await bad.ready.then(() => false, reason => reason === failure)
+    const released = closing.length - disposed
+    bad.dispose()
+    await Promise.all(closing)
+    return { audible: ok !== silent && bad !== silent, disposed, rejected, released, total: closing.length }
+  } finally { AudioContext.prototype.close = close }
 }
 
 function silence(context, id) {

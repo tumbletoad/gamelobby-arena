@@ -208,7 +208,7 @@ export function chart({ panels, fight, title }) {
       : fight ? [0, 1000, 2000, 3000, 4000, 5000, 6000] : [0, 50, 150, 300]
     for (const ms of ticks) {
       const at = x + Math.round(ms * width / (seconds ? seconds * 1000 : fight ? 6400 : 340))
-      ctx.fillText(seconds ? ms / 1000 + ' s' : ms + ' ms', at, y + height + 15)
+      ctx.fillText(seconds ? Math.round(ms) / 1000 + ' s' : ms + ' ms', at, y + height + 15)
       ctx.fillStyle = '#ffffff31'
       ctx.fillRect(at, y, 1, height)
       ctx.fillStyle = '#abc1d5'

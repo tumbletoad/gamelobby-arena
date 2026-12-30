@@ -96,7 +96,10 @@ for (const [name, engine] of Object.entries(engines)) {
       await side.waitForFunction(() => window.latency)
       const latency = await side.evaluate(() => window.latency)
       assert.equal(latency.state, 'running', JSON.stringify(latency))
+      assert.equal(latency.callerRetained, true)
       assert.equal(latency.origin, 'null')
+      const ownership = await side.evaluate(() => drill.ownership())
+      assert.deepEqual(ownership, { audible: true, disposed: 1, rejected: true, released: 1, total: 2 })
       const host = side === sides[0]
       console.log(name, side.name(), 'unlocked')
       const probes = []
@@ -114,7 +117,7 @@ for (const [name, engine] of Object.entries(engines)) {
       assert.deepEqual([handoff.first, handoff.reveal, handoff.stride], [1, 1, 2])
       assert.equal(handoff.simultaneous, 3)
       assert.ok(handoff.energy[1] > handoff.energy[0])
-      report.sides.push({ host, latency, probes, handoff })
+      report.sides.push({ host, latency, ownership, probes, handoff })
     }
     writeFileSync(output + '/' + name + '.json', JSON.stringify(report, null, 2))
     console.log(name, report.browser, 'both seats passed, 40 renders')

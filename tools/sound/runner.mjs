@@ -248,7 +248,7 @@ export function signals(add) {
     const end = ['won', 'lostRound', 'draw'].includes(name)
     add(name, 'score', end ? 1 : 4, end ? 2.57 : .88, -18, ({ air, strike, mode }) => {
       pattern.forEach((f, i) => {
-        const t = i * (end ? .215 : .126)
+        const t = name === 'won' ? [0, .142, .298, .533][i] : i * (end ? .215 : .126)
         air(t, .62, 2130, 1.52, .026)
         strike(t, .74, f, end ? .31 : .094, [1, 2.012, 2.74, 4.52])
         if (end) {
@@ -256,6 +256,14 @@ export function signals(add) {
           air(t, .53, 146, 1.23, .153)
         }
       })
+      if (name === 'won') {
+        // A second reed opens above the gate before the first blow dies.
+        // Keep the last casting singing through the pressure release.
+        air(.067, .41, 723, 3.2, .15, .043)
+        mode(.079, .51, 445, .29, .029, -.055, .061, .003)
+        mode(.163, .43, 1112, .24, .038, -.027, .043, .002)
+        for (const f of [667, 891, 1334]) mode(.55, .28, f, .35, .065, -.011, .062, .002)
+      }
     })
   }
 }

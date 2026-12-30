@@ -66,6 +66,8 @@ export interface HudOptions {
   colors: readonly string[]
   teamNames: readonly string[]
   preferences: Preferences
+  /** False where the browser cannot play any. */
+  sound: boolean
 }
 
 export interface Readout { fps: number; gpu: number; backend: string }
@@ -117,6 +119,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   const promptBox = element(hud, 'prompt hidden'), promptKey = text(element(promptBox, '', 'kbd')), promptText = text(element(promptBox, '', 'span'))
   const showPrompt = toggle(promptBox, 'hidden'), promptReady = toggle(promptBox, 'ready')
   const grab = element(hud, 'grab'), grabText = text(element(grab, '', 'b')), grabMore = text(element(grab, '', 'span'))
+  if (!options.sound) element(grab, '', 'small').textContent = 'This browser plays no sound'
   const showGrab = toggle(grab, 'hidden')
   const death = element(hud, 'death hidden')
   const deathWho = element(death, '', 'span'), deathName = element(death, '', 'b'), deathHow = element(death, '', 'span')

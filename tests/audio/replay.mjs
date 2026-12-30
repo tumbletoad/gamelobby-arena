@@ -19,18 +19,21 @@ const load = name => async path => paths[name + '/' + path]
 // Meter the real voices before the master ceiling. Each subset gets the
 // identical mixer, duck envelopes and room sends. No additional panners,
 // voice decisions or random draws. Only the test bundle includes these taps.
-const groups = ['hidden', 'enemy', 'confirm', 'shield', 'valve', 'ready']
-function category(id, p) {
+const common = ['hidden', 'enemy', 'confirm', 'shield', 'ready']
+function category(id, p, desert) {
   if (id.startsWith('step.') || id === 'wade' || id === 'swim') {
     if (p.obscured || (p.position && p.owner === undefined)) return 'hidden'
-    if (p.owner % 2 === 1) return 'enemy'
+    if (desert ? p.owner > 0 : p.owner % 2 === 1) return 'enemy'
   }
   if (id === 'confirm' || id === 'head') return 'confirm'
   if (id === 'shield.low' || (id === 'shield.break' && !p.position)) return 'shield'
   if (id.startsWith('valve.')) return 'valve'
   if (id.endsWith('.ready')) return 'ready'
+  if (id === 'down') return 'down'
+  if (['time', 'last', 'overtime'].includes(id)) return 'clock'
+  if (['call', 'next', 'travel', 'arrive', 'contest'].includes(id)) return 'station'
 }
-function meters(ctx, log, detailed) {
+function meters(ctx, log, detailed, groups, desert) {
   const sink = ctx.createChannelMerger(ctx.destination.channelCount)
   sink.connect(ctx.destination)
   function pair(node, channel) {
@@ -60,8 +63,8 @@ function meters(ctx, log, detailed) {
     return main
   }
   window.meterVoice = (id, p, fade, bus, distance) => {
-    const group = category(id, p)
-    log.push({ id, group, at: ctx.currentTime, distance, owner: p.owner })
+    const group = category(id, p, desert)
+    log.push({ id, group, at: ctx.currentTime, distance, owner: p.owner, pitch: p.pitch })
     if (detailed && group) fade.connect(stems[groups.indexOf(group)].buses[bus])
   }
 }
@@ -80,19 +83,28 @@ function energy(ch, other, start, end, hz, q) {
   }
   return 10 * Math.log10(Math.max(1e-14, power / (end - start)))
 }
-function margins(buffer, log) {
+function margins(buffer, log, groups) {
   const bands = { hidden: [3500, 3.2, .08], enemy: [3500, 3.2, .08], confirm: [2450, 1.8, .048],
-    shield: [1300, 5, .127], valve: [840, 3, .16], ready: [680, 1.6, .11] }
+    shield: [1300, 5, .127], valve: [840, 3, .16], ready: [680, 1.6, .11],
+    down: [1620, 3, .14], station: [840, 3, .17] }
   for (const event of log) {
     if (!event.group) continue
-    const [hz, q, duration] = bands[event.group]
-    const start = Math.round(event.at * rate), end = Math.min(buffer.length, start + Math.round(duration * rate))
-    event.ears = [0, 1].map(ear => {
-      const stem = buffer.getChannelData(4 + groups.indexOf(event.group) * 2 + ear)
-      const db = energy(stem, null, start, end, hz, q)
-      const rest = energy(buffer.getChannelData(2 + ear), stem, start, end, hz, q)
-      return { db, margin: db - rest }
-    })
+    function measure(hz, q, duration, offset = 0) {
+      const start = Math.round((event.at + offset) * rate)
+      const end = Math.min(buffer.length, start + Math.round(duration * rate))
+      return [0, 1].map(ear => {
+        const stem = buffer.getChannelData(4 + groups.indexOf(event.group) * 2 + ear)
+        const db = energy(stem, null, start, end, hz, q)
+        const rest = energy(buffer.getChannelData(2 + ear), stem, start, end, hz, q)
+        return { db, margin: db - rest }
+      })
+    }
+    // The last five points raise the warning by 19%. The shutter's air
+    // attack and the settling light belong to two separate frequency bands.
+    event.ears = event.group === 'clock'
+      ? measure((event.id === 'last' ? 1020 : 381) * (event.pitch ?? 1), 4, .11)
+      : measure(...bands[event.group])
+    if (event.group === 'down') event.settle = measure(426, 5, .2, .085)
   }
 }
 
@@ -103,11 +115,12 @@ export function chunk(offset) {
   for (let i = 0; i < bytes.length; i += 8192) text += String.fromCharCode(...bytes.subarray(i, i + 8192))
   return btoa(text)
 }
-export async function render({ scene, seconds, frames }) {
+export async function render({ scene, seconds, frames, mapId }) {
   const detailed = !!frames, log = []
+  const desert = scene === 'heliostat' || mapId === 'heliostat', map = desert ? heliostat : sluice
+  const groups = common.concat(desert ? ['down', 'station', 'clock'] : ['valve'])
   const ctx = new OfflineAudioContext(detailed ? 4 + 2 * groups.length : 2, seconds * rate, rate)
-  meters(ctx, log, detailed)
-  const desert = scene === 'heliostat', map = desert ? heliostat : sluice
+  meters(ctx, log, detailed, groups, desert)
   const space = new Space(map.level), line = createTrace()
   const audio = createAudio(load('core'), { context: ctx, mapLoad: load(map.id),
     trace: (a, b) => scene === 'wall' || (detailed && space.ray(line, a.x, a.y, a.z, b.x, b.y, b.z, Blocks.sight).t < 1) })
@@ -131,6 +144,13 @@ export async function render({ scene, seconds, frames }) {
         else audio.play(cue.id, { position: cue })
       }
       for (const e of f.events) { hearing.hear(e, ears); place.event(e, view) }
+      // The unaltered minute rarely reaches the time and score warnings.
+      // Exercise those separately over the same opening twelve seconds.
+      if (scene === 'deadline' && n % 90 === 30) {
+        const i = Math.floor(n / 90), [x, y, z] = map.level.marks['station/throat'].at
+        place.event({ type: 'map', name: ['time', 'last', 'last', 'overtime'][i],
+          slot: -1, value: [30, 10, 5, 90][i], x, y, z }, view)
+      }
       place.update(view)
       audio.listener({ x: r.x, y: r.y + r.eye, z: r.z }, r.yaw * ANGLE, r.pitch * ANGLE, { x: r.vx, y: r.vy, z: r.vz })
       audio.state({ health: r.alive ? r.health : 0, shield: r.shield, water: r.water,
@@ -196,7 +216,7 @@ export async function render({ scene, seconds, frames }) {
   hearing.dispose()
   place?.dispose()
   audio.dispose()
-  if (detailed) margins(buffer, log)
+  if (detailed) margins(buffer, log, groups)
   result = new Float32Array(buffer.length * 2)
   for (let ear = 0; ear < 2; ear++) {
     const ch = buffer.getChannelData(ear)

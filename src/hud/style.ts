@@ -99,6 +99,7 @@ export const style = `
 .hud .grab b { display: block; font-size: 1.25em; font-weight: 600 }
 .hud .grab span { display: block; margin-top: .25em }
 .hud .grab span:empty { display: none }
+.hud .grab small { display: block; margin-top: .4em; opacity: .75 }
 .hud .death { left: 50%; bottom: 20%; transform: translateX(-50%); text-align: center; padding: .7em 1.5em .8em; background: var(--plate); text-shadow: none }
 .hud .death b { display: block; font-size: 1.7em; font-weight: 600 }
 .hud .death .line { height: .28em; margin-top: .55em; background: rgba(246,242,234,.22) }

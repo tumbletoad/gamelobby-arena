@@ -9,8 +9,8 @@ import { build } from 'esbuild'
 import { chromium } from 'playwright-core'
 import { chart, image, measure, band, output } from '../../tools/sound/analyse.mjs'
 
-const [label = 'after', root = '.'] = process.argv.slice(2)
-const { frames, seed } = JSON.parse(gunzipSync(Buffer.from(readFileSync(output + '/match.b64', 'utf8'), 'base64')))
+const [label = 'after', root = '.', capture = 'match'] = process.argv.slice(2)
+const { frames, seed, map = 'sluice' } = JSON.parse(gunzipSync(Buffer.from(readFileSync(output + '/' + capture + '.b64', 'utf8'), 'base64')))
 assert.equal(frames.length, 1800)
 const files = {}
 for (const name of ['core', 'sluice', 'heliostat']) {
@@ -38,17 +38,19 @@ const { outputFiles } = await build({ entryPoints: ['tests/audio/replay.mjs'], b
   } }],
 })
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--disable-gpu', '--mute-audio'] })
-const panels = [], report = { seed }
+const panels = [], report = { seed, map }
 const db = n => Math.round(100 * Math.log10(Math.max(1e-14, n))) / 10
 try {
   const page = await browser.newPage()
   page.on('console', message => console.log(message.text()))
   await page.evaluate(outputFiles[0].text + '\nwindow.test = test; void 0')
   await page.evaluate(data => test.receive(data), files)
-  for (const [scene, seconds] of Object.entries({ match: 60, duel: 12, countdown: 5, end: 8, victory: 8,
-    sluice: 7, heliostat: 7, arc: 6, wall: 5, land: 10 })) {
+  const scenes = map === 'heliostat' ? { match: 60, deadline: 12 } :
+    { match: 60, duel: 12, countdown: 5, end: 8, victory: 8, sluice: 7, heliostat: 7, arc: 6, wall: 5, land: 10 }
+  for (const [scene, seconds] of Object.entries(scenes)) {
     console.log('Preparing', scene)
-    const { log, bytes } = await page.evaluate(data => test.render(data), { scene, seconds, frames: scene === 'match' ? frames : null })
+    const pictures = scene === 'match' ? frames : scene === 'deadline' ? frames.slice(0, seconds * 30) : null
+    const { log, bytes } = await page.evaluate(data => test.render(data), { scene, seconds, mapId: map, frames: pictures })
     const parts = []
     for (let offset = 0; offset < bytes; offset += 1024 * 1024) {
       parts.push(Buffer.from(await page.evaluate(i => test.chunk(i), offset), 'base64'))
@@ -75,19 +77,21 @@ try {
       stats.catch = share(.014, .029, 1700, 6600)
       stats.piston = share(0, .026, 46, 325)
     }
-    if (scene === 'match') {
-      writeFileSync(output + '/' + label + '-events.json', JSON.stringify(log))
+    if (pictures) {
+      writeFileSync(output + '/' + label + (scene === 'match' ? '' : '-' + scene) + '-events.json', JSON.stringify(log))
       stats.margins = {}
-      for (const group of new Set(log.map(e => e.group).filter(Boolean))) {
-        const events = log.filter(e => e.group === group)
-        const ranges = ['enemy', 'hidden'].includes(group) ? [Infinity, 16] : [Infinity]
+      const groups = new Set(log.map(e => e.group).filter(Boolean))
+      if (groups.has('down')) groups.add('settle')
+      for (const group of groups) {
+        const events = log.filter(e => group === 'settle' ? e.settle : e.group === group)
+        const ranges = ['enemy', 'hidden'].includes(group) ? [Infinity, 16, 8] : [Infinity]
         for (const range of ranges) {
           const values = events.filter(e => e.distance < range)
-            .map(e => Math.max(...e.ears.map(ear => ear.margin))).sort((a, b) => a - b)
+            .map(e => Math.max(...(group === 'settle' ? e.settle : e.ears).map(ear => ear.margin))).sort((a, b) => a - b)
           const n = values.length
           if (!n) continue
           const median = (values[n >> 1] + values[(n - 1) >> 1]) / 2
-          const name = range === Infinity ? group : group + 'Near'
+          const name = range === Infinity ? group : group + (range === 8 ? 'Closest' : 'Near')
           stats.margins[name] = { n, below: values.filter(v => v < 0).length,
             median: +median.toFixed(2), worst: +values[0].toFixed(2) }
         }

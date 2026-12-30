@@ -29,7 +29,7 @@ At 30 shield or less the seal gasps twice per breath. A rupture drops through th
 
 The attacker hears one confirmation for a volley. Pitch steps up at 25 and 60 damage. A head hit has a second bright tap. A low hammer confirms a kill. Each quick follow-up increases its pitch and weight up to the sixth kill. A trick changes what the hammer strikes. Its one short accent stays below the next hit. The held Breaker, Piledriver and Plumbline seat their catches after 0.95, 1.15 and 1.8 seconds. Their last 100 ms of travel follow the runner's ready counter. Switching away or running out of ammunition suppresses the warning.
 
-The starting gate takes up slack each second, then releases with an exhaust rush. Three strokes mark the last minute. Short rising and falling pairs report a lead change. At the end, the same castings ring longer. A win opens upward, a loss settles into the floor, and a draw returns to its starting pitch.
+The starting gate takes up slack each second, then releases with an exhaust rush. Three strokes mark the last minute. Short rising and falling pairs report a lead change. At the end, the same castings ring longer. On a win a high reed opens 79 ms after the gate hits. The three rising blows reach their top note in just over half a second. A loss settles into the floor. A draw returns to its starting pitch.
 
 ## What survives a fight
 
@@ -45,7 +45,9 @@ The [mixer](../src/audio/mix.ts) ranks up to 32 voices by priority, distance and
 
 Use headphones for HRTF. Speakers use equal-power panning. The hall and culvert share two stereo reverbs with early reflections from modelled path lengths. Native nodes work without a worklet script or a network request.
 
-Behind a wall, the host sends an anonymous sound on one of 16 bearings, in 8 m distance bands. The mixer keeps that cue muffled even when the rounded point falls in the open. Footsteps retain more upper frequencies than gunfire. The outermost partial band fades without falling silent. On a reveal the visible stride starts afresh. For 90 ms the mixer rejects an overlapping footfall from the other path within 6 m. That can merge two nearby runners at the same instant. Friendly boots are quieter. Own landings are 2.85 dB quieter than a nearby runner's at the same impact speed.
+Behind a wall, the host sends an anonymous sound on one of 16 bearings, in 8 m distance bands. The mixer keeps that cue muffled even when the rounded point falls in the open. Footsteps retain more upper frequencies than gunfire. For 220 ms after nearby fire, a hidden step within 16 m recovers 3 dB and the wall filter opens by 430 Hz. The outermost partial band fades without falling silent.
+
+On a reveal the visible stride starts afresh. For 90 ms the mixer rejects an overlapping footfall from the other path within 6 m. That can merge two nearby runners at the same instant. Friendly boots are quieter. Own landings are 2.85 dB quieter than a nearby runner's at the same impact speed.
 
 ## Production and checks
 
@@ -53,17 +55,26 @@ All recordings are original synthesis. [The recipes](../tools/sound/build.mjs) u
 
 Run from the root with Node 22.19 or later, FFmpeg with libopus and the project dependencies. The browser check uses installed Chrome, Edge and Playwright Firefox. Set `ARENA_FIREFOX` for another compatible Firefox executable. Select one browser by appending `chrome`, `msedge` or `firefox`.
 
+The game calls `createAudio`. Only a missing or refused audio device returns `silent`. A missing or corrupt bank rejects `ready` and stops startup. The engine closes its device on disposal or a failed load. A supplied context stays with its caller.
+
 The loader requests every file as soon as its index arrives. Two decoders work on the core bank while the map decodes alongside it. In the handoff check, Chrome and Edge replay the same footfall as the runner becomes visible 50 ms later. Firefox lacks offline suspension, so its check sends both reports at the same instant, then a different runner farther away.
 
 ```sh
 node tools/heavy.mjs --light 2 -- node tools/sound/build.mjs
-node --test "tests/audio/*.test.ts"
+node --test "tests/audio/*.test.ts" tests/client/silent.test.ts
 node tools/heavy.mjs 3 -- node tests/audio/check.mjs
 ```
 
 Chrome writes the eight-runner render, spectrograms and measurements under `.audit/sound/`. Muted repeats preserve source timing and ducking. Subtracting each from the full mix estimates that cue's contribution. These are band-energy checks. A listener still has to judge timbre and front-to-back localisation.
 
-For the longer check, run [capture.ts](../tests/audio/capture.ts) on the simulation machine with Sluice navigation present. Save stdout as `.audit/sound/match.b64`. Then run `node tools/heavy.mjs 4 -- node tests/audio/compare.mjs`. The capture follows seat zero through seconds 15–75 of an eight-bot match, with host visibility checks at 60 Hz and pictures at 30 Hz. It omits network jitter, prediction and spectator camera changes. The test bundle meters each group before the output ceiling through a parallel copy of the same mixer. The report compares each group's attack with everything else in the same frequency band, in the stronger ear. Nearby simultaneous members of one group count together.
+For the longer check, run [capture.ts](../tests/audio/capture.ts) on the simulation machine with the map's navigation present. The capture follows seat zero through seconds 15–75 of an eight-bot match, with host visibility checks at 60 Hz and pictures at 30 Hz. It omits network jitter, prediction and spectator camera changes.
+
+| Map | Capture arguments | Save stdout to | Render command |
+|---|---|---|---|
+| Sluice | None | `.audit/sound/match.b64` | `node tools/heavy.mjs 4 -- node tests/audio/compare.mjs` |
+| Heliostat | `heliostat` | `.audit/sound/heliostat.b64` | `node tools/heavy.mjs 4 -- node tests/audio/compare.mjs sun . heliostat` |
+
+The test bundle meters each group before the output ceiling through a parallel copy of the same mixer. The report compares each group's attack with everything else in the same frequency band, in the stronger ear. Nearby simultaneous members of one group count together. Heliostat has a separate twelve-second replay with time, score and overtime warnings added over the fight. These scripted warnings leave the measured minute untouched.
 
 ## Design references
 

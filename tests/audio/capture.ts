@@ -1,6 +1,7 @@
 // Run on the simulation machine. Stdout is a single compressed replay for compare.mjs.
 import { gzipSync } from 'node:zlib'
-import { sim } from '../../maps/sluice/sim.ts'
+import { sim as sluice } from '../../maps/sluice/sim.ts'
+import { sim as heliostat } from '../../maps/heliostat/sim.ts'
 import { createBots } from '../../src/bots/index.ts'
 import { Interest } from '../../src/net/interest.ts'
 import { capture } from '../../src/net/snapshot.ts'
@@ -12,10 +13,11 @@ import type { GameEvent } from '../../src/sim/types.ts'
 import { World } from '../../src/sim/world.ts'
 import { readNav } from '../../tools/play/maps.ts'
 
-const seed = 752, teams = [0, 1, 0, 1, 0, 1, 0, 1]
+const sim = process.argv[2] === 'heliostat' ? heliostat : sluice
+const seed = 752, teams = Array.from({ length: 8 }, (_, i) => sim.teams ? i % sim.teams : -1)
 const world = new World(sim, { teams, settings: {}, random: createRandom(seed) })
-const nav = readNav('sluice')
-if (!nav) throw Error('Sluice navigation missing')
+const nav = readNav(sim.id)
+if (!nav) throw Error(sim.id + ' navigation missing')
 const bots = createBots(world, { slots: teams.map((_, i) => i), skill: teams.map(() => 'hard'),
   random: createRandom(seed ^ 0x5bd1e995), nav })
 const pending: GameEvent[] = [], floor = createTrace()
@@ -38,10 +40,10 @@ for (let i = 1; i <= 75 * TICK; i++) {
       ...r, surface: world.space.ray(floor, r.x, r.y + .1, r.z, r.x, r.y - .3, r.z, Blocks.runners).solid?.surface ?? null,
     }))
     frames.push({ tick: s.tick, liveFrom: s.liveFrom, phase: s.tick < s.liveFrom ? 'countdown' : 'live',
-      state: s.state, teamPoints: s.teamPoints, runners, projectiles: s.projectiles, events, cues,
+      state: s.state, points: s.points, teamPoints: s.teamPoints, runners, projectiles: s.projectiles, events, cues,
       machine: structuredClone(world.space.machine) })
   }
   cues = []
   events = []
 }
-process.stdout.write(gzipSync(JSON.stringify({ seed, frames })).toString('base64'))
+process.stdout.write(gzipSync(JSON.stringify({ map: sim.id, seed, frames })).toString('base64'))

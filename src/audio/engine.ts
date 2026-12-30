@@ -1,6 +1,7 @@
 import type { Vec } from '../sim/math.ts'
 import { TICK, vitals } from '../sim/tuning.ts'
 import { approach, attenuation, doppler, levels, mixer, voiceLimit, type Bus, type Zone } from './mix.ts'
+import { silent } from './silent.ts'
 
 export type Load = (path: string) => Promise<ArrayBuffer>
 export interface Settings { volume?: number; headphones?: boolean }
@@ -112,8 +113,16 @@ function range(bus: Bus, distance: number, obscured?: boolean) {
 }
 const contact = (id: string) => id.startsWith('step.') || id === 'swim' || id === 'wade'
 
-export function createAudio(load: Load, options: Options = {}) {
-  const ctx = options.context ?? new AudioContext({ latencyHint: 'interactive' })
+/** Only an absent or refused device permits a silent start. */
+export function createAudio(load: Load, options: Options = {}): ArenaAudio {
+  let ctx = options.context
+  if (!ctx) {
+    try { ctx = new AudioContext({ latencyHint: 'interactive' }) } catch { return silent }
+  }
+  return connect(ctx, load, options)
+}
+
+function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: Options) {
   const live = 'startRendering' in ctx ? null : ctx
   const mix = mixer(ctx, options.destination ?? ctx.destination)
   const samples = new Map<string, Sample>()
@@ -122,12 +131,13 @@ export function createAudio(load: Load, options: Options = {}) {
   const loops: { tick(): void }[] = []
   let headphones = options.headphones ?? true, readyToPlay = false, disposed = false
   let zone: Zone = 'open', submerged = false, traceBudget = 12
+  let reportsUntil = -Infinity
   let lead = 0, lastMinute = false, lastLead = -Infinity
   let cy = 1, sy = 0, cp = 1, sp = 0
   let low: Loop | undefined, ramReady = true
   let random = 4153
   const ready = Promise.all([bank(ctx, load, samples), options.mapLoad && bank(ctx, options.mapLoad, samples)])
-    .then(() => { readyToPlay = !disposed })
+    .then(() => { readyToPlay = !disposed }, error => { dispose(); throw error })
 
   const unlock = () => {
     if (live && live.state !== 'running' && !disposed) void live.resume().catch(() => {})
@@ -182,9 +192,15 @@ export function createAudio(load: Load, options: Options = {}) {
       const floor = levels[bus][6]
       level *= range(bus, d, v.params.obscured)
       v.score = importance(bus, level, false)
-      if (v.blocked) level *= floor ? .72 : bus === 'feet' ? .64 : .5
-      const wall = floor ? 2200 : bus === 'feet' ? Math.min(2540, 1850 + d * 60) : 1320
-      const hz = v.blocked ? wall : Math.max(3700, 18700 / (1 + d * .033))
+      let hz = Math.max(3700, 18700 / (1 + d * .033))
+      if (v.blocked) {
+        // Recover the stud under nearby fire without opening the whole
+        // wall. Quiet contacts and more distant runners keep their rolloff.
+        const boot = bus === 'feet'
+        const lift = boot && v.params.obscured && d < 16 && t < reportsUntil && contact(v.id)
+        level *= floor ? .72 : lift ? .91 : boot ? .64 : .5
+        hz = floor ? 2200 : boot ? Math.min(2540, 1850 + d * 60) + (lift ? 430 : 0) : 1320
+      }
       if (Math.abs(hz - v.cutoff) > 5 || initial) approach(v.filter.frequency, v.cutoff = hz, t, initial ? 0 : .028)
       if (velocity) rate *= doppler(dx, dy, dz, d, velocity, speed)
     } else v.score = importance(bus, level, true)
@@ -247,6 +263,7 @@ export function createAudio(load: Load, options: Options = {}) {
     const n = clip.starts.length
     clip.last = (clip.last + 1 + (n > 1 ? random % (n - 1) : 0)) % n
     const offset = clip.starts[clip.last]
+    if ((bus === 'tool' || bus === 'blast') && level > .44) reportsUntil = t + .22
     move(v, true)
     if (looped) {
       source.loop = true
@@ -355,4 +372,4 @@ export function createAudio(load: Load, options: Options = {}) {
   return { ready, listener, play, loop, state, settings, room, score, unlock, dispose }
 }
 
-export type ArenaAudio = ReturnType<typeof createAudio>
+export type ArenaAudio = ReturnType<typeof connect>

@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu'
 import * as TSL from 'three/tsl'
 import type { GameSession } from 'gamelobby-sdk'
-import { createAudio, createHearing, type HearingView } from '../audio/index.ts'
+import { createAudio, createHearing, silent, type HearingView } from '../audio/index.ts'
 import { createHud } from '../hud/index.ts'
 import type { MapPackage, ViewKit } from '../map/view.ts'
 import { createClient, type Frame } from '../net/client.ts'
@@ -48,7 +48,7 @@ export async function play(session: GameSession, map: MapPackage): Promise<void>
   resize()
   addEventListener('resize', resize)
 
-  const hud = createHud(screen, { slots, self: slot, colors, teamNames: sim.teams ? teamNames : [], preferences })
+  const hud = createHud(screen, { slots, self: slot, colors, teamNames: sim.teams ? teamNames : [], preferences, sound: audio !== silent })
   const kit: ViewKit = {
     THREE, TSL, engine, audio, level: sim.level, file: path => session.asset('map', path),
     panel: hud.panel, team, slot, names: slots.map(s => s.name), colors, plain: () => plainView(kit),
