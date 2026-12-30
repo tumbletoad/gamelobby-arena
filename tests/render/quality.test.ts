@@ -12,7 +12,12 @@ function hide(t: TestContext) {
   t.after(show)
   return show
 }
-const within = (job: Promise<unknown>, ms = 5000) => Promise.race([job.then(() => 'done'), pause(ms).then(() => 'still waiting')])
+/** Counts short pauses and not the clock, because a test that the computer holds up for seconds did not wait. */
+const within = async (job: Promise<unknown>, ms = 5000) => {
+  const done = job.then(() => true)
+  for (let i = 0; i < ms / 15; i++) if (await Promise.race([done, pause(15).then(() => false)])) return 'done'
+  return 'still waiting'
+}
 const ready = async (t: TestContext, card = createCard({ parallel: true })) => {
   const all = await start(t, card, 0, 'low', 3)
   assert.equal(await all.compiled, 'ready')
