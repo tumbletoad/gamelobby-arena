@@ -130,7 +130,7 @@ Before, somebody who held Space at the surface breathed for ever, and two who hi
 
 | One | The other | Who takes the round |
 |---|---|---|
-| Hides | Hides | Nobody. Both fall in the same step, 71 s into the round |
+| Hides | Hides | Nobody. Both fall in the same step, 57 s into a duel |
 | Holds Space | Holds Space | Nobody, in the same step |
 | Hides | Holds Space | Nobody, in the same step |
 | Hides, after a hit of 20 | Hides or holds Space | The one without the hit |
@@ -159,6 +159,21 @@ Seconds from the starts of a team, fastest and mean, by the height of its own de
 | Plate in the sump | 2.9, 3.9 | 4.4, 5.0 | 4.4, 4.8 |
 | Front of the head | 6.1, 7.7 | 2.5, 2.9 | 2.4, 2.8 |
 | Deck of the enemy | 10.5, 14.9 | 6.1, 7.2 | 6.4, 7.3 |
+
+## What the earlier flood costs
+
+The wheel once let go after 32 s in every match. Whoever fell first with four a side then watched for up to 59 s. Now it depends on the size of the crews, and every loss brings it 8 s closer. 100 matches between bots for each row, before and after:
+
+| | First to fall waits, median | Longest wait | Round, median | One down still wins | Winch turns in a round |
+|---|---|---|---|---|---|
+| 2 a side, regular | 19 to 16 s | 59 to 43 s | 46 to 38 s | 16 to 14% | 4.1 to 2.9 |
+| 2 a side, hard | 21 to 17 s | 57 to 43 s | 41 to 32 s | **21 to 16%** | |
+| 3 a side, regular | 31 to 24 s | 57 to 46 s | 48 to 41 s | 23 to 21% | |
+| 3 a side, hard | 33 to 24 s | 57 to 43 s | 42 to 34 s | 25 to 26% | |
+| 4 a side, regular | 37 to **30 s** | 59 to 48 s | 49 to 41 s | 29 to 26% | |
+| 4 a side, hard | 36 to 27 s | 59 to 47 s | 41 to 33 s | 32 to 31% | |
+
+The waits include the 5.5 s between two rounds. The price is fewer comebacks with two a side and about 30% fewer turns of the winch in a round, because a round is shorter. In a duel the two still meet after about 8 to 10 s. Starts at the front edge of the deck would bring that forward by a second only.
 
 ## Tried and dropped
 
