@@ -74,7 +74,7 @@ export class Kit {
     this.wears = options.colors.map(color => light(color))
     this.sun = new Sun(engine.light.towardsSun)
     this.sprites = new Sprites(engine, air, sheet, this.sun)
-    this.ribbons = new Ribbons(engine, air)
+    this.ribbons = new Ribbons(engine, air, this.sun)
     this.bolts = new Bolts(engine, air, this.calm)
     this.fronts = new Fronts(engine, air)
     this.rings = new Rings(engine, air)

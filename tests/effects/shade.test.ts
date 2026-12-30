@@ -30,6 +30,14 @@ test('A grating takes half of the sun and glass nothing, whether they block sigh
   for (const blocks of [Blocks.all, Blocks.runners | Blocks.shots]) assert.equal(stand('glass', blocks).at(-6, 1, 0), 1)
 })
 
+test('A trail asks one point: half light under a grating, and no answer inside a wall', () => {
+  const sun = stand('grate')
+  assert.equal(sun.point(-6, 1, 0), 0.5)
+  assert.equal(sun.point(6, 1, 0), 1)
+  assert.ok(sun.point(6, -0.5, 0) < 0)
+  assert.ok(sun.asked <= 6, `${sun.asked} rays`)
+})
+
 test('A mirror that stands in the sun throws a shadow, and a window does not', () => {
   for (const [blocks, light] of [[Blocks.all, 0], [Blocks.runners | Blocks.shots, 1]] as const) {
     const b = new LevelBuilder()

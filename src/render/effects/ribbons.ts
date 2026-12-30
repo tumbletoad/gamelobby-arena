@@ -1,10 +1,11 @@
 // Straight pieces of light and fog between two points: tracers, trails, lines. Each end knows when the thing that made it passed there.
 import { BufferAttribute, BufferGeometry, DoubleSide, type NodeMaterial } from 'three/webgpu'
 import type { Engine } from '../engine.ts'
-import { clipOf, nowhere, pixel, viewOf, worldOf, type Air } from './air.ts'
+import { clipOf, nowhere, pixel, viewOf, type Air } from './air.ts'
 import { abs, cross, float, Fn, If, mix, positionGeometry, varyingProperty, vec3, vec4, glass, type N } from './nodes.ts'
 import { Pool, row } from './pool.ts'
 import { random, type Light3 } from './looks.ts'
+import type { Sun } from './sun.ts'
 
 /** `heat` glows and fades behind the thing that passed. `line` stands and then breaks up. `fog` hides, takes light and frays. */
 export type RibbonKind = 'heat' | 'line' | 'fog'
@@ -32,8 +33,10 @@ const HELD = 64
 
 export class Ribbons {
   readonly pool: Pool
+  private readonly sun: Sun
 
-  constructor(engine: Engine, air: Air, capacity = 1024) {
+  constructor(engine: Engine, air: Air, sun: Sun, capacity = 1024) {
+    this.sun = sun
     const quad = new BufferGeometry()
     quad.setAttribute('position', new BufferAttribute(new Float32Array([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0]), 3))
     quad.setIndex([0, 1, 2, 0, 2, 3])
@@ -46,6 +49,11 @@ export class Ribbons {
     const side = edge ?? look.edge
     d[at + 8] = look.width[0]; d[at + 9] = look.width[1]; d[at + 10] = look.life; d[at + 11] = kinds[look.kind]
     d[at + 12] = look.core[0]; d[at + 13] = look.core[1]; d[at + 14] = look.core[2]; d[at + 15] = look.share ?? 0.35
+    if (look.kind === 'fog') {
+      // Fog has no core. How much of the sun reaches its two ends stands there instead. The shadow of a grating is too sharp for so thin a thing: it would stand in bars.
+      const a = this.sun.point(ax, ay, az), b = this.sun.point(bx, by, bz)
+      d[at + 12] = Math.max(0, a < 0 ? b : a); d[at + 13] = Math.max(0, b < 0 ? a : b)
+    }
     d[at + 16] = side[0]; d[at + 17] = side[1]; d[at + 18] = side[2]; d[at + 19] = look.cover ?? 0
     d[at + 22] = seed; d[at + 23] = look.fade ?? 2
     this.put(at, ax, ay, az, ta, bx, by, bz, tb, along)
@@ -74,7 +82,7 @@ export const wave = (x: N): N => { const i = x.floor(), f = x.fract(); return mi
 function ribbon(air: Air): NodeMaterial {
   const [r0, r1, r2, r3, r4, r5]: N[] = Array.from({ length: ROWS }, (_, i) => row(i))
   const vPlace: N = varyingProperty('vec4', 'ribbonPlace'), vCore: N = varyingProperty('vec4', 'ribbonCore'), vEdge: N = varyingProperty('vec4', 'ribbonEdge')
-  const vWorld: N = varyingProperty('vec3', 'ribbonWorld'), vMore: N = varyingProperty('vec4', 'ribbonMore'), vHaze: N = varyingProperty('vec4', 'ribbonHaze'), vShade: N = varyingProperty('vec4', 'ribbonShade')
+  const vMore: N = varyingProperty('vec4', 'ribbonMore'), vHaze: N = varyingProperty('vec4', 'ribbonHaze'), vShade: N = varyingProperty('vec4', 'ribbonShade')
   const material = glass('ribbons', DoubleSide)
 
   material.vertexNode = Fn(() => {
@@ -96,12 +104,11 @@ function ribbon(air: Air): NodeMaterial {
       const wide = width.min(near).max(own.mul(pixel).mul(line.select(held.select(float(2.4), float(1.5)), float(0.8)))).toConst()
       const at = view.add(side.div(side.length().max(1e-5)).mul(u.mul(wide))).toConst()
       clip.assign(clipOf(at))
-      vWorld.assign(worldOf(at))
       const place = air.haze(p)
       vPlace.assign(vec4(u, mix(r5.x, r5.y, v), q, own))
       vCore.assign(vec4(r3.xyz, r3.w))
       vShade.assign(vec4(1, 1, 1, age))
-      If(kind.greaterThan(1.5), () => { vShade.xyz.assign(air.ambient(p)) })
+      If(kind.greaterThan(1.5), () => { vShade.xyz.assign(air.ambient(p).add(air.sunlight.mul(mix(r3.x, r3.y, v)))) })
       vEdge.assign(r4)
       vMore.assign(vec4(kind, r5.z.mul(97), r5.w, width.min(near).div(wide).max(line.select(float(0.7), float(0))).min(1)))
       vHaze.assign(vec4(place.light, place.clear))
@@ -132,7 +139,7 @@ function ribbon(air: Air): NodeMaterial {
       const torn = wave(s).mul(0.5).add(wave(s.mul(2.7).add(vPlace.x.mul(1.7))).mul(0.3)).add(wave(s.mul(6.1).sub(vPlace.x.mul(2.3))).mul(0.2)).toConst()
       const body = halo.smoothstep(0, 0.9).mul(torn.add(alive.mul(1.1)).sub(0.7).mul(0.95).clamp(0, 1)).toConst()
       cover.assign(body.mul(vEdge.a).mul(alive.smoothstep(0, 0.35)))
-      rgb.assign(vEdge.rgb.mul(vShade.rgb.add(air.sunlight.mul(air.sunny(vWorld)))).mul(cover).add(vCore.rgb.mul(core).mul(alive.pow(vMore.z)).mul(vCore.w.greaterThan(0).select(float(1), float(0)))))
+      rgb.assign(vEdge.rgb.mul(vShade.rgb).mul(cover))
     })
     const shown = air.before(vPlace.w, mix(float(0.02), float(0.2), kind.greaterThan(1.5).select(float(1), float(0)))).mul(vMore.w).mul(vPlace.w.smoothstep(0.1, 0.5))
       // The root of a trail goes out first, at twenty metres per second.

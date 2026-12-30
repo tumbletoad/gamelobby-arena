@@ -63,6 +63,9 @@ export class Sun {
     this.full = this.time
   }
 
+  /** The sun at one point, for something as thin as a trail. Below zero inside a wall, where there is no answer. */
+  point(x: number, y: number, z: number): number { return this.space ? this.free(x, y, z) : 1 }
+
   private holds(p: Patch): boolean { return p.until >= this.time && p.until <= this.time + HOLD }
 
   private lay(x: number, y: number, z: number, reach: number, asks: typeof four): void {
