@@ -172,6 +172,8 @@ class Renderer implements Engine {
   private jobs = 0
   /** A job works beside the pictures of play, which go on. */
   private beside = false
+  /** The start is over, and the game draws its pictures. */
+  private played = false
   /** The canvas takes this size right before the next frame of play, because that empties it. */
   private sheet: { width: number; height: number } | null = null
   private job: Promise<unknown> = Promise.resolve()
@@ -284,14 +286,16 @@ class Renderer implements Engine {
 
   place(read: (file: string) => Promise<ArrayBuffer>, looks?: Looks): Promise<Place> { return loadPlace(this, read, looks) }
   setQuality(quality: Quality): Promise<void> {
-    return this.alone(async () => {
+    const change = async () => {
       if (quality === this.asked || this.over) return
       this.asked = quality
       this.careful = false
       const { simple } = qualityLevels[this.plan(quality).level]
       if (this.ready && simple !== this.settings.simple) await timed('shaders beside the picture', this.ahead(simple))
       await this.choose(quality)
-    })
+    }
+    // During the start nothing may wait for the screen. In a match the work leaves room for the pictures of play.
+    return this.alone(() => this.played ? change() : awake(() => Promise.race([change(), this.gone])))
   }
   private plan(quality: Quality): { level: QualityLevel; scale: number } {
     if (quality !== 'auto') return { level: quality, scale: qualityLevels[quality].scale }
@@ -438,6 +442,7 @@ class Renderer implements Engine {
 
   render(from: View | (() => View), dt: number): void {
     if (this.over || !this.ready || this.jobs && !this.beside) return
+    this.played = true
     const advice = !this.jobs && this.calm && this.judge?.advise(this.stats.quality, this.scale)
     if (advice) void this.alone(() => this.use(advice.level, advice.scale))
     else try { this.draw(from, dt) } catch (error) {
