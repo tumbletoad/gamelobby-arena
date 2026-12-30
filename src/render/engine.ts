@@ -361,7 +361,8 @@ class Renderer implements Engine {
     await this.early
     await this.alone(() => awake(() => Promise.race([this.build(), this.gone])))
   }
-  async settled(): Promise<void> {
+  settled(): Promise<void> { return timed('settled', this.rest()) }
+  private async rest(): Promise<void> {
     while (!this.over && (this.jobs || !this.ready)) { await this.job; await turn() }
     if (this.over) throw new Error('There is no picture any more')
   }

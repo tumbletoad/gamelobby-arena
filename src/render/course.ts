@@ -1,4 +1,5 @@
 // How far a start has come, for the loading screen.
+import { alive } from './trace.ts'
 
 /** What the parts of a start take of its time in Firefox, where it takes longest. Each part counts its own work. The light ends it and has what is left. */
 const shares = { files: 0.08, early: 0.48, programs: 0.34, picture: 0.06 }
@@ -12,6 +13,7 @@ export class Course {
 
   /** So much of a part is done, out of what was asked for until now. */
   reach(part: keyof typeof shares, done = 1, asked = 1): void {
+    alive(part)
     this.done.set(part, Math.max(this.done.get(part) ?? 0, asked > 0 ? Math.min(1, done / asked) : 1))
     let sum = 0
     for (const [part, fraction] of this.done) sum += shares[part] * fraction
