@@ -53,8 +53,8 @@ const ENOUGH = 60
  * For every question to the card the browser runs a shader of its own there, so `picture()` lets the engine ask only at the beginning of each round.
  */
 export class Judge {
-  /** Milliseconds of the card for each picture of this round, and since the picture before. */
-  private round: { time: number; pace: number }[] = []
+  /** Milliseconds of the card for each picture of this round, and since the picture before. An answer that was asked for in another round tells of another picture. */
+  round: { time: number; pace: number }[] = []
   /** The last round with enough answers. It counts until the next one has them too, because somebody may be fighting all the while. */
   private known: { time: number; pace: number }[] | null = null
   private lowered = false

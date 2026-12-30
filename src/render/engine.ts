@@ -491,7 +491,7 @@ class Renderer implements Engine {
     if (sheet) { renderer.setPixelRatio(1); renderer.setSize(sheet.width, sheet.height, false); this.sheet = null }
     // Without `timing` WebGL 2 only shows how long it takes until the card is done.
     const { guarded: gl } = renderer.backend as unknown as { guarded?: WebGL2RenderingContext }, waits = gl && !this.timing, { judge, lost } = this
-    const asks = waits ? judge !== null && motion.frame % 4 === 0 : judge?.picture(dt * 1000) ?? false
+    const asks = waits ? judge !== null && motion.frame % 4 === 0 : judge?.picture(dt * 1000) ?? false, round = judge?.round
     // Whoever reads the number needs only some of the pictures.
     const timed = (asks || !waits && (this.timing || this.watched && motion.frame % 8 === 0)) && !this.measuring && !this.profile
     if (timed) { this.measuring = true; if (!waits) this.timer.begin() }
@@ -517,7 +517,7 @@ class Renderer implements Engine {
       if (lost !== this.lost) return
       this.measuring = false
       // Without a timer only the pace of the pictures tells that the card is too slow.
-      if (asks && judge === this.judge) judge?.add(result ? result.delta : dt > 0.019 ? dt * 1000 : 5, dt * 1000)
+      if (asks && round === this.judge?.round) judge!.add(result ? result.delta : dt > 0.019 ? dt * 1000 : 5, dt * 1000)
       if (result && !waits) stats.gpu = stats.gpu === null ? result.delta : stats.gpu + (result.delta - stats.gpu) * 0.1
     })
     stats.cpu += (performance.now() - start - stats.cpu) * 0.1
