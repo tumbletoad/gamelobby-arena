@@ -5,7 +5,7 @@
 // Whoever asks first goes first. A quiet job passes only those who came in the last four minutes. Jobs start only while enough memory is free, and run below normal priority.
 // A heavy job beside another one needs twice as much free, because the other one still grows. After three minutes it has done most of that.
 // The graphics card either bakes or draws: Blender and a browser never run at the same time, and one browser runs at a time. Whoever came first goes first here as well.
-// While somebody plays on the server of GameLobby on its usual port, or the file arena-hold in the folder for temporary files names a later time and a reason, no bake, browser or heavy job starts.
+// While somebody plays on the server of GameLobby on its usual port or in its built desktop app, or the file arena-hold in the folder for temporary files names a later time and a reason, no bake, browser or heavy job starts.
 // echo "2027-01-31T19:47+01:00 the owner plays" > "$TEMP/arena-hold"
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -61,14 +61,21 @@ const ask = place => new Promise(done => {
 
 /** What a job does with the card, empty when it does not need it. Only bakes share it with each other. For `blender.mjs --processor` the card is `none`. */
 const card = /blender/i.test(command) ? process.env.ARENA_CARD === 'none' ? '' : 'bake' : !args.some(arg => /typescript/.test(arg)) && args.some(arg => /browser|chrome|capture/i.test(arg) || /\.m?[jt]s$/.test(arg) && existsSync(arg) && /playwright/.test(readFileSync(arg, 'utf8'))) ? 'draw' : ''
-/** Why this machine is wanted for something else, empty when it is free. */
-const wanted = () => new Promise(done => {
-  const hold = join(tmpdir(), 'arena-hold'), [until, ...why] = existsSync(hold) ? readFileSync(hold, 'utf8').trim().split(' ') : []
-  if (Date.parse(until) > Date.now()) return done(why.join(' ') + ', until ' + until)
+/** Whether a server of GameLobby listens on its usual port. */
+const served = () => new Promise(done => {
   const socket = createConnection({ host: '127.0.0.1', port: 4200, timeout: 1000 })
-  const end = open => { socket.destroy(); done(open ? 'somebody plays on port 4200' : '') }
+  const end = open => { socket.destroy(); done(open) }
   socket.on('connect', () => end(true)).on('timeout', () => end(false)).on('error', () => end(false))
 })
+/** Why this machine is wanted for something else, empty when it is free. */
+async function wanted() {
+  const hold = join(tmpdir(), 'arena-hold'), [until, ...why] = existsSync(hold) ? readFileSync(hold, 'utf8').trim().split(' ') : []
+  if (Date.parse(until) > Date.now()) return why.join(' ') + ', until ' + until
+  if (await served()) return 'somebody plays on port 4200'
+  // The app takes any port, so its process tells. Copies that tests start lie elsewhere.
+  const apps = windows ? spawnSync('powershell.exe', ['-NoProfile', '-Command', '(Get-Process GameLobby -ErrorAction SilentlyContinue).Path'], { encoding: 'utf8', windowsHide: true }).stdout : ''
+  return /gamelobby\\desktop\\out\\/i.test(apps) ? 'somebody plays in the desktop app' : ''
+}
 /**
  * Waits until everybody who came earlier and does not share is done. The file stays until this process ends.
  * A bake gets the place of a job that gave it up with ARENA_PLACE, the time in that job's file. Only while somebody before that place is still there, because then no browser behind it runs.
@@ -97,13 +104,13 @@ async function takeCard() {
     const why = earlier() ? 'others came first' : await wanted()
     if (!why) return
     note('Waiting for the card: ' + why)
-    await sleep(1000)
+    await sleep(why.startsWith('somebody') ? 5000 : 1000)
   }
 }
 // A job inside another one that has the card would wait for itself.
 const inside = ['bake', 'draw'].includes(process.env.ARENA_CARD)
 if (card && !inside) await takeCard()
-if (!card && !inside && kind !== 'light') for (let why; why = await wanted(); await sleep(1000)) note('Waiting: ' + why)
+if (!card && !inside && kind !== 'light') for (let why; why = await wanted(); await sleep(5000)) note('Waiting: ' + why)
 
 /** Takes one place of a lane, or all of them. Everybody who waits keeps a file fresh. Its name is the time of arrival, and an old file belongs to a process that is gone. */
 async function enter(lane, all) {
