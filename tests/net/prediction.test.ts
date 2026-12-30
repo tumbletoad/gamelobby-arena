@@ -6,9 +6,12 @@ import { Prediction } from '../../src/net/predict.ts'
 import { capture, packSnapshot } from '../../src/net/snapshot.ts'
 import { idle } from '../../src/sim/runner.ts'
 import { Button } from '../../src/sim/types.ts'
-import { ram, TICK } from '../../src/sim/tuning.ts'
+import { body, ram, TICK } from '../../src/sim/tuning.ts'
 import { Blocks, SolidSet, createTrace } from '../../src/sim/solids.ts'
-import { course, pitchDegrees, press, put, start } from '../sim/yard.ts'
+import { snap, wrapYaw } from '../../src/sim/math.ts'
+import { LevelBuilder } from '../../src/map/build.ts'
+import type { MapSim } from '../../src/map/contract.ts'
+import { course, pitchDegrees, plainRules, press, put, start } from '../sim/yard.ts'
 import { match } from './match.ts'
 import { play } from './links.ts'
 
@@ -204,6 +207,44 @@ test('a confirmed push moves the camera over several frames without changing fir
     assert.ok(largest < .7, String(largest))
     assert.ok(shots > 1 && first && finish > first && finish - first <= 20)
   }
+})
+
+test('a ceiling that starts to move without a warning makes host and guest duck together, 120 ms and 2 % loss apart', t => {
+  const b = new LevelBuilder()
+  b.box([-60, -1, -60], [60, 0, 60], { name: 'floor' })
+  b.mover('press', () => b.box([-50, 0, -50], [50, 0.5, 50]))
+  for (const x of [-6, 0, 6]) b.spawn([x, 0, 0], 0)
+  // The move is a function of the step, like every machine. Only the host knows when the next one begins.
+  const high = 2.4, low = 1.3, time = 120, period = 300, guests = 3
+  const map: MapSim = { ...course, level: b.finish(-20), rules: options => ({
+    ...plainRules(options), state: { from: high, to: high, left: 0 }, fields: { from: 1 / 1024, to: 1 / 1024, left: 1 },
+    machine(tick, out) {
+      const { from, to, left } = this.state, p = Math.min(1, (tick - left) / time)
+      out.poses[0] = { x: 0, y: snap(from + (to - from) * p * p * (3 - 2 * p)), z: 0, yaw: 0 }
+    },
+    step({ tick }) { if (tick > 600 && tick % period === 0) Object.assign(this.state, { from: this.state.to, to: this.state.to === low ? high : low, left: tick }) },
+  }) }
+  const host = Array.from({ length: guests }, () => new Map<number, boolean>()), guest = host.map(() => new Map<number, boolean>()), changes = host.map(() => 0), eyes = host.map(() => NaN)
+  let hop = 0
+  const { last } = play({ map, steps: 600 + 9 * period, paths: host.map(() => ({ rtt: 120, loss: .02 })),
+    input: i => ({ take: ms => ({ ...idle(1, wrapYaw(Math.round(ms * 90))), forward: i ? 1 : 0 }) }),
+    afterTick({ tick, runners, events }) {
+      assert.ok(!events.some(e => e.type === 'death'))
+      runners.forEach((r, i) => { if (r.low !== (host[i].get(tick - 1) ?? false)) changes[i]++; host[i].set(tick, r.low) })
+    },
+    picture(i, { self, tick }) {
+      if (tick > 600) { guest[i].set(Math.round(tick), self.low); hop = Math.max(hop, Math.abs(self.eye - eyes[i]) || 0) }
+      eyes[i] = self.eye
+    } })
+  // Four times down and four times up, without a flicker.
+  assert.deepEqual(changes, host.map(() => 8))
+  const apart = guest.map((list, i) => [...list].filter(([tick, low]) => host[i].has(tick) && host[i].get(tick) !== low).length)
+  for (const n of apart) assert.ok(n <= 8, `${n} pictures in which only one of them is low`)
+  // An ordinary duck moves the eye by this much between two pictures.
+  assert.ok(hop < (body.eye - body.eyeLow) * (1 - .84 ** 2) + .01, 'the eye moves by ' + hop)
+  const largest = Math.max(...last.map(f => f.net.maxError))
+  assert.ok(largest < .3, 'corrected by ' + largest)
+  t.diagnostic(JSON.stringify({ apart, hop, largest, corrections: last.map(f => f.net.corrections) }))
 })
 
 test('a visible Ram contact prevents predicted floor recoil and a hidden opponent cannot', () => {

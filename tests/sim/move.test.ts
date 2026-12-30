@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { Button } from '../../src/sim/types.ts'
 import { fits } from '../../src/sim/move.ts'
 import { createRandom } from '../../src/sim/random.ts'
+import { body } from '../../src/sim/tuning.ts'
 import { LevelBuilder } from '../../src/map/build.ts'
 import type { Point } from '../../src/map/contract.ts'
 import { course, degrees, flat, pitchDegrees, plainRules, press, put, start } from './yard.ts'
@@ -233,6 +234,30 @@ test('feet that drop off a kerb tell it, so the picture can follow gently', () =
   assert.ok(r.y < 0.02)
   assert.equal(drops.length, 1)
   near(drops[0], -0.4, 0.02, 'height of the drop')
+})
+
+test('under a ceiling that comes down a runner ducks, stands up again as soon as there is room, and is crushed only when a duck is not enough', () => {
+  const world = start(), { state } = world.rules, r = put(world, 0, 0, 0, 50), other = put(world, 1, 10, 0, 50), eyes: number[] = [], key: number[] = []
+  let changes = 0
+  /** The second runner stands in the open and ducks with the key in the same steps. */
+  const under = (height: number) => {
+    const before = r.low
+    state.lift = height + 0.25
+    world.step([press(), press({ buttons: height < 1.8 ? Button.slide : 0 })])
+    if (r.low !== before) changes++
+    eyes.push(r.eye); key.push(other.eye)
+  }
+  for (let height = 1.99; height > 1.1; height -= 0.02) under(height)
+  assert.ok(r.alive && r.low, 'ducks')
+  near(Math.hypot(r.x, r.z - 50), 0, 0.01, 'stays where it is')
+  for (let height = 1.11; height < 2; height += 0.02) under(height)
+  for (let i = 0; i < 40; i++) under(2)
+  assert.ok(!r.low, 'stands without a key')
+  assert.equal(changes, 2)
+  assert.equal(r.eye, body.eye)
+  assert.deepEqual(eyes, key, 'the eye goes down and up as with the key')
+  for (let height = 1.99; height > 0.8; height -= 0.02) under(height)
+  assert.ok(!r.alive)
 })
 
 test('ten thousand random steps never leave a runner inside the level', () => {

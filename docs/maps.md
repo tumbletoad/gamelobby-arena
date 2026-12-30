@@ -85,7 +85,7 @@ Four rules keep the game the same on every computer:
 - Use `sin` and `cos` from `src/sim/math.ts`. Browsers disagree on the built-in ones. Take chance only from the `random` that `rules()` receives.
 - A step is 1/120 s. `TICK` is one second of them.
 
-A part that presses a runner into a wall or the floor ends that life. Show such a place clearly, or leave 2 m of room.
+Under a part that comes down a runner ducks without a key, and stands up as soon as there is room. A part that leaves less than 1 m, or presses a runner into a wall, ends that life. Show such a place clearly, or leave 2 m of room.
 
 ## Bots
 

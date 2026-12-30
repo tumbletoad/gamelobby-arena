@@ -411,7 +411,10 @@ export function free(r: Runner, space: Space): boolean {
       if (fits(space, r, x, y, z, !r.low)) { r.x = x; r.y = y; r.z = z; return true }
     }
   }
-  return false
+  // A ceiling that comes down makes a runner duck before it crushes. `posture` lets them stand up as soon as there is room.
+  if (r.low || !fits(space, r, r.x, r.y, r.z, false)) return false
+  r.low = true
+  return true
 }
 
 /** Keeps feet on stairs and gentle crests. A fast crest becomes a jump. */
