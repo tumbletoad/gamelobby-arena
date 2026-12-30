@@ -22,6 +22,8 @@ if (!(limit > 0) || dash !== '--' || !command) {
 }
 const spare = kind === 'light' ? 5 : 6.5
 const windows = process.platform === 'win32'
+/** Counts for both lanes, so a quiet job that waited in the first does not start again at the end of the second. */
+const arrived = Date.now() - (kind === 'quiet' ? 240_000 : 0)
 const what = basename(command)
 let noted = ''
 const note = text => { if (text !== noted) console.error(noted = text) }
@@ -56,7 +58,7 @@ const ask = place => new Promise(done => {
 
 /** Takes one place of a lane, or all of them. Everybody who waits keeps a file fresh. Its name is the time of arrival, and an old file belongs to a process that is gone. */
 async function enter(lane, all) {
-  const queue = join(tmpdir(), `arena-${lane}.line`), ticket = `${Date.now() - (kind === 'quiet' ? 240_000 : 0)}-${process.pid}${all ? '-all' : ''}`
+  const queue = join(tmpdir(), `arena-${lane}.line`), ticket = `${arrived}-${process.pid}${all ? '-all' : ''}`
   mkdirSync(queue, { recursive: true })
   const wait = () => writeFileSync(join(queue, ticket), '')
   const ahead = () => {
