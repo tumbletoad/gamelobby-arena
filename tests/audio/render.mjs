@@ -135,7 +135,7 @@ export async function ownership() {
     return done
   }
   try {
-    const ok = createAudio(async () => new TextEncoder().encode('{}').buffer, { volume: 0 })
+    const ok = createAudio(core, { volume: 0 })
     await ok.ready
     ok.dispose()
     ok.dispose()

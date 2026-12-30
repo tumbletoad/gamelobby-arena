@@ -124,7 +124,10 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   const promptBox = element(hud, 'prompt hidden'), promptCap = element(promptBox, '', 'kbd'), promptWait = element(promptCap, '', 'i'), promptKey = text(element(promptCap, '', 'b')), promptText = text(element(promptBox, '', 'span'))
   const showPrompt = toggle(promptBox, 'hidden')
   const grab = element(hud, 'grab'), grabText = text(element(grab, '', 'b')), grabMore = text(element(grab, '', 'span'))
-  if (!options.sound) element(grab, '', 'small').textContent = 'This browser plays no sound'
+  function missingSound(mode: 'partial' | 'silent') {
+    element(grab, '', 'small').textContent = mode === 'silent' ? 'This browser plays no sound' : 'Some sounds are unavailable'
+  }
+  if (!options.sound) missingSound('silent')
   const showGrab = toggle(grab, 'hidden')
   const death = element(hud, 'death hidden')
   const deathWho = element(death, '', 'span'), deathName = element(death, '', 'b'), deathHow = element(death, '', 'span'), deathNote = text(deathHow)
@@ -381,6 +384,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
 
   return {
     panel, event, update, say, watch, prompt, mouse, signs,
+    missingSound,
     /** The sentence below the countdown. */
     set goal(value: string) { if (value !== goal) { goal = value; writeGoal() } },
     /** The line under the heading of the score table. */

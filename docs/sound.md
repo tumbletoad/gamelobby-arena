@@ -61,9 +61,9 @@ All recordings are original synthesis. [The recipes](../tools/sound/build.mjs) u
 
 Run from the root with Node 22.19 or later, FFmpeg with libopus and the project dependencies. The browser check uses installed Chrome, Edge and Playwright Firefox. Set `ARENA_FIREFOX` for another compatible Firefox executable. Select one browser by appending `chrome`, `msedge` or `firefox`.
 
-The game calls `createAudio`. Only a missing or refused audio device returns `silent`. A missing or corrupt bank rejects `ready` and stops startup. The engine closes its device on disposal or a failed load. A supplied context stays with its caller.
+The game calls `createAudio`. A missing or refused device returns `silent`. GameLobby verifies file digests. The asset tests check the Ogg streams and cue ranges. Missing files, invalid indexes and cues outside a decoded buffer reject `ready` and stop startup. If the browser refuses a valid file, the other files still play. The mouse prompt tells the player when sound is missing. The console names the file and reason. The engine closes its device on disposal or a failed load. A supplied context stays with its caller.
 
-The loader requests every file as soon as its index arrives. Two decoders work on the core bank while the map decodes alongside it. In the handoff check, Chrome and Edge replay the same footfall as the runner becomes visible 50 ms later. Firefox lacks offline suspension, so its check sends both reports at the same instant, then a different runner farther away.
+The loader requests every file as soon as its index arrives. Two decoders work on the core bank while the map decodes alongside it. Each file can start decoding as soon as it passes validation. A bank has 30 seconds from the first decode. After a long frame the timer gives queued replies another turn. Late results never enter the mix. In the handoff check, Chrome and Edge replay the same footfall as the runner becomes visible 50 ms later. Firefox lacks offline suspension, so its check sends both reports at the same instant, then a different runner farther away.
 
 ```sh
 node tools/heavy.mjs --light 2 -- node tools/sound/build.mjs

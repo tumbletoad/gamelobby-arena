@@ -1,4 +1,4 @@
-import { alive } from '../render/trace.ts'
+import { loadSounds, type Sample } from './bank.ts'
 import type { Vec } from '../sim/math.ts'
 import { TICK, vitals } from '../sim/tuning.ts'
 import { approach, attenuation, doppler, levels, mixer, voiceLimit, type Bus, type Zone } from './mix.ts'
@@ -34,14 +34,6 @@ export interface Loop {
   update(params: Params): void
   stop(): void
 }
-interface Entry {
-  file: string
-  starts: number[]
-  length: number
-  loop: boolean
-  bus: Bus
-}
-interface Sample extends Entry { buffer: AudioBuffer; last: number }
 interface Voice {
   id: string
   params: Params
@@ -62,33 +54,6 @@ interface Voice {
   gain: number
   pitch: number
   cutoff: number
-}
-
-async function bank(ctx: BaseAudioContext, load: Load, samples: Map<string, Sample>) {
-  const index = JSON.parse(new TextDecoder().decode(await load('sound/bank.json'))) as Record<string, Entry>
-  const entries = Object.entries(index)
-  const buffers = new Map<string, AudioBuffer>()
-  const files = [...new Set(entries.map(([, cue]) => cue.file))]
-  const pending = files.map(file => load('sound/' + file + '.ogg'))
-  // Read every file immediately. Two core decoders plus the independent
-  // map decoder leave room for the browser's audio worker pool.
-  const lanes = [Promise.resolve(), Promise.resolve()]
-  await Promise.all(pending.map((data, i) => {
-    const lane = i % lanes.length
-    return lanes[lane] = Promise.all([data, lanes[lane]]).then(async ([bytes]) => {
-      // The SDK may reuse the same bytes. Decoding consumes its argument.
-      buffers.set(files[i], await ctx.decodeAudioData(bytes.slice(0)))
-      alive('sound ' + files[i])
-    })
-  }))
-  for (const [id, cue] of entries) {
-    const buffer = buffers.get(cue.file)!
-    if (!levels[cue.bus] || !cue.starts.length || samples.has(id) ||
-        cue.starts.at(-1)! + cue.length > buffer.duration || buffer.numberOfChannels !== 1) {
-      throw Error('Invalid Arena sound bank entry ' + id)
-    }
-    samples.set(id, { ...cue, buffer, last: -1 })
-  }
 }
 
 const zero = { x: 0, y: 0, z: 0 }
@@ -115,7 +80,6 @@ function range(bus: Bus, distance: number, obscured?: boolean) {
 }
 const contact = (id: string) => id.startsWith('step.') || id === 'swim' || id === 'wade'
 
-/** Only an absent or refused device permits a silent start. */
 export function createAudio(load: Load, options: Options = {}): ArenaAudio {
   let ctx = options.context
   if (!ctx) {
@@ -127,7 +91,7 @@ export function createAudio(load: Load, options: Options = {}): ArenaAudio {
 function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: Options) {
   const live = 'startRendering' in ctx ? null : ctx
   const mix = mixer(ctx, options.destination ?? ctx.destination)
-  const samples = new Map<string, Sample>()
+  let samples = new Map<string, Sample>()
   const ear = { ...zero }, speed = { ...zero }, end = { ...zero }
   const voices: Voice[] = []
   const loops: { tick(): void }[] = []
@@ -138,8 +102,13 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
   let cy = 1, sy = 0, cp = 1, sp = 0
   let low: Loop | undefined, ramReady = true
   let random = 4153
-  const ready = Promise.all([bank(ctx, load, samples), options.mapLoad && bank(ctx, options.mapLoad, samples)])
-    .then(() => { readyToPlay = !disposed }, error => { dispose(); throw error })
+  const ready = loadSounds(ctx, load, options.mapLoad).then((result): 'partial' | 'silent' | void => {
+    if (disposed) return
+    samples = result.samples
+    if (!samples.size) { dispose(); return 'silent' }
+    readyToPlay = true
+    if (result.missed) return 'partial'
+  }, error => { dispose(); throw error })
 
   const unlock = () => {
     if (live && live.state !== 'running' && !disposed) void live.resume().catch(() => {})

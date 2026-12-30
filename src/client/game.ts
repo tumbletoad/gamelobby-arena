@@ -81,7 +81,8 @@ export async function play(session: GameSession, map: MapPackage, fail: Failure)
     void engine.setQuality(preferences.quality)
   })
 
-  await Promise.all([timed('compile', engine.compile()), sounds])
+  const [, missing] = await Promise.all([timed('compile', engine.compile()), sounds])
+  if (missing) hud.missingSound(missing)
   // The device may be lost while the last sounds arrive. From here to the first picture nothing waits any more.
   await engine.settled()
   // The waiting picture looks at the place from a first spawn.
