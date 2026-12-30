@@ -1,5 +1,5 @@
 // Small shader helpers that several parts of the renderer share.
-import { clamp, float, Fn, fract, ivec2, mix, renderGroup, uniform, vec2, vec3 } from 'three/tsl'
+import { clamp, float, Fn, fract, ivec2, Loop, mix, renderGroup, uniform, vec2, vec3 } from 'three/tsl'
 import type { Color, Matrix4, Node, Vector2, Vector3, Vector4 } from 'three/webgpu'
 
 export type Scalar = Node<'float'>
@@ -63,12 +63,19 @@ export const noise = Fn(([p]: [Vec3]) => {
   return mix(low, high, w.z)
 }, { p: 'vec3', return: 'float' })
 
-export function fractal(p: Vec3, octaves: number, gain = 0.5): Scalar {
-  let sum: Scalar = float(0), weight = 1, total = 0
-  for (let i = 0; i < octaves; i++) {
-    sum = sum.add(noise(p.mul(2.03 ** i).add(i * 17.3)).mul(weight))
-    total += weight
-    weight *= gain
-  }
+/** Several sizes of noise in one, from 0 to 1. All of it is loops: written out, the same sum takes Direct3D four times as long to compile. */
+export const fractal = Fn(([p, octaves, gain]: [Vec3, Node<'int'>, Scalar]) => {
+  const sum = float(0).toVar(), total = float(0).toVar(), weight = float(1).toVar(), size = float(1).toVar()
+  Loop({ start: 0, end: octaves, type: 'int', condition: '<', name: 'octave' } as any, ({ octave }: any) => {
+    const at = p.mul(size).add(float(octave).mul(17.3)).toConst(), cell = at.floor().toConst(), f = at.fract().toConst()
+    const w = f.mul(f).mul(f.mul(-2).add(3)).toConst()
+    Loop({ start: 0, end: 8, type: 'int', condition: '<', name: 'corner' } as any, ({ corner }: any) => {
+      const k = vec3(corner.bitAnd(1), corner.shiftRight(1).bitAnd(1), corner.shiftRight(2)).toConst(), share = mix(w.oneMinus(), w, k).toConst()
+      sum.addAssign(hash(cell.add(k)).mul(share.x).mul(share.y).mul(share.z).mul(weight))
+    })
+    total.addAssign(weight)
+    weight.mulAssign(gain)
+    size.mulAssign(2.03)
+  })
   return sum.div(total)
-}
+}, { p: 'vec3', octaves: 'int', gain: 'float', return: 'float' })

@@ -1,6 +1,6 @@
 // The sky as one picture, drawn once per environment. Clear air is computed from the scattering of sunlight. Clouds lie on top.
 import { BackSide, HalfFloatType, LinearFilter, Mesh, NodeMaterial, QuadMesh, RenderTarget, RepeatWrapping, SphereGeometry, type WebGPURenderer } from 'three/webgpu'
-import { cameraProjectionMatrix, cameraViewMatrix, Fn, float, If, Loop, mat3, mix, positionLocal, texture, uniform, uv, varying, vec2, vec3, vec4 } from 'three/tsl'
+import { cameraProjectionMatrix, cameraViewMatrix, Fn, float, If, int, Loop, mat3, mix, positionLocal, texture, uniform, uv, varying, vec2, vec3, vec4 } from 'three/tsl'
 import { Color, Vector3 } from 'three/webgpu'
 import { skyTravel } from '../frame/motion.ts'
 import { fractal, rgb, shared, type Scalar, type Vec2, type Vec3 } from '../tsl.ts'
@@ -88,19 +88,23 @@ export class Sky {
       // Below the horizon lies only the ground.
       If(direction.y.greaterThan(-0.03), () => {
         const upward = vec3(direction.x, direction.y.max(0.004), direction.z).normalize().toConst()
-        const clear = air(upward, sun, this.look.haze).mul(this.look.brightness).toVar()
+        // Thin streaks take the light of a place higher up. Both views go through one copy of the air, which is long to compile, and a sky without streaks needs only the first.
+        const clear = vec3(0).toVar(), high = vec3(0).toVar(), streaky = this.look.streaks.greaterThan(0)
+        Loop({ start: 0, end: streaky.select(int(2), int(1)), type: 'int', condition: '<', name: 'view' } as any, ({ view }: any) => {
+          const first = view.equal(int(0)), light = air(first.select(upward, vec3(upward.x, float(0.25), upward.z).normalize()), sun, this.look.haze).mul(this.look.brightness).toConst()
+          If(first, () => { clear.assign(light) }).Else(() => { high.assign(light) })
+        })
 
         // Clouds live on a flat sheet, so they crowd together towards the horizon.
         const sheet = upward.xz.div(upward.y.add(0.12)).toConst()
         const towards = upward.dot(sun).toConst()
-        const streaks = fractal(vec3(sheet.mul(vec2(0.55, 2.6)).add(fractal(vec3(sheet.mul(0.7), 3), 3).mul(1.6)), 7), 5).smoothstep(0.5, 0.86).mul(this.look.streaks).mul(upward.y.smoothstep(0.02, 0.3)).toConst()
-        // Every place of the sky takes hundreds of steps through the air, so nothing is done twice for a sky without streaks.
-        If(this.look.streaks.greaterThan(0), () => {
-          const streakLight = air(vec3(upward.x, float(0.25), upward.z).normalize(), sun, this.look.haze).mul(this.look.brightness).mul(1.5).add(vec3(1, 0.82, 0.62).mul(towards.max(0).pow(6)).mul(this.look.brightness).mul(0.6))
+        const streaks = fractal(vec3(sheet.mul(vec2(0.55, 2.6)).add(fractal(vec3(sheet.mul(0.7), 3), int(3), float(0.5)).mul(1.6)), 7), int(5), float(0.5)).smoothstep(0.5, 0.86).mul(this.look.streaks).mul(upward.y.smoothstep(0.02, 0.3)).toConst()
+        If(streaky, () => {
+          const streakLight = high.mul(1.5).add(vec3(1, 0.82, 0.62).mul(towards.max(0).pow(6)).mul(this.look.brightness).mul(0.6))
           clear.assign(mix(clear, streakLight, streaks.mul(0.55)))
         })
 
-        const billow = fractal(vec3(sheet.mul(0.9), 1), 6, 0.55).toConst(), broad = fractal(vec3(sheet.mul(0.28), 5), 3).toConst()
+        const billow = fractal(vec3(sheet.mul(0.9), 1), int(6), float(0.55)).toConst(), broad = fractal(vec3(sheet.mul(0.28), 5), int(3), float(0.5)).toConst()
         const thickness = billow.mul(0.6).add(broad.mul(0.4)).toConst()
         const cover = thickness.smoothstep(this.look.clouds.mul(-0.75).add(0.72), this.look.clouds.mul(-0.75).add(0.92)).toConst()
         // The cover is brightest overhead, and lets some sun through around its place.
