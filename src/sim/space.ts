@@ -77,9 +77,10 @@ export class Space {
     return this.ray(this.probe, x0, y0, z0, x0 + dx * k, y0 + dy * k, z0 + dz * k, Blocks.shots).t === 1
   }
 
-  /** True when somebody who stands at one place sees any part of a body at the other, which may be `low`. */
+  /** True when somebody at one place sees any part of a body at the other. Both may be `low`. */
   shows(a: Place, b: Place): boolean {
-    for (const [x, z] of outline) for (const up of b.low ? crouching : standing) if (this.sees(a.x, a.y + body.eye, a.z, b.x + x, b.y + up, b.z + z)) return true
+    const eye = a.y + (a.low ? body.eyeLow : body.eye)
+    for (const [x, z] of outline) for (const up of b.low ? crouching : standing) if (this.sees(a.x, eye, a.z, b.x + x, b.y + up, b.z + z)) return true
     return false
   }
 

@@ -7,12 +7,13 @@ import { Hand, turnTo } from '../../src/bots/hand.ts'
 import { createBots, type Skill } from '../../src/bots/index.ts'
 import type { Bot, Crew } from '../../src/bots/bot.ts'
 import { MOVER, Nav, STATIC, VERSION, halves } from '../../src/bots/nav.ts'
+import { Senses, Watch } from '../../src/bots/senses.ts'
 import { abilities } from '../../src/bots/skill.ts'
 import { LevelBuilder } from '../../src/map/build.ts'
 import type { MapSim } from '../../src/map/contract.ts'
 import { createRandom } from '../../src/sim/random.ts'
 import { eyeHeight } from '../../src/sim/move.ts'
-import { TICK } from '../../src/sim/tuning.ts'
+import { TICK, body } from '../../src/sim/tuning.ts'
 import { Button, Tool, type Command, type Projectile, type Runner } from '../../src/sim/types.ts'
 import { World } from '../../src/sim/world.ts'
 import { loadMap, navPath, readNav } from '../../tools/play/maps.ts'
@@ -222,6 +223,19 @@ test('whoever falls after a glimpse is forgotten, and the next life behind a wal
     return views
   }
   for (const round of [false, true]) for (let seed = 1; seed <= 6; seed++) assert.deepEqual(course(seed, 3, round), course(seed, -25, round), `seed ${seed}`)
+})
+
+test('a hit tells a bot that crouches behind a crate nothing about who stands on the other side', () => {
+  const world = start(), [me, rival] = world.runners, senses = new Senses(new Watch(world), me, abilities.expert, () => 0.5), known = senses.contacts[1]
+  const hit = (low: boolean) => {
+    put(world, 0, -18, 0.01, -15.5, { low, eye: low ? body.eyeLow : body.eye }); put(world, 1, -18, 0.01, -24)
+    world.tick += 10
+    world.events = [{ type: 'hit', slot: 0, attacker: 1, tick: world.tick, cause: 'riveter', amount: 20, shield: true, broke: false, head: false, x: me.x, y: me.y, z: me.z }]
+    senses.forget(); senses.step(Math.PI, 0)
+    return known.tick
+  }
+  assert.equal(hit(true), -Infinity)
+  assert.ok(rival.alive && hit(false) > 0, 'standing, it sees over the crate')
 })
 
 test('what a bot knows of the place of others comes from its eyes, its ears, a friend or a hit from the open', async () => {
