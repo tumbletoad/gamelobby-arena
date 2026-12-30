@@ -22,7 +22,7 @@ const GROW = [0, 0.0006, 0.003]
 // How far around the glass, and above it up to the edge of the brow, everything stays as it is. Otherwise the sight would close from afar, or open.
 const RIM = 0.006, BROW = 0.022
 // Triangles of each mesh by level. The first level of the first-person arms keeps everything.
-const BUDGET = { body: suit === 'runner' ? [29000, 9500, 5500] : [29000, 9800, 6300], arms: [14200, 3600, 1500], optic: [260, 90, 90] }
+const BUDGET = { body: suit === 'runner' ? [29000, 9500, 5500] : [29000, 9800, 6800], arms: [17100, 3600, 1500], optic: [260, 90, 90] }
 // How much error the compression may make to save bytes. The arms fill a large part of the screen, the body never does. The folder stays below LIMIT megabytes.
 const LOSS = { body: { base: 2.6, normal: 1.8, orm: 2.2 }, arms: { base: 2.6, normal: 2.2, orm: 2.2 } }, LIMIT = 15
 await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready, MeshoptSimplifier.ready])

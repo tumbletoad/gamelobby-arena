@@ -439,8 +439,73 @@ LEAN = np.radians(30)
 CAP = Frame((0, 0, 0), (np.cos(LEAN), 0, np.sin(LEAN)), (0, 1, 0), (np.sin(LEAN), 0, -np.cos(LEAN)))      # Out, ahead and up in a shoulder with a relaxed arm.
 SHOULDER = hull((0.004, 0, -0.004), [(90, 80, 0.084), (90, 38, 0.102), (90, 4, 0.106), (0, 10, 0.092), (180, 10, 0.092), (42, 14, 0.113), (138, 14, 0.113),
                                 (-90, 40, 0.110)], both=False, curve=0.0215)
+# Each arm is dressed for its work. False makes both alike again, as they were before.
+WORK = True
 # A band of ceramic lies in the shoulder plate where blows land. Arc around the shoulder and height.
 INSET = Outline([(-0.074, 0.016, 0.004), (0.074, 0.016, 0.004), (0.060, 0.046, 0.004), (-0.060, 0.046, 0.004)])
+# One maker's work: every plate of the arm has edges of this width, and where a plate lies over another it stands out by this step.
+EDGE, STEP = 0.0050, 0.0058
+
+
+class Flat:
+    """A pocket in the crown of the shoulder with a pad in it. The crown stays round. Only a narrow land around the pocket is flat, and land, floor and pad lie in one plane: the one that fits the crown best. So the gap is the same all around.
+    yaw: degrees from outward to ahead, z: height of the middle, turn: slope of its long side in degrees, wide and high: half its size, round_: its corners."""
+    def __init__(self, yaw, z, turn, wide, high, round_=0.007):
+        self.outline = Outline([(-wide, -high, round_), (wide, -high, round_), (wide, high, round_), (-wide, high, round_)])
+        way = np.array([np.cos(np.radians(yaw)), np.sin(np.radians(yaw)), 0])
+        o, n = self.meet(np.array([[0], [0], [z]], float), way)[:, 0], way
+        c, s_ = np.cos(np.radians(turn)), np.sin(np.radians(turn))
+        for _ in range(4):
+            u = np.cross((0, 0, 1), n)
+            u /= np.linalg.norm(u)
+            v = np.cross(n, u)
+            u, v = u * c + v * s_, v * c - u * s_
+            a, b = (g.ravel() for g in np.meshgrid(np.linspace(-wide, wide, 13), np.linspace(-high, high, 9)))
+            at = self.meet((o - n * 0.05).reshape(3, 1) + np.outer(u, a) + np.outer(v, b), n)
+            lift, du, dv = np.linalg.lstsq(np.stack([np.ones_like(a), a, b], 1), n @ (at - o.reshape(3, 1)), rcond=None)[0]
+            o = o + n * lift
+            n = n - u * du - v * dv
+            n /= np.linalg.norm(n)
+        self.frame = Frame(o, u, v, n)
+
+    @staticmethod
+    def meet(o, way):
+        """Where lines leave the crown."""
+        lo, hi = np.zeros(o.shape[1]), np.full(o.shape[1], 0.20)
+        for _ in range(40):
+            mid = (lo + hi) / 2
+            inside = SHOULDER((o + np.outer(way, mid)).astype(F)) < 0
+            lo, hi = np.where(inside, mid, lo), np.where(inside, hi, mid)
+        return o + np.outer(way, lo)
+
+    def __call__(self, q):
+        """Negative within the pocket, seen from outside."""
+        w = self.frame.local(q)
+        return np.maximum(self.outline(w[0], w[1]), F(-0.025) - w[2])
+
+    LAND, GAP = 0.0042, 0.0034
+
+    def cut(self, d, q, floor, top, slats=False):
+        w = self.frame.local(q)
+        area = self.outline(w[0], w[1])
+        land = area - F(self.LAND)
+        # Down to the land where the crown stands higher, up to it where it falls away.
+        d = bevel(d, -np.maximum(land, -w[2]), 0.0008, 0.0010)
+        d = smin(d, smax(bevel(w[2], land, 0.0006, 0.0016), -(w[2] + F(0.0080)), 0.0004), 0.0008)
+        d = bevel(d, -np.maximum(area, -(w[2] + F(floor))), 0.0006, 0.0012)
+        area = area + F(self.GAP)
+        block = bevel(w[2] - F(top), area, 0.0006, 0.0022)
+        if slats:
+            # Two shallow gaps make three broad slats.
+            gap = np.abs(np.abs(w[1]) - F(0.0058)) - F(0.0014)
+            block = bevel(block, -np.maximum(gap, -(w[2] - F(top - 0.0030))), 0.0004, 0.0010)
+        return smin(d, smax(block, -(w[2] + F(floor + 0.0010)), 0.0004), 0.0004)
+
+
+# The left arm swings the Ram: one thick block takes the blow that comes up the arm, and the bolt goes through it.
+BLOW = Flat(0, 0.0325, 0, 0.0300, 0.0186)
+# The right arm carries the tool: a pad in three broad slats lies ahead, where the end of a tool leans on the shoulder. It climbs with the lower lip of the plate.
+BRACE = Flat(46, 0.0455, 12, 0.0290, 0.0205)
 
 
 def yoke(b, s, top, m=SLATE):
@@ -464,26 +529,33 @@ def yoke(b, s, top, m=SLATE):
     b.add('yoke' + s, 'clavicle' + s, shape(f), m, ((lo, -0.12, -0.10), (hi, 0.08, 0.14)), 0.0020)
 
 
-SLEEVE = facet(RING, [(0.040, *[0.061] * 8), (0.090, *[0.068] * 8), (0.130, *[0.076] * 8)], curve=0.010, soft=0.03)
+SLEEVE = facet(RING, [(0.040, *[0.061] * 8), (0.090, *[0.068] * 8), (0.130, *[0.076] * 8)], **(dict(chamfer=EDGE, soft=0.012) if WORK else dict(curve=0.010, soft=0.03)))
 
 
 def shoulder(b, s):
     """Three stacked plates that slide over each other when the arm goes up. The upper two are parts of a dome, the third is a sleeve around the arm."""
     yoke(b, s, 0.048)
-    band = lambda q: INSET(np.arctan2(q[1], np.maximum(q[0], F(1e-3))) * F(0.100), q[2])
+    pad = BRACE if s == 'R' else BLOW
+    band = pad if WORK else lambda q: INSET(np.arctan2(q[1], np.maximum(q[0], F(1e-3))) * F(0.100), q[2])
     for i, (inset, lo, hi) in enumerate(((0.0, -0.030, 1.0), (0.013, -0.046, 0.005))):
         def lame(p, inset=inset, lo=lo, hi=hi, i=i):
             q = CAP.local(p)
             s_ = SHOULDER(q) + F(inset) + (np.minimum(q[2], 0) * F(-0.10) if i == 0 else np.minimum(q[2] + F(0.006), 0) * F(0.75))
             o = np.maximum(F(lo) - q[2] + np.maximum(np.abs(q[1]) - F(0.045), 0) * F(0.35), q[2] - F(hi))
             o = np.maximum(o, F(-0.052 if i == 0 else 0.012) - q[0] - np.maximum(F(0.02) - q[2], 0) * F(0.5))
-            d = bevel(s_, o, 0.001, (0.0105, 0.0080)[i])
+            d = bevel(s_, o, 0.001, EDGE if WORK else (0.0105, 0.0080)[i])
             if i == 0:
                 # A rolled lip stiffens the edge that takes the blows.
-                d = raise_(d, np.maximum(-(o + F(0.016)), F(0.02) - q[0]), 0.0032, 0.0008, 1.4)
-                d = raise_(d, o + F(0.036), 0.0040, 0.0008, 1.2)
-                if DETAILED():
-                    d = sink(d, band(q), 0.0045, 0.0008)
+                if WORK:
+                    d = raise_(d, o + F(0.036), STEP, 0.0008, 0.3)
+                    # A round bed for the bolt.
+                    d = pad.cut(d, q, 0.0064, 0.0012, s == 'R')
+                    d = sink(d, np.maximum(np.sqrt(q[1] ** 2 + (q[2] - F(0.0325)) ** 2) - F(0.0108), -q[0]), 0.0050 if s == 'R' else 0.0040, 0.0006, 0.2)
+                else:
+                    d = raise_(d, np.maximum(-(o + F(0.016)), F(0.02) - q[0]), 0.0032, 0.0008, 1.4)
+                    d = raise_(d, o + F(0.036), 0.0040, 0.0008, 1.2)
+                    if DETAILED():
+                        d = sink(d, band(q), 0.0045, 0.0008)
             return smax(d, -(s_ + F(0.012 if i == 0 else 0.010)), 0.001)
         b.add(f'pauldron{i + 1}' + s, 'pauldron' + s, shape(lame), TEAM, ((-0.14, -0.13, -0.14), (0.16, 0.13, 0.17)), 0.0020)
         if i == 0:
@@ -492,11 +564,11 @@ def shoulder(b, s):
     def lock(p):
         # The one bolt that holds the band and the plate on the arm of the yoke.
         q = CAP.local(p)
-        r = np.sqrt(q[1] ** 2 + (q[2] - F(0.031)) ** 2)
+        r = np.sqrt(q[1] ** 2 + (q[2] - F(0.0325 if WORK else 0.031)) ** 2)
         s_ = SHOULDER(q) - F(0.0042)
-        d = bevel(s_, r - F(0.0105), 0.0005, 0.0022)
-        a = np.arctan2(q[1], q[2] - F(0.031))
-        six = r * np.cos((a + F(np.pi / 6)) % F(np.pi / 3) - F(np.pi / 6)) - F(0.0050)
+        d = bevel(s_, r - F(0.0083 if WORK else 0.0105), 0.0005, 0.0018 if WORK else 0.0022)
+        a = np.arctan2(q[1], q[2] - F(0.0325 if WORK else 0.031))
+        six = r * np.cos((a + F(np.pi / 6)) % F(np.pi / 3) - F(np.pi / 6)) - F(0.0040 if WORK else 0.0050)
         return smax(smax(d, -np.maximum(six, -(s_ + F(0.0040))), 0.0004), -(s_ + F(0.012)), 0.0005)
     b.add('lock' + s, 'pauldron' + s, shape(lock), IRON, ((0.04, -0.03, -0.09), (0.16, 0.03, 0.09)), 0.0010)
 
@@ -505,40 +577,136 @@ def shoulder(b, s):
         o = np.maximum(np.maximum(F(0.052) - p[2], p[2] - F(0.130) + np.abs(p[1]) * F(0.25)), F(-0.004) - p[0])
         return smax(bevel(s_, o, 0.0008, 0.005), -(s_ + F(0.009)), 0.001)
     b.add('pauldron3' + s, 'upperarm' + s, shape(sleeve), SLATE, ((-0.03, -0.10, 0.04), (0.10, 0.10, 0.15)), 0.0018)
-    outer = facet(RING, [(0.10, 0.066, 0.068, 0.066, 0.06, 0.06, 0.06, 0.064, 0.067), (0.20, 0.064, 0.066, 0.064, 0.06, 0.06, 0.06, 0.062, 0.065), (0.26, 0.060, 0.061, 0.058, 0.06, 0.06, 0.06, 0.057, 0.060)], curve=0.009, soft=0.03)
+    outer = facet(RING, [(0.10, 0.066, 0.068, 0.066, 0.06, 0.06, 0.06, 0.064, 0.067), (0.20, 0.064, 0.066, 0.064, 0.06, 0.06, 0.06, 0.062, 0.065), (0.26, 0.060, 0.061, 0.058, 0.06, 0.06, 0.06, 0.057, 0.060)], **(dict(chamfer=EDGE, soft=0.012) if WORK else dict(curve=0.009, soft=0.03)))
     round_ = lambda p: np.arctan2(p[1], np.maximum(p[0], F(1e-3))) * F(0.066)
+
+    # Middle and half the width of the bed, the lever and its slot, and the place of the pin.
+    BED, LEVER, SLOT, PIN = ((-0.0010, 0.0250), (-0.0010, 0.0208), (0.0070, 0.0085), 0.0150) if WORK else ((-0.0040, 0.0330), (-0.0030, 0.0285), (0.0090, 0.0110), 0.0215)
 
     def biceps(p):
         """A clamp around the arm: two halves that meet in a step along the arm. The half in front lies over the other one."""
         s_ = outer(p)
         a = round_(p)
         o = np.maximum(np.maximum(F(0.120) - p[2], p[2] - F(0.238) + p[1] * F(0.22)), F(0.012) - p[0])
-        d = bevel(s_, o, 0.0008, 0.0045)
+        d = bevel(s_, o, 0.0008, EDGE if WORK else 0.0045)
         front = np.maximum(np.maximum(F(-0.0100) - a, o + F(0.0030)), F(0.1360) - p[2])
-        d = raise_(d, front, 0.0040, 0.0008, 0.9)
+        d = raise_(d, front, STEP if WORK else 0.0040, 0.0008, 0.3 if WORK else 0.9)
         # The bed of the latch.
-        d = sink(d, np.maximum(np.abs(p[2] - F(0.1830)) - F(0.0205), np.abs(a + F(0.0040)) - F(0.0330)), 0.0050, 0.0008, 0.2)
+        d = sink(d, np.maximum(np.abs(p[2] - F(0.1830)) - F(0.0205), np.abs(a - F(BED[0])) - F(BED[1])), 0.0050, 0.0008, 0.2)
         return smax(d, -(s_ + F(0.009)), 0.001)
+    if WORK and s == 'L':
+        return damper(b, outer, round_)
     b.add('biceps' + s, 'upperarm' + s, shape(biceps), SLATE, ((-0.02, -0.09, 0.09), (0.09, 0.09, 0.26)), 0.0018)
-    b.dark(lambda p: np.maximum(np.abs(p[2] - F(0.1830)) - F(0.0200), np.abs(round_(p) + F(0.0040)) - F(0.0325)))
+    b.dark(lambda p: np.maximum(np.abs(p[2] - F(0.1830)) - F(0.0200), np.abs(round_(p) - F(BED[0])) - F(BED[1] - 0.0005)))
 
     def latch(p):
         """The lever that pulls the halves together. It turns on a pin at its rear end, and a finger or a tool fits the slot at the other."""
         a = round_(p)
         s_ = outer(p) - F(0.0062)
-        bar = np.maximum(np.abs(p[2] - F(0.1830)) - F(0.0160), np.abs(a + F(0.0030)) - F(0.0285))
+        bar = np.maximum(np.abs(p[2] - F(0.1830)) - F(0.0160), np.abs(a - F(LEVER[0])) - F(LEVER[1]))
         d = bevel(s_, bar, 0.0006, 0.0030)
-        d = sink(d, np.maximum(np.abs(p[2] - F(0.1830)) - F(0.0055), np.abs(a - F(0.0090)) - F(0.0110)), 0.0045, 0.0006, 0.2)
-        d = groove(d, a + F(0.0215), 0.0030, 0.0030, 0.0005)
+        d = sink(d, np.maximum(np.abs(p[2] - F(0.1830)) - F(0.0055), np.abs(a - F(SLOT[0])) - F(SLOT[1])), 0.0045, 0.0006, 0.2)
+        d = groove(d, a + F(PIN), 0.0030, 0.0030, 0.0005)
         return smax(d, -(s_ + F(0.0130)), 0.0005)
     b.add('latch' + s, 'upperarm' + s, shape(latch), IRON, ((-0.01, -0.06, 0.16), (0.09, 0.06, 0.21)), 0.0011)
+
+
+def damper(b, outer, round_):
+    """The upper arm that swings the Ram: one closed shell with a damper that takes the blow. It lies in a recess and stands out no further than the latch of the other arm."""
+    top, end, mid = 0.1420, 0.2150, -0.0030
+    across = lambda p: round_(p) - F(mid)
+
+    def shell(p):
+        s_ = outer(p)
+        o = np.maximum(np.maximum(F(0.120) - p[2], p[2] - F(0.238) + p[1] * F(0.22)), F(0.012) - p[0])
+        d = bevel(s_, o, 0.0008, EDGE if WORK else 0.0045)
+        d = sink(d, np.maximum(np.abs(p[2] - F((top + end) / 2)) - F((end - top) / 2 + 0.0105), np.abs(across(p)) - F(0.0245)), 0.0064, 0.0008, 0.3)
+        return smax(d, -(s_ + F(0.009)), 0.001)
+    b.add('bicepsL', 'upperarmL', shape(shell), SLATE, ((-0.02, -0.09, 0.09), (0.09, 0.09, 0.26)), 0.0018)
+    b.dark(lambda p: np.maximum(np.abs(p[2] - F((top + end) / 2)) - F((end - top) / 2 + 0.0100), np.abs(across(p)) - F(0.0240)))
+    # Way out of the shell, from the axis of the damper.
+    lie = lambda p: np.sqrt(across(p) ** 2 + (outer(p) + F(0.0090)) ** 2)
+
+    def body(p):
+        """The cylinder, and at both ends the block that holds it in the shell."""
+        r, z = lie(p), p[2]
+        d = bevel(r - F(0.0152), np.maximum(F(top) - z, z - F(0.1900)), 0.0005, 0.0026)
+        for at in (top, end):
+            d = np.minimum(d, bevel(outer(p) - F(0.0062), np.maximum(np.abs(z - F(at)) - F(0.0080), np.abs(across(p)) - F(0.0195)), 0.0006, 0.0042))
+        return smax(d, -(outer(p) + F(0.0085)), 0.0005)
+    b.add('damperL', 'upperarmL', shape(body), IRON, ((-0.01, -0.05, 0.12), (0.09, 0.05, 0.24)), 0.0011)
+
+    def rod(p):
+        return smax(bevel(lie(p) - F(0.0118), np.maximum(F(0.1860) - p[2], p[2] - F(end)), 0.0004, 0.0010), -(outer(p) + F(0.0085)), 0.0005)
+    b.add('damprodL', 'upperarmL', shape(rod), METAL, ((0.02, -0.03, 0.17), (0.09, 0.03, 0.23)), 0.0009)
 
 
 GAUNTLET = facet(RING, [(-0.030, 0.072, 0.078, 0.064, 0.056, 0.054, 0.060, 0.070, 0.078), (0.055, 0.084, 0.088, 0.076, 0.064, 0.058, 0.066, 0.078, 0.088),
                         (0.140, 0.078, 0.081, 0.071, 0.060, 0.054, 0.061, 0.071, 0.080), (0.235, 0.060, 0.062, 0.056, 0.049, 0.045, 0.048, 0.054, 0.061)], curve=0.018, soft=0.06)
 
 
+# The same guard, pressed in flats. The outer three are what others see: a broad one outside and a narrower one above and below, with a firm edge between them.
+VAMBRACE = facet(RING, [(-0.030, 0.0680, 0.0785, 0.0660, 0.0580, 0.0540, 0.0610, 0.0715, 0.0785), (0.055, 0.0795, 0.0885, 0.0780, 0.0650, 0.0580, 0.0670, 0.0795, 0.0885),
+                     (0.140, 0.0745, 0.0825, 0.0725, 0.0610, 0.0540, 0.0620, 0.0725, 0.0815), (0.235, 0.0580, 0.0635, 0.0570, 0.0500, 0.0450, 0.0490, 0.0550, 0.0625)], chamfer=0.0050, k=0.0010, soft=0.012)
+
+
+def guard(b, s):
+    """Two plates around the right forearm. The one at the elbow lies over the one at the wrist, and a lever across the joint holds them together."""
+    sides = wrap(Outline([(-0.150, -0.080), (0.150, -0.080), (0.125, 0.205, 0.004), (-0.125, 0.205, 0.004)]), 0.064, front=0)
+    slope = lambda a, b_, rise: (a - b_ * F(rise)) / F(np.hypot(1, rise))
+
+    def rim(p):
+        """Where the guard ends. At the elbow it is cut straight outside and slanted ahead and behind, with an edge between the cuts."""
+        top = F(-0.006) - p[2]
+        cut_ = bevel(top, slope(top, F(0.0600) - np.abs(p[1]), 1.40), 0.0006, EDGE)
+        return np.maximum(np.maximum(sides(p), cut_), slope(top, np.minimum(p[0] + F(0.010), 0), 0.70))
+    # The joint runs slanted around the arm, further down ahead than behind, and straight into the bed of the lever from both sides.
+    kink = lambda y: np.sign(y) * smax(np.abs(y) - F(0.0285), np.zeros_like(y), 0.002)
+    joint = lambda p: p[2] - F(0.114) - kink(p[1]) * F(0.52)
+    # Bed and lever on the outer flat. Across is along y there.
+    bed = lambda p: np.maximum(np.maximum(np.maximum(np.abs(p[1]) - F(0.0190), np.abs(p[2] - F(0.0950)) - F(0.0540)), (np.abs(p[1]) + np.abs(p[2] - F(0.0950)) - F(0.0665)) * F(0.7071)), F(0.02) - p[0])
+    # Its floor lies this deep below the plate at the elbow and the plate at the wrist alike.
+    FLOOR = F(0.0098)
+
+    def corner(a, b_, r):
+        """Both, with a corner of radius r."""
+        return np.minimum(np.maximum(a, b_) + F(r), 0) + np.sqrt(np.maximum(a + F(r), 0) ** 2 + np.maximum(b_ + F(r), 0) ** 2) - F(r)
+
+    def shell(p):
+        s_ = VAMBRACE(p)
+        w, hole = rim(p), bed(p)
+        d = bevel(s_ + F(0.0042), w, 0.0008, EDGE)
+        # The upper plate ends in an edge as thick as the plate, with a small gap below it. Its corners at the bed are round.
+        d = np.minimum(d, bevel(bevel(s_ - F(0.0016), corner(joint(p), -hole, 0.0020), 0.0006, 0.0014), w, 0.0008, EDGE))
+        d = bevel(d, -np.maximum(hole, -(s_ + FLOOR)), 0.0006, 0.0016)
+        return np.minimum(smax(d, -(s_ + F(0.013)), 0.001), np.maximum(s_ + F(0.008), np.maximum(np.abs(w + F(0.024)) - F(0.008) - F(0.003) * rib(np.sqrt(p[0] ** 2 + p[1] ** 2), 0.011), p[2] - F(0.070))))
+    b.add('gauntlet' + s, 'forearm' + s, shape(shell), TEAM, ((-0.08, -0.09, -0.05), (0.09, 0.09, 0.23)), 0.0018)
+    b.dark(lambda p: np.minimum(np.maximum(VAMBRACE(p) + F(0.0095), p[2] - F(0.10)), bed(p) + F(0.001)))
+
+    def lever(p):
+        """The lever that locks the joint. It turns in a round pivot on the elbow plate, and its free end stands above the wrist plate with room for a finger under the tip."""
+        s_, z, y = VAMBRACE(p), p[2], np.abs(p[1])
+        pivot = bevel(np.sqrt((z - F(0.0545)) ** 2 + (s_ + F(0.0052)) ** 2) - F(0.0062), y - F(0.0150), 0.0004, 0.0012)
+        # The upper side rises towards the wrist, and from the middle on there is air below.
+        up = step_(0.060, 0.139, z) * F(0.0014) - F(0.0024)
+        bar = bevel(s_ - up, np.maximum(np.maximum(y - F(0.0135), F(0.0560) - z), z - F(0.1390)), 0.0005, 0.0024)
+        bar = smax(bar, up - F(0.0052) - s_ - step_(0.104, 0.088, z) * F(0.0060), 0.0008)
+        return np.maximum(smax(np.minimum(pivot, bar), -(s_ + F(0.0108)), 0.0005), F(0.03) - p[0])
+    b.add('forelatch' + s, 'forearm' + s, shape(lever), IRON, ((0.02, -0.03, 0.035), (0.10, 0.03, 0.155)), 0.0011)
+
+    def under(p):
+        s_ = VAMBRACE(p) + F(0.009)
+        o = np.maximum(np.maximum(F(0.050) - p[2] - np.maximum(-p[1], 0) * F(0.5), p[2] - F(0.212)), p[0] + F(0.006))
+        return smax(bevel(s_, o, 0.0008, 0.004), -(s_ + F(0.009)), 0.001)
+    b.add('forearmplate' + s, 'forearm' + s, shape(under), SLATE, ((-0.08, -0.08, 0.02), (0.02, 0.08, 0.23)), 0.0018)
+
+
 def gauntlet(b, s):
+    if WORK:
+        guard(b, s)
+        cuff(b, s)
+        elbow(b, s)
+        return
     top = Outline([(-0.150, 0.030), (-0.095, 0.012, 0.004), (-0.050, -0.006, 0.004), (0.050, -0.006, 0.004), (0.095, 0.012, 0.004), (0.150, 0.030), (0.125, 0.205, 0.004), (-0.125, 0.205, 0.004)])
     w = wrap(top, 0.064, front=0)
 
@@ -694,6 +862,8 @@ def ram(b, HOUSE=HOUSE, HAMMER=HAMMER, reach=0.352):
 
 THIGHPLATE = facet(RING, [(-0.050, 0.100, 0.106, 0.102, 0.10, 0.10, 0.12, 0.126, 0.116), (0.150, 0.105, 0.112, 0.116, 0.106, 0.097, 0.100, 0.107, 0.109),
                           (0.360, 0.077, 0.084, 0.088, 0.080, 0.072, 0.074, 0.076, 0.078)], curve=0.055, soft=0.09)
+THIGHFLAT = facet(RING, [(-0.050, 0.0980, 0.1035, 0.1000, 0.1000, 0.1010, 0.1190, 0.1240, 0.1140), (0.150, 0.1025, 0.1085, 0.1130, 0.1060, 0.0985, 0.1000, 0.1060, 0.1065),
+                         (0.360, 0.0755, 0.0815, 0.0860, 0.0800, 0.0735, 0.0735, 0.0755, 0.0765)], chamfer=0.0080, k=0.0015, soft=0.030)
 GREAVE = facet(RING, [(0.020, 0.078, 0.084, 0.084, 0.080, 0.072, 0.074, 0.074, 0.076), (0.110, 0.096, 0.100, 0.092, 0.092, 0.084, 0.100, 0.108, 0.106), (0.292, 0.076, 0.083, 0.087, 0.078, 0.070, 0.077, 0.083, 0.083),
                       (0.385, 0.099, 0.106, 0.114, 0.098, 0.085, 0.092, 0.102, 0.103)], curve=0.048, soft=0.07)
 
@@ -725,9 +895,11 @@ def leg(b, s):
     line = LINE
 
     slot_ = wrap(Outline([(0.012, 0.236, 0.006), (0.030, 0.222, 0.004), (0.084, 0.222, 0.004), (0.084, 0.290, 0.006), (0.050, 0.314, 0.004), (0.012, 0.314, 0.006)]), 0.090, front=62)
+    if WORK:
+        slot_ = wrap(Outline([(-0.0310, 0.236, 0.006), (-0.0130, 0.222, 0.004), (0.0310, 0.222, 0.004), (0.0310, 0.290, 0.006), (0.0050, 0.314, 0.004), (-0.0310, 0.314, 0.006)]), 0.090, front=45)
 
     def cuisse(p):
-        s_ = THIGHPLATE(p)
+        s_ = THIGHFLAT(p) if WORK else THIGHPLATE(p)
         o = line(p)
         d = bevel(s_, o, 0.001, 0.009)
         d = sink(d, slot_(p), 0.0060, 0.001)

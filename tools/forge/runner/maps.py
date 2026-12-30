@@ -94,7 +94,7 @@ VALUE = {'brow': 0.09, 'cheeks': -0.11, 'collar': 0.07, 'plastron': -0.07, 'blad
          'tasset': -0.12, 'rump': 0.06, 'cuisse': 0.08, 'greave': -0.07}
 # How much each part rubs against something. Everything else keeps its paint.
 CONTACT = {'toecap': 1.0, 'heel': 0.8, 'knee': 1.0, 'elbow': 1.0, 'ramhead': 1.0, 'ramhouse': 0.5, 'ramcover': 0.52, 'handplate': 0.8, 'knuckle': 0.8, 'gauntlet': 0.56, 'wristring': 0.7,
-           'pauldron1': 0.70, 'lock': 0.9, 'pauldron2': 0.80, 'pauldron3': 0.45, 'tasset': 0.72, 'cuisse': 0.40, 'greave': 0.62, 'belt': 0.45, 'buckle': 0.75, 'carriers': 0.6, 'collar': 0.36, 'brow': 0.26, 'instep': 0.4, 'key': 0.4,
+           'pauldron1': 0.70, 'lock': 0.9, 'damper': 0.7, 'forelatch': 0.8, 'pauldron2': 0.80, 'pauldron3': 0.45, 'tasset': 0.72, 'cuisse': 0.40, 'greave': 0.62, 'belt': 0.45, 'buckle': 0.75, 'carriers': 0.6, 'collar': 0.36, 'brow': 0.26, 'instep': 0.4, 'key': 0.4,
            'plastron': 0.26, 'blades': 0.34, 'rump': 0.46, 'cheeks': 0.22, 'lame': 0.35, 'hips': 0.3}
 
 # Where two pressings of a large plate meet: 0 on the line, in metres, in the frame of the part.
@@ -109,6 +109,7 @@ PIECES = {
     'brow': lambda p: p[0] + F(0.0275),
     'cheeks': lambda p: p[0] + F(0.0255),
     'plastron': lambda p: p[2] - F(0.078) - np.abs(p[0]) * F(0.26),
+    'gauntletR': lambda p: p[2] - F(0.114) - np.sign(p[1]) * np.maximum(np.abs(p[1]) - F(0.0285), 0) * F(0.52),
     'gauntlet': lambda p: p[2] - F(0.150) - np.abs(p[1]) * F(0.35),
     'greave': lambda p: np.abs(np.arctan2(p[0], p[1])) * F(0.090) - F(0.036),
 }
@@ -366,6 +367,9 @@ def paint(part, p, local, up, curv, wide, ao, glow, zone, inside, body=None, nea
         base = mix(base, GRIME * 1.4, dirt)
         rough = mix(rough, 0.74, dirt)
         metal = 1 - dirt * 0.75
+        if name.startswith('damp'):
+            # A film of oil keeps the rod from flashing in the sun.
+            base, rough = base * 0.60, rough + 0.12
     elif m == IRON:
         # Forged parts keep the skin of the hammer: dark, fine-grained, bright only where they strike.
         cast = noise(p, 0.0026, 3, seed + 9)

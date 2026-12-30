@@ -40,15 +40,15 @@ BUDGET = {
     'undersuit': (6200, 0.85), 'helmet': (1900, 1.15), 'brow': (1700, 1.5), 'cheeks': (1200, 1.6), 'optic': (300, 1.4), 'sightplate': (900, 1.3), 'sightlip': (460, 2.2), 'jaw': (1100, 1.3), 'neckseal': (420, 0.8),
     'cuirass': (1900, 0.9), 'plastron': (1400, 1.1), 'blades': (1300, 1.05), 'key': (320, 1.2), 'spineblock': (700, 1.0), 'collar': (1000, 1.2), 'lining': (560, 0.8),
     'bellows': (1100, 0.9), 'lame': (520, 1.0), 'lumbar': (200, 1.0), 'belt': (1000, 1.1), 'buckle': (420, 1.4), 'hips': (1100, 0.95), 'rump': (900, 1.05), 'carriers': (360, 1.0), 'drums': (320, 1.0),
-    'yoke': (260, 0.9), 'pauldron1': (900, 1.3), 'lock': (120, 1.7), 'pauldron2': (620, 1.1), 'pauldron3': (460, 1.0), 'biceps': (620, 1.1), 'latch': (220, 1.7),
+    'yoke': (260, 0.9), 'pauldron1': (1150, 1.3), 'lock': (120, 1.7), 'pauldron2': (620, 1.1), 'pauldron3': (460, 1.0), 'biceps': (620, 1.1), 'latch': (220, 1.7), 'damper': (420, 1.6), 'damprod': (90, 1.6), 'forelatch': (260, 1.6),
     'tasset': (560, 1.1), 'cuisse': (760, 1.05), 'ham': (340, 0.9), 'knee': (560, 1.1), 'greave': (900, 1.15), 'calf': (600, 0.95),
     'boot': (620, 0.75), 'sole': (820, 0.7), 'toecap': (300, 1.0), 'heel': (300, 0.95), 'instep': (300, 1.0),
     # The arms fill the lower half of the player's own view, the Ram most of it.
-    'glove': (3600, 1.45), 'handplate': (260, 1.4), 'knuckle_thumb': (260, 1.7), 'knuckle': (110, 1.4), 'gauntlet': (900, 1.3), 'forearmplate': (420, 0.9), 'wristring': (360, 1.1), 'elbow': (300, 0.7),
+    'glove': (3600, 1.45), 'handplate': (260, 1.4), 'knuckle_thumb': (260, 1.7), 'knuckle': (110, 1.4), 'gauntlet': (1200, 1.3), 'forearmplate': (420, 0.9), 'wristring': (360, 1.1), 'elbow': (300, 0.7),
     'ramhouse': (1300, 1.25), 'ramcover': (700, 1.35), 'ramvent': (420, 1.1), 'ramhead': (2000, 1.35), 'ramrods': (240, 0.8), 'ramseal': (700, 1.2), 'gauge': (240, 1.7), 'lampgauge': (160, 1.4), 'sleeve': (1700, 0.75),
 }
 BUDGET.update(getattr(armour, 'BUDGET', {}))
-ARMS = ('glove', 'handplate', 'knuckle', 'gauntlet', 'forearmplate', 'wristring', 'elbow', 'biceps', 'latch', 'ram', 'gauge', 'lampgauge', 'sleeve')
+ARMS = ('glove', 'handplate', 'knuckle', 'gauntlet', 'forearmplate', 'forelatch', 'wristring', 'elbow', 'biceps', 'latch', 'damp', 'ram', 'gauge', 'lampgauge', 'sleeve')
 
 
 # What bends or folds. Everything else is a plate with flat faces and creases.
@@ -169,6 +169,8 @@ def low():
         v, t = lp.compact(*lp.decimate(v, t, goal))
         if n == 'undersuit':
             v, t = lp.refine(v, t, rig.bends)
+        elif n.startswith('sleeve'):
+            v, t = lp.refine(v, t, rig.folds(b.frame('upperarm' + n[-1])))
         frame = b.frame(part.bone) if part.bone else None
         local = frame.local(v.T.astype(np.float32)).T if frame else v
         if n.startswith(SOFT):
@@ -333,8 +335,8 @@ def maps(only=''):
 
 
 # Parts that are smaller than a pixel from the distance at which a level takes over.
-SMALL = {1: ('knuckle', 'gauge', 'lampgauge'),
-         2: ('knuckle', 'gauge', 'lampgauge', 'handplate', 'drums', 'wristring', 'ramrods', 'ramvent', 'elbow', 'lumbar', 'forearmplate', 'buckle', 'key')}
+SMALL = {1: ('knuckle', 'gauge', 'lampgauge', 'damprod'),
+         2: ('knuckle', 'gauge', 'lampgauge', 'damprod', 'forelatch', 'handplate', 'drums', 'wristring', 'ramrods', 'ramvent', 'elbow', 'lumbar', 'forearmplate', 'buckle', 'key')}
 
 
 def merged(parts, names):

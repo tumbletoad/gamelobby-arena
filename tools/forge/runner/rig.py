@@ -49,7 +49,9 @@ def undersuit(p, b):
         fu, fl = b.frame('upperarm' + s).local(p.astype(F)), b.frame('forearm' + s).local(p.astype(F))
         m = sk.SIDES[s]
         # The share fades with the distance from the arm, so the armpit stretches over a hand's width instead of at one seam.
-        near = step(-np.minimum(evaluate(D.UPPER, fu), evaluate(D.FORE, fl)), -0.055, -0.006) * step(p[0] * m, 0.085, 0.125)
+        # Below the armpit the sleeve stands a finger off the arm and still belongs to it alone. The own arms stand far from their trunk, so a hundredth of it would tear them.
+        reach = 0.006 + 0.014 * step(fu[2], 0.110, 0.150)
+        near = step(-np.minimum(evaluate(D.UPPER, fu), evaluate(D.FORE, fl)), -0.055, -reach) * step(p[0] * m, 0.085, 0.125)
         share = near * step(fu[2] + np.abs(fu[1]) * 0.15, -0.060, 0.055)
         # Above the elbow the sleeve follows the arm bone, near the shoulder without its twist.
         elbow = fu[2] + fu[1] * 0.12
@@ -134,6 +136,14 @@ def bends(a, b):
     """True for edges of the suit between the legs and across the groin that are too long to follow a wide step. a and b are their ends."""
     m, far = (a + b) / 2, np.linalg.norm(a - b, axis=1)
     return (far > 0.022) & (np.abs(m[:, 0]) < 0.15) & (m[:, 2] > 0.66) & (m[:, 2] < 0.94)
+
+
+def folds(arm):
+    """True for edges of a sleeve that run too far along the arm to follow the turn of the elbow, see undersuit()."""
+    def long(a, b):
+        a, b = ((lambda q: q[2] + q[1] * 0.12)(arm.local(x.T.astype(F))) for x in (a, b))
+        return (np.abs(a - b) > 0.012) & (np.abs((a + b) / 2 - 0.288) < 0.040)
+    return long
 
 
 def shape_up(v, n, joints, weights, pose=None, offset=(0, 0, 0)):
