@@ -20,6 +20,7 @@ import { Ribbons } from './ribbons.ts'
 import { Rings } from './rings.ts'
 import { Shields } from './shields.ts'
 import { Sprites } from './sprites.ts'
+import { Sun } from './sun.ts'
 
 /** A wall near a point. */
 export interface Wall { hit: boolean; x: number; y: number; z: number; nx: number; ny: number; nz: number; far: number; surface: Surface | null }
@@ -48,6 +49,8 @@ export class Kit {
   /** Everything that rides on the mouth of a tool. */
   readonly mouths: Mouths
   readonly eye = new Vector3()
+  /** How much sun reaches smoke. */
+  readonly sun: Sun
   /** Watches over blasts and shields that break. */
   readonly calm = new Calm(this.eye)
   /** Watches over the small lights of tools, so that they never cost a blast its flash. */
@@ -69,7 +72,8 @@ export class Kit {
     this.options = options
     const air = this.air = new Air(engine)
     this.wears = options.colors.map(color => light(color))
-    this.sprites = new Sprites(engine, air, sheet)
+    this.sun = new Sun(engine.light.towardsSun)
+    this.sprites = new Sprites(engine, air, sheet, this.sun)
     this.ribbons = new Ribbons(engine, air)
     this.bolts = new Bolts(engine, air, this.calm)
     this.fronts = new Fronts(engine, air)
@@ -85,8 +89,8 @@ export class Kit {
 
   /** The moment that is being drawn. */
   moment(frame: Pick<Frame, 'time' | 'space'>): void {
-    this.time = this.air.now.value = frame.time
-    this.space = frame.space
+    this.time = this.sun.time = this.air.now.value = frame.time
+    this.space = this.sun.space = frame.space
   }
 
   send(): void { for (const pool of this.pools) pool.update(this.time) }

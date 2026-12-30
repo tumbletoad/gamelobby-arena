@@ -72,7 +72,7 @@ export const feel = {
     /** Shoulders, from the eye. Lower and wider than real ones, so sleeves leave the picture at its corners. */
     shoulder: [0.215, -0.30, 0.10],
     /** Size of the left arm in the own picture, and of the Ram on it. Close to the eye the true housing would hide the tool. */
-    left: 0.80, housing: 0.68,
+    left: 0.80, housing: 0.72,
     /** Where the right elbow points: out, up, back. */
     elbow: [0.62, -0.78, 0.10],
     /** The left arm while it rams or throws. */

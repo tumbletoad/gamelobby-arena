@@ -15,11 +15,11 @@ type Explode = Extract<GameEvent, { type: 'explode' }>
 const front: FrontLook = { grow: 0.034, hold: 0.046, fade: 0.09, start: 0.35, rim: light('#fff3e4', 0.9), paint: 2.6, bend: 1, line: 0.14 }
 const core: SpriteLook = { cells: sheet.flash, life: [0.045, 0.06], size: [0.7, 1.3], vary: 0.12, from: [0.03, 0.026, 0.022], heat: 1.15, cool: 0.8, cover: 0.3, fade: 0.6, soft: 0.5 }
 /** Gas that breaks out of the burst before its smoke does. */
-const lances: readonly SpriteLook[] = sheet.flames.map(cells => ({ cells, life: [0.045, 0.075], size: [0.2, 0.32], vary: 0.35, from: [0.03, 0.026, 0.022], heat: 1.1, cool: 0.7, cover: 0.5, root: 0.05, fade: 0.5, soft: 0.3 }))
+const lances: readonly SpriteLook[] = sheet.flames.map(cells => ({ cells, life: [0.032, 0.05], size: [0.17, 0.26], vary: 0.35, from: [0.03, 0.026, 0.022], heat: 1.1, cool: 0.9, cover: 0.3, root: 0.032, fade: 0.6, soft: 0.3 }))
 const bloom: SpriteLook = { cells: sheet.glow, round: 1, life: [0.09, 0.09], size: [1.5, 1.1], vary: 0, from: light('#ffd9b0', 1.5), fade: 1.6, soft: 0.8 }
 /** Black smoke that still burns inside while it opens. The fire shows in its folds and is out after a tenth of a second. */
-const fire: SpriteLook = { cells: sheet.burst, life: [0.28, 0.45], size: [0.36, 0.92], vary: 0.35, drag: 10, fall: -1, from: light('#484847'), to: light('#8b8b87'), heat: 1.3, cool: 5.5, cover: 0.9, lit: 2, erode: 1.7, spin: 0.05, fade: 0.3, soft: 0.5 }
-const soot: SpriteLook = { ...fire, life: [0.32, 0.54], size: [0.3, 0.84], drag: 8, fall: -1.2, from: light('#343536'), to: light('#767775'), heat: 0, cool: 1 }
+const fire: SpriteLook = { cells: sheet.burst, life: [0.28, 0.45], size: [0.32, 0.9], vary: 0.35, drag: 10, fall: -1, from: light('#484847'), to: light('#8b8b87'), heat: 1.3, cool: 5.5, cover: 0.9, lit: 2, erode: 1.7, spin: 0.05, fade: 0.3, soft: 0.5 }
+const soot: SpriteLook = { ...fire, life: [0.32, 0.54], size: [0.27, 0.82], drag: 8, fall: -1.2, from: light('#343536'), to: light('#767775'), heat: 0, cool: 1 }
 const skirt: SpriteLook = { ...dust, life: [0.55, 0.95], size: [0.5, 1.5], drag: 6.5, fall: -0.2, cover: 0.55, lit: 2, erode: 0.4, fade: 1, soft: 0.5 }
 /** Dirt that the burst tears out of the wall, in fingers. */
 const finger: SpriteLook = { cells: sheet.jet, life: [0.2, 0.42], size: [0.18, 0.42], vary: 0.55, from: [0.55, 0.53, 0.5], cover: 0.9, lit: 2, erode: 0.5, root: 0.1, fade: 0.9, soft: 0.2 }
@@ -43,6 +43,8 @@ export function explode(kit: Kit, e: Explode): void {
 
   // One blast too many keeps its front, which is the part that matters, and leaves out the fire. A calm picture only leaves out the core.
   // In a dark room the light lasts as long as the fire.
+  // One soft light for all of its smoke, asked around the middle of the cloud that is to come.
+  kit.sun.burst(x + wall.nx * 0.7 * part, y + wall.ny * 0.7 * part, z + wall.nz * 0.7 * part, 1.3 * part)
   const dark = kit.dark(x + wall.nx, y + wall.ny, z + wall.nz), full = loud === 1, burns = loud > WEAK, some = burns ? 1 : 0.4
   if (full) {
     // Small, and gone before the eye can rest on it.
@@ -92,7 +94,8 @@ export function explode(kit: Kit, e: Explode): void {
     const a = (i + random() * 0.7) / around * Math.PI * 2, c = Math.cos(a), d = Math.sin(a), v = reach * (0.72 + random() * 0.36), up = 0.16 + random() * 0.12
     sprites.add(skirt, wall.x + nx * 0.12, wall.y + ny * 0.12, wall.z + nz * 0.12, (ax * c + bx * d + nx * up) * v, (by * d + ny * up) * v, (az * c + bz * d + nz * up) * v, part * (0.6 + look.dusty * 0.4), look.dust)
   }
-  if (look.dusty > 0.2) sprites.spray(finger, kind === 'rivet' ? 4 : 9, wall.x, wall.y, wall.z, nx, ny, nz, 6, 24, 0.95, part * Math.min(1, 0.5 + look.dusty * 0.5), look.dust)
+  // It needs a moment to get out, so the flash does not stand behind bars of dust.
+  if (look.dusty > 0.2) sprites.spray(finger, kind === 'rivet' ? 4 : 9, wall.x, wall.y, wall.z, nx, ny, nz, 6, 24, 0.95, part * Math.min(1, 0.5 + look.dusty * 0.5), look.dust, undefined, 0.03)
   if (look.bits) {
     solids.spray(bits[look.bits], kind === 'rivet' ? 8 : 26, wall.x + nx * 0.1, wall.y + ny * 0.1, wall.z + nz * 0.1, nx, ny, nz, 4, 12, 0.9, 1.8, look.bit, undefined, floor)
     if (look.bits === 'crumb' && kind !== 'rivet') solids.spray(chunk, 10, wall.x + nx * 0.1, wall.y + ny * 0.1, wall.z + nz * 0.1, nx, ny, nz, 4, 9, 0.7, 1, look.bit, undefined, floor)

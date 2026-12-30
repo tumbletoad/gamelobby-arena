@@ -1,11 +1,12 @@
 // Small flat things that face the eye: sparks, puffs, drops, flashes. All of them share one texture sheet and one draw call.
 import { BufferAttribute, BufferGeometry, type NodeMaterial, type Texture } from 'three/webgpu'
 import type { Engine } from '../engine.ts'
-import { clipOf, nowhere, pixel, viewOf, worldOf, type Air } from './air.ts'
-import { cameraPosition, cameraViewMatrix, cos, exp, float, Fn, If, mix, positionGeometry, sin, texture, varyingProperty, vec2, vec3, vec4, glass, type N } from './nodes.ts'
+import { clipOf, nowhere, pixel, viewOf, type Air } from './air.ts'
+import { cameraViewMatrix, cos, exp, float, Fn, If, mix, positionGeometry, sin, texture, varyingProperty, vec2, vec3, vec4, glass, type N } from './nodes.ts'
 import { Pool, row } from './pool.ts'
 import { random, type Light3 } from './looks.ts'
 import { sheet } from './sheet.ts'
+import type { Sun } from './sun.ts'
 
 /** How one kind of sprite is born and ages. */
 export interface SpriteLook {
@@ -55,8 +56,10 @@ const ROWS = 8
 export class Sprites {
   readonly pool: Pool
   private readonly clock: { value: number }
+  private readonly sun: Sun
 
-  constructor(engine: Engine, air: Air, map: Texture, capacity = 3072) {
+  constructor(engine: Engine, air: Air, map: Texture, sun: Sun, capacity = 3072) {
+    this.sun = sun
     this.clock = air.now as unknown as { value: number }
     const quad = new BufferGeometry()
     quad.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3))
@@ -79,8 +82,14 @@ export class Sprites {
     d[at + 20] = look.cells[0]; d[at + 21] = look.cells[1]
     d[at + 22] = look.upright ? 0 : random() * Math.PI * 2; d[at + 23] = (random() * 2 - 1) * (look.spin ?? 0) * Math.PI * 2
     d[at + 24] = look.root ? -look.root : look.stretch ?? 0; d[at + 25] = look.erode ?? 0; d[at + 26] = floor; d[at + 27] = look.fade ?? 1
-    d[at + 28] = look.soft ?? 0.15; d[at + 29] = look.lit ?? 0; d[at + 30] = look.heat ?? 0; d[at + 31] = look.round ?? -1
+    d[at + 28] = look.soft ?? 0.15; d[at + 29] = look.lit ?? 0; d[at + 30] = look.heat ?? 0; d[at + 31] = look.lit ? -1 - this.reached(look, x, y, z, vx, vy, vz, life) : look.round ?? -1
     return index
+  }
+
+  /** How much sun a puff gets where it hangs for most of its life. */
+  private reached(look: SpriteLook, x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number): number {
+    const drag = Math.max(0.05, look.drag ?? 0), age = life * 0.35, went = look.root ? look.root * 0.5 : (1 - Math.exp(-drag * age)) / drag
+    return this.sun.at(x + vx * went, y + vy * went - (look.root ? 0 : (look.fall ?? 0) * (age - went) / drag), z + vz * went)
   }
 
   /** Many at once, thrown into a cone around a direction. `spread` 0 is a line, 1 a half sphere, 2 everywhere. */
@@ -106,7 +115,7 @@ const white: N = vec3(26, 22, 17.5)
 function sprite(air: Air, map: Texture): NodeMaterial {
   const [r0, r1, r2, r3, r4, r5, r6, r7]: N[] = Array.from({ length: ROWS }, (_, i) => row(i))
   const vAt: N = varyingProperty('vec4', 'spriteAt'), vMore: N = varyingProperty('vec4', 'spriteMore'), vColor: N = varyingProperty('vec4', 'spriteColor')
-  const vShade: N = varyingProperty('vec4', 'spriteShade'), vWorld: N = varyingProperty('vec3', 'spriteWorld'), vHaze: N = varyingProperty('vec4', 'spriteHaze')
+  const vShade: N = varyingProperty('vec4', 'spriteShade'), vHaze: N = varyingProperty('vec4', 'spriteHaze')
   const vSide: N = varyingProperty('vec4', 'spriteSide'), vLit: N = varyingProperty('vec4', 'spriteLit'), vHot: N = varyingProperty('vec4', 'spriteHot')
   const material = glass('sprites')
 
@@ -144,7 +153,7 @@ function sprite(air: Air, map: Texture): NodeMaterial {
         // Nothing may fill the picture. What is too close for its size fades out, and nothing at all hangs right on the eye.
         .mul(own.div(wide.max(0.05)).smoothstep(1.3, 3.2)).mul(own.smoothstep(0.15, 0.45))
         // Whoever stands beside a large cloud has to see through it.
-        .mul(r7.y.greaterThan(1).select(own.smoothstep(1, 5.5), float(1))).toConst()
+        .mul(r7.y.greaterThan(1).select(own.smoothstep(1.3, 6), float(1))).toConst()
       // Thin parts go first when it breaks up.
       const gone = r6.y.mul(t.pow(2.2)).mul(0.6), edge = mix(float(1), float(0.75), r6.y)
       vMore.assign(vec4(frame.fract(), gone, edge, own))
@@ -156,11 +165,10 @@ function sprite(air: Air, map: Texture): NodeMaterial {
       // Whatever flew to the far side of a large cloud lies in the shadow of the rest, and its foot is darker than its top.
       const away = r1.xyz.div(r1.xyz.length().max(0.01)).toConst(), cloud = r7.y.sub(1).clamp(0, 1).toConst()
       dim.mulAssign(mix(float(1), away.y.mul(0.35).add(0.8), cloud))
-      vHot.assign(vec4(r7.z.mul(ease.pow(r4.w)), fade, mix(float(1), away.dot(air.light.direction).mul(0.75).add(0.65).max(0.08), cloud), size))
+      vHot.assign(vec4(r7.z.mul(ease.pow(r4.w)), fade, mix(float(1), away.dot(air.light.direction).mul(0.75).add(0.65).max(0.08), cloud), r7.w.negate().sub(1).max(0)))
       const sunView = cameraViewMatrix.mul(vec4(air.light.direction, 0)).xyz.toConst()
       const above = cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz.toConst()
       vShade.assign(vec4(dim, r7.x))
-      vWorld.assign(worldOf(vec3(at, view.z)))
       vHaze.assign(vec4(place.light, place.clear))
       vSide.assign(vec4(sunView.xy.dot(right), sunView.xy.dot(up), above.xy.dot(right), above.xy.dot(up)))
       vLit.assign(vec4(lit, r7.w, corner))
@@ -182,13 +190,7 @@ function sprite(air: Air, map: Texture): NodeMaterial {
       const lean = image.xy.mul(2).sub(1).toConst(), open = image.z
       const light = vec3(1).toVar(), glow = vec3(0).toVar()
       If(vLit.x.greaterThan(0), () => {
-        const sunny = float(0).toVar()
-        // Light falls through the whole depth of a cloud. One lookup would print the shadow of a grating on a large one.
-        If(vHot.w.greaterThan(0.45), () => {
-          const through = vWorld.sub(cameraPosition).normalize().mul(vHot.w.mul(0.45)).toConst()
-          sunny.assign(air.sunny(vWorld.sub(through)).add(air.sunny(vWorld.add(through))).mul(0.5))
-        }).Else(() => { sunny.assign(air.sunny(vWorld)) })
-        const sun = air.sunlight.mul(1.7).mul(sunny).mul(vHot.z).mul(open.mul(0.8).add(0.12).add(lean.dot(vSide.xy).mul(1.2)).max(0.05))
+        const sun = air.sunlight.mul(1.7).mul(vHot.w).mul(vHot.z).mul(open.mul(0.8).add(0.12).add(lean.dot(vSide.xy).mul(1.2)).max(0.05))
         light.assign(mix(vec3(1), vShade.rgb.mul(open.mul(1.6).sub(0.02).add(lean.dot(vSide.zw).mul(1.1)).max(0.07)).add(sun), vLit.x))
       })
       If(vHot.x.greaterThan(0.02), () => {
