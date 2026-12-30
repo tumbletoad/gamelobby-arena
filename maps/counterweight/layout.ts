@@ -1,7 +1,7 @@
 import { LevelBuilder, type Look } from '../../src/map/build.ts'
 import type { Level, Point } from '../../src/map/contract.ts'
 import { Blocks, type Surface } from '../../src/sim/solids.ts'
-import { bridge, crown, deck, great, head, ledge, rake, shaft, sump, water, weight, winch } from './plan.ts'
+import { bridge, crown, deck, great, head, ledge, rake, shaft, sump, water, weight, wheel, winch } from './plan.ts'
 
 // Counterweight. A tower in a shaft with a sliding deck on both sides, equal after half a turn.
 //
@@ -91,14 +91,15 @@ function side(b: LevelBuilder, team: Team) {
   // Open along the wall of the shaft: a way down for somebody on the shelf, and a way up for swimmers.
   box('rake/top', 'iron', [wall, edge], [head - slab, head], [-12.4, -rake.foot])
   box('rake/top-end', 'iron', [wall, wall + 1.2], [head - slab, head], [-far, -12.4])
-  column('rake/post', 'iron', edge - 0.6, -11.8, 0.4, [sump, head - slab], 8)
+  column('rake/post', 'iron', edge - 0.6, -11.8, 0.35, [sump, head - slab])
 
   // ---------------------------------------------------------------- the tower: sump
   box('sump/floor', 'concrete', [0, edge], [bottom, sump], [-far, far])
   box('sump/pier-left', 'concrete', [2, 6.4], [sump, winch - slab], [-6.2, -2])
   box('sump/pier-right', 'concrete', [2, 6.4], [sump, winch - slab], [2, 6.2])
   box('sump/pier-weight', 'concrete', [weight.u - 1.5, weight.u + 1.5], [sump, winch - slab], [weight.s - 1.5, weight.s + 1.5])
-  column('sump/pump', 'iron', 10.2, -10, 1.3, [sump, sump + 2.4], 16)
+  column('sump/pump', 'iron', 10.2, -10, 1.27, [sump, sump + 2.4], 16)
+  column('sump/main', 'iron', 10.2, -10, 0.3, [sump + 2.4, winch - slab])
 
   // ---------------------------------------------------------------- the tower: winch floor
   const mid = (stair.s[0] + far) / 2, ceiling = head - slab
@@ -157,12 +158,15 @@ function side(b: LevelBuilder, team: Team) {
     on('block', 'iron', [-deck.long, deck.long], [-deck.hull, 0], [-deck.wide, deck.wide])
     // Two slings from the sides of the deck meet high over its middle, so the view to the tower stays open.
     for (const [part, k2] of [['left', -1], ['right', 1]] as const) {
-      on('yoke-' + part, 'iron', [-0.8, 0.8], [0, 2.3], k2 < 0 ? [-7.6, -5.2] : [5.2, 7.6])
-      const points: Point[] = []
-      for (const [y, at2] of [[2.3, 6.4], [16, 0.2]]) for (const i of [-0.2, 0.2]) for (const j of [-0.2, 0.2]) points.push([i, y, (at2 * k2 + j) * k])
-      b.hull(points, look('deck/sling-' + part, 'iron'))
+      // The stool of a sling gets narrow to the top. Whoever stands behind it shows a shoulder, and that one can be hit.
+      const stool: Point[] = [], bars: Point[] = []
+      for (const i of [-0.68, 0.68]) for (const [j, y] of [[1.2, 0], [1.2, 0.5], [0.44, 2.05], [0.3, 2.25]]) for (const j2 of [-j, j]) stool.push([i, y, 6.4 * k2 + j2])
+      b.hull(stool, look('deck/yoke-' + part, 'iron'))
+      for (const [y, at2] of [[2, 6.4], [15.6, 0.42]]) for (const i of [-0.2, 0.2]) for (const j of [-0.1, 0.1]) bars.push([i, y, (at2 * k2 + j) * k])
+      b.hull(bars, look('deck/sling-' + part, 'iron'))
     }
-    on('chain', 'iron', [-0.25, 0.25], [15.5, 34], [-0.25, 0.25])
+    // Four ropes in one row, no wider apart than a fist.
+    on('ropes', 'iron', [-0.08, 0.08], [15.5, 34], [-0.53, 0.53])
     // Cargo taller than a runner, so nobody sees the whole deck at once. The middle stays open for the first look at the winch.
     for (const k3 of [-1, 1]) {
       const name = k3 < 0 ? 'left' : 'right', beside2 = (from: number, to: number): Span => k3 < 0 ? [-to, -from] : [from, to]
@@ -209,20 +213,39 @@ export function build(): Level {
   b.box([-0.7, winch, -2.7], [0.7, winch + high, 2.7], look('clip/winch', 'iron', Blocks.runners))
   b.box([-0.7, winch, -2.7], [0.7, winch + foot, 2.7], look('winch/foot', 'iron', still))
   b.prism([[0.69, 2.57], [0.65, 2.6], [-0.65, 2.6], [-0.69, 2.57], [-0.69, -2.57], [-0.65, -2.6], [0.65, -2.6], [0.69, -2.57]], winch + foot, winch + high, look('winch/housing', 'iron', still))
-  for (const [part, x] of [['ember', -0.95], ['tide', 0.95]] as const) b.box([Math.min(x, x * 0.7), winch + 0.2, -1], [Math.max(x, x * 0.7), winch + 2.2, 1], look('winch/wheel-' + part, 'iron'))
-  const under = great.y - great.radius
-  for (const [part, s] of [['near', 2.2], ['far', -2.2]] as const) b.cylinder(0, s, 0.35, winch + 2.9, under - 1.4, 8, look('winch/rod-' + part, 'iron'))
-  b.box([-1.6, under - 1.4, -3.1], [1.6, under - 0.5, 3.1], look('winch/shoe', 'iron'))
+  // Runners meet a box around each wheel, shots a disc close to the housing that one sees through the spokes.
+  for (const [part, x] of [['ember', -0.95], ['tide', 0.95]] as const) b.box([Math.min(x, x * 0.7), winch + 0.2, -1], [Math.max(x, x * 0.7), winch + 2.2, 1], look('clip/wheel-' + part, 'iron', Blocks.runners))
+  for (const [part, k] of [['ember', -1], ['tide', 1]] as const) {
+    const disc: Point[] = []
+    for (let n = 0; n < 12; n++) for (const x of [0.7, 0.78]) disc.push([k * x, winch + wheel.height + Math.sin((n + 0.5) * Math.PI / 6) * 1.06, Math.cos((n + 0.5) * Math.PI / 6) * 1.06])
+    b.hull(disc, look('winch/wheel-' + part, 'iron', still))
+  }
+  const shoe = great.y - great.radius - 1.4
+  // For runners the screws are as wide as their collars, so nobody squeezes past them to stand on a corner of the housing.
+  for (const [part, s] of [['near', 2.2], ['far', -2.2]] as const) {
+    b.cylinder(0, s, 0.35, winch + 2.9, shoe, 8, look('clip/rod-' + part, 'iron', Blocks.runners))
+    b.cylinder(0, s, 0.3, winch + 2.9, shoe, 10, look('winch/rod-' + part, 'iron', still))
+  }
+  // The shoe is a plate with four blocks on it, and in each of them runs a pinion.
+  b.box([-1.6, shoe, -3.1], [1.6, shoe + 0.34, 3.1], look('winch/shoe', 'iron'))
+  for (const i of [-1, 1]) for (const j of [-1, 1]) {
+    const part = `${i < 0 ? 'ember' : 'tide'}-${i * j < 0 ? 'left' : 'right'}`, pinion: Point[] = []
+    b.box([i * 0.95, shoe + 0.34, j * 2.05], [i * 1.25, shoe + 0.91, j * 2.95], look('winch/shoe/block-' + part, 'iron'))
+    for (let n = 0; n < 8; n++) for (const z of [1.26, 1.74]) pinion.push([i * 1.1 + Math.cos((n + 0.5) * Math.PI / 4) * 0.43, shoe + 0.62 + Math.sin((n + 0.5) * Math.PI / 4) * 0.43, j * z])
+    b.hull(pinion, look('winch/shoe/pinion-' + part, 'iron'))
+  }
 
-  // The part of the great wheel that somebody can touch. Too steep on top to stand on.
-  const spokes = 8, step = 0.065
-  for (let i = -spokes / 2; i < spokes / 2; i++) {
-    const points: Point[] = []
-    for (const a of [i * step, (i + 1) * step]) {
-      const rim = (r: number, z: number): Point => [Math.sin(a) * r, great.y - Math.cos(a) * r, z]
-      points.push(rim(great.radius, 1.1), rim(great.radius, -1.1), rim(great.radius - great.thick, 1.1), rim(great.radius - great.thick, -1.1), rim(great.radius - great.thick - 1.5, 0))
-    }
-    b.hull(points, look(`great-wheel/rim/${i + spokes / 2}`, 'iron'))
+  // The part of the great wheel that somebody can touch or stand behind. Its rim is a trough for the ropes between two cheeks. A shot ends where the picture does,
+  // within 2 cm. The wooden pegs turn, so shots pass between them and runners meet a band as wide as they are. That one narrows upwards to the sky, so nobody stands on the rim or between the spokes.
+  const pieces = 12, step = 0.1, bulge = 1 + step * step / 16, rim = (a: number, r: number, z: number): Point => [Math.sin(a) * r * bulge, great.y - Math.cos(a) * r * bulge, z]
+  for (let i = 0; i < pieces; i++) {
+    const ends = [i - pieces / 2, i + 1 - pieces / 2].map(n => n * step), inner = great.radius - great.thick
+    const arc = (part: string, r: number, z: Span, blocks: number, more: Point[] = []) =>
+      b.hull([...ends.flatMap(a => [r, inner].flatMap(q => z.map(w => rim(a, q, w)))), ...more], look(`${part}/${i}`, 'iron', blocks))
+    arc('great-wheel/trough', great.radius - 0.28, [-0.85, 0.85], still)
+    arc('great-wheel/cheek-near', great.radius, [0.85, 1.05], still)
+    arc('great-wheel/cheek-far', great.radius, [-1.05, -0.85], still)
+    arc('clip/great-wheel', great.radius, [-1.35, 1.35], Blocks.runners, ends.map(a => rim(a, inner - 11, 0)))
   }
   const wide = ledge.back * (ledge.count + 1)
   b.box([-end - wide, top, -far - wide], [end + wide, top + 1, far + wide], look('clip/sky', 'stone', Blocks.runners))

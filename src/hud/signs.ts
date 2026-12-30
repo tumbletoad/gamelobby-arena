@@ -62,9 +62,14 @@ export function part(taken: { x: number; y: number }[], at: { x: number; y: numb
   return free
 }
 
-/** Whatever lies behind the panel of the map stands right below it. `side` and `low` are the half width and the lower edge of the panel, in half screen heights from the middle. */
+/**
+ * Whatever lies behind the panel of the map stands right below it. `side` and `low` are the half width and the lower edge of the panel, in half screen heights from the middle.
+ * On a small screen that is where one aims, so there it stands beside the crosshair.
+ */
 export function under(at: { x: number; y: number }, side: number, low: number): void {
-  if (Math.abs(at.x) < side + room.gap && at.y > low - room.gap) at.y = low - room.gap
+  if (Math.abs(at.x) >= side + room.gap || at.y <= low - room.gap) return
+  at.y = low - room.gap
+  if (Math.hypot(at.x, at.y) < 0.12) at.x = 0.12
 }
 
 type Way = '' | 'left' | 'right' | 'up' | 'down'

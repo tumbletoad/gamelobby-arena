@@ -26,14 +26,13 @@
   },
   "counterweight": {
     "moves": { "deck+rope": "tide/deck", "weight": "tide/weight" },
-    "still": [ "frame", "frame@180", "great", "wheel", "wheel@180" ],
+    "still": [ "frame", "frame@180", "great", "wheel", "wheel@180", "under", "under@180" ],
     "known": {
-      "through": { "head/bridge": 4719, "head/bridge-end": 1871, "rake/upper": 1645, "great-wheel/rim": 752, "winch/shoe": 383, "winch/rod-near": 130, "winch/rod-far": 128, "rake/post": 102, "sump/pump": 45, "winch/wheel-ember": 41, "winch/wheel-tide": 33, "head/drum": 26, "winch/housing": 21 },
-      "early": { "great-wheel/rim": 2595, "head/bridge": 2594, "winch/wheel-ember": 1894, "winch/wheel-tide": 1852, "head/drum": 1213, "head/bridge-end": 1051, "winch/shoe": 796, "rake/upper": 749, "winch/rod-near": 43, "winch/rod-far": 35 },
-      "ghost": { "great (iron_red)": 201, "(iron_ash)": 105, "(enamel_green)": 23 },
-      "inside": { "great (iron_red)": 378, "great (timber)": 73, "(iron_ash)": 24 },
-      "air": { "rake/upper": 997, "great-wheel/rim": 144, "head/drum": 106, "winch/shoe": 46, "rake/post": 40, "shaft/right": 23, "shelf": 18, "back-rake/upper": 18, "gutter": 18, "back-rake/lower": 16, "sump/floor": 15, "sump/pump": 14, "rake/lower": 13 },
-      "deck+rope": { "through": 8.3, "early": 13.42, "ghost": 0 },
+      "through": { "head/drum": 27 },
+      "early": { "head/drum": 1223, "winch/housing": 13 },
+      "ghost": { "wheel (wheel)": 36, "(enamel_green)": 17 },
+      "air": { "head/drum": 81, "shelf": 23, "gutter": 20, "back-rake/upper": 17, "shaft/right": 17, "rake/lower": 14, "sump/floor": 13 },
+      "deck+rope": { "through": 7.36, "early": 6.3, "ghost": 0 },
       "weight": { "through": 1.04, "early": 0.4, "ghost": 0 }
     }
   }

@@ -71,4 +71,10 @@ test('a place behind the panel stands right below it, and any other stays', () =
     under(at, side, low)
     assert.deepEqual([at.x, +at.y.toFixed(3)], [x, +to.toFixed(3)])
   }
+  // On a phone in landscape the panel ends just above the crosshair.
+  for (const x of [-0.3, -0.05, 0, 0.1, 0.3]) {
+    const at = { x, y: 0.5 }
+    under(at, side, 0.039)
+    assert.ok(Math.hypot(at.x, at.y) >= 0.12)
+  }
 })

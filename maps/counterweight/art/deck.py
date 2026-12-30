@@ -1,4 +1,6 @@
 """The decks and their counterweights. Built once, as Tide's: the tower is at -x, the pivot in the middle of the floor. scenery.ts turns the copy for Ember."""
+from mathutils import geometry
+from quarry import number
 from works import *
 
 L, W, H = LONG, WIDE, HULL
@@ -219,13 +221,13 @@ def cargo(p):
                     stud(p, m @ Vector((-0.6 + 0.2 * i, z, 0.049)), n, 0.045, IRON)
             p.box((1.8, 0.12, 0.09), (0, 1.13, 0.0), IRON, 0.02, m, skip='')
         # Full to the brim: nobody looks through between the boards, and the rubble lies on more of it.
-        p.box((1.6, 1.6, 1.9), c + Z * 1.05, 'steel_dark', 0, skip='-z')
+        p.box((1.6, 1.6, 2.1), c + Z * 1.15, 'steel_dark', 0, skip='-z')
         for x in (-1, 1):
             for y in (-1, 1):
                 p.box((0.16, 0.16, 2.24), c + Vector((x * 0.82, y * 0.82, 1.2)), IRON, 0.015, skip='-z')
         for i in range(16):
             r = dice.uniform(0.22, 0.42)
-            m = move(c.x + dice.uniform(-0.55, 0.55), c.y + dice.uniform(-0.55, 0.55), 2.08 + dice.uniform(-0.06, 0.1)) @ turn('Z', dice.uniform(0, 90)) @ turn('X', dice.uniform(-32, 32)) @ turn('Y', dice.uniform(-25, 25))
+            m = move(c.x + dice.uniform(-0.55, 0.55), c.y + dice.uniform(-0.55, 0.55), 2.23 + dice.uniform(-0.06, 0.05)) @ turn('Z', dice.uniform(0, 90)) @ turn('X', dice.uniform(-32, 32)) @ turn('Y', dice.uniform(-25, 25))
             p.box((r * 1.3, r, r * 0.75), (0, 0, 0), STONE, 0.05, m)
         # Behind: one block as it came from the wall, with the holes of the drill along its edges.
         y0, y1 = span(5, 8.2)
@@ -253,18 +255,67 @@ def cargo(p):
         p.box((1.42, 0.1, 0.02), ((x0 + x1) / 2, y, 1.19), IRON, 0.004)
 
 
+def ragged(dice, w, h, step=0.07):
+    """The outline of a field that was painted by hand and has lost its edges since, most at the corners. Counter-clockwise around the origin."""
+    corners, out = ((-w / 2, -h / 2), (w / 2, -h / 2), (w / 2, h / 2), (-w / 2, h / 2)), []
+    for (ax, ay), (bx, by) in zip(corners, corners[1:] + corners[:1]):
+        long = math.dist((ax, ay), (bx, by))
+        ux, uy, n = (bx - ax) / long, (by - ay) / long, round(long / step)
+        for i in range(n):
+            q = long * i / n
+            gone = dice.uniform(0, 0.007) + 0.022 * max(0, 1 - min(q, long - q) / 0.1) * dice.uniform(0.4, 1) + (dice.uniform(0.01, 0.03) if dice.random() < 0.1 else 0)
+            # A corner has lost paint on both of its sides.
+            out.append((ax + ux * (q + gone * (i == 0)) - uy * gone, ay + uy * (q + gone * (i == 0)) + ux * gone))
+    return out
+
+
+def coat(p, loops, m, mat):
+    """Paint: a face without a thickness, cut to the first of the loops, with a hole for every other one."""
+    m, (ou, ov), slot = p.frame @ m, p._origin(mat), p._slot(mat)
+    at = [q for loop in loops for q in loop]
+    verts = [p.bm.verts.new(m @ Vector((x, y, 0))) for x, y in at]
+    for tri in geometry.tessellate_polygon([[Vector((x, y, 0)) for x, y in loop] for loop in loops]):
+        (ax, ay), (bx, by), (cx, cy) = (at[i] for i in tri)
+        up = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+        if abs(up) > 1e-10:
+            tri = tri if up > 0 else tri[::-1]
+            p._face([verts[i] for i in tri], [(at[i][0] + ou, at[i][1] + ov) for i in tri], slot)
+
+
+def label(p, m, w, h, text, dice):
+    """An ivory field on a block of the counterweight, with its number and with the red of the iron where the paint has come off."""
+    x, y = w / 2 - 0.05, h / 2 - 0.05
+    inner = [(-x, -y), (x, -y), (x, y), (-x, y)]
+    coat(p, [ragged(dice, w, h), inner[::-1]], m @ move(0, 0, 0.006), 'iron_ivory')
+    coat(p, [inner], m @ move(0, 0, 0.006), 'iron_ivory')
+    number(p, text, m @ move(-w / 2 + 0.16, h / 2 - 0.13 - 0.42, 0.009), 0.42)
+    for i in range(9):
+        r = dice.uniform(0.007, 0.024)
+        q = Vector((dice.uniform(-x, x), dice.uniform(-y, y), 0))
+        if i > 2:
+            q[i % 2] = math.copysign((x, y)[i % 2] + 0.02, q[i % 2])
+        coat(p, [[(math.cos(k * math.tau / 7) * r * dice.uniform(0.6, 1.3), math.sin(k * math.tau / 7) * r * dice.uniform(0.6, 1.3)) for k in range(7)]], m @ move(q.x, q.y, 0.015), RED)
+
+
 def column():
-    """The counterweight: plates of cast iron on two rods, every second one with a white mark."""
-    p = Part('weight')
-    n = 16
-    for i in range(n):
-        z = -0.35 - (15 - 0.35) * i / n
-        t = (15 - 0.35) / n
-        p.box((2.4, 2.4, t - 0.03), (0, 0, z - t / 2), RED, 0.035)
-        for k, (nn, _) in enumerate(((X, 0), (-X, 0), (Y, 0), (-Y, 0))):
-            m = facing(nn * 1.2 + Z * (z - t / 2), nn)
-            p.box((1.2, 0.2, 0.012), (0, 0, 0.005), 'enamel_white', 0.003, m, skip='-z') if i % 2 == 0 else None
-    # What the plates are strung on closes the slits between them.
+    """The counterweight: blocks of cast iron on two rods. Every third block has an ivory field with its number. The fields are a notch of the
+    deck apart, so wherever the deck comes to rest, one stands at the chest of a runner on the winch floor. Its number says how many steps the
+    deck hangs under its highest place, and the pale paint sets off whoever stands before it, in the darkest corner of the gate room."""
+    p, dice = Part('weight'), random.Random(41)
+    top = (MOST - 2.01) % NOTCH                                          # from the top of the column to the first field
+    cuts = [0.35] + [top + NOTCH / 3 * i for i in range(13)] + [15]
+    for i, (a, b) in enumerate(zip(cuts, cuts[1:])):
+        z, h = -(a + b) / 2, b - a - 0.03
+        p.box((2.4, 2.4, h), (0, 0, z), RED, 0.035)
+        if i % 3 != 1 or i > 10:
+            continue
+        for n in (X, -X, Y, -Y):
+            m = facing(n * 1.2 + Z * z, n)
+            label(p, m, 2.1, h - 0.2, str(i // 3 + 1), dice)
+            for x in (-1.08, -0.36, 0.36, 1.08):
+                for y in (h / 2 - 0.068, 0.068 - h / 2):
+                    stud(p, m @ Vector((x, y, 0)), n, 0.034, RED)
+    # What the blocks are strung on closes the slits between them.
     p.box((2.2, 2.2, 14.6), (0, 0, -7.6), 'steel_dark', 0, skip='-z +z')
     p.box((2.0, 2.0, 0.12), (0, 0, -0.29), 'steel_dark', 0.02)
     p.box((2.3, 0.5, 0.22), (0, 0, -0.12), RED, 0.03)

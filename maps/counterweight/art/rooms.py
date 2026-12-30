@@ -32,7 +32,7 @@ def skins():
     place.skin('sump_piers', piers_, ASHLAR, (-4.4, -3.4, -2.0), lambda at, n: (0, max(0.2, 0.75 * (1 - (at.z - SUMP) / 1.6)), max(0, min(1, (-3.4 - at.z) / 1.6)) * 0.7))
     floor = place.faces(*(f'{t}/winch/floor' for t in ('ember', 'tide')), keep=lambda s, n, at: n.z < 0.5 and abs(at.x) < 11.9)
     place.skin('winch_under', floor, STONE, step=1.5, see=lambda at, n: (0, 0.35, 0))
-    place.done.update(f'{t}/{n}' for t in ('ember', 'tide') for n in ('stair', 'chamber/chest', 'sump/pump', 'back-rake/step'))
+    place.done.update(f'{t}/{n}' for t in ('ember', 'tide') for n in ('stair', 'chamber/chest', 'sump/pump', 'sump/main', 'back-rake/step'))
 
 
 def paving():

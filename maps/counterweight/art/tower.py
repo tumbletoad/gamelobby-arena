@@ -9,6 +9,7 @@ def build():
     front()
     ramps()
     head()
+    soffits()
 
 
 # Masonry
@@ -390,6 +391,39 @@ def head():
     both('head_bridge', bridge)
     both('head_drum', drum)
     both('head_chest', chest)
+
+
+def soffits():
+    """The undersides of the bridge and of the ramp up to the head: riveted sheets that close the space between the girders and the ribs, which stand out
+    below them. They are a still part among those that move, so the probes light them and no light map has to know them. Their iron is a lighter one,
+    because all they get is what the wet floor throws back."""
+    p, plate = Part('under'), 'iron_under'
+
+    def sheet(a, b, y0, y1, straps, lift, rows=0.045):
+        """Parallel to the slope from a to b, points on its middle line, `lift` below it and from y0 to y1 across. The straps carry two rows of rivets."""
+        a, b = Vector(a) - Z * lift, Vector(b) - Z * lift
+        d = b - a
+        x = d.normalized()
+        y = Z.cross(x).normalized()
+        m = Matrix((x, -y, -x.cross(y))).transposed().to_4x4()                # looks down
+        m.translation = (a + b) / 2
+        wide = y1 - y0
+        p.box((d.length, wide, 0.012), (0, -(y0 + y1) / 2, -0.006), plate, 0, m, skip='-z')
+        for i in range(straps + 1):
+            q = max(-d.length / 2 + 0.08, min(d.length / 2 - 0.08, d.length * (i / straps - 0.5)))
+            p.box((rows * 2 + 0.07, wide, 0.014), (q, -(y0 + y1) / 2, 0.003), plate, 0.003, m, skip='-z')
+            n = round(wide / 0.24)
+            for k in range(n):
+                for s in (-rows, rows):
+                    stud(p, m @ Vector((q + s, -y0 - wide * (k + 0.5) / n, 0.01)), m.to_3x3() @ Z, 0.036, plate)
+
+    # A shot ends at the lower edge of the girders. The bridge shows 10 cm of them, the ramp 6 cm of its ribs, each on a strap.
+    flat = LONG_B - RAMP_B
+    sheet((0, 0, CROWN), (flat, 0, CROWN), -1.61, 1.61, 3, 0.3)
+    sheet((flat, 0, CROWN), (LONG_B, 0, HEAD), -1.61, 1.61, 1, 0.3)
+    mid, half = (WALL + EDGE) / 2, (EDGE - WALL) / 2 - 0.1
+    sheet((mid, -2, WINCH), (mid, -11, HEAD), -half, half, 9, 0.27, 0.062)
+    moving(p, 'under')
 
 
 ACROSS = turn('X', -90)

@@ -25,7 +25,7 @@ A hoist in a deep shaft. Two crews of up to four stand on two iron decks with a 
 | Level | The landing, the window, the ramps and the gutter, all within 3 s | |
 | Down, many left | The sump is a jump away, 2.9 s to its plate | The winch is 5.1 s away. The way up leads past the front of the tower, in sight of the head |
 
-The counterweight of each deck stands in the gate room of its side. It is a second gauge: a column high over the head means the deck is far down, a lid level with the floor means it is all the way up.
+The counterweight of each deck stands in the gate room of its side. It is a second gauge: a column high over the head means the deck is far down, a lid level with the floor means it is all the way up. The number on its ivory field, at the height of the eyes, says how many steps the deck hangs below its highest place.
 
 ## Places
 
@@ -178,7 +178,7 @@ Every model, texture coordinate and light of this map comes from the scripts in 
 |---|---|
 | `art/works.py` | What all of them share, with the numbers of [plan.ts](plan.ts) |
 | `art/quarry.py` | The shaft: walls, sills, corbels, ring bolts, staffs, the pits of the decks and the shelf |
-| `art/tower.py` | The tower with its ramps, and the bridge, the drums and the slabs on the head |
+| `art/tower.py` | The tower with its ramps, and the bridge, the drums and the slabs on the head. The iron undersides of bridge and ramps go into `moving.glb`, where probes light them |
 | `art/rooms.py` | The rooms inside, the sump and the ramp behind a deck |
 | `art/ways.py` | The green ways up: edges and bars, the rising main and the plates |
 | `art/wheel.py`, `art/deck.py` | The machine: wheel, trestles, winch, decks, slings and counterweights |
@@ -192,9 +192,13 @@ Every model, texture coordinate and light of this map comes from the scripts in 
 ```sh
 node tools/forge/blender.mjs --minutes 45 maps/counterweight/art/counterweight.py --bake --final   # what ships, in assets
 node tools/forge/blender.mjs --minutes 8 maps/counterweight/art/counterweight.py --check           # what nothing holds, what looks solid and is not, and what stops people unseen
+node tools/forge/blender.mjs --minutes 8 maps/counterweight/art/counterweight.py --moving          # only moving.glb, without a bake
+node tools/forge/cover.ts counterweight                                                            # whether shots end where the picture does
 ```
 
+A shot ends where the picture does, within a hand. Runners meet simpler shapes in a few places, named `clip/` in [layout.ts](layout.ts): a box around each yellow wheel, a band as wide as the pegs of the great wheel, and the screws of the winch as wide as their collars.
+
 - **A quarry.** The shaft was sawn out of pale limestone, and the tower is what was left standing. Courses are flat, big below and smaller above. What stands out has a job: a sill at every step back, corbels below the rim, one row of ring bolts, four staffs that measure the water in metres over the sump.
-- **Oxblood is the machine.** The wheel, its trestles, the slings of the decks, the counterweights and the drums that take up their ropes are red. Whatever was built around them is blackened iron or oak, so a red runner never stands before red at the height of the eyes. Yellow is the wheel that a Ram turns and nothing else.
+- **Oxblood is the machine.** The wheel, its trestles, the slings of the decks, the counterweights and the drums that take up their ropes are red. Whatever was built around them is blackened iron or oak, so a red runner never stands before red at the height of the eyes. Only the counterweights stand in a room where people fight, so they carry a worn ivory field there. Yellow is the wheel that a Ram turns and nothing else.
 - **Cold morning.** The sun comes over one long wall. The wheel throws its shadow onto the other one, and the shadow turns with the decks. The trestle on the sunny side throws none, because it would cover that of the wheel.
 - **The waterline.** Stone is dark up to 4.95 m, where every flood has ended so far, with a rim of silt. [water.ts](water.ts) draws the flood: thick with dust while it rises, clear and calm over the head, so the bridge can be read from any side. A pale line marks its edge on whatever stands in it. From below, the water is thin and bright and the stone in it as light as when dry, so a runner stays a dark shape as far as a tool reaches. Light runs over the floor and the surface is a bright ceiling, so a diver sees at once where the air is. Nothing bends or sways the picture. What it touched stays wet until the next round.

@@ -55,6 +55,8 @@ export async function scenery(kit: ViewKit): Promise<MapView> {
   })
   // Without the trestle on the side of the sun the shadow of the wheel lies clear on the long wall. It shows which way the decks go.
   copy('frame', 1, false); copy('frame', 0)
+  // The undersides of the bridge and the upper ramps. The plates above them throw the shadow already.
+  for (const team of [0, 1]) copy('under', team, false)
   const rim = copy('great', 1)
   rim.position.set(0, great.y, 0)
 

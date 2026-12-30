@@ -12,6 +12,8 @@
     "limestone_block": { "tint": "#d1dffa", "brightness": 1.32 },
     "iron_red": { "tint": "#c78f8c", "brightness": 1.15 },
     "iron_ash": { "tint": "#aaa6a8", "brightness": 1.1 },
+    "iron_under": { "surface": "iron_ash", "tint": "#aaa6a8", "brightness": 7 },
+    "iron_ivory": { "surface": "iron_bone", "tint": "#f4f1ea", "brightness": 1.4 },
     "steel_tread": { "brightness": 1.5 },
     "steel_dark": { "brightness": 1.2 },
     "timber": { "tint": "#f6dcb4", "brightness": 1.06 }

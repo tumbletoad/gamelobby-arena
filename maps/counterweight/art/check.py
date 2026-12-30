@@ -320,9 +320,9 @@ def hangs():
         name = ob.get('part') or ob.name.split('.')[0]
         if ob.type != 'MESH' or name.startswith(SMALL) or name in ('rope', 'cord'):
             continue
-        (alone if ob.get('moves') and name not in ('great', 'frame') else whole).append(ob)
-        if name == 'frame':                                             # the game stands the other one
-            twin = bpy.data.objects.new('frame', ob.data)
+        (alone if ob.get('moves') and name not in ('great', 'frame', 'under') else whole).append(ob)
+        if name in ('frame', 'under'):                                  # the game stands the other one
+            twin = bpy.data.objects.new(name, ob.data)
             twin.matrix_world = Matrix.Rotation(math.pi, 4, 'Z') @ ob.matrix_world
             whole.append(twin)
     loose(whole, 'the place')
