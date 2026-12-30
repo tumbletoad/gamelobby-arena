@@ -33,11 +33,11 @@ function field(wall: boolean): MapSim {
 function meeting(map: MapSim, skill: Skill, seed: number, at: [number, number], seen = true) {
   const world = new World(map, { teams: [-1, -1], settings: {}, random: createRandom(seed), countdown: 1 })
   const crew = createBots(world, { slots: [0], skill, random: createRandom(seed + 50), nav: null })
-  const hold = (x: number, z: number) => { const r = world.runners[1]; Object.assign(r, { x, y: 0, z, vx: 0, vy: 0, vz: 0, safeLeft: 0 }) }
+  const hold = (x: number, z: number, safeLeft = 0) => { const r = world.runners[1]; Object.assign(r, { x, y: 0, z, vx: 0, vy: 0, vz: 0, safeLeft }) }
   for (let i = 0; i < 30; i++) { hold(39, 39); world.step([crew.command(0), idle(world)]) }
   const bot = crew.bots.get(0)!, c = seen ? Math.cos(bot.hand.yaw) : 1, s = seen ? Math.sin(bot.hand.yaw) : 0
   Object.assign(world.runners[0], { x: 0, y: 0, z: 0, vx: 0, vz: 0, safeLeft: 0 })
-  return { world, bot, step() { hold(at[0] * c + at[1] * s, at[1] * c - at[0] * s); world.step([crew.command(0), idle(world)]) } }
+  return { world, bot, step(safeLeft = 0) { hold(at[0] * c + at[1] * s, at[1] * c - at[0] * s, safeLeft); world.step([crew.command(0), idle(world)]) } }
 }
 
 test('everything in the test arena can be reached from everywhere', () => {
@@ -59,6 +59,23 @@ test('better bots react sooner, and none faster than a person', () => {
   })
   assert.ok(middle[0] < 1.6, `easy needs ${middle[0]} s`)
   for (let i = 1; i < 4; i++) assert.ok(middle[i] <= middle[i - 1] + 0.02, `median reaction ${middle.map(v => v.toFixed(2)).join(', ')}`)
+})
+
+test('a bot shoots again after its own death, and not at somebody who is protected', () => {
+  for (const skill of skills) {
+    const { world, step } = meeting(field(false), skill, 4, [0, -12]), r = world.runners[0]
+    const fires = (limit: number) => { for (let i = 0; i < limit; i++) { step(); if (world.events.some(e => e.type === 'fire' && e.slot === 0)) return true } return false }
+    assert.ok(fires(4 * TICK), skill + ' never fired')
+    // It falls with the trigger down.
+    world.kill(r, null, 'fall')
+    while (!r.alive) step()
+    Object.assign(r, { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 })
+    assert.ok(fires(6 * TICK), skill + ' never fired again')
+    for (let i = 0; i < 3 * TICK; i++) {
+      step(60)
+      assert.ok(i < 20 || !world.events.some(e => e.type === 'fire' && e.slot === 0), skill + ' shot at a protected runner')
+    }
+  }
 })
 
 test('a silent runner behind a wall stays unknown', () => {
@@ -104,6 +121,29 @@ test('bots keep going: nobody stays in one place without a reason', () => {
     assert.deepEqual(r.stays.filter(s => s.seconds > 8), [])
     assert.ok(r.kills.length > 20, `only ${r.kills.length} kills`)
   }
+})
+
+test('fingers hold their keys, and not everybody starts on the same step', () => {
+  const held: number[] = [], starts = new Set<number>(), keys = new Map<number, { ahead: number; right: number; at: number }>()
+  let live = 0
+  playRound({
+    map: loftMap, nav, bots: 6, skills: ['hard'], seed: 4, settings: { score: 12 }, trace: false,
+    watch(world, crew) {
+      if (!world.live) return
+      live ||= world.tick
+      for (const [slot, bot] of crew.bots) {
+        const r = bot.r, c = bot.cmd, was = keys.get(slot)
+        if (!r.alive) { keys.delete(slot); continue }
+        if (was && was.ahead === c.forward && was.right === c.right) continue
+        if (!was && c.forward === 0 && c.right === 0) continue
+        if (!was) { if (world.tick < live + TICK) starts.add(world.tick) } else held.push(world.tick - was.at)
+        keys.set(slot, { ahead: c.forward, right: c.right, at: world.tick })
+      }
+    },
+  })
+  assert.ok(starts.size >= 3, `only ${starts.size} different first steps`)
+  const short = held.filter(ticks => ticks < 0.05 * TICK).length / held.length
+  assert.ok(held.length > 200 && short < 0.08, `${(short * 100).toFixed(0)}% of the presses are shorter than a finger can do`)
 })
 
 test('a replay ends exactly like the round it came from', () => {

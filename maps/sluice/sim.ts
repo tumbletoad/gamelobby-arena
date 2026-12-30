@@ -203,3 +203,9 @@ function rules({ settings, slots }: RulesOptions): Rules {
 const away = (r: Runner, x: number, y: number, z: number) => Math.sqrt((r.x - x) * (r.x - x) + (r.y - y) * (r.y - y) * 4 + (r.z - z) * (r.z - z))
 
 export const sim: MapSim = { id: 'sluice', teams: 2, level, rules }
+
+/**
+ * The water at its start, half way and nearly at the red line, for both sides, for the navigation of bots.
+ * The navigation counts them in this order, so a change of the order needs a new one.
+ */
+export const scenes = [0, -0.5, 0.5, -0.9, 0.9].map(part => ({ state: { balance: Math.round(full * part) } }))

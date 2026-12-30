@@ -56,8 +56,11 @@ export class Pilot {
   private better = 0
   /** Steps left for going back a little, after an arrival from the wrong side. */
   private back = 0
+  /** In flight: 1 pushes on, -1 brakes, 0 drifts. And since when. */
+  private thrust = 0
+  private thrustAt = 0
 
-  begin(): void { this.back = 0; this.phase = 0; this.ticks = 0; this.since = 0; this.closest = Infinity; this.better = 0 }
+  begin(): void { this.back = 0; this.thrust = 1; this.thrustAt = -100; this.phase = 0; this.ticks = 0; this.since = 0; this.closest = Infinity; this.better = 0 }
 
   /** Before the edge, a bot can still change its mind. */
   get committed(): boolean { return this.phase > 0 }
@@ -122,10 +125,18 @@ export class Pilot {
         return 0
       }
       // Along the line, back to it when pushed aside.
-      const along = Math.min(size, Math.max(0, gone) + 1.4)
+      const along = Math.min(size, Math.max(-1, gone) + 1.4)
       const px = leg.ax + ux * along - r.x, pz = leg.az + uz * along - r.z
       const far = Math.sqrt(px * px + pz * pz) || 1
-      if (out.x === 0 && out.z === 0) { out.x = px / far; out.z = pz / far }
+      if (out.x === 0 && out.z === 0) {
+        out.x = px / far; out.z = pz / far
+        // Takes out the speed to the side before the edge.
+        const aside = r.vx * uz - r.vz * ux
+        if (wantsUp && gone > leg.at - 1 && Math.abs(aside) > 1.5) {
+          const k = Math.max(-1.2, Math.min(1.2, aside * 0.3)), wx = ux - uz * k, wz = uz + ux * k, w = Math.sqrt(1 + k * k)
+          out.x = wx / w; out.z = wz / w
+        }
+      }
       if (this.ticks > 360 + size * 30) return -1
       return 0
     }
@@ -187,8 +198,13 @@ export class Pilot {
     if (left < 0.05) { out.x = out.z = 0; return }
     const x = tx / left, z = tz / left
     const speed = r.vx * x + r.vz * z
-    const early = speed * time - left
-    if (early > 0.35 && speed > 1) { out.x = -x; out.z = -z } else { out.x = x; out.z = z }
+    const early = speed * time - left, aside = Math.abs(r.vx * z - r.vz * x) * time
+    // A finger needs a moment on each key, and drifts when the flight is good.
+    if (this.ticks - this.thrustAt >= 8) {
+      const next = speed > 1 && early > (this.thrust < 0 ? 0 : 0.35) ? -1 : early < (this.thrust > 0 ? 0.1 : -0.15) || aside > (this.thrust > 0 ? 0.12 : 0.25) ? 1 : 0
+      if (next !== this.thrust) { this.thrust = next; this.thrustAt = this.ticks }
+    }
+    out.x = x * this.thrust; out.z = z * this.thrust
   }
 
   private lands(r: Runner, slack: number): boolean {

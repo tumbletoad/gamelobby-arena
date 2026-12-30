@@ -973,6 +973,12 @@ export function createBuilder(map: MapSim, options: BuildOptions = {}): Builder 
     out.setUint16(o + 4, Math.min(65535, Math.round(e.time * 1000)), true)
     out.setUint16(o + 6, Math.round(e.at * 1000), true)
   })
+  const gusts: number[] = []
+  if (gusty.some(Boolean)) for (let s = 0; s < samples; s++) if (benches.some((bench, scene) => {
+    const r = bench.place(px(s), heights[s], pz(s)), vy = r.vy
+    bench.live.affect?.(r, idle(0), scenes[scene].tick ?? 0)
+    return r.vy > vy + 0.05
+  })) gusts.push(s)
   const owners = new Uint16Array(samples)
   for (let s = 0; s < samples; s++) owners[s] = (owner[s] >= 0 && keep[owner[s]] ? index[owner[s]] : 0x7fff) | lowness[s] << 15
   const data: NavData = {
@@ -982,6 +988,7 @@ export function createBuilder(map: MapSim, options: BuildOptions = {}): Builder 
       water: b.space.machine.water.map(h => Number.isFinite(h) ? h : -9999),
     })),
     nodes: pack(new Uint8Array(nodes.buffer)), degree: pack(degree), links: pack(new Uint8Array(out.buffer)), points,
+    ...(gusts.length > 0 && { gusts }),
   }
   const seconds = (performance.now() - began) / 1000
   log(`${size} nodes, ${list.length} links kept, ${since()}`)

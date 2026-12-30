@@ -57,7 +57,8 @@ export class Bot {
   private readonly world: World
   private readonly crew: Crew
   private readonly random: () => number
-  private readonly cmd: Command
+  /** The keys and the view of the last step. */
+  readonly cmd: Command
   private seq = 0
   private lived = false
 
@@ -93,8 +94,10 @@ export class Bot {
   private gate = -1; private gateAt = 0
   /** The link for which the view goes down, or -1. */
   private lower = -1
-  /** Steering for a landing until then, and for which. */
-  private driftUntil = 0; private floated = -1
+  /** The place it steers for in the air without a link, or -1, and the last one that did not work. */
+  private landing = -1; private missed = -1
+  /** Speed upwards one step ago, and when something last threw it up. */
+  private wasUp = 0; private stood = false; private thrownAt = -1000; private wetAt = -1000
   /** A run-up: for which link, still going back, to where, and until when. */
   private runLink = -1; private runBack = false; private runX = 0; private runZ = 0; private runUntil = 0
 
@@ -113,13 +116,17 @@ export class Bot {
   private foeDirX = 0; private foeDirZ = 0; private foeTurned = -1000
   private settled = 0; private waited = 0
   private headUntil = 0; private head = false
+  /** Nobody presses a key on the very step that lets them. */
+  private wakeAt = 0
+  /** The keys that are down, and since when. */
+  private keyAhead = 0; private keyRight = 0; private keyAt = 0
   private dodgeUntil = 0; private dodgeX = 0; private dodgeZ = 0; private dodgeJump = false
   private readonly judged = new Map<number, 'ignore' | 'dodge' | 'return'>()
   private returning: Projectile | null = null
   private throwUntil = 0; private throwYaw = 0; private throwPitch = 0; private throwRest = 0
 
   // Looking around.
-  private gazeYaw = 0; private gazePitch = 0; private gazeUntil = 0
+  private gazeWay = 0; private gazeYaw = 0; private gazePitch = 0; private gazeUntil = 0
 
   /** Links tried and failed, per way. For the instruments. */
   readonly tried = [0, 0, 0, 0, 0, 0, 0]
@@ -161,7 +168,8 @@ export class Bot {
     if (turn === 0 || this.plan.node < 0) this.decide()
     if (turn % 12 === 6) this.chooseFoe()
     this.buttons = 0
-    if (world.live) {
+    if (!world.live) this.wakeAt = world.tick + 1 + this.late
+    if (world.live && world.tick >= this.wakeAt) {
       this.watchProjectiles()
       this.moveOn()
     } else { this.wishX = this.wishZ = 0 }
@@ -178,7 +186,7 @@ export class Bot {
     this.hand.set(r.yaw * ANGLE, 0)
     this.senses.forget()
     this.plan.node = -1; this.plan.worth = 0
-    this.link = -1; this.coming = -1
+    this.link = -1; this.coming = -1; this.landing = this.missed = -1
     this.foe = null; this.lastFoe = -1
     this.tool = 0
     this.taste = Math.floor(this.random() * TASTES)
@@ -186,7 +194,12 @@ export class Bot {
     this.nearestFor = -1; this.given.clear(); this.blocked.clear()
     this.gazeUntil = 0; this.dodgeUntil = 0; this.escapeUntil = 0; this.returning = null; this.throwUntil = 0
     this.targetX = r.x; this.targetY = r.y; this.targetZ = r.z
+    // Some hold the key already, others need a moment.
+    this.late = steps(Math.max(0, this.random() * 0.55 - 0.15))
+    this.wakeAt = this.world.tick + this.late
+    this.keyAhead = this.keyRight = 0
   }
+  private late = 0
 
   // What is known about items.
 
@@ -250,6 +263,8 @@ export class Bot {
       if (now - c.hurtAt < 2 * TICK) score *= 1.35
       if (now - c.brokeAt < 4 * TICK) score *= 1.5
       if (c === this.foe) score *= 1.3
+      // Nothing hurts somebody who just returned, and everybody can see that.
+      if (c.visible && world.runners[c.slot].safeLeft > 0) score *= 0.4
       if (score > most) { most = score; best = c }
     }
     if (best !== this.foe) { this.foe = best; this.pause = false }
@@ -309,12 +324,15 @@ export class Bot {
     for (const g of goals) top = Math.max(top, g.value)
     goals.forEach(g => {
       let node = -1, index = -1, x = g.x, y = g.y, z = g.z
+      // One that moves is still the same goal, and the way to where it just was is good enough.
+      const mine = this.plan.kind === 'goal' && this.plan.act === g.act && g.act !== 'ram' && flatOf(this.plan.x - x, this.plan.z - z) < 2.5 && Math.abs(this.plan.y - y) < 1.5
       if (g.act === 'ram') {
         index = this.targetNear(g)
         node = this.gripFor(index)
         if (node < 0) return
         x = nav.x[node]; y = nav.y[node]; z = nav.z[node]
-      } else node = nav.nodeAt(g.x, g.y + 0.2, g.z)
+      } else if (mine && this.plan.node >= 0 && flatOf(nav.x[this.plan.node] - x, nav.z[this.plan.node] - z) < 3.5) node = this.plan.node
+      else node = nav.nodeAt(g.x, g.y + 0.2, g.z)
       if (node < 0) return
       const time = this.seconds(here, routes.to(node, this.can(g.act === 'ram'), 0), x, z)
       if (time === Infinity) return
@@ -323,7 +341,7 @@ export class Bot {
         flatOf(mate.plan.x - x, mate.plan.z - z) < 4) worth *= 0.6
       // Weak runners leave the objective to others for a moment.
       if (vigour < 80) worth *= 0.55 + 0.45 * (1 - skill.prudence)
-      offer('goal', node, x, y, z, worth, g.act === 'ram' ? 0.6 : g.radius, g.act, g.act === 'ram' ? index : Math.round(g.x * 7 + g.z * 131))
+      offer('goal', node, x, y, z, worth, g.act === 'ram' ? 0.6 : g.radius, g.act, g.act === 'ram' ? index : mine ? this.plan.index : Math.round(g.x * 7 + g.z * 131))
     })
 
     // Fight or go away.
@@ -356,7 +374,8 @@ export class Bot {
     const { plan } = this
     const same = plan.kind === best.kind && plan.index === best.index && plan.node === best.node
     if (!same) {
-      this.field = null
+      // Until there is a way to the new place, the way to one near by will do.
+      if (plan.node < 0 || flatOf(best.x - plan.x, best.z - plan.z) > 10) this.field = null
       this.routed = -1000
       if (this.link >= 0 && !this.pilot.committed) this.link = -1
     } else best.since = plan.since
@@ -438,9 +457,16 @@ export class Bot {
     const { r, world, crew } = this, now = world.tick
     this.unstick(now)
     if (this.link >= 0 && this.flyLink()) return
-    if (crew.routes && (now - this.routed >= 8 || this.near({ x: this.targetX, y: this.targetY, z: this.targetZ }, 0.8)) && (r.grounded || r.water >= 1)) this.route(now)
+    if (this.lift(now)) return
+    if (crew.routes && (now - this.routed >= 8 || this.near({ x: this.targetX, y: this.targetY, z: this.targetZ }, 0.8))) {
+      if (r.grounded || r.water >= 1) this.route(now, r.y)
+      else if (r.airborne < 100) {
+        // In a hop over open ground the way goes on as if on the floor below.
+        const floor = crew.routes.nav.near(r.x, r.y, r.z, 0.3, 1.4)
+        if (floor >= 0) this.route(now, crew.routes.nav.height[floor])
+      }
+    }
     if (this.link >= 0 && this.flyLink()) return
-    this.drift(now)
 
     if (now < this.dodgeUntil) {
       this.wishX = this.dodgeX; this.wishZ = this.dodgeZ
@@ -491,41 +517,47 @@ export class Bot {
       if (here >= 0 && here !== a && (here === b || this.field.dist[here] < this.field.dist[a] - 0.25)) result = 1
     }
     if (result !== 0) {
-      if (result < 0) { this.blocked.set(link, world.tick + steps(15)); this.failed[nav.way[link]]++ }
+      if (result < 0) { this.bar(link, 15); this.failed[nav.way[link]]++ }
       this.link = -1
       this.routed = -1000
       return false
     }
     this.wishX = drive.x; this.wishZ = drive.z
+    this.risky = true
     this.buttons |= drive.buttons
     return true
   }
 
-  private route(now: number) {
+  /** Finds the next place to run to, from the floor at `floor`. */
+  private route(now: number, floor: number) {
     const { r, world, crew, plan } = this, routes = crew.routes!, { nav } = routes
     this.routed = now
     this.lower = -1
     if (plan.node < 0) return
     this.coming = -1
     if (plan.kind === 'fight' && this.foe) this.follow(this.foe)
-    if (this.open(r.x, r.y, r.z, plan.x, plan.y, plan.z)) {
+    if (this.open(r.x, floor, r.z, plan.x, plan.y, plan.z)) {
       this.targetX = this.aheadX = plan.x; this.targetY = this.aheadY = plan.y; this.targetZ = this.aheadZ = plan.z
       this.straight = flatOf(plan.x - r.x, plan.z - r.z)
       return
     }
-    const here = nav.nodeAt(r.x, r.y, r.z, world.space, r.ride)
+    const here = nav.nodeAt(r.x, floor, r.z, world.space, r.ride)
     const field = routes.to(plan.node, this.can(plan.act === 'ram'), this.taste) ?? this.field ?? routes.to(plan.node, this.can(plan.act === 'ram'), 0)
     if (here < 0 || !field) return
     this.field = field
     // The best way in: from here straight to some node, then along the field.
     let start = -1, least = Infinity
-    const consider = (n: number, sure: boolean) => {
-      const d = field.dist[n]
+    const consider = (n: number, sure: boolean, extra = 0) => {
+      const d = field.dist[n] + extra
       if (d === Infinity) return
-      const cost = d + Math.sqrt((nav.x[n] - r.x) ** 2 + (nav.z[n] - r.z) ** 2) / move.run
-      if (cost < least && (sure || this.open(r.x, r.y, r.z, nav.x[n], nav.y[n], nav.z[n]))) { least = cost; start = n }
+      const dx = nav.x[n] - r.x, dz = nav.z[n] - r.z, far = Math.sqrt(dx * dx + dz * dz)
+      // Between two ways of the same length one keeps going.
+      const cost = d + far / move.run + (far > 0.5 ? 0.02 * (flatOf(r.vx, r.vz) - (r.vx * dx + r.vz * dz) / far) : 0)
+      if (cost < least && (sure || this.open(r.x, floor, r.z, nav.x[n], nav.y[n], nav.z[n]))) { least = cost; start = n }
     }
-    consider(here, true)
+    const cut = nav.base[here] === STATIC && r.ride < 0 && r.water < 1 && !this.near({ x: nav.x[here], y: nav.y[here], z: nav.z[here] }, 0.4) && !this.open(r.x, floor, r.z, nav.x[here], nav.y[here], nav.z[here])
+    consider(here, true, cut ? 2 : 0)
+    if (cut) for (let n = 0; n < nav.size; n++) if (Math.abs(nav.y[n] - floor) < 1 && flatOf(nav.x[n] - r.x, nav.z[n] - r.z) < 6) consider(n, false)
     for (let k = nav.first[here]; k < nav.first[here + 1]; k++) if (nav.way[k] === Way.walk) consider(nav.to[k], false)
     if (start < 0) {
       // No way from here to there with what the machine allows now.
@@ -533,7 +565,7 @@ export class Bot {
       this.lost(here)
       return
     }
-    let n = start, x = r.x, y = r.y, z = r.z
+    let n = start, x = r.x, y = floor, z = r.z, corner = -1
     const still = nav.base[here] === STATIC && r.water < 2
     for (let hop = 0; hop < 10; hop++) {
       const link = this.nextLink(field, n, now)
@@ -547,20 +579,56 @@ export class Bot {
         if (this.near({ x: nav.x[n], y: nav.y[n], z: nav.z[n] }, 0.6)) {
           if (this.open(nav.x[n], nav.y[n], nav.z[n], nav.x[to], nav.y[to], nav.z[to])) n = to
           else if (this.gate !== link) { this.gate = link; this.gateAt = now }
-          else if (now - this.gateAt > steps(0.6)) { this.blocked.set(link, now + steps(5)); this.gate = -1 }
-        }
+          else if (now - this.gateAt > steps(0.6)) { this.bar(link, 5); this.gate = -1 }
+        } else corner = to
         break
       }
       n = to
     }
     this.targetX = nav.x[n]; this.targetY = nav.y[n]; this.targetZ = nav.z[n]
+    // Cuts the corner: as far along the next stretch as one can run straight from here.
+    if (corner >= 0) for (const k of [0.75, 0.5, 0.25]) {
+      const cx = nav.x[n] + (nav.x[corner] - nav.x[n]) * k, cy = nav.y[n] + (nav.y[corner] - nav.y[n]) * k, cz = nav.z[n] + (nav.z[corner] - nav.z[n]) * k
+      if (!this.open(x, y, z, cx, cy, cz)) continue
+      this.targetX = cx; this.targetY = cy; this.targetZ = cz
+      break
+    }
+    this.lineUp(floor)
     this.straight = flatOf(this.targetX - r.x, this.targetZ - r.z)
     // Look a little further along the way than one can walk straight.
     let m = n
     const on = this.coming >= 0 ? this.coming : this.nextLink(field, n, now)
     if (on >= 0) m = nav.to[on]
     this.aheadX = nav.x[m]; this.aheadY = nav.y[m]; this.aheadZ = nav.z[m]
-    if (this.coming >= 0 && this.ready(this.coming, now)) this.board(this.coming)
+    if (this.coming >= 0 && (r.grounded || r.water >= 1) && this.ready(this.coming, now)) this.board(this.coming)
+  }
+
+  /** Comes to a jump from behind, so that the run and the jump are one line. */
+  private lineUp(floor: number) {
+    const { r, coming } = this, nav = this.crew.routes!.nav
+    this.leapYaw = NaN
+    if (coming < 0) return
+    const a = nav.from[coming], b = nav.to[coming], way = nav.way[coming], p = way === Way.kick ? nav.point[coming] : -1
+    if (way < Way.jump || way === Way.tether || nav.base[a] !== STATIC) return
+    const ux = (p >= 0 ? nav.points[p] : nav.x[b]) - nav.x[a], uz = (p >= 0 ? nav.points[p + 2] : nav.z[b]) - nav.z[a], size = flatOf(ux, uz)
+    const dx = nav.x[a] - r.x, dz = nav.z[a] - r.z, far = flatOf(dx, dz)
+    if (size < 0.1) return
+    if (far < 4) { this.leapYaw = yawTo(ux, uz); this.leapFar = far }
+    if (far < 1.2 || (dx * ux + dz * uz) / far / size > 0.93) return
+    for (const back of [1.1, 0.6]) {
+      const x = nav.x[a] - ux / size * back, z = nav.z[a] - uz / size * back
+      if (!this.open(r.x, floor, r.z, x, nav.y[a], z)) continue
+      this.targetX = x; this.targetZ = z
+      return
+    }
+  }
+  /** Where the next jump goes, once it is near. */
+  private leapYaw = NaN; private leapFar = 0
+
+  /** Leaves a link alone for some seconds. On parts that move, everything is different a moment later. */
+  private bar(link: number, seconds: number) {
+    const nav = this.crew.routes!.nav, moves = nav.base[nav.from[link]] !== STATIC && nav.way[link] === Way.walk
+    this.blocked.set(link, this.world.tick + steps(moves ? Math.min(seconds, 1.5) : seconds))
   }
 
   /** The field's advice, unless that link failed a moment ago. */
@@ -577,7 +645,7 @@ export class Bot {
       const cost = nav.time[k] + field.dist[nav.to[k]]
       if (cost < least) { least = cost; best = k }
     }
-    return best
+    return best < 0 && nav.way[link] === Way.walk ? link : best
   }
 
   /** A straight walk that neither the fixed level nor a moving part stops. */
@@ -598,14 +666,14 @@ export class Bot {
     // For a push off the ground the view has to be down before the jump, or the speed is gone.
     const pushes = way === Way.ram || way === Way.slug
     // Afloat above the start. That jump begins on the ground.
-    if (nav.base[a] === STATIC && r.y > y + 0.7) { this.blocked.set(link, now + steps(3)); return false }
+    if (nav.base[a] === STATIC && r.y > y + 0.7) { this.bar(link, 3); return false }
     if (pushes && this.near({ x, y, z }, 3.4)) this.lower = link
     const low = !pushes || this.hand.pitch < DOWN + 0.3
     if (!need || nav.base[a] !== STATIC || r.water >= 2) {
       if (!this.near({ x, y, z }, 1.15)) return false
       if (low) return true
       if (this.runLink !== link) { this.runLink = link; this.runUntil = now + steps(1.5) }
-      else if (now > this.runUntil) { this.blocked.set(link, now + steps(10)); this.runLink = -1 }
+      else if (now > this.runUntil) { this.bar(link, 10); this.runLink = -1 }
       return false
     }
     const p = way === Way.kick ? nav.point[link] : -1
@@ -623,7 +691,7 @@ export class Bot {
       // No room for it. Try from here.
       if (!this.runBack) return true
     }
-    if (now > this.runUntil) { this.blocked.set(link, now + steps(15)); this.runLink = -1; return false }
+    if (now > this.runUntil) { this.bar(link, 15); this.runLink = -1; return false }
     if (this.runBack && flatOf(this.runX - r.x, this.runZ - r.z) < 0.6) this.runBack = false
     if (this.runBack) { this.targetX = this.runX; this.targetZ = this.runZ }
     else { this.targetX = x + ux * 0.4; this.targetZ = z + uz * 0.4 }
@@ -644,34 +712,103 @@ export class Bot {
     this.pilot.begin()
   }
 
-  /** Thrown up or floating on a vent: steers for one landing until it is there. Changing one's mind means staying. */
-  private drift(now: number) {
-    const { r, plan } = this, routes = this.crew.routes
-    if (!routes || r.grounded || r.water >= 2) { this.driftUntil = 0; this.floated = -1; return }
-    if (r.airborne < steps(0.5) || r.vy < -3 || now < this.driftUntil) return
-    const { nav } = routes, { space } = this.world
+  /**
+   * Thrown up by a vent, a blast or a shove, or falling from somewhere: chooses one place to land
+   * and steers for that. Returns false while there is nothing of that kind.
+   */
+  private lift(now: number): boolean {
+    const { r, pilot, drive } = this, routes = this.crew.routes
+    const borne = r.vy > this.wasUp - 0.1, up = r.vy > 2.5 && r.vy > this.wasUp && !r.grounded && !(this.stood && r.jumped) && !(r.held & Button.ram)
+    this.wasUp = r.vy; this.stood = r.grounded
+    if (r.water >= 1) this.wetAt = now
+    // A stroke at the surface is no throw. Whoever swims climbs out by the way it follows.
+    if (!routes || r.grounded || now - this.wetAt < steps(0.6)) { this.landing = this.missed = -1; return false }
+    const { nav } = routes
+    if (this.landing < 0) {
+      if (up && now - this.thrownAt > steps(0.5)) { this.thrownAt = now; if (this.ride(now)) return this.link >= 0 ? this.flyLink() : true }
+      else if (r.airborne < steps(0.5) || r.vy < -9 || now % 6 || (r.airborne < 100 && nav.near(r.x, r.y, r.z, 0.3, 1.4) >= 0)) return false
+      this.landing = this.landingFor()
+      if (this.landing < 0) return false
+      this.glideTo(this.landing)
+    }
+    const { leg } = pilot, n = this.landing
+    // Out of a vent before anything else.
+    if (borne && leg.by < r.y + 0.5) {
+      const x = leg.bx - leg.ax, z = leg.bz - leg.az, k = flatOf(x, z) || 1
+      this.wishX = drive.x = x / k; this.wishZ = drive.z = z / k
+      drive.face = true; drive.yaw = drive.pitch = drive.turn = NaN
+      this.risky = false
+      return true
+    }
+    if (nav.base[n] !== STATIC) { leg.bx = nav.x[n]; leg.by = nav.y[n]; leg.bz = nav.z[n] }
+    if (pilot.step(r, this.world.space, drive, this.hand.pitch) !== 0) { this.missed = n; this.landing = -1; return false }
+    this.wishX = drive.x; this.wishZ = drive.z
+    // Over a floor there is time to shoot on the way.
+    this.risky = nav.near(r.x, r.y, r.z, 0.3, 14) < 0
+    return true
+  }
+  /** The flight has to end where it should, so the view belongs to it. */
+  private risky = true
+
+  private glideTo(node: number) {
+    const { r, pilot } = this, { nav } = this.crew.routes!
+    this.coming = -1
+    Object.assign(pilot.leg, { way: Way.fall, ax: r.x, ay: r.y, az: r.z, bx: nav.x[node], by: nav.y[node], bz: nav.z[node], at: 0 })
+    this.targetX = this.aheadX = nav.x[node]; this.targetY = this.aheadY = nav.y[node]; this.targetZ = this.aheadZ = nav.z[node]
+    pilot.begin()
+    pilot.phase = 1
+  }
+
+  /** Something lifts it from a floor. Either there is a known way up from here that helps, or it steps out at once. */
+  private ride(now: number): boolean {
+    const { r, plan } = this, routes = this.crew.routes!, { nav } = routes
     const field = (plan.node >= 0 ? routes.to(plan.node, this.can(plan.act === 'ram'), this.taste) : null) ?? this.field
-    const tried: number[] = []
+    if (!field) return false
+    const planned = this.coming, start = planned >= 0 ? nav.from[planned] : -1
+    if (planned >= 0 && nav.y[nav.to[planned]] > nav.y[start] + 2.5 && flatOf(nav.x[start] - r.x, nav.z[start] - r.z) < 3.5) { this.board(planned); this.pilot.phase = 1; return true }
+    let link = -1, node = -1, least = Infinity
+    for (let n = 0; n < nav.size; n++) {
+      const far = flatOf(nav.x[n] - r.x, nav.z[n] - r.z)
+      if (far > 5 || Math.abs(nav.y[n] - r.y) > 3 || !(nav.nodeScenes[n] & nav.bit)) continue
+      const dx = (nav.x[n] - r.x) / (far || 1), dz = (nav.z[n] - r.z) / (far || 1), out = nav.outOfGust(r.x, r.y, r.z, dx, dz)
+      const down = out > far ? Infinity : field.dist[n] + 0.5 + out * 0.5 + (far - out) / 6
+      if (down < least) { least = down; node = n; link = -1 }
+      if (far < 3.2) for (let k = nav.first[n]; k < nav.first[n + 1]; k++) {
+        const b = nav.to[k]
+        if (nav.y[b] < nav.y[n] + 2.5 || nav.way[k] > Way.jump || !routes.holds(k) || (this.blocked.get(k) ?? 0) > now) continue
+        const cost = nav.time[k] + field.dist[b]
+        if (cost < least) { least = cost; link = k }
+      }
+    }
+    if (link >= 0) { this.board(link); this.pilot.phase = 1; return true }
+    if (node < 0) return false
+    this.landing = node
+    this.glideTo(node)
+    return true
+  }
+
+  /** The best node to land on from here, by the way that is left from it. */
+  private landingFor(): number {
+    const { r, plan } = this, routes = this.crew.routes!, { nav } = routes, { space } = this.world
+    const field = (plan.node >= 0 ? routes.to(plan.node, this.can(plan.act === 'ram'), this.taste) : null) ?? this.field
+    const tried: number[] = [], top = Math.max(1.6, r.vy > 0 ? r.vy * r.vy / (2 * move.gravity) - 0.3 : 0)
     for (let go = 0; go < 12; go++) {
       let best = -1, least = Infinity
       for (let n = 0; n < nav.size; n++) {
         const far = flatOf(nav.x[n] - r.x, nav.z[n] - r.z), up = nav.y[n] - r.y
-        if (far > 8 || far < 1.8 || up > 1.6 || up < -9 || n === this.floated || tried.includes(n)) continue
+        if (far > 8 || far < 1.2 || up > top || up < -9 || n === this.missed || !(nav.nodeScenes[n] & nav.bit) || tried.includes(n)) continue
         const cost = far / 5 + (field && field.dist[n] < Infinity ? field.dist[n] : 30) + this.random() * 0.3
         if (cost < least) { least = cost; best = n }
       }
-      if (best < 0) return
+      if (best < 0) return -1
       tried.push(best)
       // Across at the height of the flight, then down.
       const x = nav.x[best], z = nav.z[best], y = Math.max(r.y, nav.y[best] + 0.15) + 0.95
       if (space.sweep(probe, r.x, y, r.z, x, y, z, 0.38, 0.85, 0.38, Blocks.runners).t < 1 || probe.inside) continue
       if (space.sweep(probe, x, y, z, x, nav.y[best] + 1, z, 0.38, 0.85, 0.38, Blocks.runners).t < 0.9) continue
-      this.targetX = this.aheadX = x; this.targetY = this.aheadY = nav.y[best]; this.targetZ = this.aheadZ = z
-      this.coming = -1
-      this.floated = best
-      this.driftUntil = now + steps(1.4)
-      return
+      return best
     }
+    return -1
   }
 
   private follow(foe: Contact) {
@@ -732,11 +869,11 @@ export class Bot {
   /** Something is wrong here. Get away, and do not come back the same way soon. */
   private escape(now: number) {
     const { r, crew } = this, nav = crew.routes?.nav
-    if (this.link >= 0) { this.blocked.set(this.link, now + steps(20)); this.link = -1 }
+    if (this.link >= 0) { this.bar(this.link, 20); this.link = -1 }
     if (nav) {
       const here = nav.nodeAt(r.x, r.y, r.z, this.world.space, r.ride)
       const next = here >= 0 && this.field ? this.field.next[here] : -1
-      if (next >= 0) this.blocked.set(next, now + steps(20))
+      if (next >= 0) this.bar(next, 20)
     }
     // Towards the most open side, not at random into the same corner.
     let best = -1
@@ -776,11 +913,19 @@ export class Bot {
       const c = Math.cos(turn), s = Math.sin(turn) * (this.weave || 1)
       const x = this.wishX * c - this.wishZ * s, z = this.wishX * s + this.wishZ * c
       if (!this.leads(nav, x, z, look)) continue
-      if (Math.abs(turn) > 1) { this.weave = -this.weave; this.weaveUntil = this.world.tick + steps(0.35 + this.random() * 0.4) }
+      if (Math.abs(turn) > 1) {
+        const now = this.world.tick
+        // No room to either side: stand for a moment instead of trembling.
+        if (now - this.turnedAt < steps(0.25)) { this.wishX = this.wishZ = 0; return }
+        this.turnedAt = now
+        this.weave = -this.weave; this.weaveUntil = now + steps(0.35 + this.random() * 0.4)
+      }
       this.wishX = x; this.wishZ = z
       return
     }
   }
+
+  private turnedAt = -1000
 
   /** Pushes against a step that is too high to walk. A jump takes it. */
   private climb(far: number) {
@@ -864,11 +1009,14 @@ export class Bot {
       this.weaveUntil = now + steps(0.5 + this.random() * 1.6)
       const a = this.random() * Math.PI * 2, d = Math.sqrt(this.random()) * plan.radius * 0.7
       this.targetX = plan.x + Math.cos(a) * d; this.targetZ = plan.z + Math.sin(a) * d
+      this.posted = false
     }
     const dx = this.targetX - r.x, dz = this.targetZ - r.z, far = flatOf(dx, dz)
-    if (far < 0.4) { this.wishX = this.wishZ = 0; return }
+    // Lets go a little early and stays there, wherever that turns out to be.
+    if (this.posted || far < 0.25 + flatOf(r.vx, r.vz) * 0.09) { this.posted = true; this.wishX = this.wishZ = 0; return }
     this.wishX = dx / far; this.wishZ = dz / far
   }
+  private posted = false
 
   // Things that fly at us.
 
@@ -915,7 +1063,7 @@ export class Bot {
   private lookAndUse() {
     const { r, world, hand, drive, crew, plan, skill } = this, now = world.tick
     const ey = r.y + eyeHeight(r)
-    const flying = this.link >= 0
+    const flying = this.link >= 0 || this.landing >= 0
     if (flying && !Number.isNaN(drive.pitch)) {
       // A practised move, quicker than a turn towards something new.
       const yaw = Number.isNaN(drive.yaw) ? drive.x || drive.z ? yawTo(drive.x, drive.z) : hand.yaw : drive.yaw
@@ -952,22 +1100,33 @@ export class Bot {
     }
     const { foe } = this
     if (flying && !Number.isNaN(drive.turn)) { hand.aim(drive.turn, -0.05, 0, 0, 6 * DEG, 0.6); this.lastFoe = -1; return }
-    if (foe && foe.visible && foe.noticed && !(flying && drive.face && this.pilot.phase > 0)) { this.engage(foe, ey, now); return }
+    // Before a jump one looks where it goes. An opponent has to wait for the last steps only.
+    if (!flying && this.coming >= 0 && !Number.isNaN(this.leapYaw) && (this.wishX || this.wishZ) &&
+      this.leapFar < ((foe && foe.visible && foe.noticed) || Math.abs(turnTo(yawTo(this.wishX, this.wishZ), this.leapYaw)) > 1.2 ? 2.2 : 4)) {
+      hand.aim(this.leapYaw, -0.05, 0, 0, 6 * DEG, 0.8)
+      this.lastFoe = -1
+      return
+    }
+    if (foe && foe.visible && foe.noticed && !(flying && drive.face && this.pilot.phase > 0 && this.risky)) { this.engage(foe, ey, now); return }
     this.lastFoe = -1
     if (now < this.throwUntil) { this.throwCharge(); return }
     if (foe && this.wantsThrow(foe, now, ey)) return
-    if (r.tool !== this.tool && now - this.toolAt > 60) this.cmd.tool = this.tool
+    this.carry(now)
 
-    if (flying && drive.face && (drive.x || drive.z)) {
-      const brake = this.pilot.phase > 0 && !r.grounded && drive.x * (this.pilot.leg.bx - r.x) + drive.z * (this.pilot.leg.bz - r.z) < 0
-      hand.aim(brake ? yawTo(-drive.x, -drive.z) : yawTo(drive.x, drive.z), this.pilot.leg.by > r.y + 1 ? 0.12 : -0.08, 0, 0, 4 * DEG, 0.75)
+    if (flying && drive.face) {
+      const { leg } = this.pilot, drifts = !drive.x && !drive.z
+      if (drifts) { drive.x = leg.bx - r.x; drive.z = leg.bz - r.z; if (flatOf(drive.x, drive.z) < 0.6) { drive.x = leg.bx - leg.ax; drive.z = leg.bz - leg.az } }
+      const brake = this.pilot.phase > 0 && !r.grounded && !drifts && drive.x * (leg.bx - r.x) + drive.z * (leg.bz - r.z) < 0
+      hand.aim(brake ? yawTo(-drive.x, -drive.z) : yawTo(drive.x, drive.z), leg.by > r.y + 1 ? 0.12 : -0.08, 0, 0, 4 * DEG, 0.75)
       return
     }
     // Somebody was here a moment ago, or was heard: look there.
     if (foe && now - foe.tick < steps(2.2) && foe.tick > -Infinity) {
       const dx = foe.x - r.x, dz = foe.z - r.z
-      const close = flatOf(dx, dz) < 26
-      if (close && (plan.kind === 'fight' || plan.kind === 'retreat' || Math.abs(turnTo(yawTo(this.wishX, this.wishZ), yawTo(dx, dz))) < 1.9)) {
+      const far = flatOf(dx, dz), aside = this.wishX || this.wishZ ? Math.abs(turnTo(yawTo(this.wishX, this.wishZ), yawTo(dx, dz))) : 0
+      // While running that is a short look, and over the shoulder only when it is near. Who runs away looks back longer.
+      const patience = plan.kind === 'retreat' ? 1.4 : plan.kind === 'fight' ? 0.8 : 0.5
+      if (far < 26 && (aside < 0.6 || (now - foe.tick < steps(patience) && aside < (far < 12 ? 2.6 : 1.4)))) {
         hand.aim(yawTo(dx, dz), Math.atan2(foe.y + 1.2 - ey, Math.max(2, flatOf(dx, dz))), 0, 0, 6 * DEG, 1.1)
         return
       }
@@ -981,15 +1140,18 @@ export class Bot {
         return
       }
       this.strafing = 0
+      const way = yawTo(this.wishX, this.wishZ)
+      // A new direction is no surprise to who chose it.
+      if (this.gazeUntil > now + 8 && Math.abs(turnTo(this.gazeWay, way)) > 0.4) this.gazeUntil = now + 8
       if (now >= this.gazeUntil) {
         this.gazeUntil = now + steps(0.2 + this.random() * 0.25)
-        const nav = crew.routes?.nav
-        let dx = this.aheadX - r.x, dz = this.aheadZ - r.z, dy = this.aheadY + 1.5 - ey
-        if (flatOf(dx, dz) < 2.5 && nav) { dx = this.targetX - r.x; dz = this.targetZ - r.z; dy = this.targetY + 1.5 - ey }
-        if (flatOf(dx, dz) > 0.8) {
-          this.gazeYaw = yawTo(dx, dz) + (this.random() - 0.5) * 0.12
-          this.gazePitch = Math.max(-0.5, Math.min(0.6, Math.atan2(dy, Math.max(3, flatOf(dx, dz))))) + (this.random() - 0.5) * 0.05
-        }
+        this.gazeWay = way
+        const dx = this.aheadX - r.x, dz = this.aheadZ - r.z, dy = this.aheadY + 1.5 - ey
+        // The view runs ahead of the legs into the next bend, by as much as one key more makes up for.
+        const bend = flatOf(dx, dz) > 0.8 ? turnTo(way, yawTo(dx, dz)) : 0, eighth = Math.PI / 4
+        const left = flatOf(this.targetX - r.x, this.targetZ - r.z), most = left < 2.5 ? 2 : left < 6 ? 1 : 0
+        this.gazeYaw = way + Math.max(-most, Math.min(most, Math.round(bend / eighth * 0.75))) * eighth + (this.random() - 0.5) * 0.04
+        this.gazePitch = Math.max(-0.35, Math.min(0.5, Math.atan2(dy, Math.max(5, flatOf(dx, dz))) * 0.75)) + (this.random() - 0.5) * 0.05
       }
       hand.aim(this.gazeYaw, this.gazePitch, 0, 0, 7 * DEG, 1.35)
       return
@@ -1072,6 +1234,8 @@ export class Bot {
     const size = Math.atan2(0.4, far)
     hand.aim(yaw, pitch, this.rateYaw, this.ratePitch, size, 1, ownYaw, ownPitch)
     if (!world.live || this.orders?.harmless) return
+    // No shots at somebody who is still protected when they arrive.
+    if (world.runners[foe.slot].safeLeft > (speed ? far / speed * TICK : 0)) return
 
     // Up close the Ram is a weapon.
     if (!this.orders && far < ram.reach + 0.1 && r.ramWait === 0 && hand.off(yaw, pitch) < 0.7 && this.random() < 0.02 + skill.tricks * 0.08) this.buttons |= Button.ram
@@ -1126,8 +1290,8 @@ export class Bot {
   private chooseTool(foe: Contact, far: number, now: number) {
     const { r, skill } = this
     if (this.orders) { this.tool = this.orders.tool; if (r.tool !== this.tool) this.cmd.tool = this.tool; return }
-    if (now - this.toolAt < 45 || (now + r.slot) % 6) { if (r.tool !== this.tool) this.cmd.tool = this.tool; return }
-    let best = r.tool, most = promise(r, r.tool, far, skill, foe.grounded) * (1.35 - skill.combo * 0.25)
+    if (now - this.toolAt < 100 - skill.combo * 50 || (now + r.slot) % 6) { if (r.tool !== this.tool) this.cmd.tool = this.tool; return }
+    let best = r.tool, most = promise(r, r.tool, far, skill, foe.grounded) * (1.42 - skill.combo * 0.25)
     for (let t = 0; t < 5; t++) {
       if (t === r.tool) continue
       const value = promise(r, t, far, skill, foe.grounded)
@@ -1136,6 +1300,24 @@ export class Bot {
     if (best !== this.tool) { this.tool = best; this.toolAt = now }
     if (r.tool !== this.tool) this.cmd.tool = this.tool
   }
+
+  /** Nobody to shoot at. Keeps what is in the hands, unless that is empty or something much better is there. */
+  private carry(now: number) {
+    const { r, skill } = this
+    if (this.orders) { if (r.tool !== this.tool) this.cmd.tool = this.tool; return }
+    if (now - this.toolAt < 60 || (now + r.slot) % 30) return
+    this.tool = r.tool
+    // Somebody who just went out of sight may be back at once.
+    if (now < this.carryAt || (this.foe && now - this.foe.tick < steps(1.5))) return
+    this.carryAt = now + steps(1.5 + this.random() * 3)
+    let best = r.tool, most = promise(r, r.tool, 7, skill, true) * 1.6
+    for (let t = 0; t < 5; t++) {
+      const value = t === r.tool ? 0 : promise(r, t, 7, skill, true)
+      if (value > most) { most = value; best = t }
+    }
+    if (best !== r.tool) { this.tool = this.cmd.tool = best; this.toolAt = now }
+  }
+  private carryAt = 0
 
   private wantsThrow(foe: Contact, now: number, ey: number): boolean {
     const { r, skill } = this
@@ -1162,13 +1344,40 @@ export class Bot {
     if (hand.off(throwYaw, throwPitch) < 4 * DEG) { this.buttons |= Button.charge; this.throwUntil = 0 }
   }
 
-  /** Turns the wish into the keys a hand would press for this view. */
+  /** Turns the wish into the keys that fingers would hold for this view. */
   private keys() {
-    const { cmd, hand, r, link, drive } = this
+    const { cmd, hand, r, link, drive, crew } = this
     this.duck()
     cmd.buttons = this.buttons
-    // In flight on a link only forward or back, because that is what steers.
-    if (this.wishX || this.wishZ) keysFor(this.wishX, this.wishZ, hand.yaw, link >= 0 && drive.face && !r.grounded, cmd)
+    const flying = (link >= 0 || this.landing >= 0) && this.pilot.phase > 0, now = this.world.tick, held = this.keyAhead !== 0 || this.keyRight !== 0
+    const wary = !flying && link < 0 && crew.routes !== null && r.grounded && r.ride < 0 && r.water < 2, look = 0.5 + flatOf(r.vx, r.vz) * 0.07
+    const s = Math.sin(hand.yaw), c = Math.cos(hand.yaw)
+    // Whether a pair of keys leads over an edge or into a wall.
+    const safe = (f: number, k: number) => {
+      if (!wary) return true
+      const size = flatOf(f, k)
+      return size === 0 || this.leads(crew.routes!.nav, (-s * f + c * k) / size, (-c * f - s * k) / size, look)
+    }
+    // Fingers do not change keys faster than this.
+    if (now - this.keyAt < 7 && safe(this.keyAhead, this.keyRight)) { cmd.forward = this.keyAhead; cmd.right = this.keyRight; return }
+    if (this.wishX || this.wishZ) {
+      const ahead = -s * this.wishX - c * this.wishZ, right = c * this.wishX - s * this.wishZ, wish = Math.atan2(right, ahead)
+      // In flight on a link only forward or back, because that is what steers.
+      if (flying) keysFor(this.wishX, this.wishZ, hand.yaw, drive.face && this.risky && !r.grounded, cmd)
+      // They stay where they are while that leads about the right way.
+      else if (held && Math.abs(turnTo(Math.atan2(this.keyRight, this.keyAhead), wish)) < 0.58 && safe(this.keyAhead, this.keyRight)) { cmd.forward = this.keyAhead; cmd.right = this.keyRight }
+      else {
+        keysFor(this.wishX, this.wishZ, hand.yaw, false, cmd)
+        if (!safe(cmd.forward, cmd.right)) {
+          // The pair next to it may be better.
+          const eighth = Math.PI / 4, near = Math.round(wish / eighth), other = (near + (wish / eighth > near ? 1 : -1)) * eighth
+          const f = Math.round(Math.cos(other)), k = Math.round(Math.sin(other))
+          if (safe(f, k)) { cmd.forward = f; cmd.right = k }
+        }
+      }
+    }
+    if (cmd.forward === this.keyAhead && cmd.right === this.keyRight) return
+    this.keyAhead = cmd.forward; this.keyRight = cmd.right; this.keyAt = now
   }
 
   get stuck(): boolean { return this.stuckCount > 0 }

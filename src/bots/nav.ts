@@ -29,6 +29,8 @@ export interface NavData {
   drop: string
   /** Node that owns the sample. The top bit marks places where one must stay low. */
   owner: string
+  /** Samples where the machine throws one up, such as the foot of a vent. */
+  gusts?: number[]
   /** Settings of the machine for which links were tried. */
   scenes: { poses: Pose[]; water: number[] }[]
   /** x, y, z in 1/64 m, base, scenes. */
@@ -67,6 +69,7 @@ export class Nav {
   readonly drop: Uint8Array
   readonly owner: Uint16Array
   readonly low: Uint8Array
+  private readonly gust: Uint8Array
 
   readonly size: number
   private readonly bx: Float32Array
@@ -115,6 +118,8 @@ export class Nav {
     const owner = new Uint16Array(unpack(data.owner).buffer)
     this.owner = owner.map(o => o & 0x7fff)
     this.low = Uint8Array.from(owner, o => o >> 15)
+    this.gust = new Uint8Array(owner.length)
+    for (const s of data.gusts ?? []) this.gust[s] = 1
 
     const nodes = new DataView(unpack(data.nodes).buffer)
     const size = this.size = nodes.byteLength / NODE_BYTES
@@ -218,7 +223,7 @@ export class Nav {
   private readonly reach: Reach = { x: 0, y: 0, z: 0, far: 0, whole: false, end: 'none' }
 
   /** Walks in a straight line over the grid until something is in the way. The result is reused. */
-  walk(x0: number, y0: number, z0: number, x1: number, z1: number): Reach {
+  walk(x0: number, y0: number, z0: number, x1: number, z1: number, calm = true): Reach {
     const { data, reach } = this
     reach.x = x0; reach.y = y0; reach.z = z0; reach.far = 0; reach.whole = false; reach.end = 'wall'
     let s = this.near(x0, y0, z0)
@@ -245,7 +250,8 @@ export class Nav {
         return reach
       }
       const next = this.beside(s, column, dx, dz)
-      if (next < 0) { this.stop(reach, s, ix, iz, sx, sz); return reach }
+      // Nobody walks into a vent by accident. Out of one is fine.
+      if (next < 0 || (calm && this.gust[next] && !this.gust[s])) { this.stop(reach, s, ix, iz, sx, sz); return reach }
       s = next; ix = tx; iz = tz; column = iz * data.nx + ix
     }
     reach.x = x1; reach.z = z1; reach.y = this.height[s]
@@ -260,9 +266,18 @@ export class Nav {
     reach.far = Math.sqrt((ix - sx) * (ix - sx) + (iz - sz) * (iz - sz)) * data.cell
   }
 
+  /** Metres from here in a direction until nothing throws one up any more. */
+  outOfGust(x: number, y: number, z: number, ux: number, uz: number): number {
+    for (let d = 0; d < 5; d += this.cell) {
+      const s = this.near(x + ux * d, y, z + uz * d, 0.5, 14)
+      if (s < 0 || !this.gust[s]) return d
+    }
+    return 5
+  }
+
   /** Whether one can walk straight to a place at about this height. */
   direct(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): boolean {
-    const reach = this.walk(x0, y0, z0, x1, z1)
+    const end = this.near(x1, y1, z1), reach = this.walk(x0, y0, z0, x1, z1, end < 0 || !this.gust[end])
     return reach.whole && Math.abs(reach.y - y1) < 0.6
   }
 

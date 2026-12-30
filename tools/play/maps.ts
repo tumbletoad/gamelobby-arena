@@ -9,11 +9,13 @@ import { VERSION, type NavData } from '../../src/bots/nav.ts'
 // Finds a map by its id and keeps its navigation data up to date.
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
+/** Where a map lives. The one that `tools/map.mjs new` copies is a map too. */
+const folder = (id: string) => resolve(root, id === 'starter' ? 'tools/map-starter' : 'maps/' + id)
 
 export async function loadMap(id: string): Promise<MapSim> {
   if (id === 'yard') return (await import('../../tests/sim/yard.ts')).course
   if (id === 'loft') return (await import('../../tests/bots/loft.ts')).loftMap
-  const file = resolve(root, 'maps', id, 'sim.ts')
+  const file = resolve(folder(id), 'sim.ts')
   if (!existsSync(file)) throw new Error('No map at ' + file)
   const found = await import(pathToFileURL(file).href)
   const map = found.sim ?? found.default ?? Object.values(found).find(v => typeof (v as MapSim)?.rules === 'function' && (v as MapSim).level)
@@ -21,7 +23,7 @@ export async function loadMap(id: string): Promise<MapSim> {
   return map
 }
 
-export const navPath = (id: string) => existsSync(resolve(root, 'maps', id, 'sim.ts')) ? resolve(root, 'maps', id, 'generated/nav.json') : resolve(root, '.audit/bots/nav', id + '.json')
+export const navPath = (id: string) => existsSync(resolve(folder(id), 'sim.ts')) ? resolve(folder(id), 'generated/nav.json') : resolve(root, '.audit/bots/nav', id + '.json')
 
 export function readNav(id: string): NavData | null {
   const file = navPath(id)
@@ -30,12 +32,8 @@ export function readNav(id: string): NavData | null {
 
 /** A map can export `scenes`, states of its machine in which links are tried. The nearest one counts during play. */
 export async function optionsFor(id: string): Promise<BuildOptions> {
-  if (!existsSync(resolve(root, 'maps', id, 'sim.ts'))) return {}
-  const found = await import(pathToFileURL(resolve(root, 'maps', id, 'sim.ts')).href)
-  if (found.scenes) return { scenes: found.scenes as Scene[] }
-  // Sluice: the water at its start, half way and nearly at the red line, for both sides.
-  if (id === 'sluice') return { scenes: [0, -0.5, 0.5, -0.9, 0.9].map(part => ({ state: { balance: Math.round(found.full * part) } })) }
-  return {}
+  const file = resolve(folder(id), 'sim.ts')
+  return existsSync(file) ? { scenes: (await import(pathToFileURL(file).href)).scenes as Scene[] | undefined } : {}
 }
 
 interface Job { nav: true; id: string; part: number; parts: number }
