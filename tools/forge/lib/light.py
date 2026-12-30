@@ -291,6 +291,7 @@ def _denoise(color, normal, albedo, folder):
     s.cycles.samples = 1
     s.render.resolution_x, s.render.resolution_y, s.render.resolution_percentage = color.shape[1], color.shape[0], 100
     s.render.use_compositing = True
+    s.render.compositor_device = s.render.compositor_denoise_device = 'CPU'     # it would open the graphics card by itself, also in a bake on the processor
     s.camera = bpy.data.objects.new('none', bpy.data.cameras.new('none'))
     s.collection.objects.link(s.camera)
     g = bpy.data.node_groups.new('denoise', 'CompositorNodeTree')
