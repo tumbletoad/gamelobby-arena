@@ -14,6 +14,25 @@ function duel() {
   return { host, a, b, guest: new Guest(match, b.id) }
 }
 
+test('a guest walking at full speed stays in step as two-tick batches arrive unevenly', () => {
+  const { host, guest, a, b } = duel()
+  const arrivals: { tick: number; packet: ReturnType<Guest['batch']> }[] = []
+  let worst = 0
+  for (let seq = 1; seq <= 60; seq++) {
+    guest.tick({ ...neutral(b), seq, forward: 1 }, seq * STEP)
+    if (seq % 2 === 0) {
+      // Alternating one and three ticks of delay deliver two normal batches together.
+      arrivals.push({ tick: seq + (seq % 4 === 0 ? 1 : 3), packet: guest.batch() })
+    }
+    while (arrivals[0]?.tick <= seq) host.receive(b.id, arrivals.shift()!.packet)
+    host.tick(neutral(a))
+    const predicted = guest.state.players[1].z
+    guest.receive(a.id, structuredClone(host.packet()), seq * STEP)
+    worst = Math.max(worst, Math.abs(guest.state.players[1].z - predicted))
+  }
+  assert.ok(worst < .01, 'largest correction in metres: ' + worst)
+})
+
 for (const burst of ['one batch', 'five batches']) {
   test('a 150 ms stall retains taps and recovers at normal movement speed in ' + burst, () => {
     const { host, guest, a, b } = duel()

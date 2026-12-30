@@ -15,21 +15,20 @@ type Command = Input & { seen: number }
 type Batch = { inputs: Command[]; deaths: number; alive: boolean }
 type Snapshot = { state: State; ack: number[]; events: Effect[] }
 
-// Two physics ticks per normal send. Keep the newest controls intact and
-// fold any backlog into one tick, preserving a tap's aim and visible time.
-function enqueue(queue: Command[], input: Command) {
-  if (queue.length === 2) {
-    const [a, b] = queue
-    const action = !b.fire && (a.fire || a.dash) ? a : b
-    queue.splice(0, 2, { ...action, seq: b.seq, dash: a.dash || b.dash, jump: a.jump || b.jump })
-  }
-  queue.push(input)
+// Preserve a tap's aim and visible time when compressing stale controls.
+function mergeOldest(queue: Command[]) {
+  const [a, b] = queue
+  const action = !b.fire && (a.fire || a.dash) ? a : b
+  queue.splice(0, 2, { ...action, seq: b.seq, dash: a.dash || b.dash, jump: a.jump || b.jump })
 }
+
+const batchSize = 2
+const jitterWindow = 2 * batchSize
 
 function validBatch(raw: unknown): raw is Batch {
   const b = raw as Batch
   return !!b && Number.isSafeInteger(b.deaths) && typeof b.alive === 'boolean' &&
-    Array.isArray(b.inputs) && b.inputs.length <= 2 &&
+    Array.isArray(b.inputs) && b.inputs.length <= batchSize &&
     b.inputs.every(i => i && bounded(i.seen, 301) && Number.isSafeInteger(i.seq) && i.seq > 0 &&
       bounded(i.forward, 1) && bounded(i.right, 1) && bounded(i.yaw, 7) && bounded(i.pitch, 1.5) &&
       typeof i.fire === 'boolean' && typeof i.dash === 'boolean' && typeof i.jump === 'boolean')
@@ -91,7 +90,10 @@ export class Host {
     const ch = this.channels[index]
     for (const input of raw.inputs) {
       if (input.seq <= (ch.queue.at(-1) ?? ch.last).seq) continue
-      enqueue(ch.queue, input)
+      // Two batches can arrive together in ordinary play. One extra slot
+      // distinguishes a longer stall without buffering an unbounded burst.
+      if (ch.queue.length > jitterWindow) mergeOldest(ch.queue)
+      ch.queue.push(input)
       ch.received = this.game.state.time
     }
   }
@@ -105,6 +107,9 @@ export class Host {
       if (!p.hp) {
         ch.queue.length = 0
         ch.received = -Infinity
+      }
+      if (ch.queue.length > jitterWindow) {
+        while (ch.queue.length > batchSize) mergeOldest(ch.queue)
       }
       const input = ch.queue.shift()
       if (!input) return time - ch.received > .2 ? neutral(p) : ch.last
@@ -149,7 +154,8 @@ export class Guest {
   tick(input: Input, now: number) {
     const self = this.state.players[this.index]
     if (!self.hp) return
-    enqueue(this.outgoing, { ...input, seen: this.visibleTime(now) })
+    if (this.outgoing.length === batchSize) mergeOldest(this.outgoing)
+    this.outgoing.push({ ...input, seen: this.visibleTime(now) })
     this.pending.push(input)
     if (this.pending.length > 60) this.pending.shift()
     move(self, input, STEP)

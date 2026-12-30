@@ -52,7 +52,7 @@ function controls(player: Fighter, hud: ReturnType<typeof createHud>) {
     locked,
     scoreboard: () => keys.has('Tab'),
     aim: () => ({ yaw, pitch }),
-    face: (p: Fighter) => { reset(); yaw = p.yaw; pitch = p.pitch },
+    face: (p: Fighter) => { fire = tapped = dash = false; yaw = p.yaw; pitch = p.pitch },
     sample() {
       const input = {
         seq: ++seq, yaw, pitch, fire: fire || tapped, jump: keys.has('Space'), dash,
