@@ -89,13 +89,14 @@ export class Watch {
     }
   }
 
-  /** Where somebody was a number of steps ago. */
-  recall(slot: number, back: number, out: Contact): void {
-    const { past, world } = this
-    const i = slot * KEEP + (world.tick - Math.min(KEEP - 1, Math.max(0, Math.round(back))) + KEEP * 4) % KEEP
-    out.x = past.x[i]; out.y = past.y[i]; out.z = past.z[i]
-    out.vx = past.vx[i]; out.vy = past.vy[i]; out.vz = past.vz[i]
-    out.low = past.low[i] === 1; out.grounded = past.grounded[i] === 1
+  /** Where somebody was at a look a number of steps ago, or some steps `on` from there, on a straight line to where the next look found them. */
+  recall(slot: number, back: number, on: number, out: Contact): void {
+    const { past, world } = this, part = on / LOOK
+    const a = slot * KEEP + (world.tick - back + KEEP * 4) % KEEP, b = on ? slot * KEEP + (world.tick - back + LOOK + KEEP * 4) % KEEP : a
+    const between = (of: Float32Array) => of[a] + (of[b] - of[a]) * part
+    out.x = between(past.x); out.y = between(past.y); out.z = between(past.z)
+    out.vx = between(past.vx); out.vy = between(past.vy); out.vz = between(past.vz)
+    out.low = past.low[a] === 1; out.grounded = past.grounded[a] === 1
   }
 }
 
@@ -147,10 +148,12 @@ export class Senses {
         this.gone(other.slot)
         continue
       }
-      if ((now + other.slot + me.slot * 2) % LOOK === 0) this.look(other, c, yaw, pitch, now)
+      const phase = other.slot + me.slot * 2
+      if ((now + phase) % LOOK === 0) this.look(other, c, yaw, pitch, now)
       if (c.visible && c.noticed) {
-        // Followed with the delay of the eye and the hand.
-        watch.recall(other.slot, Math.min(skill.lag * TICK, now - c.since), c)
+        // Followed with the delay of the eye and the hand. Only what a look has reached is known, and every look since `since` has. What was between two looks stays unknown.
+        const back = Math.min(Math.round(skill.lag * TICK), now - c.since), on = (now - back + phase) % LOOK
+        watch.recall(other.slot, back + on, on, c)
         c.tick = now; c.blur = 0
       }
       if (now - c.dealtAt > 5 * TICK) c.dealt = 0

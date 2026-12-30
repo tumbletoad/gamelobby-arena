@@ -43,7 +43,7 @@ interface Plan {
 export interface Orders { tool: number; range: number; /** Moves and does not shoot. */ harmless: boolean }
 
 /** Where a charge should burst, and the best way to throw it that was found. `off` is how far from there it would burst. */
-interface Lob { x: number; y: number; z: number; tries: number; yaw: number; pitch: number; aside: number; off: number }
+interface Lob { /** At whom. */ slot: number; x: number; y: number; z: number; tries: number; yaw: number; pitch: number; aside: number; off: number }
 
 interface ItemMemory { /** Known to be away until about this step. */ back: number; /** Last look at it. */ seen: number }
 
@@ -1483,6 +1483,8 @@ export class Bot {
     }
     // A jump or a drop comes first. The throw waits for the landing.
     if (this.lob && flying && this.throwUntil > 0) this.throwUntil = now + 60
+    // Neither begun nor gone on with while somebody else is close.
+    if (this.lob && this.pressed(this.lob.slot)) { this.lob = null; this.throwUntil = 0 }
     if (this.lob && !flying) {
       if (this.throwUntil === 0) this.planThrow(ey, now)
       if (now < this.throwUntil) { this.throwCharge(ey, now); this.lastFoe = -1; return }
@@ -1773,7 +1775,7 @@ export class Bot {
   private considerThrow(now: number) {
     const { r, skill, senses, world } = this
     if ((now + r.slot * 3) % 20) return
-    let best = -1, bx = 0, by = 0, bz = 0
+    let best = -1, slot = -1, bx = 0, by = 0, bz = 0
     for (const c of senses.contacts) {
       const age = now - c.tick, far = flatOf(c.x - r.x, c.z - r.z)
       let a = this.anchors.get(c.slot)
@@ -1784,14 +1786,19 @@ export class Bot {
       const gone = c === this.foe && !c.visible && age > steps(0.25)
       const chance = (posted ? 0.8 : settled ? 0.5 : gone ? 0.2 : 0) * skill.tricks * (c.visible ? 0.6 : 1)
       if (chance <= best || this.random() >= chance) continue
-      best = chance
+      best = chance; slot = c.slot
       // They will not stand on the same spot, but near it.
       const ahead = posted || settled ? 0.25 : 0.6
       bx = c.x + c.vx * ahead; by = c.y; bz = c.z + c.vz * ahead
     }
     if (best < 0 || r.charges === 0 || r.chargeWait > 0 || now < this.throwRest || this.orders || !world.live) return
     this.throwRest = now + steps(1)
-    this.lob = { x: bx, y: by, z: bz, tries: 0, yaw: 0, pitch: 0, aside: 0, off: 99 }
+    this.lob = { slot, x: bx, y: by, z: bz, tries: 0, yaw: 0, pitch: 0, aside: 0, off: 99 }
+  }
+  /** Whether somebody else than the target of a throw is close, or has just hit. A throw takes the view away from them for up to a second. */
+  private pressed(target: number): boolean {
+    const { r, senses } = this, now = this.world.tick
+    return senses.contacts.some(c => c.slot !== target && now - c.tick < steps(1.5) && (now - c.hurtAt < steps(0.5) || flatOf(c.x - r.x, c.z - r.z) < 10 && Math.abs(c.y - r.y) < 5))
   }
   /** Places where people stay, and where each opponent was when it last went somewhere else. */
   private held: Goal[] = []

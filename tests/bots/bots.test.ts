@@ -7,7 +7,7 @@ import { Hand, turnTo } from '../../src/bots/hand.ts'
 import { createBots, type Skill } from '../../src/bots/index.ts'
 import type { Bot, Crew } from '../../src/bots/bot.ts'
 import { MOVER, Nav, STATIC, VERSION, halves } from '../../src/bots/nav.ts'
-import { Senses, Watch } from '../../src/bots/senses.ts'
+import { LOOK, Senses, Watch } from '../../src/bots/senses.ts'
 import { abilities } from '../../src/bots/skill.ts'
 import { LevelBuilder } from '../../src/map/build.ts'
 import type { MapSim } from '../../src/map/contract.ts'
@@ -147,6 +147,29 @@ test('whoever stays in one place gets a charge', () => {
   assert.ok(off.sort((a, b) => a - b)[off.length >> 1] < 3.5, `bursts ${off.map(v => v.toFixed(1)).join(', ')} m from them`)
 })
 
+test('nobody turns away from somebody close to throw a charge at somebody else', () => {
+  const thrown = (near: boolean) => {
+    let count = 0
+    for (let seed = 1; seed <= 6; seed++) {
+      const world = new World(field(false), { teams: [-1, -1, -1], settings: {}, random: createRandom(seed), countdown: 0 }), [me, far, close] = world.runners
+      const crew = createBots(world, { slots: [0], skill: 'hard', random: createRandom(seed + 9), nav: null }), bot = crew.bots.get(0)!
+      put(world, 0, 0, 0, 0); bot.hand.set(0, 0)
+      for (let i = 0; i < 8 * TICK; i++) {
+        // One stays in one place far ahead. The other one, if there, is beside the way to them.
+        put(world, 1, me.x, 0, me.z - 13)
+        if (near) put(world, 2, me.x + 3, 0, me.z - 4); else if (close.alive) world.kill(close, null, 'fall')
+        me.health = far.health = close.health = 100; me.vx = me.vz = 0
+        world.step([crew.command(0), idle(world), idle(world)])
+        for (const e of world.events) if (e.type === 'throw' && e.slot === 0) count++
+      }
+    }
+    return count
+  }
+  const alone = thrown(false)
+  assert.ok(alone >= 4, `threw ${alone} times at one alone`)
+  assert.equal(thrown(true), 0)
+})
+
 test('a bot follows a target that moves', () => {
   // The target goes once round the ring, 5 metres from its middle.
   const target = { id: 0, x: 0, y: 1.2, z: 5, radius: 0.6 }, hits: { x: number; z: number }[] = []
@@ -238,6 +261,22 @@ test('a hit tells a bot that crouches behind a crate nothing about who stands on
   assert.ok(rival.alive && hit(false) > 0, 'standing, it sees over the crate')
 })
 
+test('a rival who ducks behind a crate between two looks is not seen to duck', () => {
+  const world = start(), [me, rival] = world.runners, watch = new Watch(world), senses = new Senses(watch, me, abilities.expert, () => 0.5), known = senses.contacts[1]
+  put(world, 0, -18, 0.01, -12); put(world, 1, -18, 0.01, -20.45)
+  let hidden = 0
+  while (world.tick < 95) {
+    const ducks = world.tick >= 65 && world.tick < 70
+    world.step([idle(world), { ...idle(world), buttons: ducks ? Button.slide : 0, right: ducks ? 1 : 0 }])
+    watch.step(); senses.step(0, 0)
+    if (ducks) { assert.ok(rival.low && !world.space.shows(me, rival)); hidden++ }
+    if (world.tick < 65) continue
+    assert.ok(known.visible && known.noticed, 'both looks reach')
+    assert.equal(known.low, false, `step ${world.tick}`)
+  }
+  assert.equal(hidden, 5)
+})
+
 test('what a bot knows of the place of others comes from its eyes, its ears, a friend or a hit from the open', async () => {
   const from = { eye: 0, ear: 0, hit: 0, friend: 0 }
   const follow = (map: MapSim, data: typeof nav, bots: number, seconds: number) => {
@@ -253,12 +292,12 @@ test('what a bot knows of the place of others comes from its eyes, its ears, a f
     const freely = <T extends { step(...args: never[]): void }>(o: T) => { const step = o.step.bind(o); o.step = (...args: never[]) => { const was = thinks; thinks = null; step(...args); thinks = was } }
     freely(watch); for (const bot of all) freely(bot.senses)
 
-    const past: { x: number; y: number; z: number; seen: boolean[] }[][] = [], sounds: typeof watch.sounds = [], known = all.map(b => b.senses.contacts.map(c => ({ x: c.x, y: c.y, z: c.z })))
+    const past: { x: number; y: number; z: number; vx: number; vy: number; vz: number; low: boolean; grounded: boolean; seen: boolean[] }[][] = [], sounds: typeof watch.sounds = [], known = all.map(b => b.senses.contacts.map(c => ({ x: c.x, y: c.y, z: c.z })))
     const near = (a: number, b: number, far: number) => Math.abs(a - b) <= far + 0.001
     for (let now = 0; now < seconds * TICK; now++) {
       const commands = all.map(bot => { thinks = bot.r; const command = crew.command(bot.r.slot); thinks = null; return command })
       sounds.push(...watch.sounds); while (sounds.length && sounds[0].tick < world.tick - 1.5 * TICK) sounds.shift()
-      past[now] = runners.map(o => ({ x: Math.fround(o.x), y: Math.fround(o.y), z: Math.fround(o.z),
+      past[now] = runners.map(o => ({ x: Math.fround(o.x), y: Math.fround(o.y), z: Math.fround(o.z), vx: Math.fround(o.vx), vy: Math.fround(o.vy), vz: Math.fround(o.vz), low: o.low, grounded: o.grounded,
         // Checked for whoever says to see them.
         seen: all.map(({ r, senses }) => senses.contacts[o.slot].visible && [0.55, 0.85, 1.15, 1.6].some(up => world.space.sees(r.x, r.y + eyeHeight(r), r.z, o.x, o.y + up, o.z))) }))
       const was = (slot: number, back: number) => past[Math.max(0, now - back)][slot]
@@ -273,7 +312,11 @@ test('what a bot knows of the place of others comes from its eyes, its ears, a f
         Object.assign(old, { x: c.x, y: c.y, z: c.z })
         const at = (p: { x: number; y: number; z: number }, far: number) => near(p.x, c.x, far) && near(p.y, c.y, 0) && near(p.z, c.z, far)
         if (c.visible && c.noticed) {
-          const looked = Array.from({ length: 50 }, (_, k) => k).some(k => at(was(slot, k), 0) && [0, 1, 2, 3, 4, 5].some(j => was(slot, k + j).seen[me.slot]))
+          // On the line between two looks that both saw them, with the posture of the first.
+          const looked = Array.from({ length: 50 }, (_, k) => k).some(k => {
+            const p = was(slot, k), q = was(slot, Math.max(0, k - LOOK)), way = (key: 'x' | 'y' | 'z' | 'vx' | 'vz', on: number) => near(p[key] + (q[key] - p[key]) * on / LOOK, c[key], 0)
+            return p.seen[me.slot] && p.low === c.low && p.grounded === c.grounded && [0, 1, 2, 3, 4, 5].some(on => (!on || k >= LOOK && q.seen[me.slot]) && way('x', on) && way('y', on) && way('z', on) && way('vx', on) && way('vz', on))
+          })
           assert.ok(looked, `${where}: follows somebody out of sight`); from.eye++
         } else if (world.events.some(e => e.type === 'hit' && e.slot === me.slot && e.attacker === slot) && world.space.shows(me, o) && at(o, c.blur)) from.hit++
         else if (sounds.some(s => s.slot === slot && s.tick === c.tick && at(s, c.blur))) from.ear++
