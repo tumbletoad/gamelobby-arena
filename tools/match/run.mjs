@@ -1,5 +1,6 @@
 // Plays a scripted match in headless Chrome and keeps pictures of it.
-// node tools/match/run.mjs <script.mjs> [--out .audit/match] [--map sluice] [--size 1920x1080] [--webgl] [--query "bots=6&delay=30"]
+// node tools/match/run.mjs <script.mjs> [--out .audit/match] [--map sluice] [--size 1920x1080] [--webgl] [--light] [--query "bots=6&delay=30"]
+// --light uses the second lane of tools/heavy.mjs. Use it for a look, never for timing.
 // The script exports `default async ({ page, seat, shot, film, wait, info })`.
 import { spawn, spawnSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
@@ -12,13 +13,13 @@ const { values: options, positionals: [script] } = parseArgs({
   args: inside ? input.slice(1) : input, allowPositionals: true,
   options: {
     out: { type: 'string', default: '.audit/match' }, map: { type: 'string', default: 'sluice' }, size: { type: 'string', default: '1920x1080' },
-    webgl: { type: 'boolean', default: false }, query: { type: 'string', default: 'bots=6' }, minutes: { type: 'string', default: '5' }, entry: { type: 'string' }, authority: { type: 'string' },
+    webgl: { type: 'boolean', default: false }, query: { type: 'string', default: 'bots=6' }, minutes: { type: 'string', default: '5' }, entry: { type: 'string' }, authority: { type: 'string' }, light: { type: 'boolean', default: false },
   },
 })
 if (!script) { console.error('node tools/match/run.mjs <script.mjs> [options]'); process.exit(2) }
 if (!inside) {
   const heavy = fileURLToPath(new URL('../heavy.mjs', import.meta.url))
-  process.exit(spawnSync(process.execPath, [heavy, options.minutes, '--', process.execPath, fileURLToPath(import.meta.url), '--inside', ...input], { stdio: 'inherit', windowsHide: true }).status ?? 1)
+  process.exit(spawnSync(process.execPath, [heavy, ...options.light ? ['--light'] : [], options.minutes, '--', process.execPath, fileURLToPath(import.meta.url), '--inside', ...input], { stdio: 'inherit', windowsHide: true }).status ?? 1)
 }
 
 const { chromium } = await import('playwright-core')

@@ -1,9 +1,9 @@
 // Runs one heavy job at a time on this machine, for example a bake or a browser with a GPU.
 // node tools/heavy.mjs [--light] <minutes> -- <command> [args]
 // --light uses a second lane, also one job at a time, for work that neither renders nor bakes.
-// Jobs start only while enough memory is free, and run below normal priority.
+// Whoever asks first goes first. Jobs start only while enough memory is free, and run below normal priority.
 import { spawn, spawnSync } from 'node:child_process'
-import { readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createConnection, createServer } from 'node:net'
 import { constants, freemem, setPriority, tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
@@ -36,7 +36,28 @@ const holder = () => new Promise(done => {
 })
 let noted = ''
 const note = text => { if (text !== noted) console.error(noted = text) }
-while (!await take()) { await holder(); await sleep(50 + Math.random() * 200) }
+
+// Everybody who waits keeps a file fresh. Its name is the time of arrival, and an old file belongs to a process that is gone.
+// The files only decide who may try. The lane itself stays with the system.
+const queue = join(tmpdir(), lane + '.queue'), ticket = `${Date.now()}-${process.pid}`
+mkdirSync(queue, { recursive: true })
+const wait = () => writeFileSync(join(queue, ticket), '')
+/** How many others came earlier. */
+function ahead() {
+  let count = 0
+  for (const name of readdirSync(queue)) {
+    const age = Date.now() - (statSync(join(queue, name), { throwIfNoEntry: false })?.mtimeMs ?? 0)
+    if (age > 60_000) rmSync(join(queue, name), { force: true })
+    else if (age < 10_000 && name < ticket) count++
+  }
+  return count
+}
+wait()
+const pulse = setInterval(wait, 2000)
+const leave = () => { clearInterval(pulse); rmSync(join(queue, ticket), { force: true }) }
+process.once('exit', leave)
+while (ahead() || !await take()) { await holder(); await sleep(50 + Math.random() * 200) }
+leave()
 
 // Windows ends a job together with a killed holder. Elsewhere it can stay behind, so look before starting the next one.
 // Only this process ends its own job. A leftover is waited for, never stopped.
