@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { PerspectiveCamera, Vector3 } from 'three'
 import { project } from '../../src/hud/signs.ts'
 
-const spot = () => ({ x: 0, y: 0, far: 0, out: false })
+const spot = () => ({ x: 0, y: 0, far: 0, out: false, side: 0 })
 const view = (more = {}) => ({ x: 3, y: 1.6, z: -4, yaw: 0, pitch: 0, fov: 1.75, zoom: 1, ...more })
 
 test('a sign lies where the camera draws its place', () => {
@@ -20,13 +20,26 @@ test('a sign lies where the camera draws its place', () => {
     const drawn = at.clone().project(camera), ahead = camera.worldToLocal(at.clone()).z < -0.1
     const found = project(at, v, 1.5, 0.64, spot())
     if (found.out) {
-      assert.ok(!ahead || Math.hypot(drawn.x / 1.5, drawn.y / 0.64) > 1)
-      assert.ok(Math.abs(Math.hypot(found.x / 1.5, found.y / 0.64) - 1) < 1e-6, 'on the edge')
+      assert.ok(!ahead || Math.abs(drawn.x) > 1.5 || Math.abs(drawn.y) > 0.64)
+      assert.ok(Math.abs(found.y) <= 0.64 && (found.side ? found.x === 1.5 * found.side : Math.abs(found.y) === 0.64), 'on the edge')
     } else assert.ok(Math.hypot(found.x - drawn.x, found.y - drawn.y) < 1e-6)
   }
 })
 
-test('a place behind the back stands at the edge on its own side', () => {
-  const left = project({ x: -7, y: 1.6, z: 6 }, view(), 1.5, 0.64, spot()), right = project({ x: 13, y: 1.6, z: 6 }, view(), 1.5, 0.64, spot())
-  assert.ok(left.out && left.x < -1.4 && right.out && right.x > 1.4)
+test('a place out of view stands at the edge to which one turns, at the height where it comes into view', () => {
+  for (let i = 0; i < 200; i++) {
+    const turn = 0.9 + (i % 20) * 0.11, side = i % 2 ? 1 : -1, v = view({ pitch: Math.sin(i) * 0.3 })
+    const at = { x: v.x + side * Math.sin(turn) * 20, y: Math.sin(i * 0.7) * 5, z: v.z - Math.cos(turn) * 20 }
+    const found = project(at, v, 1.4, 0.64, spot())
+    assert.ok(found.out && found.side === side && found.x === side * 1.4)
+    const turned = project(at, { ...v, yaw: -side * turn }, 1.4, 0.64, spot())
+    if (!turned.out) assert.ok(Math.abs(turned.y - found.y) < 1e-6)
+  }
+})
+
+test('a place straight behind does not jump from one edge to the other while one looks around', () => {
+  const to = spot()
+  for (let i = 0; i < 300; i++) assert.equal(project({ x: 3 + Math.sin(i) * 1.5, y: 1, z: 6 }, view({ yaw: 0.05 * Math.sin(i * 0.3) }), 1.5, 0.64, to).side, project({ x: 3, y: 1, z: 6 }, view(), 1.5, 0.64, { ...to }).side)
+  assert.equal(project({ x: -20, y: 1, z: 6 }, view(), 1.5, 0.64, to).side, -1)
+  assert.equal(project({ x: 3.4, y: 1, z: 6 }, view(), 1.5, 0.64, to).side, -1)
 })

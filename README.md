@@ -10,7 +10,7 @@ A map is a complete way to play. It brings its place, its machine and its own wa
 
 | Map | Players | The idea |
 |---|---|---|
-| [Sluice](maps/sluice) | Two teams | A tidal lock with a pump hall between two chambers. Ram the pumps open for your side and flood the other one. The rising water changes the routes. Two floods win. |
+| [Sluice](maps/sluice) | Two teams | A tidal lock with a pump hall between two chambers. Ram the pumps open for your side and flood the other one to score. The rising water changes the routes. |
 | [Heliostat](maps/heliostat) | Free for all | A solar furnace in the high desert. Stand alone in the moving shaft of sunlight to score, or bring down whoever does. |
 
 ## Controls

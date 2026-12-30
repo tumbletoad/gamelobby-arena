@@ -20,6 +20,12 @@ export const style = `
 .hud .sign.full b { color: #10161a }
 .hud .sign span { position: absolute; top: 1.15em; left: 0; transform: translateX(-50%); padding: .05em .4em .1em; font-size: .92em; white-space: nowrap; color: #f6f2ea; background: var(--plate); text-shadow: none; opacity: 0; transition: opacity .15s }
 .hud .sign.named span { opacity: 1 }
+.hud .sign:is([data-way=left], [data-way=right], [data-way=up], [data-way=down]) i { rotate: none; border: 0; box-shadow: none }
+.hud .sign i::after { content: ''; position: absolute; left: .4em; top: .4em; width: .56em; height: .56em; box-sizing: border-box; border: solid currentColor; border-width: .17em .17em 0 0; opacity: 0 }
+.hud .sign[data-way=left] i::after { opacity: 1; transform: translateX(-1.12em) rotate(-135deg) }
+.hud .sign[data-way=right] i::after { opacity: 1; transform: translateX(1.12em) rotate(45deg) }
+.hud .sign[data-way=up] i::after { opacity: 1; transform: translateY(-1.12em) rotate(-45deg) }
+.hud .sign[data-way=down] i::after { opacity: 1; transform: translateY(1.12em) rotate(135deg) }
 .hud .hurt { left: 50%; top: 50%; width: 0; height: 0 }
 .hud .hurt i { position: absolute; left: -11em; top: -11em; width: 22em; height: 22em; border-radius: 50%;
   background: conic-gradient(from -17deg, transparent 0, #ff5038 9deg, #ff8466 17deg, #ff5038 25deg, transparent 34deg);
