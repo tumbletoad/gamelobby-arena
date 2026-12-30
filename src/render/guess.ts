@@ -53,8 +53,10 @@ const ENOUGH = 60
  * For every question to the card the browser runs a shader of its own there, so `picture()` lets the engine ask only at the beginning of each round.
  */
 export class Judge {
-  private readonly times: number[] = []
-  private readonly paces: number[] = []
+  /** Milliseconds of the card for each picture of this round, and since the picture before. */
+  private round: { time: number; pace: number }[] = []
+  /** The last round with enough answers. It counts until the next one has them too, because somebody may be fighting all the while. */
+  private known: { time: number; pace: number }[] | null = null
   private lowered = false
   /** Milliseconds of play in this round. */
   private now = 0
@@ -64,23 +66,24 @@ export class Judge {
     // Nobody draws while the tab is hidden.
     this.now += Math.min(pace, 1000)
     // A card that is far too slow gives its answers late, and they count all the same.
-    if (this.now >= ROUND && this.times.length >= ENOUGH) this.anew()
-    return this.now < LOOK || this.times.length < ENOUGH
+    if (this.now >= ROUND && this.round.length >= ENOUGH) this.anew()
+    return this.now < LOOK || this.round.length < ENOUGH
   }
-  private anew(): void { this.now = this.times.length = this.paces.length = 0 }
+  private anew(): void { this.now = 0; this.round = [] }
   /** Milliseconds of the card for a picture, and since the picture before. */
-  add(milliseconds: number, pace: number): void {
-    this.times.push(milliseconds)
-    this.paces.push(pace)
-    if (this.times.length > 240) { this.times.shift(); this.paces.shift() }
+  add(time: number, pace: number): void {
+    this.round.push({ time, pace })
+    if (this.round.length > 240) this.round.shift()
+    if (this.round.length >= ENOUGH) this.known = this.round
   }
   /** What fits better, or null. Ask only while nobody fights. */
   advise(level: QualityLevel, scale: number): { level: QualityLevel; scale: number } | null {
-    if (this.times.length < ENOUGH) return null
-    const quarter = (list: number[]) => [...list].sort((a, b) => a - b)[list.length >> 2]!, typical = quarter(this.times), order: QualityLevel[] = ['low', 'medium', 'high', 'ultra'], at = order.indexOf(level)
+    const { known } = this
+    if (!known) return null
+    const quarter = (key: 'time' | 'pace') => known.map(one => one[key]).sort((a, b) => a - b)[known.length >> 2]!, typical = quarter('time'), order: QualityLevel[] = ['low', 'medium', 'high', 'ultra'], at = order.indexOf(level)
     let next: { level: QualityLevel; scale: number } | null = null
     // A card with little to do runs slowly to save power, and then looks busy. It only limits the game when it needs most of the time between two pictures.
-    const limits = typical > quarter(this.paces) * 0.75
+    const limits = typical > quarter('pace') * 0.75
     if (limits && typical > (at > 1 ? 9 : 14)) {
       this.lowered = true
       // `low` has shaders of its own, which take seconds. Nothing goes there or leaves it during play.
@@ -91,7 +94,7 @@ export class Judge {
       if (scale < 1) next = { level, scale: Math.min(1, scale + 0.15) }
       else if (at > 0 && at < 3) next = { level: order[at + 1]!, scale }
     }
-    if (next) this.anew()
+    if (next) { this.known = null; this.anew() }
     return next
   }
 }

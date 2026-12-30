@@ -117,3 +117,19 @@ test('a round begins without the answers of the one before, and one of a card th
   assert.equal(judge.advise('high', 1), null)
   assert.equal(play(new Judge(), 60, () => 400, 60_000).to, 'high')
 })
+
+test('what a round has found counts until the next one has its answers, so a fight that lasts long keeps nothing from the judge', () => {
+  const judge = new Judge()
+  // Three pictures a second. Every twelfth moment is calm, and no other.
+  let found = 0
+  for (let i = 1; i <= 200 && !found; i++) {
+    if (judge.picture(300)) judge.add(300, 300)
+    if (i % 12 === 7 && judge.advise('ultra', 1)) found = i
+  }
+  assert.equal(found, 67)
+  // The next round has begun and has nothing to say yet.
+  const quick = new Judge()
+  for (let i = 0; i < 60; i++) { quick.picture(16); quick.add(16, 16) }
+  for (let now = 0; now < 15_000; now += 16) quick.picture(16)
+  assert.deepEqual(quick.advise('ultra', 1), { level: 'high', scale: 1 })
+})
