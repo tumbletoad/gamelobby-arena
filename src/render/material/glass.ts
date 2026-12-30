@@ -1,11 +1,10 @@
 // Glass. Its reflections keep their full strength, however clear it is.
 import { Color, CustomBlending, OneFactor, OneMinusSrcAlphaFactor, ZeroFactor, type ColorRepresentation, type NodeBuilder } from 'three/webgpu'
-import { diffuseColor, float, normalView, positionViewDirection, vec4 } from 'three/tsl'
+import { diffuseColor, float, normalView, positionViewDirection, uniform, vec4 } from 'three/tsl'
 import type { Light } from '../light/rig.ts'
 import { SplitLightingModel } from '../light/rig.ts'
-import type { Scalar, Vec3 } from '../tsl.ts'
+import { rgb, type Scalar, type Vec3 } from '../tsl.ts'
 import { LitMaterial } from './lit.ts'
-import { Places } from './own.ts'
 
 export interface GlassLook {
   /** Colour of the light it scatters. Old and thick glass is a little green. */
@@ -20,21 +19,13 @@ class GlassLightingModel extends SplitLightingModel {
     outgoingLight.assign(light.directDiffuse.add(light.indirectDiffuse).mul(diffuseColor.a).add(light.directSpecular).add(light.indirectSpecular))
   }
 }
-/** Glass without pictures, with one shader for all of it. */
-let clear: Pick<LitMaterial, 'colorNode' | 'roughnessNode'> | null = null
 export class GlassMaterial extends LitMaterial {
   constructor(rig: Light, { tint = '#9dbdb2', density = 0.22, roughness = 0.06 }: GlassLook = {}) {
     super(rig)
     this.name = 'glass'
     this.color = new Color(1, 1, 1)
     this.metalness = 0
-    const places = new Places(), numbers = [places.color(new Color(tint)), places.number(density), places.number(roughness)] as const
-    this.own = places.own
-    if (clear) Object.assign(this, clear)
-    else {
-      this.fill(...numbers)
-      clear = { colorNode: this.colorNode, roughnessNode: this.roughnessNode }
-    }
+    this.fill(rgb(uniform(new Color(tint))), uniform(density) as unknown as Scalar, uniform(roughness) as unknown as Scalar)
     Object.assign(this, {
       transparent: true, depthWrite: false, forceSinglePass: true, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor
     })
@@ -48,6 +39,5 @@ export class GlassMaterial extends LitMaterial {
     this.colorNode = vec4(tint, held.add(turned.mul(held.oneMinus()))) as any
     this.roughnessNode = roughness as any
   }
-  override customProgramCacheKey(): string { return 'glass' + super.customProgramCacheKey() }
   override setupLightingModel() { return new GlassLightingModel() }
 }

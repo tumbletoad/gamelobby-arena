@@ -2,14 +2,13 @@
 import { Color, DoubleSide, Vector2, type ColorRepresentation, type Texture } from 'three/webgpu'
 import {
   attribute, bitangentView, cameraViewMatrix, dFdx, dFdy, float, Fn, frontFacing, fwidth, mix, modelNormalMatrix, normalGeometry, normalLocal, normalViewGeometry, normalWorldGeometry,
-  positionGeometry, positionViewDirection, positionWorld, tangentView, texture, uv, vec2, vec3, vec4
+  positionGeometry, positionViewDirection, positionWorld, tangentView, texture, uniform, uv, vec2, vec3, vec4
 } from 'three/tsl'
 import type { Assets } from '../assets.ts'
 import type { Light } from '../light/rig.ts'
-import { either, luminance, noise, type Scalar, type Vec2, type Vec3, type Vec4 } from '../tsl.ts'
+import { either, luminance, noise, rgb, type Scalar, type Vec2, type Vec3, type Vec4 } from '../tsl.ts'
 import { GlassMaterial } from './glass.ts'
 import { LitMaterial, overlay } from './lit.ts'
-import { kindOf, Places } from './own.ts'
 
 export interface SurfaceLook {
   /** Metres that one repeat covers. The library knows a good value. */
@@ -122,31 +121,14 @@ function pierce(material: LitMaterial, veil: LitMaterial, base: Texture): void {
   }
 }
 
-type Picture = ReturnType<Places['picture']>
 interface Maps { base: Texture; normal: Texture | null; orm: Texture | null; macro: Texture | null; fine: Texture | null }
 /** One way in which a picture lies on the surface: its coordinates in metres, and its right and up in the space of the normal. */
 interface Sheet { at: Vec2; right: Vec3; up: Vec3; share: Scalar }
 
-type Painted = Pick<LitMaterial, 'colorNode' | 'roughnessNode' | 'metalnessNode' | 'aoNode' | 'cornerNode' | 'normalNode'>
-const painted = new Map<string, Painted>()
-/** Numbers and pictures of a look belong to the material. Surfaces that differ only in those share one shader, and a map starts faster. */
-function paint(material: LitMaterial, look: SurfaceLook, entry: Entry, maps: Maps): void {
-  const places = new Places(), number = (value: number) => places.number(value)
-  brush(material, look, entry, maps, places, number)
-  material.own = places.own
-  // Everything in `brush` that decides about the shader, and not only about numbers and pictures.
-  const { map, scatter, marks, dirt, wet } = look, key = JSON.stringify([
-    material instanceof GlassMaterial, map, !!scatter, !!marks, !!dirt, !!wet, entry.macro !== 0, !!entry.decal, ...[maps.base, maps.normal, maps.orm, maps.macro, maps.fine].map(kindOf),
-    places.own.numbers.length, places.own.pictures.length
-  ]), same = painted.get(key)
-  if (same) Object.assign(material, same)
-  else {
-    const { colorNode, roughnessNode, metalnessNode, aoNode, cornerNode, normalNode } = material
-    painted.set(key, { colorNode, roughnessNode, metalnessNode, aoNode, cornerNode, normalNode })
-  }
-}
+/** Numbers of a look are uniforms, never constants. Surfaces that differ only in numbers then share one shader, and a map starts faster. */
+const number = (value: number): Scalar => uniform(value) as unknown as Scalar
 
-function brush(material: LitMaterial, look: SurfaceLook, entry: Entry, maps: Maps, places: Places, number: (value: number) => Scalar): void {
+function paint(material: LitMaterial, look: SurfaceLook, entry: Entry, maps: Maps): void {
   const map = look.map ?? 'world', own = map === 'object', sheet = map === 'uv'
   const position = (own ? positionGeometry : positionWorld) as unknown as Vec3
   const face = (own ? normalGeometry : normalWorldGeometry) as unknown as Vec3
@@ -154,10 +136,10 @@ function brush(material: LitMaterial, look: SurfaceLook, entry: Entry, maps: Map
   const sheets = sheet
     ? [{ at: (uv() as unknown as Vec2).mul(number(entry.tile)) as unknown as Vec2, right: tangentView as unknown as Vec3, up: (bitangentView as unknown as Vec3).negate(), share: float(1) }]
     : lay(position, face, map === 'blend')
-  const offset = places.pair(new Vector2(...(look.offset ?? [0, 0]))), tile = number(look.tile ?? entry.tile)
+  const offset = uniform(new Vector2(...(look.offset ?? [0, 0]))) as unknown as Vec2, tile = number(look.tile ?? entry.tile)
 
   /** Reads a picture on every sheet and mixes. */
-  const all = (picture: Picture, size: Scalar): Vec4 => {
+  const all = (picture: Texture, size: Scalar): Vec4 => {
     let sum: Vec4 | null = null
     for (const { at, share } of sheets) {
       const color = read(picture, at.add(offset).div(size), look.scatter ?? false).mul(sheets.length > 1 ? share : float(1))
@@ -165,11 +147,9 @@ function brush(material: LitMaterial, look: SurfaceLook, entry: Entry, maps: Map
     }
     return sum!
   }
-  // Every picture gets its place here, because the ways of `either` are only walked while the shader is written.
-  const { orm: rest = null, normal = null, macro = null, fine = null } = Object.fromEntries(Object.entries(maps).map(([name, map]) => [name, map && name !== 'base' ? places.picture(map) : null])) as Partial<Record<keyof Maps, Picture | null>>
-  const base = all(places.picture(maps.base), tile).toConst()
-  const orm = (rest ? all(rest, tile) : vec4(1, 0.7, 0, 1)).toConst()
-  let color = base.rgb.mul(places.color(new Color(look.tint ?? '#ffffff').multiplyScalar(look.brightness ?? 1))) as unknown as Vec3
+  const base = all(maps.base, tile).toConst()
+  const orm = (maps.orm ? all(maps.orm, tile) : vec4(1, 0.7, 0, 1)).toConst()
+  let color = base.rgb.mul(rgb(uniform(new Color(look.tint ?? '#ffffff').multiplyScalar(look.brightness ?? 1)))) as unknown as Vec3
   let roughness: Scalar = orm.y.mul(number(look.roughness ?? 1)), metalness: Scalar = orm.z
 
   // Decals, glass and gratings are thin things that nothing else happens to.
@@ -177,7 +157,7 @@ function brush(material: LitMaterial, look: SurfaceLook, entry: Entry, maps: Map
   let flat: Scalar = float(0)
   if (thick) {
     // Two slow patterns at sizes that never line up with the repeat.
-    const wide = () => all(macro!, float(23))
+    const { macro } = maps, wide = () => all(macro!, float(23))
     const slow = macro ? either(() => mix(wide(), all(macro, float(7.3)), 0.35), () => mix(vec4(0.5), wide(), 0.8)).toConst() : vec4(0.5)
     const strength = number((look.variation ?? 1) * (entry.macro ?? 0.1))
     color = color.mul(slow.x.sub(0.5).mul(2).mul(strength).add(1))
@@ -188,14 +168,14 @@ function brush(material: LitMaterial, look: SurfaceLook, entry: Entry, maps: Map
     if (marks) {
       const { color: under = '#808080', roughness: smooth = 0.5, metalness: metal = 0 } = look.wear ?? {}
       const worn = marks.x.mul(1.6).sub(crumbs.mul(0.8)).smoothstep(0.15, 0.4).mul(number(look.wear ? 1 : 0)).toConst()
-      color = mix(color, places.color(new Color(under)), worn)
+      color = mix(color, rgb(uniform(new Color(under))), worn)
       roughness = mix(roughness, number(smooth), worn)
       metalness = mix(metalness, number(metal), worn)
     }
     if (look.dirt || marks) {
       const stains = slow.y.smoothstep(0.55, 0.95).mul(number(look.dirt ? look.dirt.stains ?? 0.3 : 0))
       const dirt = (marks ? stains.max(marks.y.mul(1.5).sub(crumbs.mul(0.6)).smoothstep(0, 0.7).mul(number(look.dirt ? 1 : 0))) : stains).toConst()
-      color = mix(color, color.mul(places.color(new Color(look.dirt?.color ?? '#c2b8a6'))), dirt)
+      color = mix(color, color.mul(rgb(uniform(new Color(look.dirt?.color ?? '#c2b8a6')))), dirt)
       roughness = mix(roughness, roughness.max(0.85), dirt)
       metalness = metalness.mul(dirt.mul(-0.7).add(1))
     }
@@ -220,13 +200,14 @@ function brush(material: LitMaterial, look: SurfaceLook, entry: Entry, maps: Map
   }
   material.aoNode = orm.x as any
   material.cornerNode = marks?.w ?? null
-  if (!normal) return
+  if (!maps.normal) return
 
   const depth = number(look.relief ?? 1), fineDepth = number(look.detail?.strength ?? 0.5), fineTile = number(look.detail?.tile ?? 1)
   const bumped = (() => {
     let sum: Vec3 | null = null
     for (const { at, right, up, share } of sheets) {
-      let slope = read(normal, at.add(offset).div(tile), look.scatter ?? false).xy.mul(2).sub(1).mul(depth) as unknown as Vec2
+      let slope = read(maps.normal!, at.add(offset).div(tile), look.scatter ?? false).xy.mul(2).sub(1).mul(depth) as unknown as Vec2
+      const { fine } = maps
       if (fine) slope = slope.add(either(() => read(fine, at.div(fineTile), false).xy.mul(2).sub(1).mul(fineDepth), () => vec2(0))) as unknown as Vec2
       const lean = slope.mul(flat.oneMinus()).toConst()
       const tilt = right.mul(lean.x).add(up.mul(lean.y)).mul(sheets.length > 1 ? share : float(1)) as unknown as Vec3
@@ -256,14 +237,15 @@ function lay(position: Vec3, face: Vec3, soft: boolean): Sheet[] {
 }
 
 // A picture that changes its place from one triangle to the next would read a tiny level at the seam. Gradients from the position prevent that.
-function read(picture: Picture, at: Vec2, scatter: boolean): Vec4 {
-  if (!scatter) return picture(at)
+function read(picture: Texture, at: Vec2, scatter: boolean): Vec4 {
+  const map = texture(picture)
+  if (!scatter) return map.sample(at) as unknown as Vec4
   // Mixes two copies that are shifted by a slow noise. After Inigo Quilez, "Texture Repetition".
   return Fn(() => {
     const k = noise(vec3(at.mul(1.7), 3.1)).mul(8).toConst(), i = k.floor().toConst(), f = k.sub(i).toConst()
     const shift = (n: Scalar) => vec2(n.mul(3).sin(), n.mul(7).sin()).mul(0.37)
-    const slopes: [Vec2, Vec2] = [dFdx(at).toConst() as unknown as Vec2, dFdy(at).toConst() as unknown as Vec2]
-    const a = picture(at.add(shift(i)), slopes).toConst() as Vec4, b = picture(at.add(shift(i.add(1))), slopes).toConst() as Vec4
+    const dx = dFdx(at).toConst(), dy = dFdy(at).toConst()
+    const a = (map.sample(at.add(shift(i))) as any).grad(dx, dy).toConst() as Vec4, b = (map.sample(at.add(shift(i.add(1)))) as any).grad(dx, dy).toConst() as Vec4
     const change = a.sub(b)
     return mix(a, b, f.sub(change.x.add(change.y).add(change.z).mul(0.1)).smoothstep(0.2, 0.8))
   })() as unknown as Vec4
