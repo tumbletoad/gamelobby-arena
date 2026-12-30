@@ -28,7 +28,7 @@ async function scene(t: TestContext) {
   world.restart(5)
   Object.assign(other, { x: 3, y: 0, z: -5 })
   const frame = { self, runners: [self, other], dt: DT, time: 1, space: world.space, phase: 'live' } as unknown as Frame
-  const { state, rig } = bodies[1]!
+  const { state, rig, root } = bodies[1]!
   let told: GameEvent[] = []
   /** Goes on for some time, with the other in the picture or out of it. As in the game, a picture first hears what happened. */
   const go = (seconds: number, seen = true) => {
@@ -43,7 +43,7 @@ async function scene(t: TestContext) {
   const tell = (e: object) => told.push({ tick: 0, slot: 1, ...e } as GameEvent)
   const hit = (amount = 16, side = 0.3) => tell({ type: 'hit', attacker: 0, x: other.x + side, y: other.y + 1.2, z: other.z, shield: true, amount })
   go(0.2)
-  return { state, rig, other, go, tell, hit, /** Height of the hips. */ hips: () => rig.at[pelvis]!, ages: () => [state.hitAge, ...state.earlier.map(e => e.age)] }
+  return { state, rig, root, world, other, go, tell, hit, /** Height of the hips. */ hips: () => rig.at[pelvis]!, ages: () => [state.hitAge, ...state.earlier.map(e => e.age)] }
 }
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-6, `${a}, not ${b}`)
 
@@ -116,15 +116,13 @@ test('A death out of sight ends a hit, and the shield is whole when the next lif
   assert.equal(state.shield, 1)
 })
 
-test('A shield that came back out of sight is seen to be back, and one that broke a moment ago is not', async t => {
-  const { go, hit, tell, state } = await scene(t)
-  tell({ type: 'shield-break' }); go(1); go(2, false); go(DT)
-  assert.equal(state.shield, 0, 'too early')
-  go(4)
-  assert.equal(state.shield, 0, 'whoever is in sight all the time is told of')
-  hit(); go(1, false); go(DT)
-  assert.equal(state.shield, 0, 'a hit keeps it down')
-  go(4.1, false); go(DT)
+test('The shield follows only what is told, however long its runner was away', async t => {
+  const { go, tell, state } = await scene(t)
+  tell({ type: 'shield-break' }); go(3.9); go(0.2, false); go(1)
+  assert.equal(state.shield, 0)
+  go(10, false); go(DT)
+  assert.equal(state.shield, 0)
+  tell({ type: 'shield-return' }); go(DT)
   assert.equal(state.shield, 1)
 })
 
@@ -158,4 +156,37 @@ for (const told of [true, false]) test(`Whoever died out of sight falls from the
   go(1, false); go(DT)
   assert.notEqual(rig.ragdoll, body)
   assert.ok(Math.abs(rig.at[pelvis - 1]!) < 0.4)
+})
+
+test('A fall out of the map ends out of sight, and nobody finds that body hanging there', async t => {
+  const { go, tell, hips, other, rig, root } = await scene(t)
+  other.y = -21; go(DT)
+  tell({ type: 'death', attacker: -1, cause: 'fall', vx: 0, vy: -15, vz: 0 })
+  other.alive = false; go(0.2)
+  assert.ok(root.visible && !rig.ragdoll!.still, 'who looks sees them fall')
+  const low = hips()
+  go(DT, false)
+  assert.ok(rig.ragdoll!.still)
+  go(6, false); go(DT)
+  assert.ok(Math.abs(hips() - low) < 0.5, `${low} and ${hips()}`)
+  assert.ok(!root.visible)
+  other.alive = true; other.y = 0; go(DT)
+  assert.ok(root.visible, 'the next life is there')
+})
+
+test('Out of sight a body falls for three seconds at most, and goes on when somebody looks', async t => {
+  const { go, tell, hips, other, rig, world } = await scene(t)
+  const { level } = world.space, { floor } = level
+  t.after(() => { level.floor = floor })
+  level.floor = -1000
+  other.x = 100; go(DT)
+  tell({ type: 'death', attacker: 0, cause: 'rivet', vx: 0, vy: 0, vz: 0 })
+  other.alive = false; go(DT)
+  go(3.1, false)
+  const low = hips()
+  go(5, false)
+  assert.equal(hips(), low)
+  assert.ok(!rig.ragdoll!.still)
+  go(0.2)
+  assert.ok(hips() < low - 1)
 })

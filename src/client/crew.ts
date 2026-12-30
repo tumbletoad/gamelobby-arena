@@ -8,7 +8,6 @@ import { Runners, type Ground, type RunnerInput, type World } from '../render/ru
 import { ANGLE } from '../sim/math.ts'
 import { Blocks, createTrace } from '../sim/solids.ts'
 import type { Space } from '../sim/space.ts'
-import { TICK, vitals } from '../sim/tuning.ts'
 import { toolNames, type GameEvent } from '../sim/types.ts'
 import type { Things } from './firstperson/things.ts'
 
@@ -20,6 +19,8 @@ const GONE = 0.3
 const SPENT = 1
 /** The picture can show somebody alive for a moment after the word of their death. After this many seconds it is their next life. */
 const LAG = 1
+/** Seconds that a body goes on falling out of sight. */
+const FALL = 3
 /** The picture leaves the own body this far behind before that body shows, or it would look out through the plates. */
 const CLEAR = 1.3
 
@@ -35,8 +36,8 @@ export async function createCrew(engine: Engine, { slots, self, colors }: CrewOp
     scene.add(body.root)
     engine.contacts.add(body.root, footing(body))
     const input: RunnerInput = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, eye: 1.62, grounded: true, sliding: false, water: 0, tool: 0, tether: false, tetherX: 0, tetherY: 0, tetherZ: 0, alive: false }
-    // Times of the last picture, of the last hit on them, of their death as long as it lasts, and up to when their hits have aged.
-    return { body, input, seen: -Infinity, hurt: -Infinity, died: Infinity, drowned: false, aged: 0 }
+    // Times of the last picture, of the last break of the shield, of their death as long as it lasts, and up to when their hits have aged.
+    return { body, input, seen: -Infinity, broke: -Infinity, died: Infinity, drowned: false, aged: 0 }
   })
   type One = (typeof crew)[number]
 
@@ -81,7 +82,7 @@ export async function createCrew(engine: Engine, { slots, self, colors }: CrewOp
     calm(one)
     one.body.rig.reset()
     // Their new shield can break in the very picture that shows them first.
-    if (one.hurt < time) { one.body.state.shield = 1; one.hurt = -Infinity }
+    if (one.broke < time) one.body.state.shield = 1
     one.died = Infinity
     one.input.alive = true
   }
@@ -94,6 +95,9 @@ export async function createCrew(engine: Engine, { slots, self, colors }: CrewOp
     rig.die(input.vx, input.vy, input.vz, drowned)
   }
 
+  /** Nothing is down there that could stop a body. */
+  const below = ({ body: { rig }, input }: One, { level }: Space) => input.y + rig.at[rig.anatomy.pelvis * 3 + 1]! < Math.min(level.floor, level.min[1])
+
   function event(e: GameEvent, frame: Frame) {
     const one = crew[e.slot]
     if (!one) return
@@ -105,12 +109,11 @@ export async function createCrew(engine: Engine, { slots, self, colors }: CrewOp
       case 'land': rig.land(e.speed); break
       case 'throw': rig.throw(); break
       case 'ram': rig.ramUp(e.on, input.pitch); break
-      case 'shield-break': state.shield = 0; one.hurt = frame.time; break
+      case 'shield-break': state.shield = 0; one.broke = frame.time; break
       case 'shield-return': state.shield = 1; break
       case 'spawn': begin(one, frame.time); won = false; break
       case 'hit': {
         if (anew(one, frame.time)) begin(one, frame.time)
-        one.hurt = frame.time
         const from = frame.runners.find(r => r.slot === e.attacker) ?? e
         rig.hit(input.x - from.x, input.z - from.z, e.amount)
         if (!e.shield) break
@@ -130,16 +133,12 @@ export async function createCrew(engine: Engine, { slots, self, colors }: CrewOp
   }
 
   function draw(r: VisibleRunner, frame: Frame, view: View, eyes: number) {
-    const one = crew[r.slot]!, { body, input } = one, { state, rig } = body
+    const one = crew[r.slot]!, { body, input } = one, { rig } = body
     const back = frame.time - one.seen > GONE
     let unseen = false
     if (r.alive) {
       if (anew(one, frame.time)) begin(one, frame.time)
-      if (back) {
-        rig.reset()
-        // Nobody tells either that the shield of somebody out of sight came back. As far as anybody knows it did.
-        if (frame.time - one.hurt > vitals.wait / TICK) state.shield = 1
-      }
+      if (back) rig.reset()
     } else {
       calm(one)
       if (one.died === Infinity) { one.died = frame.time; one.drowned = false }
@@ -158,6 +157,8 @@ export async function createCrew(engine: Engine, { slots, self, colors }: CrewOp
     body.update(input, frame.dt, far * Math.tan(view.fov / 2) * 9 / 16 / view.zoom / Math.tan(Math.PI / 6))
     // Whoever's eyes the picture uses has a body only for the look back after a death.
     body.root.visible = r.slot !== self && r.slot !== eyes || !r.alive && Math.hypot(r.x - view.x, r.y + 0.8 - view.y, r.z - view.z) > CLEAR
+    // Whoever fell out of the map while nobody looked does not hang there.
+    if (!r.alive && rig.ragdoll?.still && below(one, frame.space)) body.root.visible = false
   }
 
   return {
@@ -169,7 +170,12 @@ export async function createCrew(engine: Engine, { slots, self, colors }: CrewOp
       for (const r of frame.runners) if (r.slot !== self) draw(r, frame, view, eyes)
       draw(frame.self, frame, view, eyes)
       // Whoever was seen to fall goes on falling out of sight.
-      for (const { body, input, seen } of crew) if (!input.alive && seen < frame.time && body.rig.ragdoll && !body.rig.ragdoll.still) body.update(input, frame.dt)
+      for (const one of crew) {
+        const { body, input, seen } = one, { ragdoll } = body.rig
+        if (input.alive || seen === frame.time || !ragdoll || ragdoll.still || frame.time - seen > FALL) continue
+        if (below(one, space)) ragdoll.still = true
+        else body.update(input, frame.dt)
+      }
       if (frame.phase === 'over' && !won) {
         won = true
         const winner = frame.outcome?.winner ?? -1
