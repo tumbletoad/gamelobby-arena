@@ -100,6 +100,7 @@ export const ram = {
   cone: 0.6,
   grip: 3.1,
   wait: steps(3.5),
+  buffer: 10,
   returnSpeed: 1.25,
 }
 

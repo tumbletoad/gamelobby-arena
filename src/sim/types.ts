@@ -60,6 +60,8 @@ export interface Runner {
   /** Attacks held at spawn stay blocked until a real release. */
   blocked: number
   ramWait: number
+  /** One fresh press in the final steps of the wait, even if released. */
+  ramQueued: boolean
   tether: boolean
   tetherX: number; tetherY: number; tetherZ: number
   health: number

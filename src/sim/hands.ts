@@ -46,7 +46,13 @@ export function useHands(r: Runner, cmd: Command, before: number, out: Outside):
   aim(cmd.yaw, cmd.pitch, look)
   const ex = r.x, ey = r.y + eyeHeight(r), ez = r.z
 
-  if (pressed & Button.ram && r.ramWait === 0) useRam(r, cmd, ex, ey, ez, out)
+  // Count early steps from the step that can act. Only the request waits.
+  // Aim, the picture of other runners and the machine all belong to this step.
+  if (pressed & Button.ram && r.ramWait <= ram.buffer) r.ramQueued = true
+  if (r.ramQueued && r.ramWait === 0) {
+    r.ramQueued = false
+    useRam(r, cmd, ex, ey, ez, out)
+  }
   if (pressed & Button.charge && r.chargeWait === 0 && r.charges > 0) throwCharge(r, cmd, ex, ey, ez, out)
 
   if (cmd.tool >= 0 && cmd.tool < r.ready.length && has(r, cmd.tool)) r.toolNext = cmd.tool

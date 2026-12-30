@@ -10,7 +10,11 @@ One command runs per step, once. Following [Overwatch](https://www.youtube.com/w
 
 The queue spans 24 steps. After stalls the host accepts up to 60 outstanding commands and keeps the newest eight. Half a second of silence, stalled events or reconnection starts a fresh stream with a full snapshot and rearms the timeout. Disconnected bodies remain vulnerable. Returning grants no healing.
 
+A fresh Ram press up to ten steps (83 ms) early waits for the cooldown to end. Tapping and holding each request one use. The Ram uses the aim and view of the step when it fires. If that command is missing, the host uses the last aim and the current step. A gap cannot rearm a hold. Death, a new round or a change of connection clears the request.
+
 ## What arrives
+
+Snapshot version 0xb5 adds one private bit when the local runner is alive and has one to ten steps of Ram cooldown left. Every other snapshot omits it. The input format stays the same. Use the same game build for the authority and its players.
 
 Alternating seats receive 60 snapshots/s against acknowledged history, following [Quake III](https://github.com/id-Software/Quake-III-Arena/blob/master/code/server/sv_snapshot.c). Each contains complete local state, public poses, rules, phase, points, tallies and visible items. Local and nearby projectiles take priority within 1,376 bytes. Events repeat until acknowledged and play once.
 

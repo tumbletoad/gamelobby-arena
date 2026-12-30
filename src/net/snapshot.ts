@@ -2,7 +2,7 @@ import type { Outcome } from '../map/contract.ts'
 import type { Projectile, Runner } from '../sim/types.ts'
 import type { World, Tally } from '../sim/world.ts'
 import { GRID, snap } from '../sim/math.ts'
-import { DT } from '../sim/tuning.ts'
+import { DT, ram } from '../sim/tuning.ts'
 import { copyRunner, createRunner } from '../sim/runner.ts'
 import { Bits } from './bits.ts'
 import { kinds, readEvent, writeEvent, type Notice } from './events.ts'
@@ -110,6 +110,8 @@ function inventory(b: Bits, r: Runner, old?: Runner) {
   for (const k of counters) r[k] = b.delta(r[k], old?.[k])
   for (const k of ['kickX', 'kickZ', 'health', 'shield'] as const) r[k] = b.delta(r[k], old?.[k], GRID)
   r.jumped = b.flag(r.jumped)
+  // The wait was just decoded, so both sides know when this bit exists.
+  r.ramQueued = r.alive && r.ramWait > 0 && r.ramWait <= ram.buffer && b.flag(r.ramQueued)
   for (let i = 0; i < r.ready.length; i++) {
     r.ready[i] = b.delta(r.ready[i], old?.ready[i])
     r.ammo[i] = b.delta(r.ammo[i], old?.ammo[i])
@@ -209,7 +211,7 @@ const writer = new Bits()
 export function packSnapshot(s: Snapshot, self: number, fields: Record<string, number>, base?: Snapshot): Uint8Array {
   const b = writer
   b.pos = 0
-  b.uint(8, 0xb4)
+  b.uint(8, 0xb5)
   b.uint(16, s.epoch)
   b.uint(24, s.tick)
   b.uint(24, base?.tick)
@@ -248,7 +250,7 @@ export function packSnapshot(s: Snapshot, self: number, fields: Record<string, n
 export function unpackSnapshot(data: Uint8Array, self: number, world: World, history: Map<number, Snapshot>): Snapshot | null {
   if (!(data instanceof Uint8Array) || data.length > limit || data.length < 16) return null
   const b = new Bits(data)
-  if (b.uint(8) !== 0xb4) return null
+  if (b.uint(8) !== 0xb5) return null
   const epoch = b.uint(16), tick = b.uint(24), from = b.uint(24)
   const base = history.get(from)
   if (!tick || (from && (!base || base.epoch !== epoch || from >= tick || ((tick - from) & 1)))) return null

@@ -12,6 +12,7 @@ import { Prediction, predictionKey } from './predict.ts'
 import { Clock, playback, stepMs } from './playback.ts'
 import { Contacts } from './contacts.ts'
 import { clamp } from '../sim/math.ts'
+import { ram } from '../sim/tuning.ts'
 import { locate, type SoundCue } from './cues.ts'
 
 export { slotsFor, type Slot } from './slots.ts'
@@ -127,6 +128,7 @@ export function createClient(options: ClientOptions): Client {
   const sends: number[] = []
   let last: Command | undefined
   let lastRunners: VisibleRunner[] | undefined
+  let ramThrough = 0
   let correction = { x: 0, y: 0, z: 0, left: 0 }
   let before: Pick<Runner, 'x' | 'y' | 'z' | 'alive'> | undefined
 
@@ -145,7 +147,7 @@ export function createClient(options: ClientOptions): Client {
       arrived.clear()
       predicted.clear()
       history.clear()
-      mask = seq = fraction = 0
+      mask = seq = fraction = ramThrough = 0
       correction = { x: 0, y: 0, z: 0, left: 0 }
       nextSend = now
       sentSeq = 0
@@ -161,6 +163,7 @@ export function createClient(options: ClientOptions): Client {
       if (event.type === 'cue') { cues.push(locate(event, s.runners[event.ears < 0 ? slot : event.ears])); continue }
       // By the time a snapshot shows the new life, an old command may have turned it already.
       if (event.type === 'spawn' && event.slot === slot && event.tick > born) { born = event.tick; spawn = { yaw: event.yaw, pitch: 0 } }
+      if (event.slot === slot && event.type === 'ram' && predicted.has('ram@' + event.tick)) continue
       const key = predictionKey(event)
       if (event.slot !== slot || !key || !predicted.has(key)) due.push(event)
     }
@@ -236,12 +239,27 @@ export function createClient(options: ClientOptions): Client {
       const wish = input.take(until)
       if (pending.length >= PENDING) continue
       const c: Command = { ...wish, seq: ++seq, view: Math.round(seen * 256) / 256 }
-      if (lastRunners && !spawn && (c.buttons & Button.ram)) world.ramView.set(c, lastRunners)
+      // A queued Ram can fire after the key went up. Keep the picture of
+      // each possible firing step, since a correction can move that step.
+      if (c.buttons & Button.ram) ramThrough = c.seq + ram.buffer
+      if (lastRunners && !spawn && (r.ramQueued || c.seq <= ramThrough)) world.ramView.set(c, lastRunners)
       pending.push(c)
       last = c
       for (const e of world.run(c, contacts)) {
         const key = predictionKey(e)
-        if (e.slot === slot && key) { predicted.set(key, c.seq); events.push(e) }
+        if (e.slot !== slot || !key) continue
+        if (e.type === 'ram') {
+          // A gap can put the same Ram on a different command, or none.
+          // It still fires at the end of the wait, or on a late press itself.
+          const at = 'ram@' + e.tick
+          if (predicted.has(at)) continue
+          predicted.set(at, c.seq)
+          for (const press of pending) if (c.seq - press.seq <= ram.buffer && (press.buttons & Button.ram)) {
+            predicted.set(press.seq + ':ram', c.seq)
+          }
+        }
+        predicted.set(key, c.seq)
+        events.push(e)
       }
     }
     net.pending = pending.length

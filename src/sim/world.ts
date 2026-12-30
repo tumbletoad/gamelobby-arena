@@ -9,7 +9,7 @@ import { createRunner, equip, idle } from './runner.ts'
 import { gap, meetRunner, type Meeting } from './shapes.ts'
 import { body, countdown, credit, items, outro, push, ram, returns, rewind, tools, vitals } from './tuning.ts'
 import {
-  Tool, toolNames,
+  Button, Tool, toolNames,
   type Cause, type Command, type EventBody, type Feat, type GameEvent, type Item, type Projectile, type ProjectileKind, type Runner,
 } from './types.ts'
 
@@ -91,8 +91,9 @@ export class World implements Outside {
   get finished(): boolean { return this.overAt > 0 && this.tick >= this.overAt + outro }
 
   /** Somebody lost their line. The body stays in danger until it dies, so that leaving saves nobody. No other life and no round follows without them. */
-  leave(slot: number): void { this.left[slot] = true }
-  join(slot: number): void { this.left[slot] = false }
+  leave(slot: number): void { this.left[slot] = true; this.runners[slot].ramQueued = false }
+  // An existing connection can be replaced without a preceding leave.
+  join(slot: number): void { this.left[slot] = false; this.runners[slot].ramQueued = false }
   /** Whether somebody plays this slot now. */
   played(slot: number): boolean { return this.active[slot] && !this.left[slot] }
 
@@ -150,6 +151,8 @@ export class World implements Outside {
   private move(r: Runner, cmd: Command): boolean {
     // A missing packet carries no information about a physical release.
     if (cmd.seq >= 0) r.blocked &= cmd.buttons
+    // Losing the packet in front of a held Ram must not turn it into a fresh press.
+    else if (r.held & Button.ram) cmd = { ...cmd, buttons: cmd.buttons | Button.ram }
     if (!this.live) {
       // Everybody may look around before the start and after the end.
       r.yaw = cmd.yaw; r.pitch = cmd.pitch; r.held = cmd.buttons
@@ -180,7 +183,7 @@ export class World implements Outside {
     this.liveFrom = this.tick + wait
     this.projectiles = []
     for (const item of this.items) item.wait = 0
-    for (const r of this.runners) if (this.active[r.slot]) r.alive = false
+    for (const r of this.runners) if (this.active[r.slot]) { r.alive = false; r.ramQueued = false }
     this.lastSpawn.fill(-100000)
     for (const run of this.runs) run.count = 0
     for (const r of this.runners) if (this.played(r.slot)) this.spawn(r)
@@ -463,6 +466,7 @@ export class World implements Outside {
     })
     for (const { victim } of deaths) {
       victim.alive = false
+      victim.ramQueued = false
       victim.health = 0; victim.shield = 0
       victim.tether = false
       const score = this.tally[victim.slot]
