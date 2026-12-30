@@ -186,6 +186,8 @@ Since then the time is 22 s for three and four a side as well, one rule for ever
 
 The last column comes from 50 matches a cell, give or take 9 s. A warning of 5 s instead of 8 s won nothing clear. Water that rises 30% faster won no more than the 22 s do.
 
+Shorter rounds cost turns of the winch, so whoever lost a round once began the next one with the winch on their side. 960 matches between bots spoke against it. The winch turned 1.3 to 1.6 times in a round instead of 1.9, and with four a side the losers won 60% of the next rounds. The first turn also came later, after 6 to 8 s instead of 3 to 4 s. Today both crews run for the wheel in the first seconds, and that race opens the round. A gift leaves only one of them a reason to run.
+
 ## Tried and dropped
 
 - A brake on the yellow wheel. See above.
