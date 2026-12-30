@@ -1,0 +1,81 @@
+import type { Runner } from '../sim/types.ts'
+import { Tool } from '../sim/types.ts'
+import { TICK, tools } from '../sim/tuning.ts'
+import { has } from '../sim/hands.ts'
+import type { Ability } from './skill.ts'
+
+// Which tool for which distance, and how a thrown thing flies.
+
+/** Straight lines between measured points. */
+function between(points: readonly (readonly [number, number])[], x: number): number {
+  if (x <= points[0][0]) return points[0][1]
+  for (let i = 1; i < points.length; i++) {
+    const [x1, y1] = points[i], [x0, y0] = points[i - 1]
+    if (x <= x1) return y0 + (y1 - y0) * (x - x0) / (x1 - x0)
+  }
+  return points[points.length - 1][1]
+}
+
+// Shares of the full damage that bots land on somebody who dodges, by distance.
+// Measured with `node tools/play/arms.ts`. Measure again after a change to the hand or the senses.
+const steady = [[3, 1], [12, 0.95], [25, 0.92], [40, 0.85]] as const
+const pellets = [[3, 0.83], [5, 0.75], [8, 0.56], [11, 0.2], [14, 0.08], [24, 0.05], [27, 0]] as const
+/** Somebody close crosses the view too fast for one careful shot. */
+const line = [[3, 0.55], [8, 0.7], [15, 0.9], [25, 1]] as const
+/** By seconds of flight, so it holds for any speed. */
+const blast = [[0.1, 0.57], [0.17, 0.53], [0.26, 0.45], [0.4, 0.31], [0.55, 0.21], [0.85, 0.11], [1.3, 0.06]] as const
+
+/** Damage to expect from each tool within the next moment. Waiting for a slow tool counts against it. */
+export function promise(r: Runner, tool: number, far: number, skill: Ability, grounded: boolean): number {
+  if (!has(r, tool)) return 0
+  const horizon = 1.3
+  const swap = tool === r.tool ? 0 : tools.swap / TICK + 0.05
+  const begin = Math.max(r.toolWait / TICK, r.ready[tool] / TICK - swap) + swap
+  const time = horizon - begin
+  if (time <= 0) return 0
+  const shots = (wait: number) => 1 + time / (wait / TICK) * 0.9
+  switch (tool) {
+    case Tool.riveter: {
+      const { near, far: limit, farDamage, damage, wait } = tools.riveter
+      const each = damage + (farDamage - damage) * Math.max(0, Math.min(1, (far - near) / (limit - near)))
+      return each * skill.track * between(steady, far) * time / (wait / TICK)
+    }
+    case Tool.breaker: return tools.breaker.damage * 9 * skill.single * 0.8 * between(pellets, far) * shots(tools.breaker.wait)
+    case Tool.arc: return far > tools.arc.range - 0.7 ? 0 : tools.arc.damage * skill.track * 1.3 * TICK / tools.arc.wait * time
+    // Easier against somebody on the floor.
+    // Very near it hurts its owner as well.
+    case Tool.piledriver: return tools.piledriver.damage * between(blast, far / tools.piledriver.speed) * (grounded ? 1.05 : 0.75) * (far < 3.5 ? 0.6 : 1) * shots(tools.piledriver.wait)
+    case Tool.plumbline: return tools.plumbline.damage * skill.single * between(line, far) * shots(tools.plumbline.wait)
+    default: return 0
+  }
+}
+
+/** Range each tool wants. */
+export const wanted = [13, 3.4, 8, 10, 30]
+
+export interface Shot { x: number; y: number; z: number; time: number }
+
+/** Where to aim so that something of a given speed meets a moving target. */
+export function meet(ex: number, ey: number, ez: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, speed: number, out: Shot): Shot {
+  let t = Math.sqrt((x - ex) ** 2 + (y - ey) ** 2 + (z - ez) ** 2) / speed
+  for (let i = 0; i < 3; i++) {
+    out.x = x + vx * t; out.y = y + vy * t; out.z = z + vz * t
+    t = Math.sqrt((out.x - ex) ** 2 + (out.y - ey) ** 2 + (out.z - ez) ** 2) / speed
+  }
+  out.time = t
+  return out
+}
+
+/** Pitch that throws a charge to a place, or NaN. Prefers the flat way. */
+export function lob(flat: number, up: number, gravity: number): number {
+  const { speed, lift } = tools.charge
+  let best = NaN, least = 1.4
+  for (let p = -0.6; p < 1.2; p += 0.05) {
+    const v = Math.cos(p) * speed, h = Math.sin(p) * speed + lift
+    const t = flat / v
+    if (t > tools.charge.life / TICK) continue
+    const off = Math.abs(h * t - gravity * t * t / 2 - up)
+    if (off < least) { least = off; best = p }
+  }
+  return best
+}

@@ -1,0 +1,62 @@
+export type Skill = 'easy' | 'regular' | 'hard' | 'expert'
+export const skillNames = ['easy', 'regular', 'hard', 'expert'] as const
+
+/** What separates a beginner from an expert. Seconds, degrees and shares of one. */
+export interface Ability {
+  /** From seeing something new to acting on it. */
+  reaction: number
+  /** Delay with which a moving target is followed. */
+  lag: number
+  /** How much of a target's movement is foreseen across that delay. */
+  foresee: number
+  /** A quick turn takes `turnBase + turnRate * log2(distance / size + 1)`. */
+  turnBase: number
+  turnRate: number
+  /** Error of a quick turn, as a share of its length. */
+  turnError: number
+  /** Resting wobble of the hand in degrees, and what is added per degree per second of target motion. */
+  wobble: number
+  sway: number
+  /** Time between a turn and its correction. */
+  correct: number
+  /** Chance to foresee an item's return, and to use what was heard. */
+  timing: number
+  /** Links with risk, wall kicks and Ram jumps on the way. */
+  nimble: boolean
+  /** Turns with a strafe key to run faster than running. */
+  strafe: number
+  /** Shares of shots that land, of a tool that is held on the target and of a single shot. Known to the bot, not used to aim. */
+  track: number
+  single: number
+  /** Changes tools after a slow shot. */
+  combo: number
+  /** Second functions, charges and returned slugs. */
+  tricks: number
+  /** Moves aside for what flies at it. */
+  dodge: number
+  /** Goes away from a lost fight. */
+  prudence: number
+  /** Aims for the head when the shield is down. */
+  head: number
+  /** Changes of direction per second in a fight. */
+  weave: number
+}
+
+export const abilities: Record<Skill, Ability> = {
+  easy: {
+    reaction: 0.45, lag: 0.2, foresee: 0.45, turnBase: 0.12, turnRate: 0.105, turnError: 0.15, wobble: 1.9, sway: 0.055, correct: 0.16,
+    timing: 0.1, nimble: false, strafe: 0, track: 0.13, single: 0.12, combo: 0.1, tricks: 0.15, dodge: 0.2, prudence: 0.3, head: 0, weave: 0.9,
+  },
+  regular: {
+    reaction: 0.33, lag: 0.165, foresee: 0.65, turnBase: 0.09, turnRate: 0.08, turnError: 0.1, wobble: 1.15, sway: 0.036, correct: 0.12,
+    timing: 0.4, nimble: true, strafe: 0.3, track: 0.2, single: 0.2, combo: 0.4, tricks: 0.4, dodge: 0.45, prudence: 0.55, head: 0.2, weave: 1.4,
+  },
+  hard: {
+    reaction: 0.24, lag: 0.135, foresee: 0.8, turnBase: 0.07, turnRate: 0.06, turnError: 0.07, wobble: 0.72, sway: 0.024, correct: 0.09,
+    timing: 0.75, nimble: true, strafe: 0.7, track: 0.34, single: 0.5, combo: 0.8, tricks: 0.7, dodge: 0.7, prudence: 0.75, head: 0.5, weave: 1.9,
+  },
+  expert: {
+    reaction: 0.18, lag: 0.11, foresee: 0.9, turnBase: 0.055, turnRate: 0.047, turnError: 0.05, wobble: 0.48, sway: 0.017, correct: 0.07,
+    timing: 0.95, nimble: true, strafe: 1, track: 0.46, single: 0.6, combo: 1, tricks: 0.9, dodge: 0.9, prudence: 0.85, head: 0.8, weave: 2.3,
+  },
+}
