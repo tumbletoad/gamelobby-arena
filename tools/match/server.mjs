@@ -27,7 +27,7 @@ export async function startMatch({ map = 'sluice', port = 0, authority = 'src/au
   const [core, mapScript, worker, host, puppet] = await Promise.all([
     script({ entryPoints: ['src/core.ts'] }),
     await stat(join(root, own)).then(() => script({ entryPoints: [own] }), () => script({ stdin: { contents: plain, resolveDir: root, loader: 'ts' } })),
-    script({ stdin: { contents: `import { createAuthority } from './${authority}'\nimport { serve } from './tools/match/worker.ts'\nserve(createAuthority)`, resolveDir: root, loader: 'ts' } }),
+    script({ stdin: { contents: `import { createAuthority } from './${authority}'\nimport { serve } from './tools/match/worker.ts'\nimport nav from './maps/${map}/generated/nav.json'\nserve(createAuthority, nav)`, resolveDir: root, loader: 'ts' } }),
     script({ entryPoints: ['tools/match/host.ts'] }),
     script({ entryPoints: ['tools/match/puppet.ts'] }),
   ])

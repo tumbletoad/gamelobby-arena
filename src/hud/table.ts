@@ -15,7 +15,7 @@ export function createTable(parent: HTMLElement, { slots, self, colors, teamName
   function title(frame: Frame): [string, string] {
     if (frame.phase !== 'over') return ['Scores', '']
     const winner = frame.outcome?.winner ?? null
-    if (winner === null) return ['Draw', '']
+    if (winner === null) return [frame.practice ? 'Practice' : 'Draw', '']
     const teams = teamNames.length > 0
     const won = teams ? winner === slots[self].team : winner === self
     return [teams ? teamNames[winner] + ' wins' : slots[winner].name + ' wins', won ? 'Victory' : 'Defeat']

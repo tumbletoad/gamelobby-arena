@@ -14,6 +14,7 @@ node tools/match/run.mjs <script.mjs> --map sluice --query "seats=2&bots=4&delay
 | `delay`, `jitter`, `loss` | One way, in ms, and a chance from 0 to 1 |
 | `set=quality:high,fov:110` | Preferences |
 | `rules=minutes:10` | Settings of the map |
+| `pilots=hard` | A bot of this skill plays every seat, through the same events |
 | `auto=false` | Wait for `(await match).start()` |
 
 A script plays through the same browser events a person causes: `seat(0).key('KeyW', true)`, `seat(0).tap('Space')`, `seat(0).turn(90, 0, 200)` in degrees to the left and up. `shot(name)` and `film(name, seconds)` keep pictures. This is for development. Final checks run in the real lobby with a host and a guest.

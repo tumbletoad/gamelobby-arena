@@ -1,8 +1,10 @@
 // The lobby's side of the page: gives every seat its scripts, files and messages, and offers `window.match` to scripts.
 import { defaults, type GameDefinition, type Match, type Settings } from 'gamelobby-sdk'
+import type { Skill } from '../../src/bots/index.ts'
+import type { Hand } from './pilot.ts'
 import type { FromWorker, ToWorker } from './worker.ts'
 
-export type Turn = { scripts: string[] } | { capture: boolean } | { turn: [number, number]; ms: number } | { code: string; down: boolean }
+export type Turn = { scripts: string[] } | { capture: boolean } | { turn: [number, number]; ms: number } | { code: string; down: boolean } | { hand: Hand }
 
 const query = new URLSearchParams(location.search)
 const number = (name: string, otherwise: number) => Number(query.get(name) ?? otherwise)
@@ -84,12 +86,13 @@ async function open() {
   worker.onmessage = ({ data }: MessageEvent<FromWorker>) => {
     if (data.type === 'finish') result = data.result
     else if (data.type === 'late') late += data.ticks
+    else if (data.type === 'hand') seats.find(seat => seat.id === data.id)?.send({ hand: data.hand })
     else for (const seat of seats) if (data.id === null || data.id === seat.id) {
       seat.received += data.payload.byteLength
       seat.port!.postMessage({ type: 'data', sender: 'server', payload: data.payload })
     }
   }
-  tell({ type: 'open', match, network: { delay: number('delay', 0), jitter: number('jitter', 0), loss: number('loss', 0) } })
+  tell({ type: 'open', match, pilots: query.get('pilots') as Skill | null, network: { delay: number('delay', 0), jitter: number('jitter', 0), loss: number('loss', 0) } })
   const began = performance.now()
   await Promise.all(seats.map(seat => seat.ready))
   const loaded = performance.now() - began

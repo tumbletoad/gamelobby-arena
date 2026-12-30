@@ -26,6 +26,13 @@ function follow() {
 }
 setInterval(follow, 2)
 
+const down = new Set<string>()
+function key(code: string, on: boolean) {
+  if (code.startsWith('Mouse')) document.dispatchEvent(new MouseEvent(on ? 'mousedown' : 'mouseup', { button: Number(code[5]), bubbles: true, cancelable: true }))
+  else if (code.startsWith('Wheel')) document.dispatchEvent(new WheelEvent('wheel', { deltaY: code === 'WheelDown' ? 100 : -100, bubbles: true, cancelable: true }))
+  else document.dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code, bubbles: true, cancelable: true }))
+}
+
 loader.onmessage = ({ data }: MessageEvent<Turn>) => {
   if ('scripts' in data) {
     for (const source of data.scripts) {
@@ -36,8 +43,12 @@ loader.onmessage = ({ data }: MessageEvent<Turn>) => {
     }
   } else if ('capture' in data) capture(data.capture)
   else if ('turn' in data) turning = { from: performance.now(), until: performance.now() + Math.max(1, data.ms), x: 0, y: 0, dx: data.turn[0], dy: data.turn[1] }
-  else if (data.code.startsWith('Mouse')) document.dispatchEvent(new MouseEvent(data.down ? 'mousedown' : 'mouseup', { button: Number(data.code[5]), bubbles: true, cancelable: true }))
-  else if (data.code.startsWith('Wheel')) document.dispatchEvent(new WheelEvent('wheel', { deltaY: data.code === 'WheelDown' ? 100 : -100, bubbles: true, cancelable: true }))
-  else document.dispatchEvent(new KeyboardEvent(data.down ? 'keydown' : 'keyup', { code: data.code, bubbles: true, cancelable: true }))
+  else if ('hand' in data) {
+    const { move, keys, tap } = data.hand
+    turn(...move)
+    for (const code of down) if (!keys.includes(code)) { down.delete(code); key(code, false) }
+    for (const code of keys) if (!down.has(code)) { down.add(code); key(code, true) }
+    if (tap) { key(tap, true); key(tap, false) }
+  } else key(data.code, data.down)
 }
 parent.postMessage('gamelobby:load:2', '*', [port2])
