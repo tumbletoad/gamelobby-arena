@@ -16,9 +16,9 @@ export function createTable(parent: HTMLElement, { slots, self, colors, teamName
     if (frame.phase !== 'over') return ['Scores', '']
     const winner = frame.outcome?.winner ?? null
     if (winner === null) return [frame.practice ? 'Practice' : 'Draw', '']
-    const teams = teamNames.length > 0
-    const won = teams ? winner === slots[self].team : winner === self
-    return [teams ? teamNames[winner] + ' wins' : slots[winner].name + ' wins', won ? 'Victory' : 'Defeat']
+    if (teamNames.length) return [teamNames[winner] + ' wins', winner === slots[self].team ? 'Victory' : 'Defeat']
+    const place = 1 + frame.points.filter((points, slot) => slot !== self && points > frame.points[self]).length
+    return [slots[winner].name + ' wins', winner === self ? 'Victory' : `You came ${Math.max(2, place)}${['nd', 'rd'][Math.max(2, place) - 2] ?? 'th'}`]
   }
 
   function write(frame: Frame) {

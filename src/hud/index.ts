@@ -250,7 +250,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
       readoutAt = frame.time
       netText(`${Math.round(readout.fps)} fps   ${readout.gpu ? readout.gpu.toFixed(1) + ' ms gpu   ' : ''}${Math.round(frame.net.rttMs)} ms   ${readout.backend}`)
     }
-    const bad = frame.net.pending > 40 || frame.net.loss > 0.15
+    const bad = frame.phase !== 'over' && (frame.net.pending > 40 || frame.net.loss > 0.15)
     if (!bad) troubleSince = frame.time
     showTrouble(frame.time - troubleSince < 0.7)
   }
