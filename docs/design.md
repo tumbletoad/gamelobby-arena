@@ -25,7 +25,7 @@ Units are metres and seconds. The simulation runs at 120 steps per second.
 |---|---|
 | Run | 8.1 m/s, quick to start and stop. No sprint button. |
 | Jump | 1.16 m high. A press up to 0.1 s before landing counts. Holding the button jumps again on the landing step, so no speed is lost and no timing is demanded. |
-| Air | Turning while holding forward bends your path. Turning with a strafe key gains speed, as skilled players expect. Soft limit near 17 m/s. |
+| Air | Turning while holding forward bends your path. Turning with a strafe key gains speed, as skilled players expect. Gains fade above 13 m/s. |
 | Slide | Hold while moving. Low friction, a low profile and a small push at the start. Slopes speed it up. Jump out of it and keep the speed. |
 | Wall kick | Press jump beside a wall in the air. Up to three before landing, each weaker, never twice on the same wall. |
 | Ledges | A ledge just missed is climbed without a stop. |

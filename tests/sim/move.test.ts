@@ -4,6 +4,7 @@ import { Button } from '../../src/sim/types.ts'
 import { fits } from '../../src/sim/move.ts'
 import { createRandom } from '../../src/sim/random.ts'
 import { LevelBuilder } from '../../src/map/build.ts'
+import type { Point } from '../../src/map/contract.ts'
 import { course, degrees, flat, pitchDegrees, plainRules, press, put, start } from './yard.ts'
 
 const near = (actual: number, expected: number, slack: number, what: string) =>
@@ -173,6 +174,29 @@ test('nobody hangs in the air beside a sill that shares its front with a pier', 
     const world = start([-1, -1], map), r = put(world, 0, x, y, 14.3, { grounded: false, jumped: true, airborne: 70 })
     for (let i = 0; i < 200 && !r.grounded; i++) world.step([press({ forward: 1, yaw: degrees(turn) }), press()])
     assert.ok(r.grounded, `hangs at ${r.x}, ${r.y}, ${r.z} with view ${turn}`)
+  }
+})
+
+test('a runner keeps their speed on the way down across the seams between the slopes of a bowl', () => {
+  const b = new LevelBuilder()
+  const ring = (i: number, r: number, y: number): Point => [Math.cos(i * Math.PI / 8) * r, y, Math.sin(i * Math.PI / 8) * r]
+  b.box([-20, -3, -20], [20, -2, 20])
+  for (let i = 0; i < 16; i++) b.hull([i, i + 1].flatMap(n => [ring(n, 5, -2), ring(n, 9, 0), ring(n, 9, -2.5), ring(n, 5, -2.5)]))
+  b.mover('lift', () => b.box([-2, -0.25, -2], [2, 0, 2]))
+  b.spawn([0, -2, 0], 0)
+  const w = start([-1], { id: 'bowl', teams: 0, level: b.finish(-20), rules: plainRules })
+  for (let place = 0; place < 360; place += 7) for (const across of [-50, -30, 30, 50]) {
+    // From the rim down, not straight to the middle.
+    const at = place * Math.PI / 180, yaw = 90 - place + across, h = yaw * Math.PI / 180
+    const r = put(w, 0, Math.cos(at) * 8.4, -0.2, Math.sin(at) * 8.4, { vx: -Math.sin(h) * 8, vz: -Math.cos(h) * 8 })
+    let before = 0, feet = 0
+    for (let i = 0; i < 60; i++) {
+      w.step([press({ forward: 1, yaw: degrees(yaw) })])
+      feet = r.grounded ? feet + 1 : 0
+      const now = flat(r), out = Math.hypot(r.x, r.z)
+      if (feet > 6 && out < 8.5 && out > 5.6) assert.ok(now > before * 0.75, `from ${before.toFixed(1)} to ${now.toFixed(1)} m/s in one step at ${r.x}, ${r.y}, ${r.z}`)
+      before = now
+    }
   }
 })
 

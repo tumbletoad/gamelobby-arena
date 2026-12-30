@@ -149,7 +149,7 @@ function wallKick(r: Runner, space: Space, emit: Emit): boolean {
   }
   if (best === 1) return false
   const into = Math.min(0, r.vx * nx + r.vz * nz)
-  // Speed along the wall stays. Speed into it is turned around by the legs.
+  // Speed along the wall stays. The legs push off equally hard, however fast the wall was met.
   r.vx += nx * (kick.out - into)
   r.vz += nz * (kick.out - into)
   r.vy = Math.max(r.vy, kick.up[r.kicks])
@@ -326,12 +326,14 @@ function travel(r: Runner, space: Space, emit: Emit) {
   r.y += rise
   r.vx = svx; r.vy = r.grounded ? 0 : Math.max(0, svy); r.vz = svz
   glide(r, space)
-  const down = sweep(space, r, 0, -rise - 0.02, 0)
+  // On a slope that falls, the ground ahead is as much lower as this step goes down.
+  const drop = rise + 0.02 + (r.grounded ? Math.max(0, -svy) * DT : 0)
+  const down = sweep(space, r, 0, -drop, 0)
   const lands = down.t < 1 && !down.inside && down.ny >= move.floor
-  r.y -= down.t * (rise + 0.02)
+  r.y -= down.t * drop
   const gained = (r.x - sx) * (r.x - sx) + (r.z - sz) * (r.z - sz)
   const plain = (fx - sx) * (fx - sx) + (fz - sz) * (fz - sz)
-  if (!lands || gained <= plain + 1e-9 || r.y < sy + 0.005) {
+  if (!lands || gained <= plain + 1e-9 || (!r.grounded && r.y < sy + 0.005)) {
     r.x = fx; r.y = fy; r.z = fz; r.vx = fvx; r.vy = fvy; r.vz = fvz
     return
   }
