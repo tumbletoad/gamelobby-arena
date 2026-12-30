@@ -137,7 +137,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   const table = createTable(hud, options)
 
   let preferences = options.preferences
-  const killer: Sign = { x: 0, y: 0, z: 0, color: '#fff', full: true, text: '' }
+  const killer: Sign = { x: 0, y: 0, z: 0, color: '#fff', full: true, text: '', above: true }
   let killerSlot = -1, told = true
   let respawnTotal: number = vitals.respawn, goal = ''
   let readoutAt = 0
@@ -274,7 +274,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   /** The places of the map, or, after a death, who did it. Over them the friends in sight, also of a friend whom one watches. */
   function signs(places: readonly Sign[] | undefined, view: View, frame: Frame, scores: boolean) {
     const by = frame.self.alive || killerSlot < 0 || watched >= 0 ? undefined : frame.runners.find(r => r.slot === killerSlot && r.alive)
-    if (by) { killer.x = by.x; killer.y = by.y + 2.3; killer.z = by.z }
+    if (by) { killer.x = by.x; killer.y = by.y + by.eye + 0.18; killer.z = by.z }
     const free = !scores && frame.phase !== 'over'
     giveWay(free && aside(frame, view, covers, watched))
     drawSigns(frame.self.alive ? places : by && [killer], view, frame.time, free, !!by, most && free ? friends(frame, view, watched) : undefined)

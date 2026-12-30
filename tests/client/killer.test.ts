@@ -6,7 +6,7 @@ import { createCamera } from '../../src/client/camera.ts'
 import { readPreferences } from '../../src/client/preferences.ts'
 import { createSteady } from '../../src/client/steady.ts'
 import { createHud } from '../../src/hud/index.ts'
-import { project } from '../../src/hud/signs.ts'
+import { air, lift, project } from '../../src/hud/signs.ts'
 import type { Frame } from '../../src/net/client.ts'
 import { createRunner, equip } from '../../src/sim/runner.ts'
 import { Space } from '../../src/sim/space.ts'
@@ -41,7 +41,9 @@ function fall(at: { x: number; z: number }) {
     hud.watch(camera.watching, camera.watching >= 0 && camera.choices(frame).length > 1)
     hud.signs([{ x: 0, y: 2, z: -30, color: '#fff', text: 'Pump', full: false }], view, seen, false)
     hud.update(shown, 0, false, { fps: 60, gpu: 0, backend: '', picture: true })
-    const sign = root.all('sign').find(node => Number(node.style.opacity ?? 1) > 0.2 && node.textContent.includes('Rival')), spot = project({ x: rival.x, y: 2.3, z: rival.z }, view, 9, 9, { x: 0, y: 0, far: 0, out: false, side: 0 })
+    const sign = root.all('sign').find(node => Number(node.style.opacity ?? 1) > 0.2 && node.textContent.includes('Rival')), spot = project({ x: rival.x, y: rival.eye + 0.18, z: rival.z }, view, 9, 9, { x: 0, y: 0, far: 0, out: false, side: 0 })
+    // It stands on their head.
+    spot.y += lift * 0.031 + air / (Math.tan(view.fov / 2) * 9 / 16 / view.zoom * spot.far)
     return { arrows: root.all('hurt')[0]!.children.map(node => Number(/rotate\((.*)rad/.exec(node.style.transform)![1])), sign: sign?.style.transform as string | undefined, there: `translate(${Math.round(spot.x * 540)}px,${Math.round(-spot.y * 540)}px)`, notice: root.all('death')[0]!.is('hidden') ? '' : root.all('death')[0]!.textContent }
   }
   // The host names the side of the body that was hit.
