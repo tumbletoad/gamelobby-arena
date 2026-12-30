@@ -4,7 +4,7 @@ import type { Environment, LitMaterial, SurfaceLook } from '../../src/render/eng
 import type { MapView, ViewFrame, ViewKit } from '../../src/map/view.ts'
 import place from './art/place.json' with { type: 'json' }
 import { createCoast } from './coast.ts'
-import { redLine, stair, water as depth, wheel } from './plan.ts'
+import { deep, redLine, stair, water as depth, wheel } from './plan.ts'
 import { createStorm, type Storm } from './storm.ts'
 import { createWater } from './water.ts'
 
@@ -21,6 +21,8 @@ const weight = { rest: 13.55, low: 11.2 }
 
 /** How surfaces of the library look here, besides what the library says. works.py has the same factors for the bake. */
 const looks: Record<string, SurfaceLook & { surface?: string }> = {
+  // Below the drains it is dark, and the water has to cover them like the floor.
+  grating: { closed: deep + 0.1 },
   iron_green: { brightness: 2.4 },
   iron_pale: { surface: 'iron_green', tint: '#ffe3e2', brightness: 7.1 },
   iron_red: { brightness: 1.4 },

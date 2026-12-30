@@ -43,6 +43,8 @@ export interface SurfaceLook {
   wet?: number
   /** Whether vertex colours hold these marks. Their alpha is the part of the light around it that a corner receives. */
   marks?: boolean
+  /** For gratings over a drain: below this height nothing can be seen through them. From afar they are solid there, so that water covers them like the floor. */
+  closed?: number
   /** For joints and cover strips: how wide they are, and the colour beside them. Where they fill less than a pixel they give way to it, on the low level. */
   thin?: { width: number; beside: ColorRepresentation }
 }
@@ -92,7 +94,7 @@ export class Surfaces {
       return material
     }
     const glass = (await this.find(name))!.kind === 'glass', material = start()
-    if (name === 'grating') pierce(material, material.beyond = start(), base!)
+    if (name === 'grating') pierce(material, material.beyond = start(), base!, number(look.closed ?? -1e4))
     return material
   }
 }
@@ -100,23 +102,27 @@ export class Surfaces {
 /**
  * Holes in a grating. Close by its bars are solid. Far away a pixel covers several of them, and it takes the part of the light that they stop. That part is
  * a clear veil, which stays calm however one moves. Seen from the side the bars stand in front of each other, and the veil closes as the real grating does.
+ * A veil comes after water. So below `closed` the bars stay solid from afar too, with the dark between them in their colour.
  */
-function pierce(material: LitMaterial, veil: LitMaterial, base: Texture): void {
+function pierce(material: LitMaterial, veil: LitMaterial, base: Texture, closed: Scalar): void {
   const at = uv() as unknown as Vec2, bars = (texture(base, at as any) as any).a.toConst() as Scalar
   const pixel = fwidth(at).length().toConst(), close = pixel.lessThan(GRATING.bars)
-  material.maskNode = close.and(bars.greaterThan(0.5)) as any
+  const shut = (positionWorld as any).y.lessThan(closed).toConst()
+  material.maskNode = close.select(bars.greaterThan(0.5), shut) as any
   material.sheer = true
   const near = bars.sub(0.5).div(fwidth(bars).max(1e-3)).add(0.5).clamp(0, 1), eye = positionViewDirection as unknown as Vec3
   const side = eye.dot(tangentView as unknown as Vec3).abs().div(eye.dot(normalViewGeometry as unknown as Vec3).abs().max(0.05))
   const far = bars.add(side.mul(GRATING.depth / GRATING.pitch)).min(1)
-  veil.maskNode = close.not() as any
-  veil.opacityNode = mix(near, far, pixel.smoothstep(GRATING.bars, GRATING.tone)) as any
+  const cover = mix(near, far, pixel.smoothstep(GRATING.bars, GRATING.tone)).toConst()
+  veil.maskNode = close.or(shut).not() as any
+  veil.opacityNode = cover as any
   Object.assign(veil, overlay, { forceSinglePass: true })
   for (const part of [material, veil]) {
     // A walkway is seen from below too, where most of the light on its sheet does not reach. The sheet often lies in the plane of the beams that carry it,
     // and gives way to them.
     const { rgb, a } = part.colorNode as unknown as Vec4 & { rgb: Vec3; a: Scalar }
-    part.colorNode = vec4(rgb.mul((frontFacing as any).select(1, 0.35)), a) as any
+    const lit = rgb.mul((frontFacing as any).select(1, 0.35))
+    part.colorNode = vec4(part === veil ? lit : lit.mul((close as any).select(1, cover)), a) as any
     part.side = DoubleSide
     part.polygonOffset = true
     part.polygonOffsetFactor = 1
