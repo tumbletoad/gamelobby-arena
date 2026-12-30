@@ -1,4 +1,4 @@
-// Which way leads up to a high pump, for somebody who has not stood at it yet in this match. panel.ts puts a sign there.
+// Which way leads up to a high pump, for somebody who has not stood at it yet in this match, and out of the sea for everybody. panel.ts puts a sign there.
 import { aim } from '../../src/sim/math.ts'
 import type { Level } from '../../src/map/contract.ts'
 import type { Runner } from '../../src/sim/types.ts'
@@ -6,7 +6,7 @@ import { high, stair, wheel } from './plan.ts'
 
 /** Where a way up begins and ends, and where its sign hangs. x and z in metres. */
 export interface Way {
-  name: 'stair' | 'sea stair' | 'base stair' | 'raft'
+  name: 'stair' | 'sea stair' | 'base stair' | 'raft' | 'slip'
   /** 0 is Ember's half. */
   side: number
   foot: readonly [number, number]
@@ -27,6 +27,8 @@ export const ways: readonly Way[] = [0, 1].flatMap(side => {
     name, side, foot: [foot[0] * k, foot[1] * k] as const, top: [top[0] * k, top[1] * k] as const, sign: { x: at[0] * k, y: at[1], z: at[2] * k },
   }))
 })
+/** The ramp out of the sea, one for each side. It lies behind the stage, so from half of the sea nobody sees it. In the chambers and the culverts a way out is always in sight. */
+export const slips: readonly Way[] = [-1, 1].map((k, side) => ({ name: 'slip', side, foot: [28 * k, 23.25 * k], top: [36 * k, 23.25 * k], sign: { x: 29.6 * k, y: 0, z: 23.25 * k } }))
 /** The pumps on the upper floor. */
 const upper = [1, 2]
 /** Closer than this to the middle of a pump one stands at it. */
@@ -35,7 +37,7 @@ const near = wheel.radius + 1.4
 const far = (x: number, z: number, to: readonly [number, number]) => Math.hypot(to[0] - x, to[1] - z)
 
 export interface Guide {
-  /** The way to show right now, or null. `reaches` tells whether the raft of a side stands high enough for a jump to the balcony. */
+  /** The way to show right now, or null. For somebody in the sea it is the way out, and `pump` is -1. `reaches` tells whether the raft of a side stands high enough for a jump to the balcony. */
   next(self: Pick<Runner, 'x' | 'y' | 'z' | 'yaw' | 'pitch' | 'alive'>, reaches: (side: number) => boolean): { pump: number; way: Way } | null
 }
 
@@ -46,6 +48,7 @@ export function createGuide({ marks }: Pick<Level, 'marks'>): Guide {
   return {
     next(self, reaches) {
       if (!self.alive) return null
+      if (self.y < -1 && Math.abs(self.z) > 21.5) return { pump: -1, way: slips[self.z > 0 ? 1 : 0] }
       upper.forEach((i, k) => { if (Math.abs(self.y - high) < 1.5 && far(self.x, self.z, [at[k][0], at[k][2]]) < near) known.add(i) })
       const open = upper.filter(i => !known.has(i))
       // Upstairs the sign of the pump itself says enough.

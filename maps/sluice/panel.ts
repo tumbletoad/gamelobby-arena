@@ -113,13 +113,13 @@ export function createPanel({ panel, newsLine, slot, team, level }: Pick<ViewKit
         tanks[i].classList.toggle('late', part >= 0.8)
       })
       climb.y = overRaft(machine.poses[rafts[own]].y)
-      climb.hidden = !reaches(own)
       const next = team < 0 || phase === 'over' ? null : guide.next(self, reaches)
+      climb.hidden = !reaches(own) || next?.pump === -1
       // One way up is enough.
       hint.hidden = !next || !climb.hidden
       if (next) {
         const { way, pump } = next
-        Object.assign(hint, way.sign, { text: `Up to ${names[pump]}` })
+        Object.assign(hint, way.sign, { text: pump < 0 ? 'Way out' : `Up to ${names[pump]}` })
         if (way.name === 'raft') hint.y = overRaft(machine.poses[rafts[way.side]].y)
       }
       if (phase !== 'live' || names.some((_, i) => state[key(i)] === own)) bare = time

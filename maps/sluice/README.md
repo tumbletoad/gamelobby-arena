@@ -123,6 +123,6 @@ Each wall around a lock looks different, so one look tells where one stands: gla
 
 When a flood is won, the lamps go out and the gears in the round windows race. Then the Storm Gate over the drowned side lets go, falls into the sea and trembles once, together with the iron weights in the gable of that side. From the middle of the bridge light in the colour of the winner runs to both ends of the hall within half a second. It takes the collars of both sight glasses on its way and falls down their columns, past the eyes of everybody. The gate is drawn up while everybody waits for the next flood. After the last one it stays down. It hangs 49 m beyond the last place a runner can reach.
 
-As long as a runner has not stood at a high pump in this match, a hollow sign hangs over the nearest way up to it.
+As long as a runner has not stood at a high pump in this match, a hollow sign hangs over the nearest way up to it. In the sea the sign hangs over the ramp out of it, for everybody.
 
 The sky one sees is clear. The bake uses a whiter and brighter one (`bake` in `place.json`), so shade stays neutral and runners of both colours stand out in it.

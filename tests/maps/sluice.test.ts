@@ -18,7 +18,7 @@ import { dropAt, drowned, followGate, gate, type GateCue } from '../../maps/slui
 import { build } from '../../maps/sluice/layout.ts'
 import { deep, high, piston, redLine, water } from '../../maps/sluice/plan.ts'
 import { createMachineSound } from '../../maps/sluice/sound/index.ts'
-import { createGuide, ways } from '../../maps/sluice/ways.ts'
+import { createGuide, slips, ways } from '../../maps/sluice/ways.ts'
 import { Page } from '../client/page.ts'
 import { degrees, press, put } from '../sim/yard.ts'
 import { bareFloors } from './floors.ts'
@@ -611,6 +611,22 @@ describe('the sign for a way up', () => {
     for (const self of [facing(13, 0, north), facing(-13, 0, north)]) assert.equal(guide.next(self, dry)!.pump, 2)
     guide.next(at(south[0] + 2, high, south[2]), dry)
     assert.equal(guide.next(facing(13, 0, north), dry), null)
+  })
+
+  test('leads a swimmer out of the sea, also one who knows every pump', () => {
+    const guide = createGuide(level), { min, max } = level.water.find(w => w.id === 'tide/sea')!
+    for (const i of [1, 2]) { const [x, , z] = level.marks['pump/' + i].at; guide.next(at(x + 2, high, z), dry) }
+    for (const side of [0, 1]) {
+      const k = side ? 1 : -1, x = (min[0] + max[0]) / 2 * k, z = (min[2] + max[2]) / 2 * k
+      assert.deepEqual(guide.next(at(x, -4, z), dry), { pump: -1, way: slips[side] })
+      // Not for somebody on the quay, and not in a chamber, where one sees the steps.
+      assert.equal(guide.next(at(x, 0, 20 * k), dry), null)
+      assert.equal(guide.next(at(27 * k, -3, 0), dry), null)
+      // From its foot one gets out with forward and jump.
+      const world = begin(), { foot, top } = slips[side], r = put(world, 0, foot[0], -2.5, foot[1]), commands = [press({ yaw: degrees(side ? 270 : 90), forward: 1, buttons: Button.jump })]
+      for (let i = 0; i < 3 * TICK && r.y < -0.05; i++) world.step(commands)
+      assert.ok(r.y > -0.05 && Math.abs(r.x) <= Math.abs(top[0]), `side ${side} ends at ${[r.x, r.y, r.z].map(v => v.toFixed(1))}`)
+    }
   })
 
   test('points at the raft only while it reaches the balcony', () => {
