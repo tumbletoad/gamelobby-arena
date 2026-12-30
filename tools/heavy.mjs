@@ -34,7 +34,7 @@ const places = { heavy: ['arena-heavy', 'arena-heavy-2'], light: ['arena-light',
 const address = place => windows ? '\\\\.\\pipe\\' + place : { host: '127.0.0.1', port: 47116 + [...places.heavy, ...places.light].indexOf(place) }
 let started = 0
 const take = place => new Promise(done => {
-  const server = createServer(socket => { socket.on('error', () => {}); socket.write(what + (started ? ` for ${Math.floor((Date.now() - started) / 60_000)} minutes` : kind === 'quiet' ? ' (quiet, waiting)' : ' (waiting for memory)')) })
+  const server = createServer(socket => { socket.on('error', () => {}); socket.write(what + (started ? ` for ${Math.floor((Date.now() - started) / 60_000)} minutes` : kind === 'quiet' ? ' (quiet, waiting)' : `${card === 'draw' ? ' with the card' : ''} (waiting for memory)`)) })
   server.once('error', () => done(false)).listen(address(place), () => done(true))
 })
 /** Resolves when the holder of a place lets go. */
@@ -116,7 +116,8 @@ async function enter(lane, all) {
     await Promise.race([sleep(3000), ...[...open].map(holder)])
     for (const end of leaving) end()
     leaving = []
-    await sleep(50 + Math.random() * 200)
+    // Everybody hears of a free place at once. The first in line tries first.
+    await sleep(50 + Math.min(10, ahead()) * 300 + Math.random() * 100)
   }
 }
 await enter(kind === 'light' ? 'light' : 'heavy', kind === 'quiet')
@@ -134,6 +135,8 @@ for (const since = Date.now(); ;) {
   if (kind === 'light') for (const place of places.heavy) if (/for [0-2] minutes/.test(await ask(place))) need += 2
   // Short jobs would eat the memory that a long one waits for, so they let it go first for two minutes.
   if (kind === 'light' && Date.now() - since < 2 * 60_000) for (const place of places.heavy) if (/waiting for memory/.test(await ask(place))) need += 6.5
+  // The whole line for the card stands still behind the one who has it.
+  if (kind === 'light' && card !== 'draw' && Date.now() - since < 3 * 60_000) for (const place of places.light) if (!taken.has(place) && /with the card/.test(await ask(place))) need += 3
   const free = freemem() / 2 ** 30
   if (free >= need) break
   note(`Waiting for memory: ${free.toFixed(1)} GB free, ${need} needed`)
