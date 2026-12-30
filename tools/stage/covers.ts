@@ -118,6 +118,9 @@ async function begin(cover: Cover, cast: Cast) {
     teams: colors.map((_, i) => sim.teams ? seats[i]?.team ?? 0 : -1), settings: {}, random: createRandom(5), countdown: 0, active: colors.map(() => true),
   })
   Object.assign(world.rules.state, { ends: 1e9 }, cover.state)
+  // The machine stands where that state has it before anybody arrives, so it does not jump under their feet.
+  world.rules.machine(world.tick, world.space.machine)
+  world.space.turn()
   if (cover.bare) for (const item of world.items) item.wait = 1e6
   for (const r of world.runners) { r.alive = false; r.respawnLeft = 1e6; r.y = -500 }
 

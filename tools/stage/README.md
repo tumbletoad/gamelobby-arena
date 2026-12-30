@@ -74,9 +74,13 @@ node tools/stage/covers.mjs --sheet .audit/covers/tries.jpg .audit/covers/tries/
 - With `own` a recipe looks through the eyes of a runner, with hands, tool and muzzle flash. That is no cover, but it shows any tool at any place of a real map.
 - `light` changes sun, sky, haze or picture for one cover. The baked light holds sky and bounced light only and does not follow the sun, so look at the shaded sides when you turn it.
 - `lead` lets the machine of a map run before anybody stands on it. On Counterweight it has to be 0, because a round without anybody ends at once.
+- Show only what the rules can give. On Counterweight `begun`, `crew`, `from`, `to` and `left` put the decks into the middle of a move. `ember` and `tide` have to be the numbers of runners who live in the picture, or the rules begin another move.
+- On Heliostat the light is gold only while one runner stands in it. With two or more it is contested and turns cool, so whoever closes in has to stay outside its radius.
+- A leap needs the jump in it. Whoever starts in the air can press `jump` in the first 0.07 s. The leap is widest 0.13 s later, with one knee up and the other leg behind. It reads from the side only. From the front the same pose looks like hanging.
 - Whoever starts inside a wall dies before the picture. Runners with their life at the end stand in the output of a try.
 - The lobby fills boxes between 283x320 and 300x119, centres the picture and cuts off what does not fit. The middle half of the width and the middle 70% of the height are always there, so whole heads belong inside them.
-- Every map has a main colour and one large shape. At 64x44 the colour does most of the work. The game is dark green and red, Sluice teal and sand, Heliostat late gold with teal, Counterweight cold morning light with dark red iron and oak. The game has a runner in front of the gear window, so no cover of a map shows a whole ring large. The wheel of Counterweight is a thin arc over pale stone.
+- Every map has a main colour and one large shape. At 64x44 the colour does most of the work. The game is dark green and red, Sluice teal and sand, Heliostat late gold with teal, Counterweight pale concrete with iron red. The game has a runner in front of the dark gear window, so no cover of a map shows a whole ring. The wheel of Counterweight is cut by the edge and stands in the open sky.
+- Covers stand next to each other in the lobby, so their arrangements differ too. In the game's cover one runner stands large in front. On Sluice two leap at each other, on Heliostat two close in on one who holds the light, on Counterweight one leaps in from the left and one runs and fires up from the right.
 - An edge that is nearly white or nearly black fades into the card of one of the themes.
 - A new map needs one entry in `covers.json`, with `out` set to `maps/<id>/lobby.webp`.
 
