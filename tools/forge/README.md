@@ -133,6 +133,10 @@ The bake writes `world.glb` with light maps on the second UV set, `props.glb` wi
 
 `node tools/forge/dark.ts <map> [folder of a bake]` searches the finished light for black places that a runner can see from a walkable place. It takes up to a minute and needs neither Blender nor a browser. Slits and narrow feet are dark by themselves and do not count.
 
+`node tools/forge/cover.ts <map> [folder of a bake]` compares the picture with the collision by rays, in about ten seconds and without Blender or a browser. It names every solid that one sees through although it stops shots, shots that stop in the air, things that look solid but let shots pass, and places in a drop where a falling body gets into the drawn rock. Floors of `grating` are the usual case: they stop shots, so a floor in a fight needs closed plates. Surfaces show their front side only, so a floor of thin plates also needs an underside.
+
+`cover.json` says for every map which moving parts belong to which mover, and which faults it already has. The tool ends with an error only when something is new or clearly worse. After a repair, or when a new number is meant, `--known` writes the present ones down.
+
 ## Yard
 
 `yard/yard.py` builds a court of 20 x 20 m from the kit alone, bakes it and writes pictures. It is the test of the whole path.
