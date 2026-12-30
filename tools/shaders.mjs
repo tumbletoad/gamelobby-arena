@@ -1,4 +1,4 @@
-// Plays a match of the real game on a graphics device that draws nothing, checks every draw, and shows which shader texts are new. No card, no driver and no browser take part.
+// Plays a match of the real game on a graphics device that draws nothing, checks every draw, counts the draw calls of a picture, and shows which shader texts are new. No card, no driver and no browser take part.
 // node tools/shaders.mjs [folder] [--map heliostat | all] [--against HEAD] [--list] [--check]
 // `folder` holds a source tree with `src` and `maps`, for example a private copy. Without it this checkout is read.
 // --against takes the commit to compare with. --list names the new shaders. --check plants one error of each kind first and fails unless all are found.
@@ -45,6 +45,8 @@ function outside() {
       const now = run(tree, map, out)
       console.log(`${map}: ${now.problems.length || 'no'} problem${now.problems.length === 1 ? '' : 's'}. ${now.pipelines} pipelines, ${now.draws} draws and ${now.groups} groups checked in ${now.seconds} s. At most ${now.textures} textures in one shader.`)
       for (const [text, times] of now.problems.slice(0, 30)) { console.log(`  ! ${times} x ${text}`); process.exitCode = 1 }
+      const spread = list => { list.sort((a, b) => a - b); return `${list[list.length >> 1]}, at most ${list.at(-1)}` }
+      console.log(`  Draw calls of a picture: ${Object.entries(now.calls).map(([level, list]) => `${level} ${spread(list)}`).join('. ')}.`)
       if (now.late.length) console.log(`  built during play: ${now.late.join(', ')}`)
       if (!git('ls-tree', '--name-only', commit, `maps/${map}/map.json`)) { console.log(`  ${now.texts} shader texts. The map is not in ${commit}.`); continue }
       if (!existsSync(made) || readFileSync(made, 'utf8') !== tool) {
@@ -126,7 +128,7 @@ async function inside(out) {
   const say = console.log
   // The last line belongs to the answer.
   console.log = console.info = () => {}
-  await play(pack, { canvas, nav: JSON.parse(readFileSync(join(tree, 'maps', map, 'generated/nav.json'), 'utf8')), read, playing })
+  const calls = await play(pack, { canvas, nav: JSON.parse(readFileSync(join(tree, 'maps', map, 'generated/nav.json'), 'utf8')), read, playing })
   playing(false)
   rmSync(file)
 
@@ -142,7 +144,7 @@ async function inside(out) {
     writeFileSync(join(out, `${title(label)} ${stage} ${sign}.wgsl`), text)
   }
   say(JSON.stringify({
-    problems: [...log.problems], pipelines: log.pipelines.length, draws: log.draws, groups: log.groups, texts: signs.size, textures, late: [...late],
+    problems: [...log.problems], pipelines: log.pipelines.length, draws: log.draws, groups: log.groups, texts: signs.size, textures, late: [...late], calls,
     seconds: ((performance.now() - from) / 1000).toFixed(1),
   }))
   process.exit(0)

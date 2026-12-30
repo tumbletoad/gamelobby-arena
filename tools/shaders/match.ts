@@ -28,7 +28,8 @@ export interface Start {
 
 const FPS = 30, tick = () => new Promise(requestAnimationFrame)
 
-export async function play(pack: MapPackage, { canvas, nav, read, playing }: Start): Promise<void> {
+/** Answers with the draw calls of every picture at each level. */
+export async function play(pack: MapPackage, { canvas, nav, read, playing }: Start): Promise<Record<string, number[]>> {
   const { sim } = pack, preferences = { motion: true, fov: 103 } as Preferences
   const match = {
     id: 'shaders', hostId: 'p0', gameId: 'arena', mapId: sim.id, gameSettings: { bots: 8, botSkill: 'hard' }, mapSettings: {},
@@ -62,6 +63,7 @@ export async function play(pack: MapPackage, { canvas, nav, read, playing }: Sta
     },
   }
   const eyes = (engine.light as unknown as { places: { at: [number, number, number] }[] }).places ?? []
+  const calls: Record<string, number[]> = {}
   let drawn = 0
   const picture = async (show: boolean) => {
     now += 1000 / FPS
@@ -81,6 +83,7 @@ export async function play(pack: MapPackage, { canvas, nav, read, playing }: Sta
     // Every third picture looks from somewhere else on the map.
     const eye = eyes.length && ++drawn % 3 === 0 ? eyes[drawn / 3 % eyes.length]!.at : null
     engine.render(eye ? { ...view, x: eye[0], y: eye[1], z: eye[2], yaw: drawn } : view, 1 / FPS)
+    ;(calls[engine.stats.quality] ??= []).push(engine.stats.drawCalls)
   }
   /** Two pictures with everything in them that can ever be seen. */
   const everything = async () => {
@@ -107,4 +110,5 @@ export async function play(pack: MapPackage, { canvas, nav, read, playing }: Sta
   engine.resize(1280, 720, 1)
   engine.timing = engine.profile = false
   await act(0.5, true)
+  return calls
 }

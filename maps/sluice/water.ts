@@ -147,14 +147,17 @@ export function createWater({ THREE, TSL, engine, level }: Pick<ViewKit, 'THREE'
           color.assign(water(through, cover).mul(edge))
         })
       }).Else(() => {
-        // From below: a bright window overhead, and at a flat angle the green of the water itself.
+        // From below: a bright window overhead, and at a flat angle the green of the water itself. It closes with the distance of what stands behind it,
+        // so two who swim in one basin see each other whole. The bend ends where a body goes through the surface, and stays smaller than a head.
         const n = vec3(slope.x, -1, slope.y).normalize().toConst()
         const closed = n.dot(view).smoothstep(0.62, 0.22).toConst()
         const lit = falling(positionWorld.add(vec3(0, 0.3, 0)), float(0.5)).toConst()
         const sheen = vec3(...body).mul(2.1).mul(lit).mul(small[1].height.mul(0.5).add(0.75))
-        const moved = screenUV.add(bend.mul(vec2(-1, 1)).mul(0.5).div(own.max(1)))
-        cover.assign(frame.clear.greaterThan(0.5).select(float(1), closed.mul(0.92).max(0.12)))
-        color.assign(mix(frame.through(moved).mul(vec3(0.82, 0.95, 0.93)), sheen, frame.clear.greaterThan(0.5).select(closed.mul(0.92), cover)))
+        const moved = screenUV.add(bend.clamp(-0.12, 0.12).mul(vec2(-1, 1)).mul(solid.sub(own).div(solid.max(0.1)).clamp(0, 1)).mul(0.1).div(own.max(1))).toConst()
+        const there = frame.distance(moved).toConst(), clear = frame.clear.greaterThan(0.5).toConst(), fits = clear.and(there.greaterThan(own.add(0.02))).toConst()
+        const reach = fits.select(there, solid).mul(far).div(own).toConst(), hides = closed.mul(0.92).mul(mix(float(0.34), float(1), reach.smoothstep(16, 36))).toConst()
+        cover.assign(clear.select(float(1), hides.max(0.12)))
+        color.assign(mix(frame.through(fits.select(moved, screenUV)).mul(vec3(0.82, 0.95, 0.93)), sheen, clear.select(hides, cover)))
       })
       return vec4(color, cover)
     })()
