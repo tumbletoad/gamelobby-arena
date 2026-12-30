@@ -39,7 +39,7 @@ export interface Machine {
 export interface Target { id: number; x: number; y: number; z: number; radius: number }
 
 /** A place that matters now. A higher value matters more. Bots go there, and in a free for all runners return nearer to the best ones. */
-export interface Goal { x: number; y: number; z: number; radius: number; value: number; act: 'hold' | 'ram' | 'reach'; /** Bots leave fights and items for it, for example when water rises. */ urgent?: boolean }
+export interface Goal { x: number; y: number; z: number; radius: number; value: number; /** `reach` is a place to be before it counts. When a map has nothing else, bots take tools first and at most one of them goes early. */ act: 'hold' | 'ram' | 'reach'; /** Bots leave fights and items for it, for example when water rises. */ urgent?: boolean }
 
 export interface Outcome { /** Slot number, team number, or null for a draw. */ winner: number | null }
 

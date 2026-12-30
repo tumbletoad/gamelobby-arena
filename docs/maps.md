@@ -90,7 +90,7 @@ A part that presses a runner into a wall or the floor ends that life. Show such 
 
 Bots try every walk, fall and jump with the real movement and remember what works. They need two things from you.
 
-- `goals()` returns places with a value. Bots compare the goals with each other, so a goal of 16 matters twice as much as one of 8, and one that is 9 s away counts half. The act is `hold` to stand there, `ram` to work a target and `reach` to come near.
+- `goals()` returns places with a value. Bots compare the goals with each other, so a goal of 16 matters twice as much as one of 8, and one that is 9 s away counts half. The act is `hold` to stand there, `ram` to work a target and `reach` to be there before it counts. When every goal is `reach`, bots get ready first and at most one goes early.
 - `scenes` lists up to eight states of the machine, such as a lift below, half way and at the top. Bots learn their ways in each one. On a team map, every state needs its mirror image in the list, or one side gets the better bots.
 
 ## What good numbers are
