@@ -226,8 +226,10 @@ function side(b: LevelBuilder, team: Team) {
 
   // ---------------------------------------------------------------- spawns, things and names
   const face = team === 0 ? 270 : 90
-  const spawn = (u: number, y: number, s: number, turn = 0) => b.spawn(at(u, y, s), (face + turn) % 360, team)
-  // Everybody starts on the axis of a way out. Holding forward leads somewhere. No place in the half of the enemy looks at a start.
+  const spawn = (u: number, y: number, s: number, turn = 0, opening = false) => b.spawn(at(u, y, s), (face + turn) % 360, team, opening)
+  // A flood begins before the own lock house, in a wedge that looks over the chamber at the hall. Whoever stands farther back looks past the others.
+  for (const k of [-1, 1]) for (const [u, s] of [[37.2, 8.4], [37.8, 6.8], [38.4, 5.2], [39, 3.6]]) spawn(u, 0, k * s, k * 30, true)
+  // Everybody returns on the axis of a way out. Holding forward leads somewhere. No place in the half of the enemy looks at these.
   // Only the one beside the stair looks past it to the pumps, or it would begin before a bare wall.
   const [left, right] = [90, 270]
   spawn(42, 0, -1, left); spawn(42, 0, 1, right); spawn(44.7, 0, -13, right + 36); spawn(38.4, 0, -18.1, 8)

@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { LevelBuilder } from '../../src/map/build.ts'
 import type { MapSim, Point } from '../../src/map/contract.ts'
+import { createRandom } from '../../src/sim/random.ts'
+import { World } from '../../src/sim/world.ts'
 import { plainRules, press, put, start } from './yard.ts'
 
 /** A floor with starts that a screen hides from the middle, each `x` metres to the side. */
@@ -46,4 +48,42 @@ test('in a free for all one returns nearer to what the round is about, with team
   assert.ok(share(deal(field(0, starts, [-10, 0, 0])), -34) > 0.9)
   const team = deal(field(2, starts, [-10, 0, 0]))
   assert.ok(share(team, 60) > 0.25, team.join(' '))
+})
+
+test('a marked place serves only the opening, and a side that has one opens nowhere else', () => {
+  const b = new LevelBuilder(), plain: Point[] = [[-40, 0, 0], [-40, 0, 9], [40, 0, 0], [40, 0, 9]]
+  b.box([-80, -1, -80], [80, 0, 80])
+  b.mover('lift', () => b.box([-2, -0.25, -2], [2, 0, 2]))
+  b.water('pool', [70, -1, 70], [71, 1, 71])
+  for (const at of plain) b.spawn(at, 0, at[0] < 0 ? 0 : 1)
+  b.spawn([-20, 0, 0], 0, 0, true); b.spawn([-20, 0, 9], 0, 0, true)
+  const world = start([0, 0, 1], { id: 'field', teams: 2, level: b.finish(-30), rules: plainRules }), all = () => world.runners.map(r => Math.round(r.x))
+  for (let i = 0; i < 20; i++) {
+    world.restart(5)
+    // The second side has no marked place, so all of its places serve both.
+    assert.deepEqual(all(), [-20, -20, 40])
+    assert.notEqual(world.runners[0].z, world.runners[1].z)
+    for (let k = 0; k < 10; k++) world.step([])
+    for (const r of world.runners) { r.alive = false; world.spawn(r) }
+    assert.deepEqual(all(), [-40, -40, 40])
+  }
+})
+
+test('a map without a marked place deals its starts exactly as before there were marks', () => {
+  // Written down with the core of 30 December 2026. The number at the end shows that chance was asked equally often.
+  const places: Point[] = [[-40, 0, 0], [-40, 0, 9], [-30, 0, -20], [40, 0, 0], [40, 0, 9], [30, 0, -20]], before = {
+    alone: '425 145 045 123 405 421 032 145 405 412 035 142 0.417255',
+    teams: '4251 3041 3042 5142 5132 4031 2405 1305 4150 3251 1523 0425 0.135668',
+  }
+  for (const [name, teams] of [['alone', 0], ['teams', 2]] as const) {
+    const random = createRandom(11), world = new World(field(teams, places), { teams: teams ? [0, 1, 0, 1] : [-1, -1, -1], settings: {}, random, countdown: 0 }), found: string[] = []
+    const look = () => found.push(world.runners.map(r => places.findIndex(p => Math.hypot(p[0] - r.x, p[2] - r.z) < 0.1)).join(''))
+    for (let i = 0; i < 6; i++) {
+      world.restart(5); look()
+      for (let k = 0; k < 10; k++) world.step([])
+      for (const r of world.runners) { r.alive = false; world.spawn(r) }
+      look()
+    }
+    assert.equal(found.join(' ') + ' ' + random().toFixed(6), before[name])
+  }
 })

@@ -75,7 +75,7 @@ test('both teams get the same map after half a turn', () => {
   same(ember.solids.map(s => print(s.planes, s.blocks, s.surface, false)), tide.solids.map(s => print(s.planes, s.blocks, s.surface, true)), 'stairs')
   const place = ([x, y, z]: Point, k: number) => [x * k + 0, y, z * k + 0].join()
   same(level.items.map(i => i.kind + place(i.at, 1)), level.items.map(i => i.kind + place(i.at, -1)), 'items')
-  same(level.spawns.map(s => s.team + place(s.at, 1) + s.yaw % 360), level.spawns.map(s => 1 - s.team + place(s.at, -1) + (s.yaw + 180) % 360), 'spawns')
+  same(level.spawns.map(s => s.team + place(s.at, 1) + s.yaw % 360 + !!s.opening), level.spawns.map(s => 1 - s.team + place(s.at, -1) + (s.yaw + 180) % 360 + !!s.opening), 'spawns')
   same(Object.values(level.marks).map(m => place(m.at, 1)), Object.values(level.marks).map(m => place(m.at, -1)), 'marks')
   const pools = (k: number) => level.water.map(w => [Math.min(w.min[0] * k, w.max[0] * k), Math.min(w.min[2] * k, w.max[2] * k), w.min[1], w.max[1]].map(v => v + 0).join())
   same(pools(1), pools(-1), 'water')
@@ -526,7 +526,29 @@ test('every spawn looks at a way out, and holding forward leads somewhere', () =
   }
 })
 
-test('nobody in the half of the enemy sees any part of a runner at a start, whatever the water does', () => {
+test('a flood begins before the own lock house, with the hall in view and nobody close by in the picture', () => {
+  for (const team of [0, 1]) for (const parts of [[0], [0, 1], [team, team, team, team, team, team, team, team]]) {
+    const world = begin({}, parts), hit = createTrace()
+    world.restart(480)
+    for (const a of world.runners) {
+      const spot = level.spawns.find(s => s.team === a.team && Math.hypot(s.at[0] - a.x, s.at[2] - a.z) < 0.1)
+      assert.ok(spot?.opening, `slot ${a.slot} begins at ${a.x} ${a.z}`)
+      const yaw = spot.yaw / 180 * Math.PI, ahead = (x: number, z: number) => [-Math.sin(yaw) * (x - a.x) - Math.cos(yaw) * (z - a.z), Math.cos(yaw) * (x - a.x) - Math.sin(yaw) * (z - a.z)]
+      // The round window in the gable, over the pumps.
+      const eye = a.y + eyeHeight(a), gable = 15.2 * Math.sign(a.x), [far, aside] = ahead(gable, 0)
+      assert.ok(far > 0 && Math.abs(Math.atan2(aside, far)) < 0.7, 'the gable is in the picture')
+      world.space.ray(hit, a.x, eye, a.z, gable, 15, 0, Blocks.sight)
+      assert.equal(hit.t, 1, `the gable from ${spot.at}`)
+      // Half the picture is 51.5 degrees wide. A shoulder with a weapon reaches 0.75 m.
+      for (const b of world.runners) if (b !== a) {
+        const [z, x] = ahead(b.x, b.z), away = Math.hypot(x, z)
+        assert.ok(away > 1.7 && (away > 8 || Math.abs(Math.atan2(x, z)) - Math.asin(0.75 / away) > 0.9), `${[b.x, b.z]} stands in the picture of ${spot.at}`)
+      }
+    }
+  }
+})
+
+test('nobody in the half of the enemy sees any part of a runner who returns, whatever the water does', () => {
   // The other half follows from the half turn. Eyes stand on every floor of Ember, swim, and look from the top of a jump.
   const hit = createTrace(), someone = createRunner(0, 0), grid = 0.6
   const parts = [0.15, 0.9, 1.7].flatMap(y => [[0, 0], [body.half, 0], [-body.half, 0], [0, body.half], [0, -body.half]].map(([x, z]) => [x, y, z]))
@@ -540,7 +562,7 @@ test('nobody in the half of the enemy sees any part of a runner at a start, what
       top = floor - 0.5
     }
     assert.ok(eyes.length > 5000, 'eyes: ' + eyes.length)
-    for (const { at, team } of level.spawns) if (team === 1) for (const [px, py, pz] of parts) for (const [x, y, z] of eyes) {
+    for (const { at, team, opening } of level.spawns) if (team === 1 && !opening) for (const [px, py, pz] of parts) for (const [x, y, z] of eyes) {
       space.ray(hit, x, y, z, at[0] + px, at[1] + py, at[2] + pz, Blocks.sight)
       if (hit.t >= 1) assert.fail(`from ${x.toFixed(1)} ${y.toFixed(1)} ${z.toFixed(1)} one sees the start at ${at}`)
     }

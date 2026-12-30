@@ -113,7 +113,7 @@ export class LevelBuilder {
   }
 
   water(id: string, min: Point, max: Point): void { this.pools.push({ id, min, max }) }
-  spawn(at: Point, yaw: number, team = -1): void { this.spawnList.push({ at, yaw, team }) }
+  spawn(at: Point, yaw: number, team = -1, opening = false): void { this.spawnList.push({ at, yaw, team, ...(opening && { opening }) }) }
   item(kind: ItemKind, at: Point): void { this.itemList.push({ kind, at }) }
   mark(name: string, at: Point, more: { size?: Point; yaw?: number } = {}): void { this.markList[name] = { at, ...more } }
 

@@ -22,7 +22,7 @@ A tidal lock on a cold coast. Each team has a chamber at its end. The pump hall 
 |---|---|---|
 | Low | The culvert is a dry, covered run between the chamber floor and the middle of the hall | The floating stair ends far below the balcony. The way up is inside the hall or through the lock house |
 | Equal | The culvert is waist deep and slow, unless you slide in. From the stair a jump and a kick off the edge reach the balcony | |
-| High | The floating stair carries a runner from the quay onto the balcony with one jump. 3.1 s from a start instead of 4.0 | The culvert is under water. Swimming it is slow and out of sight |
+| High | The floating stair carries a runner from the quay onto the balcony with one jump. 3.1 s from a place of return instead of 4.0 | The culvert is under water. Swimming it is slow and out of sight |
 
 The losing side gets the fast high route. That is the comeback, together with a fresh start after each flood. No rule helps anybody.
 
@@ -39,7 +39,7 @@ The losing side gets the fast high route. That is the comeback, together with a 
 | Apron, back quay | The dry edge around the chamber |
 | Breakwater, sea quay, sea stair | Outside, in the wind, past the beacon and up the outer wall to the Plumbline and the far pump |
 | Duct, machine gallery | Two long rooms on the other side, one over the other, joined by a hatch |
-| Lock house | The base. Eight starts on two floors and the quay, each on the axis of a way out and out of sight of the other half |
+| Lock house | The base. A flood begins in a wedge of eight on the quay before it, with the chamber, the stair and the hall in view. Whoever returns does so at one of eight places on two floors and the quay, each on the axis of a way out and out of sight of the other half |
 
 ## Tricks
 
@@ -65,7 +65,9 @@ Bots played 100 whole matches with six runners, half of them with swapped seats:
 
 The side behind has fewer floods, or the wetter chamber when those are equal.
 
-Seconds from the starts of a team, fastest and mean, by its own water:
+A flood begins closer to the pumps than a return does. Bots turn the first one after 5.0 s, and it decides nothing: over 200 matches its side won 49% of the floods.
+
+Seconds from the places where a team returns, fastest and mean, by its own water:
 
 | To | Low | Equal | High |
 |---|---|---|---|

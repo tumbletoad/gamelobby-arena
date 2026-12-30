@@ -20,8 +20,8 @@ export interface Level {
 }
 export type Point = [number, number, number]
 export interface Mark { at: Point; size?: Point; yaw?: number }
-/** `yaw` in degrees. `team` is -1 for anybody. */
-export interface Spawn { at: Point; yaw: number; team: number }
+/** `yaw` in degrees. `team` is -1 for anybody. A side that has places with `opening` begins every round there and returns to its others. */
+export interface Spawn { at: Point; yaw: number; team: number; opening?: true }
 export interface ItemSpot { kind: ItemKind; at: Point }
 export type ItemKind = 'breaker' | 'arc' | 'piledriver' | 'plumbline' | 'health' | 'health-large' | 'plate' | 'charges'
 

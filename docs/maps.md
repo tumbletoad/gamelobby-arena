@@ -59,7 +59,7 @@ What makes a shape good:
 - Big simple volumes and large closed walls. Each place has a name of one word that people would shout.
 - Stairs are ramps in the collision. Nothing sticks out by a few centimetres. What looks usable is usable.
 - Items lie where two routes cross. The strongest tool lies in the open.
-- Give one and a half to two times as many starts as runners. Each looks 12 m or more along a way out, with something to recognise in view. The core never opens with two enemies in each other's view, if there are enough hidden starts. Whoever returns starts out of sight, at best 32 m from the nearest enemy, and in a free for all nearer to the best place of `goals()`.
+- Give one and a half to two times as many starts as runners. Each looks 12 m or more along a way out, with something to recognise in view. The core never opens with two enemies in each other's view, if there are enough hidden starts. Whoever returns starts out of sight, at best 32 m from the nearest enemy, and in a free for all nearer to the best place of `goals()`. A start that ends in `true`, as in `b.spawn([20, 0, 15], 90, 1, true)`, serves only the opening of a round and the others only returns, so the first picture can show what the map is about.
 - Everybody can see the machine from most of the map, and knows within ten seconds what it wants from them.
 
 ## The rules

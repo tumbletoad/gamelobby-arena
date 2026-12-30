@@ -207,15 +207,17 @@ export class World implements Outside {
 
   /**
    * Out of sight of every enemy, and not the place used a moment ago. At the opening no part of an enemy may be in view, and farther is better.
+   * Places marked for the opening serve nothing else, and a side that has them opens nowhere else.
    * Whoever returns needs no more than `far` metres to the nearest enemy, and in a free for all starts nearer to what the round is about.
    */
   private chooseSpawn(r: Runner): Spawn {
     const { spawns } = this.map.level, { far, near } = returns, opening = this.tick <= this.liveFrom
     const goals = opening || r.team !== -1 ? [] : this.rules.goals(this, r), top = Math.max(...goals.map(g => g.value))
     const away = (a: Goal | Runner, [x, y, z]: Point) => Math.sqrt((a.x - x) * (a.x - x) + (a.y - y) * (a.y - y) + (a.z - z) * (a.z - z))
+    const own = (spot: Spawn) => spot.team === -1 || spot.team === r.team, marked = spawns.some(spot => spot.opening && own(spot))
     let best = -Infinity, choice = spawns[0], index = 0
     spawns.forEach((spot, i) => {
-      if (spot.team !== -1 && spot.team !== r.team) return
+      if (!own(spot) || (marked && opening !== !!spot.opening)) return
       const [x, y, z] = spot.at
       let least = 45, seen = 0, blocked = false
       for (const other of this.runners) {
