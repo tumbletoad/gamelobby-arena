@@ -160,7 +160,7 @@ export const style = `
 .hud .net { left: 1.6em; top: 1.3em; opacity: .85; font-size: .92em; white-space: pre }
 .hud .trouble { left: 50%; top: max(34%, 13.4em); transform: translateX(-50%); padding: .3em .8em; background: rgba(150,30,14,.72) }
 .hud .table { left: 0; right: 0; top: 50%; width: fit-content; min-width: min(44em, 100% - 4.8em); max-width: calc(100% - 4.8em); margin: 0 auto; transform: translateY(-52%); background: rgba(13,17,19,.88); padding: 1.1em 1.4em 1.3em; text-shadow: none }
-.hud .table h2 { margin: 0 0 .7em; font-size: 1.8em; font-weight: 600; display: flex; justify-content: space-between; gap: 1em }
+.hud .table h2 { margin: 0 0 .7em; font-size: 1.8em; font-weight: 600; display: flex; justify-content: space-between; gap: 1em; overflow-wrap: anywhere }
 .hud .table h2 span + span { flex: none }
 .hud .table .earns { margin: -.9em 0 .9em; font-size: .92em; opacity: .6; white-space: nowrap }
 .hud .table table { border-collapse: collapse; width: 100% }
