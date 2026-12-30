@@ -76,7 +76,8 @@ async function takeCard() {
   await sleep(300)
   while (earlier()) { note('Waiting for the card: others came first'); await sleep(1000) }
 }
-if (card) await takeCard()
+// A job inside another one that has the card would wait for itself.
+if (card && !process.env.ARENA_CARD) await takeCard()
 
 /** Takes one place of a lane, or all of them. Everybody who waits keeps a file fresh. Its name is the time of arrival, and an old file belongs to a process that is gone. */
 async function enter(lane, all) {
@@ -136,7 +137,7 @@ const start = join(starts, `${Date.now()}-${process.pid}`)
 writeFileSync(start, '')
 process.once('exit', () => rmSync(start, { force: true }))
 setPriority(constants.priority.PRIORITY_BELOW_NORMAL)
-const child = spawn(command, args, { stdio: 'inherit', windowsHide: true })
+const child = spawn(command, args, { stdio: 'inherit', windowsHide: true, env: { ...process.env, ...card && { ARENA_CARD: card } } })
 child.on('error', error => { console.error(error.message); process.exit(1) })
 function stop() {
   if (child.exitCode !== null) return
