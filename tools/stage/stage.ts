@@ -103,6 +103,7 @@ async function shoot(shot: Shot, { type = 'image/png', time, dt = 1 / 60, frames
 /** Draws one view for a while, so the card runs at full clock, and returns milliseconds. */
 async function measure(shot: Shot, seconds: number) {
   const view = viewOf(shot), gpu: number[] = [], cpu: number[] = []
+  engine.timing = true
   const start = performance.now(), end = start + seconds * 1000
   for (let time = 0; performance.now() < end; time += 1 / 120) {
     // The last third times every part apart.

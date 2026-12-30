@@ -1,9 +1,10 @@
 // The renderer of the game. It draws one world and the tool in the player's hands, on WebGPU or WebGL 2.
 import { Color, ColorManagement, GPUTimer, Group, LOD, NoToneMapping, PerspectiveCamera, WebGPURenderer, type Object3D, type Scene } from 'three/webgpu'
 import { context } from 'three/tsl'
-import { rehearse } from './ahead.ts'
+import { apart, forgetful, rehearse } from './ahead.ts'
 import { awake } from './awake.ts'
 import { Assets, type Load } from './assets.ts'
+import { shareBuffers } from './buffers.ts'
 import type { Contacts } from './frame/contacts.ts'
 import { Frame } from './frame/frame.ts'
 import { FAR, NEAR, type Lens } from './frame/lens.ts'
@@ -110,6 +111,8 @@ export interface Engine {
   render(view: View | (() => View), dt: number): void
   /** Resolves when the new level is on the screen. The picture stands still for the moment that new shadows and reflections take. */
   setQuality(quality: Quality): Promise<void>
+  /** Asks the card how long a frame takes, for `stats.gpu`. Always done on WebGPU. WebGL 2 needs a query for it that some drivers handle badly. */
+  timing: boolean
   /** Measures every part of the frame apart, for development. */
   profile: boolean
   /** Set to false while somebody fights. Quality `auto` changes only in calm moments. */
@@ -130,6 +133,7 @@ class Renderer implements Engine {
   readonly still = new Group()
   readonly first = new Group()
   firstFov = 68 * Math.PI / 180
+  timing = false
   profile = false
   calm = true
   readonly assets: Assets
@@ -155,6 +159,10 @@ class Renderer implements Engine {
   ready = false
   /** Jobs that hide parts of the scene or wait for the card. One runs at a time, and no frame of play is drawn meanwhile. */
   private jobs = 0
+  /** A job works beside the pictures of play, which go on. */
+  private beside = false
+  /** The canvas takes this size right before the next frame of play, because that empties it. */
+  private sheet: { width: number; height: number } | null = null
   private job: Promise<unknown> = Promise.resolve()
   private measuring = false
   /** Counts the devices that were lost, so jobs of an old one end quietly. */
@@ -164,8 +172,6 @@ class Renderer implements Engine {
   private lose: (reason: Error) => void = () => {}
   /** Done when the picture is back after a loss. */
   private back: Promise<void> = Promise.resolve()
-  /** Puts back what a job has changed in the scene for a moment. */
-  private undo: () => void = () => {}
   /** When they were lost. */
   private readonly losses: number[] = []
   /** No device will come any more. */
@@ -206,7 +212,7 @@ class Renderer implements Engine {
     ColorManagement.enabled = true
     const { gone } = this
     const renderer = this.renderer = new WebGPURenderer({
-      canvas: this.canvas, forceWebGL: this.options.backend === 'webgl2', reversedDepthBuffer: true, alpha: false, antialias: false, powerPreference: 'high-performance'
+      canvas: this.canvas, forceWebGL: this.options.backend === 'webgl2', reversedDepthBuffer: true, alpha: false, depth: false, antialias: false, powerPreference: 'high-performance'
     } as any)
     await Promise.race([timed('device', renderer.init()), gone])
     // The output pass writes finished colours, so three.js must not convert them again.
@@ -220,6 +226,9 @@ class Renderer implements Engine {
     const read = renderer.readRenderTargetPixelsAsync.bind(renderer)
     renderer.readRenderTargetPixelsAsync = (...what) => Promise.race([read(...what), gone])
     this.timer = new GPUTimer(renderer)
+    apart(renderer)
+    forgetful(renderer)
+    shareBuffers(renderer)
     this.stats.backend = 'isWebGPUBackend' in renderer.backend ? 'webgpu' : 'webgl2'
     if (this.options.backend === 'webgpu' && this.stats.backend !== 'webgpu') throw new Error('WebGPU is not available')
     if (this.stats.backend === 'webgl2') {
@@ -256,18 +265,36 @@ class Renderer implements Engine {
       if (quality === this.asked || this.over) return
       this.asked = quality
       this.careful = false
+      const { simple } = qualityLevels[this.plan(quality).level]
+      if (this.ready && simple !== this.settings.simple) await timed('shaders beside the picture', this.ahead(simple))
       await this.choose(quality)
     })
+  }
+  private plan(quality: Quality): { level: QualityLevel; scale: number } {
+    if (quality !== 'auto') return { level: quality, scale: qualityLevels[quality].scale }
+    const { width, height, ratio } = this.size, { level, scale } = guess(this.card ??= cardOf(this.renderer), width * height * ratio * ratio)
+    note('card ' + this.card)
+    return this.careful ? { level: 'low', scale: level === 'low' ? scale : qualityLevels.low.scale } : { level, scale }
   }
   private choose(quality: Quality): Promise<void> {
     this.quality = quality
     this.judge = quality === 'auto' ? new Judge() : null
-    if (quality !== 'auto') return this.use(quality)
-    const { width, height, ratio } = this.size, { level, scale } = guess(this.card ??= cardOf(this.renderer), width * height * ratio * ratio)
-    note('card ' + this.card)
-    return this.careful && level !== 'low' ? this.use('low') : this.use(level, scale)
+    const { level, scale } = this.plan(quality)
+    return this.use(level, scale)
   }
-  private async use(level: QualityLevel, scale = qualityLevels[level].scale): Promise<void> {
+  /** Makes the shaders of the simple way, or of the full one, while the picture goes on with the other. */
+  private async ahead(simple: boolean): Promise<void> {
+    const { renderer, gone, lost } = this
+    const take = (simple: boolean) => { renderer.contextNode = shadersOf(simple); this.contacts.simple = simple }
+    let pipelines: Promise<void>
+    try {
+      take(simple)
+      pipelines = this.rehearse(qualityLevels[simple ? 'low' : 'ultra'], () => {}, true)
+    } finally { take(!simple) }
+    this.beside = true
+    try { await Promise.race([pipelines, gone]) } finally { if (lost === this.lost) this.beside = false }
+  }
+  private async use(level: QualityLevel, scale: number): Promise<void> {
     note(`quality ${level}, scale ${scale}`)
     this.stats.quality = level
     const { simple } = this.settings
@@ -306,8 +333,7 @@ class Renderer implements Engine {
     this.stats.height = Math.max(1, Math.round(full.height * this.scale))
     // The simple way leaves the enlarging to the browser, which puts the picture on the screen anyway.
     const { width: across, height: down } = this.settings.simple ? this.stats : full, shown = { width: across, height: down }
-    this.renderer.setPixelRatio(1)
-    this.renderer.setSize(shown.width, shown.height, false)
+    this.sheet = shown
     this.graph.resize(this.renderer, this.stats, shown, this.settings.simple)
     steady.renew()
   }
@@ -322,7 +348,35 @@ class Renderer implements Engine {
     this.still.traverse(object => { object.updateMatrix(); object.matrixAutoUpdate = false; steady.add(object) })
     this.scene.updateMatrixWorld(true)
     graph.look(this.still)
-    // Hidden things and versions for far away need their pipelines and buffers too, or the first shot would wait for them.
+    this.aim(this.view ?? somewhere(this.light.standpoints[0]))
+    await timed('pipelines', Promise.race([this.rehearse(this.settings, done => progress(0.8 * done)), gone]))
+    // One real frame with everything in it uploads what is still missing. Nobody sees it.
+    this.revealed(() => {
+      this.light.flashes.update(0, this.camera.position)
+      this.light.shadow.draw(renderer, this.scene, this.still, 'moving')
+      graph.draw(renderer, this.settings, 0, this.sharpen, false)
+    })
+    graph.forget()
+    await timed('whole picture', this.drained())
+    note(`${renderer.info.memory.programs} programs`)
+    progress(0.9)
+    await timed('light', this.prepare())
+    this.assets.rest()
+    this.ready = true
+    progress(1)
+  }
+  private rehearse(settings: QualitySettings, progress: (done: number) => void, beside = false): Promise<void> {
+    const { renderer } = this
+    return this.revealed(() => rehearse(renderer, () => {
+      this.light.rehearse(renderer, this.scene, this.still)
+      this.graph.rehearse(renderer, settings)
+    }, progress, beside))
+  }
+  /**
+   * Does something while everything is shown. Hidden things and versions for far away need their pipelines and buffers too, or the first shot would wait for them.
+   * That ends before anything is waited for, because the game goes on hiding and showing things meanwhile.
+   */
+  private revealed<T>(work: () => T): T {
     const changed: { object: Object3D; visible: boolean; culled: boolean }[] = [], switching: LOD[] = []
     for (const root of [this.scene, this.first, this.marks, this.late]) root.traverse(object => {
       changed.push({ object, visible: object.visible, culled: object.frustumCulled })
@@ -330,39 +384,16 @@ class Renderer implements Engine {
       object.frustumCulled = false
       if (object instanceof LOD && object.autoUpdate) { object.autoUpdate = false; switching.push(object) }
     })
-    this.undo = () => {
+    try { return work() } finally {
       for (const { object, visible, culled } of changed) { object.visible = visible; object.frustumCulled = culled }
       for (const object of switching) object.autoUpdate = true
-      this.undo = () => {}
     }
-    const view = this.view ?? somewhere(this.light.standpoints[0]), { undo } = this
-    try {
-      this.aim(view)
-      const pipelines = rehearse(renderer, () => {
-        this.light.rehearse(renderer, this.scene, this.still)
-        graph.rehearse(renderer, this.settings)
-      }, done => progress(0.8 * done))
-      await timed('pipelines', Promise.race([pipelines, gone]))
-      // One real frame with everything in it uploads what is still missing.
-      this.light.flashes.update(0, this.camera.position)
-      this.light.shadow.draw(renderer, this.scene, this.still, 'moving')
-      graph.draw(renderer, this.settings, 0, this.sharpen)
-      await timed('whole picture', this.drained())
-    } finally {
-      if (undo === this.undo) undo()
-      graph.forget()
-    }
-    note(`${renderer.info.memory.programs} programs`)
-    progress(0.9)
-    await timed('light', this.prepare())
-    this.ready = true
-    progress(1)
   }
   private view: View | null = null
 
   render(from: View | (() => View), dt: number): void {
-    if (this.over || !this.ready || this.jobs) return
-    const advice = this.calm && this.judge?.advise(this.stats.quality, this.scale)
+    if (this.over || !this.ready || this.jobs && !this.beside) return
+    const advice = !this.jobs && this.calm && this.judge?.advise(this.stats.quality, this.scale)
     if (advice) void this.alone(() => this.use(advice.level, advice.scale))
     else try { this.draw(from, dt) } catch (error) {
       // WebGL answers with nothing between the loss of the device and the word of it.
@@ -371,9 +402,12 @@ class Renderer implements Engine {
   }
   private draw(from: View | (() => View), dt: number): void {
     this.fit()
-    const start = performance.now(), { renderer, light, scene, stats } = this
-    const timed = !this.measuring && !this.profile
-    if (timed) { this.measuring = true; this.timer.begin() }
+    const start = performance.now(), { renderer, light, scene, stats, sheet } = this
+    if (sheet) { renderer.setPixelRatio(1); renderer.setSize(sheet.width, sheet.height, false); this.sheet = null }
+    // Without `timing` WebGL 2 only shows how long it takes until the card is done.
+    const { gl } = renderer.backend as unknown as { gl?: WebGL2RenderingContext }, waits = gl && !this.timing
+    const timed = !this.measuring && !this.profile && (!waits || this.judge !== null && motion.frame % 4 === 0)
+    if (timed) { this.measuring = true; if (!waits) this.timer.begin() }
     renderer.info.reset()
     // Work that does not depend on the view comes first, so the view is as fresh as possible.
     this.graph.measure = this.profile ? this.part : (_, draw) => draw()
@@ -388,11 +422,14 @@ class Renderer implements Engine {
 
     stats.drawCalls = renderer.info.render.drawCalls
     stats.triangles = renderer.info.render.triangles
-    if (timed) void this.timer.end().then(result => {
+    if (timed) void (waits ? finished(gl).then(wait => {
+      // A card that is more than a picture behind limits the game. How busy it is otherwise stays unknown, so `auto` never goes up from here.
+      return wait === null ? null : { delta: wait > dt * 1500 ? dt * 1000 : 5 }
+    }) : this.timer.end()).then(result => {
       this.measuring = false
       // Without a timer only the pace of the pictures tells that the card is too slow.
       this.judge?.add(result ? result.delta : dt > 0.019 ? dt * 1000 : 5, dt * 1000)
-      if (result) stats.gpu = stats.gpu === null ? result.delta : stats.gpu + (result.delta - stats.gpu) * 0.1
+      if (result && !waits) stats.gpu = stats.gpu === null ? result.delta : stats.gpu + (result.delta - stats.gpu) * 0.1
     })
     stats.cpu += (performance.now() - start - stats.cpu) * 0.1
   }
@@ -455,11 +492,13 @@ class Renderer implements Engine {
     // Whatever still works with the lost device ends the next time it waits.
     const { gone, lose } = this
     Object.assign(this.renderer, { onDeviceLost() {}, render() {}, compileAsync: () => gone })
-    this.undo()
     this.light.show()
     this.jobs = 0
+    this.beside = false
     this.job = Promise.resolve()
     this.watch()
+    // The browser shows a lost WebGL canvas as a white page with a broken picture. WebGPU keeps the last picture.
+    if (this.stats.backend === 'webgl2') this.canvas.style.filter = 'brightness(.06)'
     const often = this.losses.filter(at => now - at < 120_000).length > TRIES
     this.careful = true
     this.back = this.alone(async () => {
@@ -467,6 +506,7 @@ class Renderer implements Engine {
       await (this.stats.backend === 'webgl2' ? restored(this.canvas) : offered())
       await this.start()
       await this.build()
+      this.canvas.style.filter = ''
       note(`picture back after ${Math.round(performance.now() - now)} ms`)
     })
     this.back.catch(error => {
@@ -515,6 +555,21 @@ async function offered(): Promise<void> {
     await new Promise(done => setTimeout(done, 500))
   }
   throw new Error('The browser did not give the graphics back')
+}
+
+/** Milliseconds until the card has done what it was asked so far, within a few. A busy screen adds some. The driver is not asked for any time. */
+function finished(gl: WebGL2RenderingContext): Promise<number | null> {
+  const start = performance.now(), sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+  gl.flush()
+  return new Promise(done => {
+    const look = () => {
+      if (!sync || gl.isContextLost()) return done(null)
+      if (gl.getSyncParameter(sync, gl.SYNC_STATUS) !== gl.SIGNALED) return void setTimeout(look, 1)
+      gl.deleteSync(sync)
+      done(performance.now() - start)
+    }
+    setTimeout(look, 1)
+  })
 }
 
 /** Every card and browser takes textures of this size. */

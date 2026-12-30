@@ -58,10 +58,10 @@ export class Judge {
   /** What fits better, or null. Ask only while nobody fights. */
   advise(level: QualityLevel, scale: number): { level: QualityLevel; scale: number } | null {
     if (this.times.length < 60) return null
-    const typical = [...this.times].sort((a, b) => a - b)[this.times.length >> 2]!, order: QualityLevel[] = ['low', 'medium', 'high', 'ultra'], at = order.indexOf(level)
+    const quarter = (list: number[]) => [...list].sort((a, b) => a - b)[list.length >> 2]!, typical = quarter(this.times), order: QualityLevel[] = ['low', 'medium', 'high', 'ultra'], at = order.indexOf(level)
     let next: { level: QualityLevel; scale: number } | null = null
     // A card with little to do runs slowly to save power, and then looks busy. It only limits the game when it needs most of the time between two pictures.
-    const pace = [...this.paces].sort((a, b) => a - b)[this.paces.length >> 1]!, limits = typical > pace * 0.75
+    const limits = typical > quarter(this.paces) * 0.75
     if (limits && typical > (at > 1 ? 9 : 14)) {
       this.lowered = true
       // `low` has shaders of its own, which take seconds. Nothing goes there or leaves it during play.

@@ -166,17 +166,16 @@ export class Light implements LightRig {
     this.sky.discColor.value.set(0, 0, 0)
 
     // The sky comes first. The haze and every open place use it.
-    this.only(scene, this.sky.mesh)
     this.reflections.use(1)
-    const sky = await this.reflections.take(renderer, scene, 0)
-    this.show()
-    this.only(scene, this.sky.mesh, still)
+    const sky = await this.take(renderer, scene, 0, [this.sky.mesh]), world = [this.sky.mesh, still]
     // Collected light starts from darkness, where only the sun and the sky itself shine.
     if (!this.hasProbes) this.volume.set({ size: [1, 1, 1], origin: [0, 0, 0], spacing: [1000, 1000, 1000], data: this.area ? new Uint16Array(12) : sky })
     // Each round adds one more bounce of light.
     if (this.area) {
       let grid!: ProbeGrid
+      this.only(scene, ...world)
       for (let bounce = 0; bounce < this.area.bounces; bounce++) this.volume.set(grid = await gather(renderer, scene, this.area.area, (x, y, z) => this.aim({ x, y, z })))
+      this.show()
       this.hasProbes = true
       this.area = null
       const { probes } = tools()
@@ -186,11 +185,16 @@ export class Light implements LightRig {
     for (const [index, spot] of this.places.entries()) {
       const [x, y, z] = spot.at
       this.aim({ x, y, z })
-      await this.reflections.take(renderer, scene, index + 1, spot)
+      await this.take(renderer, scene, index + 1, world, spot)
     }
     this.reflections.use(this.places.length + 1)
-    this.show()
     this.sky.discColor.value.set(disc.r, disc.g, disc.b)
+  }
+
+  /** The game goes on while the card is asked for the result, and shows its runners again. So the rest is hidden only while the picture is taken. */
+  private take(renderer: WebGPURenderer, scene: Scene, index: number, kept: Object3D[], spot?: ReflectionSpot): Promise<Uint16Array> {
+    this.only(scene, ...kept)
+    try { return this.reflections.take(renderer, scene, index, spot) } finally { this.show() }
   }
 
   private hidden: Object3D[] = []

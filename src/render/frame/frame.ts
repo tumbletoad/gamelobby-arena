@@ -129,17 +129,23 @@ export class Frame {
 
   /** `drawn` is the size of the world, `full` that of the finished picture. */
   resize(renderer: WebGPURenderer, drawn: { width: number; height: number }, full: { width: number; height: number }, simple: boolean): void {
-    const { width, height } = drawn
-    const all = [this.world, this.picture, ...this.packed ? [this.packed.target] : []], sharing = simple ? [this.picture] : all
-    for (const target of all) target.setSize(width, height)
-    this.walls.resize(renderer, width, height)
+    const { width, height } = drawn, own = [this.world, ...this.packed ? [this.packed.target] : []], sharing = simple ? [this.picture] : [...own, this.picture]
+    // What only the full way draws into takes no memory in the simple one, and the other way round.
+    const nothing = { width: 1, height: 1 }, part = simple ? nothing : drawn, whole = simple ? nothing : full, last = simple ? drawn : nothing
+    // three.js makes everything of the target that owns the depth. After a change of the owner each target has to look for the depth again.
+    const depth = this.world.depthTexture!, owner = simple ? this.picture : this.world, moved = depth.renderTarget !== owner
+    depth.renderTarget = owner
+    if (moved) for (const target of [...own, this.picture]) target.dispose()
+    for (const target of own) target.setSize(part.width, part.height)
+    this.picture.setSize(width, height)
+    this.walls.resize(renderer, width, height, moved)
     this.lens.resize(width, height)
-    this.corners.resize(width, height)
-    this.mirror.resize(width, height)
-    this.finished.setSize(full.width, full.height)
-    this.temporal.resize(full.width, full.height)
-    this.bloom.resize(full.width, full.height)
-    this.finish.resize(width, height)
+    this.corners.resize(part.width, part.height)
+    this.mirror.resize(part.width, part.height)
+    this.finished.setSize(whole.width, whole.height)
+    this.temporal.resize(whole.width, whole.height)
+    this.bloom.resize(whole.width, whole.height)
+    this.finish.resize(last.width, last.height)
     // Before its first use three.js clears the depth of a target. That has to happen before the world is drawn into it.
     for (const target of [...sharing, this.walls.target]) {
       renderer.setRenderTarget(target)
@@ -171,8 +177,9 @@ export class Frame {
     if (!settings.simple) this.temporal.draw(renderer)
   }
 
-  draw(renderer: WebGPURenderer, settings: QualitySettings, frame: number, sharpen: number): void {
-    if (settings.simple) return this.drawSimple(renderer, sharpen)
+  /** All but the last step, which puts the picture on the screen, also works unseen. */
+  draw(renderer: WebGPURenderer, settings: QualitySettings, frame: number, sharpen: number, seen = true): void {
+    if (settings.simple) return this.drawSimple(renderer, sharpen, seen)
     const { lens, steps, measure, light } = this
     const detailed = settings.occlusion[0] > 0 || settings.shafts > 0
     light.shadow.turn.value = frame % 64 * 0.618034 % 1
@@ -215,10 +222,10 @@ export class Frame {
     }
     if (settings.bloom) measure('bloom', () => this.bloom.draw(renderer, done.texture))
     this.output.set(light.picture)
-    measure('output', () => this.output.draw(renderer, done.texture, settings.bloom ? this.bloom.texture : null, sharpen))
+    if (seen) measure('output', () => this.output.draw(renderer, done.texture, settings.bloom ? this.bloom.texture : null, sharpen))
   }
   /** Everything into one picture, with its light and haze already in it. */
-  private drawSimple(renderer: WebGPURenderer, sharpen: number): void {
+  private drawSimple(renderer: WebGPURenderer, sharpen: number, seen: boolean): void {
     const { lens, picture: target, measure } = this, plain = (step: Step): Step => ({ ...step, target, layers: null })
     const { world, first, decals, marks, glass, firstGlass, late } = this.steps
     lens.align(true)
@@ -237,7 +244,7 @@ export class Frame {
       this.run(renderer, plain(late))
     })
     this.output.set(this.light.picture)
-    measure('output', () => this.finish.draw(renderer, sharpen))
+    if (seen) measure('output', () => this.finish.draw(renderer, sharpen))
   }
   forget(): void { this.temporal.forget() }
   /** Resolves when the card has finished everything before it. */

@@ -43,6 +43,14 @@ test('nothing goes into the simple way or leaves it during play', () => {
   assert.equal(quick.advise('low', 1), null)
 })
 
+test('a card without a timer that falls behind gets less to do, also when its pictures come unevenly', () => {
+  const judge = new Judge()
+  for (let i = 0; i < 80; i++) judge.add(i % 5 < 2 ? 28 : 42, i % 5 < 2 ? 28 : 42)
+  assert.deepEqual(judge.advise('ultra', 1), { level: 'high', scale: 1 })
+  for (let i = 0; i < 80; i++) judge.add(5, 14)
+  assert.equal(judge.advise('high', 1), null)
+})
+
 test('a card that saves power is not taken for a slow one', () => {
   const judge = new Judge()
   for (let i = 0; i < 240; i++) judge.add(10, 16.7)

@@ -62,9 +62,11 @@ export class Walls {
     this.scene.add(mesh)
   }
 
-  resize(renderer: WebGPURenderer, width: number, height: number): void {
+  /** `anew` says that the depth is another one, though the size may be the same. */
+  resize(renderer: WebGPURenderer, width: number, height: number, anew: boolean): void {
     // On WebGL three.js gives framebuffers back along with a colour of the target, and this one has none.
-    if (this.target.width !== width || this.target.height !== height) (renderer.backend as any).textureUtils?.deallocateRenderBuffers?.(this.target)
+    if (anew || this.target.width !== width || this.target.height !== height) (renderer.backend as any).textureUtils?.deallocateRenderBuffers?.(this.target)
+    if (anew) this.target.dispose()
     this.target.setSize(width, height)
   }
 

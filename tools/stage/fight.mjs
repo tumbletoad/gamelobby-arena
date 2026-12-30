@@ -71,7 +71,7 @@ async function watch(webgl) {
       requestAnimationFrame(look)
     }), Number(options.watch))))
     for (const [i, { changes, calm, pace, slow, card }] of seen.entries()) {
-      console.log(`${webgl ? 'webgl' : 'webgpu'} ${options.size} player ${i + 1} of ${options.players}: card ${card.toFixed(1)} ms, a picture every ${pace.toFixed(1)} ms, 1 % slower than ${slow.toFixed(1)} ms, calm ${(calm * 100).toFixed(0)} % of the time`)
+      console.log(`${webgl ? 'webgl' : 'webgpu'} ${options.size} player ${i + 1} of ${options.players}: ${card ? `card ${card.toFixed(1)} ms` : 'card not asked'}, a picture every ${pace.toFixed(1)} ms, 1 % slower than ${slow.toFixed(1)} ms, calm ${(calm * 100).toFixed(0)} % of the time`)
       for (const { at, level, calm, gpu } of changes) console.log(`  ${at.toFixed(1).padStart(5)} s  ${level}${at > 0.2 ? calm ? '  while calm' : '  IN A FIGHT' : ''}  card ${gpu?.toFixed(1) ?? '-'} ms`)
     }
   } finally { await browser.close() }
@@ -121,6 +121,7 @@ async function measure(webgl) {
   const problems = new Set()
   try {
     const page = await open(browser, webgl, levels[0], problems), frame = page.frames()[1]
+    await frame.evaluate(() => { window.engine.timing = true })
     if (options.crowd) await frame.evaluate(() => {
       const { engine } = window, render = engine.render
       // The game places the runners right before each picture, so they stand here only while it is drawn.

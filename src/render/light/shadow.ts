@@ -45,6 +45,8 @@ export class SunShadow {
     this.size = size
     for (const map of [this.still, this.moving]) {
       map.setSize(size, size)
+      // The outermost points stay empty. What lies beside the map reads them, and so stands in the sun.
+      map.viewport.set(1, 1, size - 2, size - 2)
       map.depthTexture!.compareFunction = this.reversed ? GreaterEqualCompare : LessEqualCompare
     }
     this.stillSize.value = this.movingSize.value = size
@@ -65,10 +67,10 @@ export class SunShadow {
     const margin = 0.5, depth = box.max.z - box.min.z + 2 * margin
     Object.assign(camera, { left: box.min.x - margin, right: box.max.x + margin, bottom: box.min.y - margin, top: box.max.y + margin, near: -box.max.z - margin, far: -box.min.z + margin })
     camera.updateProjectionMatrix()
-    const clip = renderer.coordinateSystem === WebGPUCoordinateSystem || renderer.reversedDepthBuffer
-    this.matrix.value.set(0.5, 0, 0, 0.5, 0, -0.5, 0, 0.5, 0, 0, clip ? 1 : 0.5, clip ? 0 : 0.5, 0, 0, 0, 1)
+    const clip = renderer.coordinateSystem === WebGPUCoordinateSystem || renderer.reversedDepthBuffer, inner = this.size - 2, half = inner / this.size / 2
+    this.matrix.value.set(half, 0, 0, 0.5, 0, -half, 0, 0.5, 0, 0, clip ? 1 : 0.5, clip ? 0 : 0.5, 0, 0, 0, 1)
       .multiply(camera.projectionMatrix).multiply(camera.matrixWorldInverse)
-    this.texel.value = Math.max(camera.right - camera.left, camera.top - camera.bottom) / this.size
+    this.texel.value = Math.max(camera.right - camera.left, camera.top - camera.bottom) / inner
     this.depthScale.value = (renderer.reversedDepthBuffer ? 1 : -1) / depth
   }
 
