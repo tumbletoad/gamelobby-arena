@@ -1,6 +1,6 @@
 // Shares this machine between jobs, for example a bake or a browser with a GPU.
 // node tools/heavy.mjs [--light | --quiet] <minutes> -- <command> [args]
-// Two heavy jobs run at a time. --light has four places of its own, for looks and checks that need little memory.
+// Two heavy jobs run at a time. --light has four places of its own, for looks and checks that need little memory. Blender grows while it works, so it is never light.
 // --quiet waits until nothing else runs and keeps it that way. Use it for timing, for a minute at most.
 // Whoever asks first goes first. A quiet job passes only those who came in the last four minutes. Jobs start only while enough memory is free, and run below normal priority.
 import { spawn, spawnSync } from 'node:child_process'
@@ -11,8 +11,9 @@ import { basename, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 
 const input = process.argv.slice(2)
-const kind = ['--light', '--quiet'].includes(input[0]) ? input.shift().slice(2) : 'heavy'
+const asked = ['--light', '--quiet'].includes(input[0]) ? input.shift().slice(2) : 'heavy'
 const [minutes, dash, command, ...args] = input
+const kind = asked === 'light' && /blender/i.test(command) ? 'heavy' : asked
 const limit = Number(minutes) * 60_000
 if (!(limit > 0) || dash !== '--' || !command) {
   console.error('node tools/heavy.mjs [--light | --quiet] <minutes> -- <command> [args]')
