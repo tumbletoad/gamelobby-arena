@@ -40,7 +40,8 @@ export class World implements Outside {
   /** What happened during the last step. */
   events: GameEvent[] = []
   tick = 0
-  readonly liveFrom: number
+  /** The last step of the wait before play. */
+  liveFrom: number
   /** Step at which the round was decided, or 0. */
   overAt = 0
   outcome: Outcome | null = null
@@ -147,6 +148,17 @@ export class World implements Outside {
     if (r.respawnLeft > 0) { r.respawnLeft--; return }
     if (this.overAt) return
     this.spawn(r)
+  }
+
+  /** For rules with several rounds in one match. Everybody and everything returns, then play waits `wait` steps. Scores stay. */
+  restart(wait: number): void {
+    this.liveFrom = this.tick + wait
+    this.projectiles = []
+    for (const item of this.items) item.wait = 0
+    const present = this.runners.filter(r => this.active[r.slot])
+    for (const r of present) r.alive = false
+    this.lastSpawn.fill(-100000)
+    for (const r of present) this.spawn(r)
   }
 
   spawn(r: Runner): void {

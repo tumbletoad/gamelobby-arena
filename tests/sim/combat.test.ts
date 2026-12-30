@@ -203,3 +203,27 @@ test('the dead return with the same kit as everybody else', () => {
   assert.equal(b.charges, tools.charge.carry)
   assert.equal(b.health + b.shield, 200)
 })
+
+test('rules can start another round inside a match', () => {
+  const world = start()
+  const step = (rounds: number) => {
+    const again = world.tick === 50
+    world.step([press({ buttons: Button.fire }), press()])
+    if (again) world.restart(120)
+    return rounds + (again ? 1 : 0)
+  }
+  world.rules.respawn = () => 60000
+  put(world, 0, 10, 0, 0)
+  world.step([press({ buttons: Button.alt }), press()])
+  world.kill(world.runners[1], world.runners[0], 'ram')
+  while (world.tick < 50) step(0)
+  assert.equal(world.runners[1].alive, false, 'waits for the round')
+  step(0)
+  assert.deepEqual(world.runners.map(r => [r.alive, r.health, r.shield, r.owned, r.tool]), [[true, 100, 100, 1, 0], [true, 100, 100, 1, 0]])
+  assert.ok(world.items.every(item => item.wait === 0))
+  assert.equal(world.projectiles.length, 0)
+  const shots = world.tally[0].shots
+  while (world.live === false) { assert.equal(world.tally[0].shots, shots, 'nobody fires during the wait'); step(0) }
+  assert.equal(world.tick, 172)
+  assert.equal(world.tally[0].kills, 1, 'the tally of the match stays')
+})
