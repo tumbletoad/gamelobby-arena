@@ -9,6 +9,8 @@ import { Blocks, createTrace } from '../../src/sim/solids.ts'
 import { eyeHeight, fits } from '../../src/sim/move.ts'
 import { TICK } from '../../src/sim/tuning.ts'
 import { World } from '../../src/sim/world.ts'
+import { Prediction } from '../../src/net/predict.ts'
+import { capture, packSnapshot, unpackSnapshot } from '../../src/net/snapshot.ts'
 import { createBots } from '../../src/bots/index.ts'
 import { charge, clock, drown, heightOf, patience, sim, topOf, travel, waterAt, wheelTime, worth } from '../../maps/counterweight/sim.ts'
 import { build } from '../../maps/counterweight/layout.ts'
@@ -394,6 +396,58 @@ test('hopping at the surface is swimming, and takes as much as swimming', () => 
   assert.equal(r.shield, 100 - drown)
   put(world, 0, -8, head + 0.02, 8); run(world, 2 * TICK)
   assert.equal(r.shield, 100 - drown)
+})
+
+test('the browser knows shield and wait in every step as the host does, however late the news arrives', () => {
+  // Snapshots go out every four steps. The browser returns to the one that has just arrived and runs its own commands again, up to the present.
+  const every = 4, blank = 28
+  for (const delay of [0, 12, 24]) {
+    const world = begin([0, 1, 0, 1]), { state } = world.rules, from = world.tick, at = (seconds: number) => from + seconds * TICK
+    const sent = new Map<number, Uint8Array[]>(), commands = new Map<number, Command[]>(), browsers = [0, 1].map(slot => new Prediction(sim, [0, 1, 0, 1], {}, slot))
+    const seen = { sooner: 0, later: 0, refill: 0, top: 0, capped: 0, deep: 0, equal: 0 }, unknown = [0, 0], waits = [0, 0], shields = [0, 0]
+    put(world, 0, 0, sump + 0.02, 4, { shield: 40, shieldWait: 700 }); put(world, 1, 0, sump + 0.02, -4, { shield: 40, shieldWait: 300 })
+    const turn = (slot: number) => world.rules.rammed!(0, world.runners[slot], world), hit = (slot: number) => world.hurt(world.runners[slot], 15, null, 'machine', 0, 0, 0)
+    const { step } = world.rules
+    world.rules.step = w => { if (w.tick === at(4.5)) { hit(0); hit(1) } step(w) }
+    const moved = (slot: number) => { unknown[slot] = world.tick }
+    // One turn at rest each, a loss on both sides, and a turn in the middle of a move, which no browser can know of. The end of the hold comes on time for all.
+    const plan = new Map<number, () => void>([
+      [from, () => { state.drop = at(60) }], [at(0.5), () => drop(world, 2)], [at(7), () => turn(1)], [at(10.5), () => turn(0)], [at(14), () => { assert.ok(height(world, 0) === deck.most); drop(world, 3) }],
+      [at(15), () => { assert.ok(height(world, 0) < deck.most - 0.1); turn(1); moved(0); moved(1) }], [at(20), () => { state.drop = at(24) }],
+      // One waits on the head for the last stand. The other one is in the sump when it fills, and climbs out.
+      [at(24.5), () => { put(world, 0, 8, head + 0.02, 8); moved(0) }], [at(36), () => { put(world, 1, -8, head + 0.02, 8); moved(1) }],
+    ])
+    const end = () => state.last && world.tick > state.last + TICK
+    while (!end()) {
+      plan.get(world.tick)?.()
+      assert.ok(world.tick < at(60) && world.runners[0].alive && world.runners[1].alive)
+      const now = [press(), press()]
+      commands.set(world.tick + 1, now)
+      world.step(now)
+      for (const e of world.events) if (e.type === 'hit' && e.slot < 2) unknown[e.slot] = world.tick
+      if (world.tick % every === 0) sent.set(world.tick, [0, 1].map(slot => packSnapshot({ ...capture(world), epoch: 1, visible: 1 << slot }, slot, world.rules.fields)))
+      const news = sent.get(world.tick - delay)
+      browsers.forEach((browser, slot) => {
+        const r = world.runners[slot]
+        if (news) {
+          browser.restore(unpackSnapshot(news[slot], slot, world, new Map())!)
+          for (let t = world.tick - delay + 1; t <= world.tick; t++) browser.run(commands.get(t)![slot])
+        } else if (browser.tick) browser.run(now[slot])
+        const more = r.shieldWait - waits[slot], before = shields[slot]
+        waits[slot] = r.shieldWait; shields[slot] = r.shield
+        // A hit, and what this test marks as moved, is news. Everything else has to be known before a word of it arrives.
+        if (!browser.tick || !r.alive || unknown[slot] && world.tick < unknown[slot] + blank) return
+        assert.deepEqual([browser.self.shieldWait, browser.self.shield], [r.shieldWait, r.shield], `slot ${slot}, ${delay} steps late, ${(world.tick - from) / TICK} s`)
+        seen.equal++
+        if (more < -1 && r.shieldWait) seen.sooner++
+        if (more > -1 && more < 10 && r.shieldWait > 1 && !state.fall) seen.later++
+        if (r.shield > before) { if (r.shield > 100) seen.top++; else seen.refill++ }
+        if (before > 100 && r.shield === 100) seen.capped++
+        if (r.water >= 2) seen.deep++
+      })
+    }
+    for (const [what, n] of Object.entries(seen)) assert.ok(n > (what === 'capped' ? 0 : 50), `${what}: ${n} steps`)
+  }
 })
 
 test('deep water leaves a whole runner nine seconds at every height of the deck, and gives no shield back', () => {

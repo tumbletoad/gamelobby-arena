@@ -1,5 +1,5 @@
 import type { Goal, Level, Machine, MapSim, Outcome, Point, Rules, RulesOptions } from '../../src/map/contract.ts'
-import type { Runner } from '../../src/sim/types.ts'
+import type { Command, Runner } from '../../src/sim/types.ts'
 import type { World } from '../../src/sim/world.ts'
 import { move, TICK, vitals } from '../../src/sim/tuning.ts'
 import { snap } from '../../src/sim/math.ts'
@@ -163,12 +163,23 @@ function rules({ settings, slots }: RulesOptions): Rules {
       })
     },
 
-    // In deep water no shield returns, and what a high deck charged on top is gone. So everybody has the same time in it, wherever their deck stands.
-    // The browser runs this too and shows no shield that the authority would take back.
-    affect(r: Runner) {
-      if (!state.fall || r.water < 2) return
-      r.shieldWait = vitals.wait
-      r.shield = Math.min(r.shield, vitals.shield)
+    // Everything about shields that follows from the machine alone. The browser runs this too, so its shield goes step by step like the one of the
+    // authority. What a hit does to the wait is in `step`, for only the authority knows of hits.
+    affect(r: Runner, _: Command, tick: number) {
+      if (!state.fall) {
+        // The end of the hold is known before it is announced.
+        if (state.over || tick > state.drop) return
+        const h = heightOf(state, r.team, tick)
+        // The wait goes with the deck, so a deck that rises brings the shield sooner also to whoever was hit before.
+        if (r.shieldWait) r.shieldWait = Math.max(1, r.shieldWait + patience(h) - patience(heightOf(state, r.team, tick - 1)))
+        else if (r.shield >= vitals.shield && r.shield < charge.most && h > deck.most - 0.1) r.shield = snap(Math.min(charge.most, r.shield + vitals.refill))
+        return
+      }
+      // In deep water no shield returns, and what a high deck charged on top is gone. So everybody has the same time in it, wherever their deck stands.
+      const deep = r.water >= 2
+      if (deep) r.shieldWait = vitals.wait
+      // With the last stand the charge goes for everybody, because it is no reason to hide.
+      if (deep || tick === state.fall + clock.under) r.shield = Math.min(r.shield, vitals.shield)
     },
 
     step(world: World) {
@@ -180,7 +191,8 @@ function rules({ settings, slots }: RulesOptions): Rules {
       }
       if (state.away) return missing(world)
       const [ember, tide] = count(world)
-      if (!state.fall) recharge(world)
+      // The wait after a hit is as long as the deck of the victim is low. `affect` takes it along from here.
+      if (!state.fall) for (const e of world.events) if (e.type === 'hit') world.runners[e.slot].shieldWait = patience(heightOf(state, world.runners[e.slot].team, tick))
       if (!state.begun) {
         state.crew = Math.max(ember, tide)
         reset(tick, state.crew)
@@ -290,8 +302,6 @@ function rules({ settings, slots }: RulesOptions): Rules {
     if (tick >= under && !state.last) {
       state.last = tick
       world.announce('last', 0, 0, crown + 0.4, 0)
-      // What a high deck charged on top is no reason to hide.
-      for (const r of world.runners) if (r.alive) r.shield = Math.min(r.shield, vitals.shield)
     }
     if (state.last) {
       // Whoever stands on the part above the water, or hops there.
@@ -310,15 +320,6 @@ function rules({ settings, slots }: RulesOptions): Rules {
       const lost = (state.hold === (r.team ? -1 : 1) ? 0 : cold) + (adrift[r.slot] ? drown : 0)
       if (r.alive && lost) world.hurt(r, lost, null, 'water', 0, 0, 0)
     }
-  }
-
-  function recharge(world: World) {
-    const heights = [0, 1].map(team => heightOf(state, team, world.tick))
-    // The wait goes with the deck, so a deck that rises brings the shield sooner also to whoever was hit before.
-    const later = heights.map((h, team) => patience(h) - patience(heightOf(state, team, world.tick - 1)))
-    for (const r of world.runners) if (r.shieldWait) r.shieldWait = Math.max(1, r.shieldWait + later[r.team]!)
-    for (const e of world.events) if (e.type === 'hit') world.runners[e.slot].shieldWait = patience(heights[world.runners[e.slot].team])
-    for (const r of world.runners) if (r.alive && !r.shieldWait && r.shield >= vitals.shield && r.shield < charge.most && heights[r.team] > deck.most - 0.1) r.shield = snap(Math.min(charge.most, r.shield + vitals.refill))
   }
 
   function finish(world: World, winner: number) {

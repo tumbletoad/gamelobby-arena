@@ -72,15 +72,16 @@ What makes a shape good:
 | `points`, `teamPoints`, `score` | The score, and what the core writes at the top of the screen |
 | `targets` | Places that a Ram can work, such as a wheel. Walls stop a Ram. `machine` may move them, and bots follow |
 | `machine(tick, out)` | Sets the height, place and turn of every moving part, and the water |
-| `affect(runner, command, tick)` | Pushes a runner, for a vent or a belt |
+| `affect(runner, command, tick)` | Pushes a runner, for a vent or a belt, or changes its shield |
 | `rammed`, `died`, `step` | Change the score and the state. Only the host calls them |
 | `outcome(world)` | `null` while the round goes on, then the winner |
 | `goals(world, runner)` | Where bots want to be |
 | `announcements` | The names that `world.announce()` may send, for words and sounds |
 
-Three rules keep the game the same on every computer:
+Four rules keep the game the same on every computer:
 
 - `machine` and `affect` read only `state`, `tick` and the runner. Store when something began, and work out where it is now. The browsers then move it without a word from the host.
+- What the machine alone does to a runner, also to health or shield, belongs in `affect`. Only the host runs `step`, so whatever happens there reaches the player late.
 - Use `sin` and `cos` from `src/sim/math.ts`. Browsers disagree on the built-in ones. Take chance only from the `random` that `rules()` receives.
 - A step is 1/120 s. `TICK` is one second of them.
 
