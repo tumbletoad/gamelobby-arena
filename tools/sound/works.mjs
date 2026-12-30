@@ -132,17 +132,19 @@ export function sluice(add) {
           }
         }
       }, 1.48, true)
-      add('valve.' + index + '.' + state, 'objective', 4, 1.23, -15, ({ strike, air, mode, grains }) => {
+      const level = { idle: [-14.2, -14.1, -14.2], ember: [-14.3, -14.5, -14], tide: [-14.2, -13.9, -14.1] }
+      add('valve.' + index + '.' + state, 'objective', 4, 1.23, level[state][index], ({ strike, air, mode, grains }) => {
         air(0, .61, 248, 1, .13)
         grains(0, .21, 33, .24, 2420)
         const sign = state === 'idle' ? 0 : state === 'ember' ? 1 : -1
         for (const offset of accents) {
           const t = .018 + .52 * offset
-          strike(t, .67, pipe, .112, [1, 1.99, 2.46], .013)
-          mode(t, .37, pipe * .502, .156, .012, -.18 * sign, .073)
-          air(t, .35, pipe, 8, .089)
+          strike(t, .76, pipe, .034, [1, 1.99, 2.46], .013)
+          mode(t, .41, pipe * .502, .048, .007, -.18 * sign, .039)
+          air(t, .54, pipe, 9, .093)
+          air(t + .014, .46, pipe * .502, 5, .091, .019)
         }
-        strike(.47, .31, pipe * (1 + sign * .15), .099)
+        strike(.47, .36, pipe * (1 + sign * .15), .029)
       })
     }
   }
@@ -188,14 +190,14 @@ export function sluice(add) {
 export function heliostat(add) {
   // The lens opens in one breath. The loaded frame relaxes to the same
   // beating partials as unclaimed light, with no sequence of bell strikes.
-  add('down', 'objective', 4, .675, -20.5, ({ air, mode, grains }) => {
+  add('down', 'objective', 4, .675, -20.1, ({ air, mode, grains }) => {
     air(.002, .57, 284, 1.7, .049, .007)
     air(.018, .78, 1620, 2.43, .083, .026)
     grains(.019, .123, 32, .16, 3170)
     for (const f of [426, 427.25, 1065, 1704]) {
-      mode(.025, f < 500 ? .35 : .23, f, .137, .032, .055, .061, .0011)
+      mode(.025, f < 500 ? .35 : .23, f, .044, .014, .055, .061, .0011)
     }
-    air(.06, .34, 474, 3.17, .114, .049)
+    air(.06, .53, 474, 5.17, .114, .049)
   })
   add('down.catch', 'machine', 4, .236, -23, ({ strike, air }) => {
     strike(.001, .61, 321, .031, [1, 1.49, 3.34])
@@ -231,12 +233,15 @@ export function heliostat(add) {
       air(t, .33, 1280, 2, .052, .014)
     }
   }, 1.46, true)
-  add('travel', 'objective', 4, 1.55, -16, ({ strike, mode, air, grains }) => {
-    strike(0, .62, 814, .093)
+  add('travel', 'objective', 4, 1.55, -17.2, ({ strike, mode, air, grains }) => {
+    strike(0, .62, 814, .024)
     air(.006, .47, 2720, 2, .324, .156)
-    for (const f of [426, 851, 856]) mode(.018, .41, f, .43, .052, -.52, .314, .005)
+    for (let i = 0; i < 7; i++) {
+      air(.018 + i * .112, .63 - i * .06, 234 + 34 * i, 6, .128, .048)
+      air(.018 + i * .112, .35 - i * .026, 468 + 68 * i, 5, .118, .042)
+    }
     grains(.071, .97, 156, .21, 6300)
-    strike(.84, .34, 1278, .128)
+    strike(.84, .34, 1278, .027)
   })
   add('thermal', 'machine', 1, 3.79, -23, ({ air, mode, duration, between }) => {
     air(0, .52, 233, 1.57, 21)
