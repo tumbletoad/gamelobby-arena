@@ -43,9 +43,11 @@ const holder = place => new Promise(done => {
 let leaving = []
 const taken = new Set()
 /** Whether a heavy job runs in a place, or waits for memory in one that comes first. Of two that wait only the second needs room for both, so they never hold each other up. */
-const busy = place => new Promise(done => {
-  const socket = createConnection(address(place)).on('error', () => done(false)).on('close', () => done(false))
-  socket.on('data', text => { socket.destroy(); done(!/waiting/.test(text) || (!/quiet/.test(text) && place < [...taken][0])) })
+const busy = async place => { const text = await ask(place); return !!text && (!/waiting/.test(text) || (!/quiet/.test(text) && place < [...taken][0])) }
+/** What the job in a place says about itself, empty for a free place. */
+const ask = place => new Promise(done => {
+  const socket = createConnection(address(place)).on('error', () => done('')).on('close', () => done(''))
+  socket.on('data', text => { socket.destroy(); done(String(text)) })
 })
 
 /** Takes one place of a lane, or all of them. Everybody who waits keeps a file fresh. Its name is the time of arrival, and an old file belongs to a process that is gone. */
@@ -90,6 +92,8 @@ for (const since = Date.now(); ;) {
   let need = spare
   for (const name of readdirSync(starts)) if (Date.now() - Number(name.split('-')[0]) < 20_000) need += 2; else rmSync(join(starts, name), { force: true })
   if (kind === 'heavy') for (const place of places.heavy) if (!taken.has(place) && await busy(place)) need += spare
+  // Short jobs would eat the memory that a long one waits for, so they let it go first for some minutes.
+  if (kind === 'light' && Date.now() - since < 5 * 60_000) for (const place of places.heavy) if (/waiting for memory/.test(await ask(place))) need += 6.5
   const free = freemem() / 2 ** 30
   if (free >= need) break
   note(`Waiting for memory: ${free.toFixed(1)} GB free, ${need} needed`)
