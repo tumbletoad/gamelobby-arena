@@ -477,6 +477,7 @@
           "unit": "min"
         }
       ],
+      "fill": "bots",
       "stats": [
         {
           "id": "machine",
