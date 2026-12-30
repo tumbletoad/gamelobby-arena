@@ -58,6 +58,8 @@ export interface Cover {
   camera?: Camera
   /** More cameras for the same moment. Each gives a picture after that of `camera`. */
   cameras?: Camera[]
+  /** The part of the picture that the tool keeps, measured in pictures. Where it begins from the left and from the top, and how wide it is. */
+  crop?: [left: number, top: number, part: number]
   /** The camera counts from the middle of this runner at the moment of the picture. */
   follow?: number
   runners?: Actor[]

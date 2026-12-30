@@ -41,7 +41,7 @@
     "lead": 3,
     "bare": true,
     "light": { "sun": { "azimuth": 157, "elevation": 41, "power": 7.2, "color": "#ffd9a8" }, "picture": { "exposure": 0.96, "contrast": 1.14, "saturation": 1.12 } },
-    "camera": { "eye": [-32.6, 5.6, 9.2], "at": [-27.4, 4.3, 2.2], "fov": 84, "roll": -5 },
+    "camera": { "eye": [-32.6, 5.6, 9.2], "at": [-27.4, 4.3, 2.2], "fov": 79, "roll": -5 },
     "runners": [
       {
         "at": [-29.38, 2.854, 6.63],
@@ -81,7 +81,7 @@
     "light": {
       "sun": { "azimuth": 270, "elevation": 31, "color": "#ffdcaa", "power": 6.5 },
       "sky": { "brightness": 1.15 },
-      "picture": { "contrast": 1.17, "saturation": 1.2, "highlights": "#fff0d8", "shadows": "#dfeaf2", "exposure": 1.06 }
+      "picture": { "contrast": 1.17, "saturation": 1.2, "highlights": "#fff0d8", "shadows": "#dfeaf2", "exposure": 1.187 }
     },
     "moment": 0.183,
     "camera": { "eye": [-4.7, -0.85, -22.2], "at": [-4.95, 0.6, -15], "fov": 77, "roll": -5 },
@@ -134,7 +134,8 @@
       "picture": { "exposure": 0.96, "contrast": 1.16, "saturation": 1.24, "highlights": "#fff5e6", "shadows": "#e6eef8" }
     },
     "moment": 0.183,
-    "camera": { "eye": [-22.7, 5.25, -13.55], "at": [-9.5, 10, -6.5], "fov": 82, "roll": 5 },
+    "camera": { "eye": [-22.7, 5.25, -13.55], "at": [-9.5, 10, -6.5], "fov": 77, "roll": 5 },
+    "crop": [0, 0.005, 0.92],
     "runners": [
       {
         "at": [-20.553, 4.62, -10.364],

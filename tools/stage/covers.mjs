@@ -42,7 +42,7 @@ const server = await startStage({ files })
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-webgpu', '--mute-audio', '--hide-scrollbars'] })
 let failed = false
 async function take(name) {
-  const started = Date.now(), { out, ...recipe } = recipes[name], page = await browser.newPage({ viewport: { width, height } }), told = new Set()
+  const started = Date.now(), { out, crop: [left, top, part] = [0, 0, 1], ...recipe } = recipes[name], page = await browser.newPage({ viewport: { width, height } }), told = new Set()
   const tell = text => { if (!told.has(text) && !/powerPreference|Multiple instances/.test(text)) { told.add(text); console.log(`${name}: ${text.slice(0, 900)}`) } }
   page.on('console', m => { if (['error', 'warning'].includes(m.type()) || values.try) tell(m.text()) })
   page.on('pageerror', e => { failed = true; tell(String(e.stack ?? e)) })
@@ -51,7 +51,8 @@ async function take(name) {
   const pictures = await page.evaluate(([recipe, size]) => window.covers.shoot(recipe, size), [recipe, { width, height, ratio }])
   await page.close()
   for (const [i, url] of pictures.entries()) {
-    const picture = sharp(Buffer.from(url.slice(url.indexOf(',') + 1), 'base64')).removeAlpha().resize(width, height, { kernel: 'lanczos3' })
+    const [w, h] = [width * ratio, height * ratio], kept = { left: Math.round(left * w), top: Math.round(top * h), width: Math.round(part * w), height: Math.round(part * h) }
+    const picture = sharp(Buffer.from(url.slice(url.indexOf(',') + 1), 'base64')).removeAlpha().extract(kept).resize(width, height, { kernel: 'lanczos3' })
     if (values.try) { await picture.jpeg({ quality: 92 }).toFile(join(work, name + (pictures.length > 1 ? '_' + i : '') + '.jpg')); continue }
     const pixels = await picture.png().toBuffer()
     let quality = 94, bytes
