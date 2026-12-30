@@ -32,12 +32,12 @@ export const has = (r: Runner, tool: number) => (r.owned & (1 << tool)) !== 0 &&
 
 /** Spends one step of the hands of a runner. Runs after it moved. */
 export function useHands(r: Runner, cmd: Command, before: number, out: Outside): void {
-  const pressed = cmd.buttons & ~before
+  const buttons = cmd.buttons & ~r.blocked
+  const pressed = buttons & ~before
   if (r.ramWait > 0) r.ramWait--
   if (r.toolWait > 0) r.toolWait--
   if (r.toolAltWait > 0) r.toolAltWait--
   if (r.chargeWait > 0) r.chargeWait--
-  if (r.safeLeft > 0) r.safeLeft--
   for (let i = 0; i < r.ready.length; i++) if (r.ready[i] > 0) r.ready[i]--
 
   aim(cmd.yaw, cmd.pitch, look)
@@ -47,7 +47,7 @@ export function useHands(r: Runner, cmd: Command, before: number, out: Outside):
   if (pressed & Button.charge && r.chargeWait === 0 && r.charges > 0) throwCharge(r, cmd, ex, ey, ez, out)
 
   if (cmd.tool >= 0 && cmd.tool < r.ready.length && has(r, cmd.tool)) r.toolNext = cmd.tool
-  const fire = (cmd.buttons & Button.fire) !== 0
+  const fire = (buttons & Button.fire) !== 0
   // An empty tool goes away by itself. The Piledriver waits while its last slug can still be set off.
   if (!has(r, r.toolNext) && (fire || r.toolNext !== Tool.piledriver || !out.steers(r))) r.toolNext = Tool.riveter
   if (r.tool === Tool.piledriver && pressed & Button.alt) out.detonate(r, cmd)
@@ -58,7 +58,7 @@ export function useHands(r: Runner, cmd: Command, before: number, out: Outside):
     out.emit(r, { type: 'swap', tool: r.tool })
     return
   }
-  if (cmd.buttons & Button.alt) second(r, cmd, (pressed & Button.alt) !== 0, ex, ey, ez, out)
+  if (buttons & Button.alt) second(r, cmd, (pressed & Button.alt) !== 0, ex, ey, ez, out)
   if (fire && !r.tether && r.ready[r.tool] === 0 && has(r, r.tool)) first(r, cmd, ex, ey, ez, out)
 }
 

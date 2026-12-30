@@ -57,6 +57,8 @@ export interface Runner {
   kickX: number; kickZ: number
   /** Buttons of the previous step, for presses. */
   held: number
+  /** Attacks held at spawn stay blocked until a real release. */
+  blocked: number
   ramWait: number
   tether: boolean
   tetherX: number; tetherY: number; tetherZ: number
@@ -115,7 +117,7 @@ export type GameEvent = { tick: number; slot: number; seq?: number } & (
   | { type: 'shot'; tool: number; x: number; y: number; z: number; tx: number; ty: number; tz: number; /** Surface or runner that stopped it. */ surface: Surface | null; victim: number; nx: number; ny: number; nz: number }
   | { type: 'impact' | 'bounce'; kind: ProjectileKind; x: number; y: number; z: number; nx: number; ny: number; nz: number; surface: Surface | null }
   | { type: 'explode'; kind: ProjectileKind; x: number; y: number; z: number; radius: number }
-  | { type: 'hit'; attacker: number; amount: number; shield: boolean; head: boolean; x: number; y: number; z: number }
+  | { type: 'hit'; attacker: number; amount: number; shield: boolean; broke: boolean; head: boolean; x: number; y: number; z: number }
   | { type: 'shield-break' | 'shield-return' | 'spawn' | 'throw' | 'slide' }
   | { type: 'death'; attacker: number; cause: Cause; vx: number; vy: number; vz: number; feat: Feat | null; /** Which kill of its killer this is within a few seconds, from 1. */ run: number }
   | { type: 'jump' | 'splash' }

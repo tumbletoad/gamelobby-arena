@@ -39,7 +39,8 @@ export class Prediction extends World {
   override shove(r: Runner, cmd: Command, x: number, y: number, z: number) {
     const seen = this.ramView.get(cmd)
     for (const pose of seen ?? this.current.runners) {
-      if (pose.slot === r.slot || !pose.alive || (!seen && !(this.current.visible & (1 << pose.slot)))) continue
+      if (pose.slot === r.slot || !pose.alive || this.current.runners[pose.slot].safeLeft ||
+          (!seen && !(this.current.visible & (1 << pose.slot)))) continue
       const other = this.runners[pose.slot]
       other.alive = true
       other.x = pose.x; other.y = pose.y; other.z = pose.z; other.low = pose.low

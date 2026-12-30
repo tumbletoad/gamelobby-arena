@@ -111,6 +111,8 @@ export class Interest {
   private stride = new Float32Array(8)
   private flightAt = new Uint32Array(128)
   private lastFlight = new Uint32Array(128)
+  private nextId = 1
+  private readonly flightIds = new Map<number, { id: number; tick: number }>()
   private readonly tell: (e: GameEvent | Cue) => void
 
   constructor(tell: (e: GameEvent | Cue) => void) { this.tell = tell }
@@ -139,7 +141,14 @@ export class Interest {
       const key = p.id & 127
       if (p.stuck >= 0 && !(mask & (1 << p.stuck))) continue
       if (sees(w, a, p, 0, this.shotWalls, key)) {
-        s.projectiles.push(shots ? p : { ...p })
+        // Gaps in the world's IDs would reveal launches in other rooms.
+        let local = this.flightIds.get(p.id)
+        if (!local) {
+          local = { id: this.nextId++, tick: w.tick }
+          this.flightIds.set(p.id, local)
+        }
+        local.tick = w.tick
+        s.projectiles.push({ ...p, id: local.id })
       } else if (p.stuck === -1 && p.index === 0 && distance2(a, p) < 18 ** 2 &&
           (this.lastFlight[key] !== p.id || w.tick >= this.flightAt[key])) {
         this.lastFlight[key] = p.id
@@ -147,6 +156,7 @@ export class Interest {
         this.tell(cue(w.tick, 'fly.' + p.kind, a, p))
       }
     }
+    for (const [id, local] of this.flightIds) if (local.tick !== w.tick) this.flightIds.delete(id)
     prioritise(a, s.projectiles)
   }
 

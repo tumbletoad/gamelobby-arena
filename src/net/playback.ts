@@ -8,6 +8,8 @@ import type { VisibleRunner, NetStats } from './client.ts'
 import type { Snapshot } from './snapshot.ts'
 
 export const stepMs = 1000 / TICK
+/** Keep the packet's forward allowance independent from our display policy. */
+const projection = Math.min(forecast, TICK / 10)
 
 export class Clock {
   private origin = 0
@@ -39,7 +41,7 @@ export class Clock {
     const budget = Math.min(4 - this.period, remote - predicted + rewind - .75 * this.period + 2)
     const delay = Math.min(budget, 2 + Math.min(4, 1.5 * stats.jitterMs / stepMs))
     stats.delayMs = Math.max(0, delay * stepMs)
-    const limit = Math.min(forecast, 3 + stats.rttMs / (2 * stepMs) + Math.max(0, this.period - 2))
+    const limit = Math.min(projection, 3 + stats.rttMs / (2 * stepMs) + Math.max(0, this.period - 2))
     this.view = Math.max(this.view, Math.min(latest + limit, remote - delay))
     return this.view
   }
@@ -93,7 +95,27 @@ function project(r: VisibleRunner, prior: Runner | undefined, dt: number, space:
   }
 }
 
-export function playback(self: Runner, view: number, history: Map<number, Snapshot>, latest: Snapshot, space: Space) {
+// A pose sent early for a crossing is not permission to invent a peek.
+// The last authoritative torso must be visible from the actual camera.
+function exposed(space: Space, self: Runner, r: VisibleRunner) {
+  return space.sees(self.x, self.y + self.eye, self.z, r.x, r.y + (r.low ? .54 : 1.18), r.z)
+}
+
+function follow(r: VisibleRunner, prior: VisibleRunner, dt: number, speed: number) {
+  const dx = r.x - prior.x, dy = r.y - prior.y, dz = r.z - prior.z
+  const distance = Math.hypot(dx, dy, dz)
+  // Follow measured speed with 3 m/s of catch-up. Do not spend the full
+  // velocity of a newly confirmed impulse correcting a speculative picture.
+  const limit = dt * (Math.max(move.run, speed) + 3)
+  if (distance <= limit) return
+  const part = limit / distance
+  r.x = prior.x + dx * part
+  r.y = prior.y + dy * part
+  r.z = prior.z + dz * part
+}
+
+export function playback(self: Runner, view: number, history: Map<number, Snapshot>, latest: Snapshot, space: Space,
+  last?: readonly VisibleRunner[], dt = 0) {
   let a: Snapshot | undefined, b = latest
   for (const s of history.values()) {
     if (s.liveFrom !== latest.liveFrom) continue
@@ -102,8 +124,10 @@ export function playback(self: Runner, view: number, history: Map<number, Snapsh
   }
   a ??= b
   const f = b.tick === a.tick ? 0 : clamp((view - a.tick) / (b.tick - a.tick), 0, 1)
-  const extra = clamp(view - latest.tick, 0, forecast) * DT
+  const extra = clamp(view - latest.tick, 0, projection) * DT
   const previous = history.get(latest.tick - 2)
+  const span = Math.max(2, 2 * Math.round(dt * TICK / 2))
+  const earlier = history.get(a.tick - span)
   const runners: VisibleRunner[] = []
   for (const r of a.runners) {
     const i = r.slot, bit = 1 << i
@@ -113,7 +137,20 @@ export function playback(self: Runner, view: number, history: Map<number, Snapsh
     const interpolate = (b.visible & bit) && b.tick - a.tick <= 12 && next.alive === r.alive &&
       Math.abs(r.x - next.x) + Math.abs(r.y - next.y) + Math.abs(r.z - next.z) < 3
     const runner = pose(r, interpolate ? next : r, f)
-    if (extra && r.alive) project(runner, previous?.liveFrom === latest.liveFrom ? previous.runners[i] : undefined, extra, space)
+    if (r.alive && (extra || last)) {
+      const clear = exposed(space, self, r)
+      if (clear && extra) project(runner, previous?.liveFrom === latest.liveFrom ? previous.runners[i] : undefined, extra, space)
+      const prior = last?.find(p => p.slot === i)
+      const before = earlier?.runners[i]
+      const travel = before ? Math.hypot(before.x - r.x, before.y - r.y, before.z - r.z) : 0
+      const speed = travel * TICK / span
+      if (prior?.alive && (!before || (before.alive && travel < 3))) {
+        follow(runner, prior, dt, extra ? Math.min(speed, 11) : speed)
+      }
+      if (!clear && exposed(space, self, runner)) {
+        runner.x = r.x; runner.y = r.y; runner.z = r.z
+      }
+    }
     runners.push(runner)
   }
   for (const r of runners) if (r.grounded) {

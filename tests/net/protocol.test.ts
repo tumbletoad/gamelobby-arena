@@ -39,6 +39,7 @@ test('full and delta packets preserve local inventory, pose, rule precision and 
   Object.assign(a, { kickX: -.625, ready: [1, 2, 3, 4, 5], ammo: [0, 9, 15, 2, 3], ramWait: 330,
     slideRest: 42, airborne: 60000, tether: true, tetherX: 3.125, tetherY: -10, shield: 149.125, health: 1 / 1024 })
   w.rules.state.lift = -.125
+  b.safeLeft = 120
   const full = { ...capture(w), visible: 3 }
   const bytes = packSnapshot(full, 0, w.rules.fields)
   Object.assign(b, { shield: 33, health: 2, ready: [1, 2, 3, 4, 5], ammo: [0, 12, 100, 8, 6], owned: 31,
@@ -47,6 +48,7 @@ test('full and delta packets preserve local inventory, pose, rule precision and 
   const decoded = unpackSnapshot(bytes, 0, w, new Map())!
   assert.deepEqual(decoded.runners[0], a)
   assert.equal(decoded.runners[1].health, 0)
+  assert.equal(decoded.runners[1].safeLeft, 1)
   assert.deepEqual(decoded.state, w.rules.state)
   w.step([]); w.step([])
   const next = { ...capture(w), visible: 1 }
@@ -92,7 +94,7 @@ test('every event, including a named moving objective, survives a packet with ot
     { type: 'fire', tool: 2, alt: true }, { type: 'dry', tool: 0 }, { type: 'swap', tool: 3 },
     { type: 'shot', ...at, ...contact, tx: 1, ty: 77.25, tz: 205, tool: 4, victim: -1 },
     { type: 'impact', ...at, ...contact, kind: 'rivet' }, { type: 'bounce', kind: 'charge', ...at, ...contact },
-    { type: 'explode', ...at, kind: 'slug', radius: 3.4 }, { type: 'hit', ...at, amount: 82, shield: false, head: true, attacker: 0 },
+    { type: 'explode', ...at, kind: 'slug', radius: 3.4 }, { type: 'hit', ...at, amount: 82, shield: false, broke: true, head: true, attacker: 0 },
     { type: 'shield-break' }, { type: 'shield-return' }, { type: 'spawn' }, { type: 'throw' }, { type: 'slide' },
     { type: 'death', attacker: 0, cause: 'fall', vx: 9, vy: -22, vz: 0, feat: 'drop', run: 3 }, { type: 'death', attacker: -1, cause: 'machine', vx: 0, vy: 0, vz: 0, feat: null, run: 0 }, { type: 'jump' }, { type: 'splash' },
     { type: 'kick', nx: 1, nz: 0 }, { type: 'land', speed: 9, surface: null }, { type: 'step', rise: .125 },

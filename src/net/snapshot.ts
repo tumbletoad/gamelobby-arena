@@ -88,7 +88,7 @@ const motion = ['x', 'y', 'z', 'vx', 'vy', 'vz'] as const
 const anchor = ['tetherX', 'tetherY', 'tetherZ'] as const
 const counters = [
   'ride', 'slideRest', 'loose', 'airborne', 'kicks', 'held', 'ramWait', 'shieldWait', 'safeLeft', 'toolNext',
-  'toolWait', 'toolAltWait', 'owned', 'charges', 'chargeWait', 'respawnLeft', 'hop',
+  'toolWait', 'toolAltWait', 'owned', 'charges', 'chargeWait', 'respawnLeft', 'hop', 'blocked',
 ] as const
 const stats = ['kills', 'deaths', 'damage', 'shots', 'hits', 'streak', 'best'] as const
 
@@ -137,6 +137,11 @@ function state(b: Bits, s: Snapshot, self: number, fields: Record<string, number
       for (const k of anchor) r[k] = b.delta(r[k], was?.[k], GRID)
     }
     if (i === self) inventory(b, r, prev)
+    else {
+      // Only whether the body can be contacted. Its timer stays private.
+      const protectedNow = b.flag(r.safeLeft > 0)
+      if (b.reading) r.safeLeft = Number(protectedNow)
+    }
   }
   for (const k in fields) s.state[k] = b.delta(s.state[k], base?.state[k], 1 / fields[k])
   for (let i = 0; i < s.points.length; i++) s.points[i] = b.delta(s.points[i], base?.points[i], GRID)
@@ -147,7 +152,18 @@ function state(b: Bits, s: Snapshot, self: number, fields: Record<string, number
     s.waits[i] = b.delta(s.waits[i], predicted)
   }
   for (let i = 0; i < s.tally.length; i++) {
-    for (const k of stats) s.tally[i][k] = b.delta(s.tally[i][k], base?.tally[i][k])
+    // Kills and deaths are public announcements. Never delta a fresh combat
+    // total against a private value that this listener could not have had.
+    const known = s.overAt || (s.visible & (1 << i))
+    const was = base && (base.overAt || (base.visible & (1 << i)))
+    for (const k of stats) {
+      const announced = k === 'kills' || k === 'deaths'
+      if (!announced && !known) {
+        if (b.reading) s.tally[i][k] = base?.tally[i][k] ?? 0
+        continue
+      }
+      s.tally[i][k] = b.delta(s.tally[i][k], announced || was ? base?.tally[i][k] : 0)
+    }
   }
 }
 
@@ -193,7 +209,7 @@ const writer = new Bits()
 export function packSnapshot(s: Snapshot, self: number, fields: Record<string, number>, base?: Snapshot): Uint8Array {
   const b = writer
   b.pos = 0
-  b.uint(8, 0xb3)
+  b.uint(8, 0xb4)
   b.uint(16, s.epoch)
   b.uint(24, s.tick)
   b.uint(24, base?.tick)
@@ -232,7 +248,7 @@ export function packSnapshot(s: Snapshot, self: number, fields: Record<string, n
 export function unpackSnapshot(data: Uint8Array, self: number, world: World, history: Map<number, Snapshot>): Snapshot | null {
   if (!(data instanceof Uint8Array) || data.length > limit || data.length < 16) return null
   const b = new Bits(data)
-  if (b.uint(8) !== 0xb3) return null
+  if (b.uint(8) !== 0xb4) return null
   const epoch = b.uint(16), tick = b.uint(24), from = b.uint(24)
   const base = history.get(from)
   if (!tick || (from && (!base || base.epoch !== epoch || from >= tick || ((tick - from) & 1)))) return null

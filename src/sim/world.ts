@@ -26,6 +26,7 @@ export interface WorldOptions {
 export interface Tally { kills: number; deaths: number; damage: number; shots: number; hits: number; streak: number; best: number }
 
 type Shot = 'return' | 'bounce' | 'direct' | null
+type TraceEvent = Extract<GameEvent, { type: 'shot' }>
 type Blow = { args: Parameters<World['hurt']>; seq: number | undefined }
 interface Death { victim: Runner; attacker: Runner | null; cause: Cause; shot: Shot; dropped: boolean; seq: number | undefined }
 interface Past { x: number; y: number; z: number; low: boolean; alive: boolean }
@@ -56,6 +57,7 @@ export class World implements Outside {
   private seq: number | undefined
   /** While hands act, damage and launches wait here, so nobody is faster because of a slot number. */
   private blows: Blow[] | null = null
+  private protectedHands = 0
   private readonly launched: Projectile[] = []
   /** Whoever falls in one exchange falls at its end, so two who take each other out get the same. */
   private deaths: Death[] | null = null
@@ -107,6 +109,11 @@ export class World implements Outside {
       this.wait(r, orders[r.slot])
       return false
     })
+    // Both sides see the same protection for the whole exchange, even
+    // if one player drops it by attacking during this very step.
+    this.protectedHands = 0
+    for (const r of acting) if (r.safeLeft > 0) r.safeLeft--
+    for (const r of order) if (r.safeLeft) this.protectedHands |= 1 << r.slot
     this.blows = []
     for (const r of acting) {
       this.follow(orders[r.slot])
@@ -137,6 +144,8 @@ export class World implements Outside {
 
   /** Returns whether the hands may act afterwards. */
   private move(r: Runner, cmd: Command): boolean {
+    // A missing packet carries no information about a physical release.
+    if (cmd.seq >= 0) r.blocked &= cmd.buttons
     if (!this.live) {
       // Everybody may look around before the start and after the end.
       r.yaw = cmd.yaw; r.pitch = cmd.pitch; r.held = cmd.buttons
@@ -154,7 +163,7 @@ export class World implements Outside {
   }
 
   private wait(r: Runner, cmd: Command): void {
-    r.held = cmd.buttons
+    if (cmd.seq >= 0) r.held = cmd.buttons
     if (r.respawnLeft > 0) { r.respawnLeft--; return }
     if (this.overAt) return
     this.spawn(r)
@@ -174,6 +183,7 @@ export class World implements Outside {
 
   spawn(r: Runner): void {
     const spot = this.chooseSpawn(r)
+    this.past[r.slot].length = 0
     equip(r)
     this.pushed[r.slot].by = -1
     r.x = spot.at[0]; r.y = spot.at[1] + 0.02; r.z = spot.at[2]
@@ -208,8 +218,10 @@ export class World implements Outside {
     return choice
   }
 
-  readonly emit = (r: Runner, event: EventBody): void => {
-    this.events.push({ ...event, tick: this.tick, slot: r.slot, ...(this.seq !== undefined && { seq: this.seq }) } as GameEvent)
+  readonly emit = <T extends EventBody>(r: Runner, event: T) => {
+    const record = { ...event, tick: this.tick, slot: r.slot, ...(this.seq !== undefined && { seq: this.seq }) }
+    this.events.push(record)
+    return record
   }
 
   /** For rules: something at a place that everybody should notice. */
@@ -251,10 +263,10 @@ export class World implements Outside {
     const wall = this.space.ray(this.wall, ex, ey, ez, ex + dx, ey + dy, ez + dz)
     const through = tool === Tool.plumbline
     this.tally[r.slot].shots++
-    let end = wall.t, first = -1
+    let end = wall.t
     const found: { slot: number; t: number; head: boolean }[] = []
     for (const other of this.runners) {
-      if (other === r || !other.alive) continue
+      if (other === r || !this.contact(other)) continue
       const was = this.at(other.slot, cmd.view)
       if (!was.alive) continue
       if (meetRunner(ex, ey, ez, dx, dy, dz, was.x, was.y, was.z, was.low, tool === Tool.arc ? 0.06 : 0, this.meeting) && this.meeting.t < wall.t) {
@@ -264,16 +276,15 @@ export class World implements Outside {
     }
     found.sort((a, b) => a.t - b.t)
     const struck = through ? found : found.slice(0, 1)
-    if (struck.length) { first = struck[0].slot; if (!through) end = struck[0].t }
+    if (struck.length && !through) end = struck[0].t
     const rivet = tool === Tool.arc ? null : this.shootable(ex, ey, ez, dx, dy, dz, end)
-    if (rivet) { end = rivet.t; first = -1 }
-    this.emit(r, {
+    if (rivet) end = rivet.t
+    const report = this.emit(r, {
       type: 'shot', tool, x: snap(ex), y: snap(ey), z: snap(ez), tx: snap(ex + dx * end), ty: snap(ey + dy * end), tz: snap(ez + dz * end),
-      surface: end === wall.t && wall.t < 1 ? wall.solid?.surface ?? null : null, victim: first,
+      surface: end === wall.t && wall.t < 1 ? wall.solid?.surface ?? null : null, victim: -1,
       nx: snap(wall.nx), ny: snap(wall.ny), nz: snap(wall.nz),
     })
     if (rivet) { this.burst(rivet.projectile, r.slot); if (!through) return }
-    if (struck.length) this.tally[r.slot].hits++
     for (const s of struck) {
       if (rivet && s.t > rivet.t && !through) continue
       const victim = this.runners[s.slot]
@@ -286,7 +297,7 @@ export class World implements Outside {
         damage += (farDamage - damage) * Math.max(0, Math.min(1, (s.t * range - near) / (far - near)))
       }
       this.hurt(victim, snap(damage), r, toolNames[tool], x * force, y * force, z * force, head ? (spec as { head: number }).head : 1,
-        ex + dx * s.t, ey + dy * s.t, ez + dz * s.t)
+        ex + dx * s.t, ey + dy * s.t, ez + dz * s.t, null, report)
     }
   }
 
@@ -356,7 +367,7 @@ export class World implements Outside {
       met ??= 'projectile'
     }
     for (const other of this.runners) {
-      if (other === r || !other.alive) continue
+      if (other === r || !this.contact(other)) continue
       const was = this.at(other.slot, cmd.view)
       if (!was.alive || !facing(was.x, was.y + (was.low ? 0.5 : 0.95), was.z, ram.reach + 0.35)) continue
       if (!this.open(ex, ey, ez, other.x, other.y + 0.8, other.z, 0)) continue
@@ -375,11 +386,21 @@ export class World implements Outside {
     settle(r)
   }
 
-  hurt(victim: Runner, amount: number, attacker: Runner | null, cause: Cause, vx: number, vy: number, vz: number, head = 1, x = victim.x, y = victim.y + 1, z = victim.z, shot: Shot = null): void {
-    if (this.blows) { this.blows.push({ args: [victim, amount, attacker, cause, vx, vy, vz, head, x, y, z, shot], seq: this.seq }); return }
-    if (!victim.alive || this.overAt || this.deaths?.some(d => d.victim === victim)) return
+  private contact(r: Runner): boolean {
+    return r.alive && !r.safeLeft && !(this.blows && (this.protectedHands & (1 << r.slot))) &&
+      !this.overAt && !this.deaths?.some(d => d.victim === r)
+  }
+
+  hurt(victim: Runner, amount: number, attacker: Runner | null, cause: Cause, vx: number, vy: number, vz: number, head = 1, x = victim.x, y = victim.y + 1, z = victim.z, shot: Shot = null, report?: TraceEvent): void {
+    if (!this.contact(victim)) return
+    if (this.blows) { this.blows.push({ args: [victim, amount, attacker, cause, vx, vy, vz, head, x, y, z, shot, report], seq: this.seq }); return }
+    // Only the first accepted body on a piercing line earns accuracy.
+    // A target already finished in this exchange cannot earn another hit.
+    if (report && report.victim < 0) {
+      report.victim = victim.slot
+      this.tally[report.slot].hits++
+    }
     this.throwBack(victim, vx, vy, vz)
-    if (victim.safeLeft > 0) return
     let rest = attacker === victim ? amount * 0.5 : amount
     victim.shieldWait = vitals.wait
     const shielded = victim.shield > 0
@@ -396,7 +417,7 @@ export class World implements Outside {
     }
     this.emit(victim, {
       type: 'hit', attacker: attacker ? attacker.slot : -1, amount: snap(absorbed + wound), shield: shielded && victim.shield > 0,
-      head: head > 1 && wound > 0, x: snap(x), y: snap(y), z: snap(z),
+      broke: shielded && victim.shield === 0, head: head > 1 && wound > 0, x: snap(x), y: snap(y), z: snap(z),
     })
     if (shielded && victim.shield === 0) this.emit(victim, { type: 'shield-break' })
     if (victim.health <= 0) this.kill(victim, attacker, cause, shot)
@@ -444,7 +465,8 @@ export class World implements Outside {
       score.streak = 0
     }
     deaths.forEach(({ victim, attacker, cause, seq }, i) => {
-      victim.respawnLeft = this.rules.respawn?.(victim, this) ?? vitals.respawn
+      // wait() spawns on the step after this counter reaches zero.
+      victim.respawnLeft = Math.max(rewind, this.rules.respawn?.(victim, this) ?? vitals.respawn)
       this.seq = seq
       this.emit(victim, { type: 'death', attacker: attacker ? attacker.slot : -1, cause, vx: victim.vx, vy: victim.vy, vz: victim.vz, ...praise[i] })
       // A rivet drops off a fallen runner and bursts where it lands.
@@ -501,7 +523,7 @@ export class World implements Outside {
     const dx = p.x - x, dy = p.y - y, dz = p.z - z
     let best = 2, victim: Runner | null = null
     for (const r of this.runners) {
-      if (!r.alive || (r.slot === p.owner && (p.age < 30 || p.kind !== 'charge'))) continue
+      if (!this.contact(r) || (r.slot === p.owner && (p.age < 30 || p.kind !== 'charge'))) continue
       if (!this.enemies(owner, r) && r !== owner) continue
       if (meetRunner(x, y, z, dx, dy, dz, r.x, r.y, r.z, r.low, flight[p.kind].radius, this.meeting) && this.meeting.t < best) { best = this.meeting.t; victim = r }
     }

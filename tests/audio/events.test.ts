@@ -50,12 +50,12 @@ test('salvo confirms once and only for the attacker, following aggregate damage'
   const { calls, hearing, view } = recorder()
   for (const n of [1, 3, 9]) {
     for (let i = 0; i < n; i++) {
-      hearing.hear({ slot: 1, tick: 4, type: 'hit', amount: 10, attacker: 0, head: false, shield: true,
+      hearing.hear({ slot: 1, tick: 4, type: 'hit', amount: 10, attacker: 0, broke: false, head: false, shield: true,
         x: 0, y: 2, z: 3 }, view)
     }
     hearing.frame(view, .016)
   }
-  hearing.hear({ slot: 0, tick: 10, type: 'hit', attacker: 1, amount: 90, head: true, shield: false,
+  hearing.hear({ slot: 0, tick: 10, type: 'hit', attacker: 1, amount: 90, broke: false, head: true, shield: false,
     x: 4, y: 1, z: 0 }, view)
   hearing.frame(view, .016)
   assert.deepEqual(calls.filter(c => c.id === 'confirm' || c.id === 'head').map(c => c.params?.pitch), [.86, 1.07, 1.34])

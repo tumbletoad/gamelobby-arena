@@ -10,6 +10,7 @@ import { checkMap, unpackSnapshot, type Snapshot } from './snapshot.ts'
 import { packInput, repeat } from './commands.ts'
 import { Prediction, predictionKey } from './predict.ts'
 import { Clock, playback, stepMs } from './playback.ts'
+import { Contacts } from './contacts.ts'
 import { clamp } from '../sim/math.ts'
 import { locate, type SoundCue } from './cues.ts'
 
@@ -100,6 +101,7 @@ export function createClient(options: ClientOptions): Client {
   const world = new Prediction(map, slots.map(s => s.team), match.mapSettings, slot)
   checkMap(world)
   const clock = new Clock()
+  const contacts = new Contacts()
   const history = new Map<number, Snapshot>()
   const net: NetStats = { rttMs: 0, jitterMs: 0, delayMs: 0, loss: 0, error: 0, corrections: 0,
     maxError: 0, sent: 0, received: 0, ack: 0, pending: 0, serverTick: 0 }
@@ -129,6 +131,7 @@ export function createClient(options: ClientOptions): Client {
       if (latest && s.tick <= latest.tick) return
       latest = previous = before = last = undefined
       lastRunners = undefined
+      contacts.clear()
       pending.length = due.length = cues.length = delivered = 0
       arrived.clear()
       predicted.clear()
@@ -211,6 +214,7 @@ export function createClient(options: ClientOptions): Client {
         correction.left = clamp(Math.hypot(correction.x, correction.y, correction.z) * 55, 80, 150)
       }
     }
+    if (previous?.liveFrom !== s.liveFrom) contacts.clear()
     previous = s
     const count = Math.floor(fraction + 1e-8)
     fraction = clamp(fraction - count, 0, 1)
@@ -255,7 +259,8 @@ export function createClient(options: ClientOptions): Client {
     if (aim) { self.yaw = aim.yaw; self.pitch = aim.pitch }
     net.error = Math.hypot(correction.x, correction.y, correction.z)
     self.x += correction.x; self.y += correction.y; self.z += correction.z
-    const runners = playback(self, view, history, s, space)
+    const runners = playback(self, view, history, s, space, spawn ? undefined : lastRunners, elapsed / 1000)
+    contacts.draw(s, self, picture.projectiles, runners, space)
     lastRunners = runners
     for (const p of picture.projectiles) if (p.stuck >= 0) {
       const target = runners.find(r => r.slot === p.stuck)
@@ -276,6 +281,7 @@ export function createClient(options: ClientOptions): Client {
     closed = true
     latest = previous = undefined
     history.clear()
+    contacts.clear()
     predicted.clear()
     arrived.clear()
     due.length = pending.length = 0

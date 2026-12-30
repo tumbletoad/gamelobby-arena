@@ -19,7 +19,7 @@ function range(cover: boolean) {
 /** Shoot at the torso in the last rendered frame, not the current server coordinates. */
 function drill(rtt: number, cover: boolean, every = 2) {
   let picture: Frame | null = null, fired = false, shots = 0, hits = 0
-  let behind = 0, died = 0, vpBehind = 0, vpDied = 0
+  let behind = 0, died = 0, vpBehind = 0, vpDied = 0, lead = 0
   play({
     map: range(cover), steps: cover ? 900 : 1540, paths: [{ rtt, every }, { rtt: 50 }],
     input: i => ({ take(ms) {
@@ -34,7 +34,10 @@ function drill(rtt: number, cover: boolean, every = 2) {
       return { ...idle(1, yaw, pitch), buttons: Button.fire }
     } }),
     picture(i, f, tick) {
-      if (i === 0) picture = f
+      if (i === 0) {
+        picture = f
+        lead = Math.max(lead, f.view - f.net.serverTick)
+      }
       else {
         if (f.self.x >= .34 && !vpBehind && !vpDied && tick > 500) vpBehind = tick
         if (!f.self.alive && !vpDied && tick > 500) vpDied = tick
@@ -56,7 +59,7 @@ function drill(rtt: number, cover: boolean, every = 2) {
       }
     },
   })
-  return { rtt, shots, hits, behind, died,
+  return { rtt, shots, hits, behind, died, lead,
     coverMs: died && behind ? Math.max(0, died - behind) * 1000 / TICK : 0,
     screenMs: vpDied && vpBehind ? Math.max(0, vpDied - vpBehind) * 1000 / TICK : 0 }
 }
@@ -76,7 +79,10 @@ test('replayed tracking shots agree within the rewind window and cover deaths st
     t.diagnostic(JSON.stringify({ track, corner }))
     assert.ok(track.shots >= 50 && track.shots <= 55)
     if (rtt <= 150) assert.equal(track.hits, track.shots)
-    if (rtt === 250) assert.ok(track.hits >= .8 * track.shots)
+    // At 250 ms, spending another 50 ms on a steady target greatly increases
+    // false targets on sudden turns. Keep the ceiling even when it costs hits.
+    if (rtt === 250) assert.equal(track.lead, TICK / 10)
+    assert.ok(track.lead <= TICK / 10 && corner.lead <= TICK / 10)
     assert.equal(corner.shots, 1)
     if (rtt <= 150) assert.ok(corner.hits === 1 && corner.died > 600)
     if (rtt > 0 && rtt <= 150) assert.ok(corner.coverMs > 0 && corner.screenMs > 0)

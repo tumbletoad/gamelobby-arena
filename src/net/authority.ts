@@ -40,7 +40,9 @@ class Peer {
     this.history.length = 0
     this.pending.clear()
     this.serial = 0
-    this.queue = new InputQueue()
+    // Even the first input in a new epoch can get lost. A full client
+    // command buffer waits for a new epoch if no acknowledgements arrive.
+    this.queue = new InputQueue(tick)
   }
 
   advance(tick: number) {
@@ -76,6 +78,7 @@ class Peer {
 
   snapshot(w: World, common: Snapshot, events: GameEvent[]) {
     const { tick } = w, self = this.slot.slot, r = w.runners[self], q = this.queue
+    if (q.lastPacket < 0) q.lastPacket = tick
     if (this.baseline && tick - this.baseline.tick >= retention) this.baseline = undefined
     // Both rings wrap together. Shared runner, score and rule arrays stay
     // with the same tick bucket, while each listener owns its filtered lists.
