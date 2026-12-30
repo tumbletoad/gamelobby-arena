@@ -130,6 +130,5 @@ export async function play(session: GameSession, map: MapPackage): Promise<void>
   }
 
   listen(canvas, input, () => {})
-  session.onStart(() => canvas.focus())
   requestAnimationFrame(now => { picture(now); session.ready() })
 }

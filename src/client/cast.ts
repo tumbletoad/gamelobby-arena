@@ -43,7 +43,7 @@ export async function createCast(engine: Engine, { slots, self, colors, level }:
     return mesh
   })
   const hand = new Mesh(new BoxGeometry(0.09, 0.11, 0.55), materials.lit({ color: '#3a4144', roughness: 0.35, metalness: 0.6 }))
-  hand.position.set(0.24, -0.22, -0.5)
+  hand.position.set(0.2, -0.13, -0.42)
   first.add(hand)
 
   const eye: View = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, fov: 1.8, zoom: 1 }

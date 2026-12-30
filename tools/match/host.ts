@@ -1,0 +1,107 @@
+// The lobby's side of the page: gives every seat its scripts, files and messages, and offers `window.match` to scripts.
+import { defaults, type GameDefinition, type Match, type Settings } from 'gamelobby-sdk'
+import type { FromWorker, ToWorker } from './worker.ts'
+
+export type Turn = { scripts: string[] } | { capture: boolean } | { turn: [number, number]; ms: number } | { code: string; down: boolean }
+
+const query = new URLSearchParams(location.search)
+const number = (name: string, otherwise: number) => Number(query.get(name) ?? otherwise)
+const wait = (ms: number) => new Promise(done => setTimeout(done, ms))
+/** `name:value,name:value`, typed after the defaults. */
+function change(settings: Settings, name: string): Settings {
+  for (const pair of query.get(name)?.split(',') ?? []) {
+    const [id, value] = pair.split(':')
+    if (!(id in settings)) throw new Error('Unknown setting ' + id)
+    const now = settings[id]
+    settings[id] = typeof now === 'number' ? Number(value) : typeof now === 'boolean' ? value === 'true' : value
+  }
+  return settings
+}
+
+class Seat {
+  readonly id: string
+  ready: Promise<void>
+  port?: MessagePort
+  loader?: MessagePort
+  received = 0
+  sent = 0
+  constructor(id: string, match: Match, local: Settings, scripts: string[], assets: unknown, input: (payload: Uint8Array) => void, failed: (why: string) => void) {
+    this.id = id
+    const frame = document.createElement('iframe')
+    frame.sandbox.add('allow-scripts', 'allow-pointer-lock')
+    frame.src = '/frame'
+    this.ready = new Promise((done, stop) => {
+      addEventListener('message', event => {
+        if (event.source !== frame.contentWindow) return
+        if (event.data === 'gamelobby:load:2') {
+          this.loader = event.ports[0]
+          this.loader.onmessage = ({ data }) => { failed(id + ': ' + data.failed); stop(new Error(data.failed)) }
+          this.loader.postMessage({ scripts })
+        } else {
+          this.port = event.ports[0]
+          this.port.onmessage = ({ data }) => {
+            if (data.type === 'ready') done()
+            else if (data.type === 'failed') { failed(id + ' failed'); stop(new Error('The game reported failure')) }
+            else if (data.type === 'data') { this.sent += data.payload.byteLength; input(data.payload) }
+          }
+          this.port.postMessage({ type: 'init', selfId: id, match, localSettings: local, assets })
+        }
+      })
+    })
+    document.body.append(frame)
+  }
+  send(turn: Turn) { this.loader!.postMessage(turn) }
+  key(code: string, down: boolean) { this.send({ code, down }) }
+  async tap(code: string, ms = 60) { this.key(code, true); await wait(ms); this.key(code, false) }
+  /** Degrees to the left and up, for sensitivity 1. */
+  turn(left: number, up: number, ms = 200) { this.send({ turn: [-left / 0.022, -up / 0.022], ms }) }
+  settings(settings: Settings) { this.port!.postMessage({ type: 'settings', settings }) }
+}
+
+const problems: string[] = []
+const failed = (why: string) => { problems.push(why); console.error(why) }
+
+async function open() {
+  const [game, scripts, list] = await Promise.all(['game.json', 'scripts.json', 'assets.json'].map(path => fetch(path).then(r => r.json()))) as [GameDefinition, string[], Record<'core' | 'map', string[]>]
+  const map = game.maps.find(m => m.id === (query.get('map') ?? 'sluice'))!
+  const packages = await Promise.all((['core', 'map'] as const).map(async pkg =>
+    [pkg, new Map(await Promise.all(list[pkg].map(async path => [path, await (await fetch(`/${pkg}/${path}`)).blob()] as const)))] as const))
+  const assets = Object.fromEntries(packages)
+  const names = ['Mika', 'Jonas', 'Aya', 'Bram', 'Lena', 'Omar', 'Ines', 'Tove']
+  const count = number('seats', 1)
+  const match: Match = {
+    id: query.get('id') ?? 'match-1', hostId: 'p0', gameId: game.id, mapId: map.id,
+    gameSettings: { ...defaults(game.settings), bots: number('bots', 6), botSkill: query.get('skill') ?? 'regular' },
+    mapSettings: change(defaults(map.settings), 'rules'),
+    players: Array.from({ length: count }, (_, i) => ({ id: 'p' + i, name: names[i], team: map.teams.length ? map.teams[i % 2].id : null, settings: defaults(game.playerSettings) })),
+  }
+  const local = change({ ...defaults(game.localSettings), sensitivity: 1 }, 'set')
+  const worker = new Worker('/worker.js')
+  const tell = (message: ToWorker) => worker.postMessage(message)
+  const seats = match.players.map(({ id }) => new Seat(id, match, local, scripts, assets, payload => tell({ type: 'input', id, payload }), failed))
+  let result: unknown = null, late = 0
+  worker.onerror = event => failed('authority: ' + event.message)
+  worker.onmessage = ({ data }: MessageEvent<FromWorker>) => {
+    if (data.type === 'finish') result = data.result
+    else if (data.type === 'late') late += data.ticks
+    else for (const seat of seats) if (data.id === null || data.id === seat.id) {
+      seat.received += data.payload.byteLength
+      seat.port!.postMessage({ type: 'data', sender: 'server', payload: data.payload })
+    }
+  }
+  tell({ type: 'open', match, network: { delay: number('delay', 0), jitter: number('jitter', 0), loss: number('loss', 0) } })
+  const began = performance.now()
+  await Promise.all(seats.map(seat => seat.ready))
+  const loaded = performance.now() - began
+  return {
+    seats, problems, loaded, wait, get result() { return result }, get late() { return late },
+    start() {
+      tell({ type: 'start' })
+      for (const seat of seats) { seat.port!.postMessage({ type: 'start' }); seat.send({ capture: true }) }
+    },
+  }
+}
+
+declare global { interface Window { match: ReturnType<typeof open> } }
+window.match = open()
+if (query.get('auto') !== 'false') void window.match.then(match => match.start())

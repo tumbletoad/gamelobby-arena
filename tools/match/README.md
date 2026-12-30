@@ -1,0 +1,19 @@
+# Match
+
+One page that behaves like the lobby: sandboxed seats, the authority in a worker and a network with delay, jitter and loss between them. It builds from source in memory.
+
+```sh
+node tools/match/server.mjs sluice 8130      # then open /?seats=1&bots=6 in a browser and play
+node tools/match/run.mjs <script.mjs> --map sluice --query "seats=2&bots=4&delay=30&jitter=8&loss=0.01"
+```
+
+| Query | Meaning |
+|---|---|
+| `seats` | Players on this page, side by side |
+| `bots`, `skill` | As in the lobby |
+| `delay`, `jitter`, `loss` | One way, in ms, and a chance from 0 to 1 |
+| `set=quality:high,fov:110` | Preferences |
+| `rules=minutes:10` | Settings of the map |
+| `auto=false` | Wait for `(await match).start()` |
+
+A script plays through the same browser events a person causes: `seat(0).key('KeyW', true)`, `seat(0).tap('Space')`, `seat(0).turn(90, 0, 200)` in degrees to the left and up. `shot(name)` and `film(name, seconds)` keep pictures. This is for development. Final checks run in the real lobby with a host and a guest.
