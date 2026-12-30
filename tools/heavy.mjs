@@ -58,7 +58,7 @@ const ask = place => new Promise(done => {
 })
 
 /** What a job does with the card, empty when it does not need it. Only bakes share it with each other. */
-const card = /blender/i.test(command) ? 'bake' : args.some(arg => /browser|chrome|capture/i.test(arg) || /\.m?[jt]s$/.test(arg) && existsSync(arg) && /playwright/.test(readFileSync(arg, 'utf8'))) ? 'draw' : ''
+const card = /blender/i.test(command) ? 'bake' : !args.some(arg => /typescript/.test(arg)) && args.some(arg => /browser|chrome|capture/i.test(arg) || /\.m?[jt]s$/.test(arg) && existsSync(arg) && /playwright/.test(readFileSync(arg, 'utf8'))) ? 'draw' : ''
 /** Waits until everybody who came earlier and does not share is done. The file stays until this process ends. */
 async function takeCard() {
   const line = join(tmpdir(), 'arena-card'), ticket = `${Date.now()}-${process.pid}-${card}`
