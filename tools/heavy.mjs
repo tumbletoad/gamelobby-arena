@@ -1,6 +1,6 @@
 // Shares this machine between jobs, for example a bake or a browser with a GPU.
 // node tools/heavy.mjs [--light | --quiet] <minutes> -- <command> [args]
-// One heavy job runs at a time. --light has three places of its own, for looks and checks that need little memory.
+// Two heavy jobs run at a time. --light has three places of its own, for looks and checks that need little memory.
 // --quiet waits until nothing else runs and keeps it that way. Use it for timing, for a minute at most.
 // Whoever asks first goes first, and quiet jobs before the others because they are short. Jobs start only while enough memory is free, and run below normal priority.
 import { spawn, spawnSync } from 'node:child_process'
@@ -18,14 +18,14 @@ if (!(limit > 0) || dash !== '--' || !command) {
   console.error('node tools/heavy.mjs [--light | --quiet] <minutes> -- <command> [args]')
   process.exit(2)
 }
-const spare = (kind === 'light' ? 4 : 5) * 2 ** 30
+const spare = (kind === 'light' ? 4 : 6.5) * 2 ** 30
 const windows = process.platform === 'win32'
 const what = basename(command)
 let noted = ''
 const note = text => { if (text !== noted) console.error(noted = text) }
 
 // The system owns a place: it ends with the process that holds it, and nobody else can remove it.
-const places = { heavy: ['arena-heavy'], light: ['arena-light', 'arena-light-2', 'arena-light-3'] }
+const places = { heavy: ['arena-heavy', 'arena-heavy-2'], light: ['arena-light', 'arena-light-2', 'arena-light-3'] }
 const address = place => windows ? '\\\\.\\pipe\\' + place : { host: '127.0.0.1', port: 47116 + [...places.heavy, ...places.light].indexOf(place) }
 const take = place => new Promise(done => {
   const server = createServer(socket => { socket.on('error', () => {}); socket.write(what) })
@@ -70,7 +70,7 @@ async function enter(lane, all) {
     await sleep(50 + Math.random() * 200)
   }
 }
-await enter(kind === 'light' ? 'light' : 'heavy', false)
+await enter(kind === 'light' ? 'light' : 'heavy', kind === 'quiet')
 if (kind === 'quiet') await enter('light', true)
 
 for (const since = Date.now(); freemem() < spare;) {
