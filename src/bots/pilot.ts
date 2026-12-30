@@ -50,6 +50,8 @@ export class Pilot {
   /** 0 on the way to the edge, 1 left the ground, 2 used the wall, the Ram or the tool. */
   phase = 0
   ticks = 0
+  /** Beside the landing there is nothing. The view has to be there before the feet leave the edge. */
+  deep = false
   private since = 0
   /** The nearest it came to B, and when. Without progress a leg is given up. */
   private closest = Infinity
@@ -97,6 +99,16 @@ export class Pilot {
       let fx = ux, fz = uz
       if (leg.way === Way.kick) { fx = leg.px - leg.ax; fz = leg.pz - leg.az; const k = Math.sqrt(fx * fx + fz * fz) || 1; fx /= k; fz /= k }
       if (wantsUp && gone > leg.at - 1.4 && leg.way !== Way.tether) out.turn = Math.atan2(-fx, -fz)
+      if (this.deep && leg.way === Way.fall) {
+        const yaw = Math.atan2(-tx, -tz), off = Math.abs(Math.sin((yaw - r.yaw / ANGLE_STEPS * Math.PI * 2) / 2)) * 2
+        out.turn = yaw
+        if (r.grounded && this.ticks < 120 && off > 0.3) {
+          // Waits for the eyes at the edge.
+          const speed = Math.sqrt(r.vx * r.vx + r.vz * r.vz)
+          if (speed > 1.5) { out.x = -r.vx / speed; out.z = -r.vz / speed }
+          return 0
+        }
+      }
       if (this.back > 0) {
         // Takes the speed out, goes back half a step and runs again, instead of a jump to the wrong place.
         const x = leg.ax + fx * (leg.at - 0.55) - r.x, z = leg.az + fz * (leg.at - 0.55) - r.z

@@ -128,7 +128,7 @@ function rules({ settings, slots }: RulesOptions): Rules {
       for (let team = 0; team < 2; team++) {
         const { at } = stairs[team], bottom = raftAt(levelOf(team, now)) - stair.hull
         const dx = r.x - at[0], dz = r.z - at[2]
-        if (bottom - deep > 2.3 || r.y > bottom || Math.abs(dx) > 7.5 || Math.abs(dz) > 2.95) continue
+        if (bottom - deep > 2.3 || r.y > bottom || Math.abs(dx) > 7.35 || Math.abs(dz) > 2.85) continue
         const out = dz < 0 ? -4 : 4
         if (out < 0 ? r.vz > out : r.vz < out) r.vz = out
       }

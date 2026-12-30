@@ -6,7 +6,7 @@ import { Blocks, createTrace } from '../sim/solids.ts'
 import { TICK, move, ram, slide, tools, items as itemRules } from '../sim/tuning.ts'
 import { Button, Tool, type Command, type Projectile, type Runner } from '../sim/types.ts'
 import type { World } from '../sim/world.ts'
-import { lob, meet, promise, wanted, type Shot } from './arms.ts'
+import { burst, meet, promise, wanted, type Shot } from './arms.ts'
 import { Hand, turnTo } from './hand.ts'
 import { STATIC, Way } from './nav.ts'
 import { DOWN, Pilot, RUN_UP, createDrive, keysFor } from './pilot.ts'
@@ -19,6 +19,9 @@ const steps = (seconds: number) => Math.round(seconds * TICK)
 const flatOf = (x: number, z: number) => Math.sqrt(x * x + z * z)
 const yawTo = (x: number, z: number) => Math.atan2(-x, -z)
 const probe = createTrace()
+const shot: Shot = { x: 0, y: 0, z: 0, time: 0 }
+/** Stands for a landing place that is no node of the map. */
+const SPOT = 1 << 30
 
 /** What a bot has decided to do. */
 interface Plan {
@@ -35,6 +38,9 @@ interface Plan {
 
 /** Fixed habits for measurements: one tool, one distance, no Ram and no charges. */
 export interface Orders { tool: number; range: number; /** Moves and does not shoot. */ harmless: boolean }
+
+/** Where a charge should burst, and the best way to throw it that was found. `off` is how far from there it would burst. */
+interface Lob { x: number; y: number; z: number; tries: number; yaw: number; pitch: number; aside: number; off: number }
 
 interface ItemMemory { /** Known to be away until about this step. */ back: number; /** Last look at it. */ seen: number }
 
@@ -123,7 +129,7 @@ export class Bot {
   private dodgeUntil = 0; private dodgeX = 0; private dodgeZ = 0; private dodgeJump = false
   private readonly judged = new Map<number, 'ignore' | 'dodge' | 'return'>()
   private returning: Projectile | null = null
-  private throwUntil = 0; private throwYaw = 0; private throwPitch = 0; private throwRest = 0
+  private throwUntil = 0; private throwRest = 0
 
   // Looking around.
   private gazeWay = 0; private gazeYaw = 0; private gazePitch = 0; private gazeUntil = 0
@@ -167,6 +173,7 @@ export class Bot {
     const turn = (world.tick + r.slot * 5) % 24
     if (turn === 0 || this.plan.node < 0) this.decide()
     if (turn % 12 === 6) this.chooseFoe()
+    this.considerThrow(world.tick)
     this.buttons = 0
     if (!world.live) this.wakeAt = world.tick + 1 + this.late
     if (world.live && world.tick >= this.wakeAt) {
@@ -192,7 +199,7 @@ export class Bot {
     this.taste = Math.floor(this.random() * TASTES)
     this.stuckAt = this.spotAt = this.world.tick; this.stuckX = r.x; this.stuckZ = r.z
     this.nearestFor = -1; this.given.clear(); this.blocked.clear()
-    this.gazeUntil = 0; this.dodgeUntil = 0; this.escapeUntil = 0; this.returning = null; this.throwUntil = 0
+    this.gazeUntil = 0; this.dodgeUntil = 0; this.escapeUntil = 0; this.returning = null; this.throwUntil = 0; this.lob = null; this.anchors.clear()
     this.targetX = r.x; this.targetY = r.y; this.targetZ = r.z
     // Some hold the key already, others need a moment.
     this.late = steps(Math.max(0, this.random() * 0.55 - 0.15))
@@ -320,6 +327,7 @@ export class Bot {
 
     // What the map is about.
     const goals = world.goals(r)
+    this.held = goals.filter(g => g.act !== 'reach')
     let top = 0.001
     for (const g of goals) top = Math.max(top, g.value)
     goals.forEach(g => {
@@ -467,10 +475,11 @@ export class Bot {
       }
     }
     if (this.link >= 0 && this.flyLink()) return
+    if (this.brink()) return
 
     if (now < this.dodgeUntil) {
       this.wishX = this.dodgeX; this.wishZ = this.dodgeZ
-      if (this.dodgeJump && r.grounded) { this.buttons |= Button.jump; this.dodgeJump = false }
+      if (this.dodgeJump && r.grounded) { if (this.hopEnds()) this.buttons |= Button.jump; this.dodgeJump = false }
       this.careful()
       return
     }
@@ -710,6 +719,8 @@ export class Bot {
       px: p >= 0 ? nav.points[p] : 0, py: p >= 0 ? nav.points[p + 1] : 0, pz: p >= 0 ? nav.points[p + 2] : 0,
     })
     this.pilot.begin()
+    this.pilot.deep = false
+    if (nav.way[link] === Way.fall && nav.base[b] === STATIC) for (let i = 0; i < 8 && !this.pilot.deep; i++) this.pilot.deep = this.empty(leg.bx + Math.cos(i * Math.PI / 4) * 1.5, leg.by, leg.bz + Math.sin(i * Math.PI / 4) * 1.5)
   }
 
   /**
@@ -720,16 +731,21 @@ export class Bot {
     const { r, pilot, drive } = this, routes = this.crew.routes
     const borne = r.vy > this.wasUp - 0.1, up = r.vy > 2.5 && r.vy > this.wasUp && !r.grounded && !(this.stood && r.jumped) && !(r.held & Button.ram)
     this.wasUp = r.vy; this.stood = r.grounded
+    if (r.grounded) this.floorY = r.y
     if (r.water >= 1) this.wetAt = now
     // A stroke at the surface is no throw. Whoever swims climbs out by the way it follows.
     if (!routes || r.grounded || now - this.wetAt < steps(0.6)) { this.landing = this.missed = -1; return false }
     const { nav } = routes
     if (this.landing < 0) {
+      const deep = !up && (now + r.slot) % 6 === 0 && r.airborne > 3 && this.intoTheDeep()
       if (up && now - this.thrownAt > steps(0.5)) { this.thrownAt = now; if (this.ride(now)) return this.link >= 0 ? this.flyLink() : true }
+      else if (deep) { if (!this.rescue()) return false }
       else if (r.airborne < steps(0.5) || r.vy < -9 || now % 6 || (r.airborne < 100 && nav.near(r.x, r.y, r.z, 0.3, 1.4) >= 0)) return false
-      this.landing = this.landingFor()
-      if (this.landing < 0) return false
-      this.glideTo(this.landing)
+      if (!deep) {
+        this.landing = this.landingFor()
+        if (this.landing < 0) return false
+        this.glideTo(nav.x[this.landing], nav.y[this.landing], nav.z[this.landing])
+      }
     }
     const { leg } = pilot, n = this.landing
     // Out of a vent before anything else.
@@ -740,7 +756,7 @@ export class Bot {
       this.risky = false
       return true
     }
-    if (nav.base[n] !== STATIC) { leg.bx = nav.x[n]; leg.by = nav.y[n]; leg.bz = nav.z[n] }
+    if (n !== SPOT && nav.base[n] !== STATIC) { leg.bx = nav.x[n]; leg.by = nav.y[n]; leg.bz = nav.z[n] }
     if (pilot.step(r, this.world.space, drive, this.hand.pitch) !== 0) { this.missed = n; this.landing = -1; return false }
     this.wishX = drive.x; this.wishZ = drive.z
     // Over a floor there is time to shoot on the way.
@@ -750,13 +766,49 @@ export class Bot {
   /** The flight has to end where it should, so the view belongs to it. */
   private risky = true
 
-  private glideTo(node: number) {
-    const { r, pilot } = this, { nav } = this.crew.routes!
+  private glideTo(x: number, y: number, z: number) {
+    const { r, pilot } = this
     this.coming = -1
-    Object.assign(pilot.leg, { way: Way.fall, ax: r.x, ay: r.y, az: r.z, bx: nav.x[node], by: nav.y[node], bz: nav.z[node], at: 0 })
-    this.targetX = this.aheadX = nav.x[node]; this.targetY = this.aheadY = nav.y[node]; this.targetZ = this.aheadZ = nav.z[node]
+    Object.assign(pilot.leg, { way: Way.fall, ax: r.x, ay: r.y, az: r.z, bx: x, by: y, bz: z, at: 0 })
+    this.targetX = this.aheadX = x; this.targetY = this.aheadY = y; this.targetZ = this.aheadZ = z
     pilot.begin()
     pilot.phase = 1
+  }
+
+  private floorY = 0
+
+  /** Whether this flight ends where there is no floor. */
+  private intoTheDeep(): boolean {
+    const { r, floorY } = this, over = r.vy * r.vy + 2 * move.gravity * (r.y - floorY)
+    const time = Math.max(0.1, over > 0 ? (r.vy + Math.sqrt(over)) / move.gravity : 0)
+    return this.empty(r.x + r.vx * time, Math.min(r.y, floorY), r.z + r.vz * time)
+  }
+
+  /** Turns back to the floor that takes the least force to reach. */
+  private rescue(): boolean {
+    const { r } = this, { nav } = this.crew.routes!, { space } = this.world, found: { x: number; y: number; z: number; force: number }[] = []
+    for (let dx = -6; dx <= 6; dx++) for (let dz = -6; dz <= 6; dz++) {
+      const x = r.x + dx, z = r.z + dz, s = nav.sample(x, r.y, z, 1.4, 9)
+      if (s < 0) continue
+      // A ledge that is just missed still counts.
+      const y = nav.height[s], over = r.vy * r.vy + 2 * move.gravity * (r.y - y + move.ledge * 0.7)
+      if (over <= 0) continue
+      const time = (r.vy + Math.sqrt(over)) / move.gravity
+      if (time < 0.08) continue
+      // The middle of a floor is better than its edge.
+      let bare = 0
+      for (const [ex, ez] of [[0.7, 0], [-0.7, 0], [0, 0.7], [0, -0.7]]) if (nav.sample(x + ex, y, z + ez, 0.6, 9) < 0) bare++
+      found.push({ x, y, z, force: flatOf(dx / time - r.vx, dz / time - r.vz) / time + bare * 2.5 })
+    }
+    found.sort((a, b) => a.force - b.force)
+    for (const { x, y, z } of found.slice(0, 5)) {
+      const high = Math.max(r.y, y + 0.15) + 0.95
+      if (space.sweep(probe, r.x, high, r.z, x, high, z, 0.38, 0.85, 0.38, Blocks.runners).t < 1 && !probe.inside) continue
+      this.landing = SPOT
+      this.glideTo(x, y, z)
+      return true
+    }
+    return false
   }
 
   /** Something lifts it from a floor. Either there is a known way up from here that helps, or it steps out at once. */
@@ -783,7 +835,7 @@ export class Bot {
     if (link >= 0) { this.board(link); this.pilot.phase = 1; return true }
     if (node < 0) return false
     this.landing = node
-    this.glideTo(node)
+    this.glideTo(nav.x[node], nav.y[node], nav.z[node])
     return true
   }
 
@@ -797,7 +849,10 @@ export class Bot {
       for (let n = 0; n < nav.size; n++) {
         const far = flatOf(nav.x[n] - r.x, nav.z[n] - r.z), up = nav.y[n] - r.y
         if (far > 8 || far < 1.2 || up > top || up < -9 || n === this.missed || !(nav.nodeScenes[n] & nav.bit) || tried.includes(n)) continue
-        const cost = far / 5 + (field && field.dist[n] < Infinity ? field.dist[n] : 30) + this.random() * 0.3
+        const over = r.vy * r.vy - 2 * move.gravity * up, time = over > 0 ? (r.vy + Math.sqrt(over)) / move.gravity : 0.15
+        const force = flatOf((nav.x[n] - r.x) / time - r.vx, (nav.z[n] - r.z) / time - r.vz) / time
+        if (force > 40) continue
+        const cost = far / 5 + force * 0.04 + (field && field.dist[n] < Infinity ? field.dist[n] : 30) + this.random() * 0.3
         if (cost < least) { least = cost; best = n }
       }
       if (best < 0) return -1
@@ -927,6 +982,33 @@ export class Bot {
 
   private turnedAt = -1000
 
+  /** Nothing below that would end a fall. */
+  private empty(x: number, y: number, z: number): boolean {
+    const t = this.world.space.sweep(probe, x, y + 1, z, x, y - 14, z, 0.35, 0.3, 0.35, Blocks.runners)
+    return t.t === 1 && !t.inside
+  }
+
+  /** Running on would end in the deep: presses against the motion, whatever else it wants. */
+  private brink(): boolean {
+    const { r, crew } = this, speed = flatOf(r.vx, r.vz)
+    if (!crew.routes || !r.grounded || r.ride >= 0 || r.water >= 1 || speed < 2) return false
+    const x = r.vx / speed, z = r.vz / speed, look = 0.35 + speed * 0.09
+    const reach = crew.routes.nav.walk(r.x, r.y, r.z, r.x + x * look, r.z + z * look)
+    if (reach.whole || reach.end !== 'drop' || !this.empty(reach.x + x * 0.9, reach.y, reach.z + z * 0.9)) return false
+    this.wishX = -x; this.wishZ = -z
+    return true
+  }
+
+  /** Whether a hop from here ends on a floor, also when it drifts a little to a side. */
+  private hopEnds(): boolean {
+    const { r } = this, speed = flatOf(r.vx, r.vz), run = Math.max(speed, 5)
+    const test = (x: number, z: number) => {
+      for (const t of [0.4, 0.7, 0.95]) for (const side of [0, 0.8, -0.8]) if (this.empty(r.x + x * run * t - z * side, r.y, r.z + z * run * t + x * side)) return false
+      return true
+    }
+    return (speed < 1 || test(r.vx / speed, r.vz / speed)) && ((!this.wishX && !this.wishZ) || test(this.wishX, this.wishZ))
+  }
+
   /** Pushes against a step that is too high to walk. A jump takes it. */
   private climb(far: number) {
     const { r } = this
@@ -952,7 +1034,7 @@ export class Bot {
       // A slide first, for its push. Then hop.
       if (r.slideRest === 0 && speed < slide.pushLimit - 0.6 && now > this.slideUntil + 40 && this.random() < skill.strafe) this.slideUntil = now + 3
       if (now < this.slideUntil) { this.buttons |= Button.slide; return }
-      if (this.random() < 0.02 + skill.strafe * 0.9 && this.bouncy > 0.55) { this.buttons |= Button.jump; this.side = -this.side }
+      if (this.random() < 0.02 + skill.strafe * 0.9 && this.bouncy > 0.55 && this.hopEnds()) { this.buttons |= Button.jump; this.side = -this.side }
       return
     }
     // In the air, wish a little aside of the motion. That adds speed.
@@ -997,7 +1079,7 @@ export class Bot {
     if (k < 0.1) { this.wishX = this.wishZ = 0 } else { this.wishX = wx / k; this.wishZ = wz / k }
     // Now and then a jump, more when hurt.
     const hurt = now - foe.hurtAt < 60
-    if (r.grounded && this.random() < (hurt ? 0.011 : 0.004) * this.bouncy * (0.4 + skill.weave / 2)) this.buttons |= Button.jump
+    if (r.grounded && this.random() < (hurt ? 0.011 : 0.004) * this.bouncy * (0.4 + skill.weave / 2) && this.hopEnds()) this.buttons |= Button.jump
     if (r.grounded && r.slideRest === 0 && hurt && flatOf(r.vx, r.vz) > 6.5 && this.random() < 0.006 * skill.tricks) this.slideUntil = now + steps(0.3)
     if (now < this.slideUntil) this.buttons |= Button.slide
   }
@@ -1107,10 +1189,15 @@ export class Bot {
       this.lastFoe = -1
       return
     }
+    // A jump or a drop comes first. The throw waits for the landing.
+    if (this.lob && flying && this.throwUntil > 0) this.throwUntil = now + 60
+    if (this.lob && !flying) {
+      if (this.throwUntil === 0) this.planThrow(ey, now)
+      if (now < this.throwUntil) { this.throwCharge(ey, now); this.lastFoe = -1; return }
+      if (this.throwUntil > 0) { this.lob = null; this.throwUntil = 0 }
+    }
     if (foe && foe.visible && foe.noticed && !(flying && drive.face && this.pilot.phase > 0 && this.risky)) { this.engage(foe, ey, now); return }
     this.lastFoe = -1
-    if (now < this.throwUntil) { this.throwCharge(); return }
-    if (foe && this.wantsThrow(foe, now, ey)) return
     this.carry(now)
 
     if (flying && drive.face) {
@@ -1284,7 +1371,6 @@ export class Bot {
         }
       }
     }
-    if (r.charges > 0 && r.chargeWait === 0 && far > 6 && far < 18 && now > this.throwRest && this.random() < 0.0012 * skill.tricks) this.prepareThrow(foe, r.y + eyeHeight(r), now)
   }
 
   private chooseTool(foe: Contact, far: number, now: number) {
@@ -1319,29 +1405,79 @@ export class Bot {
   }
   private carryAt = 0
 
-  private wantsThrow(foe: Contact, now: number, ey: number): boolean {
-    const { r, skill } = this
-    if (r.charges === 0 || r.chargeWait > 0 || now < this.throwRest || foe.visible || (now + r.slot) % 20) return false
-    const age = now - foe.tick, far = flatOf(foe.x - r.x, foe.z - r.z)
-    if (age < steps(0.25) || age > steps(2) || foe.blur > 3 || far < 6.5 || far > 22) return false
-    if (this.random() > skill.tricks * 0.35) return false
-    this.prepareThrow(foe, ey, now)
-    return now < this.throwUntil
+  /**
+   * Charges are for whoever does not move away: somebody who holds a place that counts, who stays behind
+   * the same cover, or who just went around a corner.
+   */
+  private considerThrow(now: number) {
+    const { r, skill, senses, world } = this
+    if ((now + r.slot * 3) % 20) return
+    let best = -1, bx = 0, by = 0, bz = 0
+    for (const c of senses.contacts) {
+      const age = now - c.tick, far = flatOf(c.x - r.x, c.z - r.z)
+      let a = this.anchors.get(c.slot)
+      if (!a || flatOf(c.x - a.x, c.z - a.z) > 2.2 || Math.abs(c.y - a.y) > 1.5) this.anchors.set(c.slot, a = { x: c.x, y: c.y, z: c.z, tick: now })
+      if (age > steps(3) || c.blur > 2.5 || far < 6.5 || far > 21 || world.runners[c.slot].safeLeft > 0) continue
+      const posted = this.held.some(p => flatOf(c.x - p.x, c.z - p.z) < p.radius + 1 && Math.abs(c.y - p.y) < 2.5)
+      const settled = c.visible && now - a.tick > steps(1.6)
+      const gone = c === this.foe && !c.visible && age > steps(0.25)
+      const chance = (posted ? 0.8 : settled ? 0.5 : gone ? 0.2 : 0) * skill.tricks * (c.visible ? 0.6 : 1)
+      if (chance <= best || this.random() >= chance) continue
+      best = chance
+      // They will not stand on the same spot, but near it.
+      const ahead = posted || settled ? 0.25 : 0.6
+      bx = c.x + c.vx * ahead; by = c.y; bz = c.z + c.vz * ahead
+    }
+    if (best < 0 || r.charges === 0 || r.chargeWait > 0 || now < this.throwRest || this.orders || !world.live) return
+    this.throwRest = now + steps(1)
+    this.lob = { x: bx, y: by, z: bz, tries: 0, yaw: 0, pitch: 0, aside: 0, off: 99 }
+  }
+  /** Places where people stay, and where each opponent was when it last went somewhere else. */
+  private held: Goal[] = []
+  private readonly anchors = new Map<number, { x: number; y: number; z: number; tick: number }>()
+  /** A throw that is being thought out. */
+  private lob: Lob | null = null
+
+  /** Tries ways to throw, also off a wall, and then ways like the best of them. */
+  private planThrow(ey: number, now: number) {
+    const { lob } = this
+    if (!lob) return
+    for (let i = 0; i < 2; i++) this.tryThrow(ey, lob)
+    if (lob.tries < 40) return
+    if (lob.off < 2.6) this.throwUntil = now + steps(1)
+    else this.lob = null
   }
 
-  private prepareThrow(foe: Contact, ey: number, now: number) {
-    const { r } = this, dx = foe.x + foe.vx * 0.4 - r.x, dz = foe.z + foe.vz * 0.4 - r.z
-    const pitch = lob(flatOf(dx, dz), foe.y + 0.3 - ey, move.gravity)
-    this.throwRest = now + steps(2.5 + this.random() * 4)
-    if (Number.isNaN(pitch)) return
-    this.throwYaw = yawTo(dx, dz); this.throwPitch = pitch
-    this.throwUntil = now + steps(0.7)
+  private tryThrow(ey: number, lob: Lob) {
+    const { r } = this, { space } = this.world, n = lob.tries++, close = n >= 24 && lob.off < 90
+    const pitch = close ? lob.pitch + (this.random() - 0.5) * 0.16 : n < 24 ? -0.45 + n * 0.08 : this.random() * 1.8 - 0.45
+    const aside = close ? lob.aside + (this.random() - 0.5) * 0.16 : n % 2 ? 0 : (this.random() - 0.5) * 0.9
+    // The own motion goes along with it.
+    const dx = lob.x - r.x, dz = lob.z - r.z, time = Math.min(1.2, flatOf(dx, dz) / Math.cos(pitch) / tools.charge.speed)
+    const yaw = yawTo(dx - r.vx * 0.5 * time, dz - r.vz * 0.5 * time) + aside, off = this.missesBy(ey, yaw, pitch, lob)
+    if (off < lob.off && space.sees(shot.x, shot.y + 0.15, shot.z, lob.x, lob.y + 1, lob.z)) { lob.off = off; lob.yaw = yaw; lob.pitch = pitch; lob.aside = aside }
   }
 
-  private throwCharge() {
-    const { hand, throwYaw, throwPitch } = this
-    hand.aim(throwYaw, throwPitch, 0, 0, 5 * DEG, 0.9)
-    if (hand.off(throwYaw, throwPitch) < 4 * DEG) { this.buttons |= Button.charge; this.throwUntil = 0 }
+  private missesBy(ey: number, yaw: number, pitch: number, at: { x: number; y: number; z: number }): number {
+    const { r } = this
+    burst(this.world.space, r, ey, yaw, pitch, shot)
+    // Not at the own feet.
+    if (Math.sqrt((shot.x - r.x) ** 2 + (shot.y - ey) ** 2 + (shot.z - r.z) ** 2) < tools.charge.radius + 0.6) return Infinity
+    return Math.sqrt((shot.x - at.x) ** 2 + (Math.abs(shot.y - at.y - 0.6) * 0.8) ** 2 + (shot.z - at.z) ** 2)
+  }
+
+  private throwCharge(ey: number, now: number) {
+    const { hand, lob, r } = this
+    if (!lob) { this.throwUntil = 0; return }
+    // The feet go on meanwhile, so the hand has to follow.
+    lob.off = this.missesBy(ey, lob.yaw, lob.pitch, lob)
+    this.tryThrow(ey, lob)
+    hand.aim(lob.yaw, lob.pitch, 0, 0, 3 * DEG, 0.8)
+    if (hand.off(lob.yaw, lob.pitch) > 11 * DEG || (now + r.slot) % 2 || this.missesBy(ey, hand.yaw, hand.pitch, lob) > (this.throwUntil - now < 60 ? 3.1 : 2.6)) return
+    this.buttons |= Button.charge
+    this.throwUntil = 0
+    this.lob = null
+    this.throwRest = now + steps(2 + this.random() * 3)
   }
 
   /** Turns the wish into the keys that fingers would hold for this view. */

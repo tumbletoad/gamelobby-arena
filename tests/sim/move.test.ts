@@ -177,6 +177,22 @@ test('nobody hangs in the air beside a sill that shares its front with a pier', 
   }
 })
 
+test('a jump takes a ledge of up to 1.7 m, also by somebody who already leans on the wall', () => {
+  for (const high of [1.3, 1.5, 1.7]) {
+    const b = new LevelBuilder()
+    b.box([-20, -1, -20], [20, 0, 20])
+    b.box([-3, 0, -6], [3, high, 0])
+    b.mover('lift', () => b.box([-2, -0.25, -2], [2, 0, 2]))
+    b.spawn([0, 0, 9], 0)
+    const w = start([-1], { id: 'crate', teams: 0, level: b.finish(-30), rules: plainRules })
+    for (const far of [0.41, 0.6, 1]) {
+      const r = put(w, 0, 0, 0, far)
+      for (let i = 0; i < 120; i++) w.step([press({ forward: 1, buttons: i >= 20 && i < 26 ? Button.jump : 0 })])
+      near(r.y, high, 0.05, `the feet after a jump at ${high} m from ${far} m away`)
+    }
+  }
+})
+
 test('a runner keeps their speed on the way down across the seams between the slopes of a bowl', () => {
   const b = new LevelBuilder()
   const ring = (i: number, r: number, y: number): Point => [Math.cos(i * Math.PI / 8) * r, y, Math.sin(i * Math.PI / 8) * r]

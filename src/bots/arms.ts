@@ -1,6 +1,8 @@
+import { Blocks, createTrace } from '../sim/solids.ts'
+import type { Space } from '../sim/space.ts'
 import type { Runner } from '../sim/types.ts'
 import { Tool } from '../sim/types.ts'
-import { TICK, tools } from '../sim/tuning.ts'
+import { TICK, move, tools } from '../sim/tuning.ts'
 import { has } from '../sim/hands.ts'
 import type { Ability } from './skill.ts'
 
@@ -66,16 +68,23 @@ export function meet(ex: number, ey: number, ez: number, x: number, y: number, z
   return out
 }
 
-/** Pitch that throws a charge to a place, or NaN. Prefers the flat way. */
-export function lob(flat: number, up: number, gravity: number): number {
-  const { speed, lift } = tools.charge
-  let best = NaN, least = 1.4
-  for (let p = -0.6; p < 1.2; p += 0.05) {
-    const v = Math.cos(p) * speed, h = Math.sin(p) * speed + lift
-    const t = flat / v
-    if (t > tools.charge.life / TICK) continue
-    const off = Math.abs(h * t - gravity * t * t / 2 - up)
-    if (off < least) { least = off; best = p }
+const trace = createTrace()
+/** Where a charge bursts that leaves the hand like this, foreseen with the bounces. */
+export function burst(space: Space, r: Runner, ey: number, yaw: number, pitch: number, out: Shot): Shot {
+  const { speed, lift, life, bounce } = tools.charge, step = 3 / TICK, flat = Math.cos(pitch) * speed
+  let x = r.x, y = ey, z = r.z
+  let vx = -Math.sin(yaw) * flat + r.vx * 0.5, vy = Math.sin(pitch) * speed + lift + Math.max(0, r.vy) * 0.3, vz = -Math.cos(yaw) * flat + r.vz * 0.5
+  for (let t = 0; t < life; t += 3) {
+    vy -= move.gravity * step
+    const dx = vx * step, dy = vy * step, dz = vz * step
+    const hit = space.sweep(trace, x, y, z, x + dx, y + dy, z + dz, 0.12, 0.12, 0.12, Blocks.shots)
+    x += dx * hit.t; y += dy * hit.t; z += dz * hit.t
+    if (hit.t === 1) continue
+    const into = vx * hit.nx + vy * hit.ny + vz * hit.nz
+    vx = (vx - 2 * into * hit.nx) * bounce; vy = (vy - 2 * into * hit.ny) * bounce; vz = (vz - 2 * into * hit.nz) * bounce
+    if (Math.abs(vy) < 1.1 && hit.ny > 0.7) vy = 0
+    if (Math.abs(vx) + Math.abs(vy) + Math.abs(vz) < 0.6) break
   }
-  return best
+  out.x = x; out.y = y; out.z = z; out.time = life / TICK
+  return out
 }

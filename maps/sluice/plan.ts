@@ -14,7 +14,7 @@ export const sea = -2
 /** The floating stair. Heights count from the top of its raft, lengths from the hall end. */
 export const stair = {
   /** The raft floats this far above the water. */
-  freeboard: 0.45,
+  freeboard: 0.4,
   hull: 0.9,
   /** Height of the raft when it rests in its cradle on the dry floor. */
   docked: deep + 0.45,

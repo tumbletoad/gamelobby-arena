@@ -155,6 +155,8 @@ export class World implements Outside {
       r.held = cmd.buttons
       return false
     }
+    // A rider goes along first, or a floor that rises would count as something that ran into them.
+    if (r.ride >= 0) { this.space.carry(r.ride, r); r.ride = -1 }
     if (!free(r, this.space)) { this.kill(r, null, 'machine'); return false }
     this.rules.affect?.(r, cmd, this.tick)
     moveRunner(r, cmd, this.space, this.emit)

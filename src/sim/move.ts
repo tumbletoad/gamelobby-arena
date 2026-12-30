@@ -325,6 +325,9 @@ function travel(r: Runner, space: Space, emit: Emit) {
   const rise = up.t * reach
   r.y += rise
   r.vx = svx; r.vy = r.grounded ? 0 : Math.max(0, svy); r.vz = svz
+  // Whoever already leans on the wall has no speed left, and still wants up.
+  const missing = r.grounded ? 0 : 1.5 * wish.speed - (r.vx * wish.x + r.vz * wish.z)
+  if (missing > 0) { r.vx += wish.x * missing; r.vz += wish.z * missing }
   glide(r, space)
   // On a slope that falls, the ground ahead is as much lower as this step goes down.
   const drop = rise + 0.02 + (r.grounded ? Math.max(0, -svy) * DT : 0)

@@ -64,19 +64,39 @@ test('better bots react sooner, and none faster than a person', () => {
 
 test('a bot shoots again after its own death, and not at somebody who is protected', () => {
   for (const skill of skills) {
-    const { world, step } = meeting(field(false), skill, 4, [0, -12]), r = world.runners[0]
+    const { world, step } = meeting(field(false), skill, 4, [0, -12]), r = world.runners[0], { yaw } = r
     const fires = (limit: number) => { for (let i = 0; i < limit; i++) { step(); if (world.events.some(e => e.type === 'fire' && e.slot === 0)) return true } return false }
     assert.ok(fires(4 * TICK), skill + ' never fired')
     // It falls with the trigger down.
     world.kill(r, null, 'fall')
     while (!r.alive) step()
-    Object.assign(r, { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 })
+    // It looks at the other one again. This is not about searching.
+    Object.assign(r, { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw })
     assert.ok(fires(6 * TICK), skill + ' never fired again')
     for (let i = 0; i < 3 * TICK; i++) {
       step(60)
       assert.ok(i < 20 || !world.events.some(e => e.type === 'fire' && e.slot === 0), skill + ' shot at a protected runner')
     }
   }
+})
+
+test('whoever stays in one place gets a charge', () => {
+  let threw = 0
+  const off: number[] = []
+  for (let seed = 1; seed <= 6; seed++) {
+    const { world, step } = meeting(field(false), 'hard', seed, [0, -13]), foe = world.runners[1]
+    let thrown = false
+    for (let i = 0; i < 9 * TICK; i++) {
+      step()
+      foe.health = foe.shield = 100
+      for (const e of world.events) {
+        if (e.type === 'throw' && !thrown) { thrown = true; threw++ }
+        if (e.type === 'explode' && e.kind === 'charge') off.push(Math.hypot(e.x - foe.x, e.y - 0.9, e.z - foe.z))
+      }
+    }
+  }
+  assert.ok(threw >= 4, `threw in ${threw} of 6 fights`)
+  assert.ok(off.sort((a, b) => a - b)[off.length >> 1] < 3.5, `bursts ${off.map(v => v.toFixed(1)).join(', ')} m from them`)
 })
 
 test('a silent runner behind a wall stays unknown', () => {
@@ -106,14 +126,18 @@ test('the view turns like a hand, never in a jump', () => {
   assert.ok(most < 25 / 180 * Math.PI, `turned ${(most * 180 / Math.PI).toFixed(1)} degrees in one step`)
 })
 
-test('an expert beats a beginner clearly and still can lose a life', () => {
-  let kills = 0, deaths = 0
-  for (let seed = 1; seed <= 5; seed++) {
-    const { tally } = playRound({ map: loftMap, nav, bots: 2, skills: ['expert', 'easy'], seed, settings: { score: 25 }, trace: false })
-    kills += tally[0].kills; deaths += tally[1].kills
+test('an expert beats a beginner clearly and still can lose a life to a regular player', () => {
+  const duel = (other: Skill, seeds: number) => {
+    let kills = 0, deaths = 0
+    for (let seed = 1; seed <= seeds; seed++) {
+      const { tally } = playRound({ map: loftMap, nav, bots: 2, skills: ['expert', other], seed, settings: { score: 25 }, trace: false })
+      kills += tally[0].kills; deaths += tally[1].kills
+    }
+    return { kills, deaths }
   }
-  assert.ok(kills >= 5 * deaths, `${kills} to ${deaths}`)
-  assert.ok(deaths > 0, 'the expert never lost a fight')
+  const beginner = duel('easy', 5), regular = duel('regular', 5)
+  assert.ok(beginner.kills >= 5 * beginner.deaths && regular.kills > 2 * regular.deaths, JSON.stringify({ beginner, regular }))
+  assert.ok(regular.deaths > 0, 'the expert never lost a fight')
 })
 
 test('bots keep going: nobody stays in one place without a reason', () => {
