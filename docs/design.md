@@ -58,7 +58,7 @@ You carry every tool you pick up. Changing tools takes a quarter of a second. No
 
 ## Maps are rules
 
-One map is one complete way to play. It brings its place, its machine and its scoring. The core knows nothing about either map.
+One map is one complete way to play. It brings its place, its machine and its scoring. The core knows nothing about any of them.
 
 ### Sluice, two teams
 
@@ -78,7 +78,7 @@ A dry dock. Two platforms hang from one great wheel, with a fixed tower between 
 
 The living weigh the platforms down. While both teams are complete, the platforms hang level. When one runner falls, that side becomes lighter and rises, and the other sinks. So the smaller team gets the high ground, where the shield also returns faster, and the larger team has to climb the tower to finish it. A Ram on the yellow winch in the tower lifts the own platform one step, until the others turn it back.
 
-After half a minute the wheel lets go. Both platforms sink, and water rises until even the head of the tower is under. Then everybody loses life, wherever they hide. Only a crew that has the bridge in the middle for itself loses nothing, so nobody can wait out a round.
+After 18 to 28 seconds, depending on the size of the crews, the wheel lets go. Every loss brings that moment 8 seconds closer, so whoever falls first does not watch for long. Both platforms sink, and water rises until even the head of the tower is under. Then everybody loses life, wherever they hide. Only a crew that has the bridge in the middle for itself loses nothing, so nobody can wait out a round.
 
 ## Look
 
@@ -99,4 +99,6 @@ Sound is half of the awareness. Footsteps, slides, kicks and rams have a directi
 
 ## The screen
 
-No menus, no lobby and no settings in the game. The screen shows health and shield, the current tool and its ammunition, the Ram, the state of the machine and who scored. The centre stays empty.
+No menus, no lobby and no settings in the game. The screen shows health and shield, the current tool and its ammunition, the Ram, the state of the machine and who scored. The centre stays empty except for the crosshair. It is a hairline while a heavy tool works and shows its whole shape in the step in which the next shot can leave. A friend in view wears a white arrowhead, one behind a wall does not.
+
+After a death the picture looks back once, and shows no opponent whom you could not see from where you fell. With more than three seconds to wait in a team you watch a friend, by default one who has an opponent in view.
