@@ -4,6 +4,7 @@ import { context } from 'three/tsl'
 import { apart, forgetful, holes, patient, rehearse, stubborn } from './ahead.ts'
 import { awake, turn } from './awake.ts'
 import { Course } from './course.ts'
+import { init } from './device.ts'
 import { Assets, type Load } from './assets.ts'
 import { shareBuffers } from './buffers.ts'
 import type { Contacts } from './frame/contacts.ts'
@@ -44,6 +45,8 @@ export interface EngineOptions {
   backend?: 'auto' | 'webgpu' | 'webgl2'
   /** Called when the graphics device is gone for good. The picture stands still from then on. */
   onlost?: (reason: Error) => void
+  /** Called in the moment the device is gone, also when another one may come. Until `render()` answers with true again nobody sees anything. */
+  ongone?: () => void
   /** Hears how far the start has come. The number only grows and stays below 1, which whoever waits for more than the picture says. A lost device ends it. */
   onprogress?: (fraction: number) => void
   /** For comparisons on the stage. */
@@ -115,8 +118,8 @@ export interface Engine {
   compile(): Promise<void>
   /** Resolves when nothing holds up the next frame: no work on the quality and no device on its way back. Fails when there will be no picture any more. */
   settled(): Promise<void>
-  /** Pass a function to have the view read as late as possible, after the work that does not depend on it. */
-  render(view: View | (() => View), dt: number): void
+  /** Pass a function to have the view read as late as possible, after the work that does not depend on it. Answers whether there is a new picture. */
+  render(view: View | (() => View), dt: number): boolean
   /** Resolves when the new level is on the screen. The picture stands still for the moment that new shadows and reflections take. */
   setQuality(quality: Quality): Promise<void>
   /**
@@ -189,6 +192,8 @@ class Renderer implements Engine {
   private back: Promise<void> = Promise.resolve()
   /** No device will come any more. */
   private over = false
+  /** Gives up the wait for a device. */
+  private halt = () => {}
   /** After a loss `auto` stays on the lowest level, until the player asks for another one. */
   private careful = false
   private asked: Quality = 'auto'
@@ -216,6 +221,13 @@ class Renderer implements Engine {
     let children = 0
     still.updateMatrixWorld = force => { if (force || children !== still.children.length) { children = still.children.length; update.call(still, force) } }
     this.light.onrefresh = () => this.alone(() => this.prepare())
+    // three.js asks the browser for every lost context back. After the last loss nobody does.
+    canvas.addEventListener('webglcontextlost', event => {
+      const info: Loss = { message: (event as WebGLContextEvent).statusMessage }
+      if (!this.over && !this.final(info)) return
+      event.stopImmediatePropagation()
+      ;(this.renderer as any).onDeviceLost(info)
+    })
   }
   get scene(): Scene { return this.graph.scene }
   get marks(): Group { return this.graph.marks }
@@ -225,25 +237,28 @@ class Renderer implements Engine {
   get motionBlur(): number { return this.graph.blur.value }
   set motionBlur(value: number) { this.graph.blur.value = value }
 
-  open(): Promise<void> { return this.alone(() => this.start()) }
-  /** Fails when `late` does so before there is a device. */
-  private async start(late = this.gone): Promise<void> {
+  open(): Promise<void> {
+    // Without a first start nobody brings anything back.
+    return this.alone(() => this.start(this.wait(START))).catch(error => { this.over = true; throw error })
+  }
+  private async start(wait: Wait): Promise<void> {
     ColorManagement.enabled = true
-    const { gone } = this
+    const { gone, lost } = this
     const renderer = this.renderer = new WebGPURenderer({
       canvas: this.canvas, forceWebGL: this.options.backend === 'webgl2', reversedDepthBuffer: true, alpha: false, depth: false, antialias: false, powerPreference: 'high-performance'
     } as any)
-    // The card can be gone before anything here is there to be taken down.
-    let early = null as Loss | null
-    renderer.onDeviceLost = (info: any) => { early = info }
-    await timed('device', Promise.race([renderer.init(), gone, late]))
+    const which = () => { this.stats.backend = 'isWebGPUBackend' in renderer.backend ? 'webgpu' : 'webgl2' }
+    which()
+    // The card can be gone before three.js is done with it.
+    renderer.onDeviceLost = (info: any) => this.recover(info)
+    try { await timed('device', Promise.race([init(renderer, () => lost === this.lost && wait.wanted()), gone, wait.late])) } finally { wait.end() }
+    if (lost !== this.lost) await gone
     // The output pass writes finished colours, so three.js must not convert them again.
     renderer.outputColorSpace = ColorManagement.workingColorSpace
     renderer.toneMapping = NoToneMapping
     renderer.shadowMap.enabled = false
     renderer.info.autoReset = false
     renderer.setClearColor(new Color(0, 0, 0), 1)
-    renderer.onDeviceLost = (info: any) => this.recover(info)
     // All work for the light waits here, and may not go on once the device is lost.
     const read = renderer.readRenderTargetPixelsAsync.bind(renderer)
     renderer.readRenderTargetPixelsAsync = (...what) => Promise.race([read(...what), gone])
@@ -254,8 +269,7 @@ class Renderer implements Engine {
     stubborn(renderer)
     forgetful(renderer)
     shareBuffers(renderer)
-    this.stats.backend = 'isWebGPUBackend' in renderer.backend ? 'webgpu' : 'webgl2'
-    if (early) { this.recover(early); await gone }
+    which()
     if (this.options.backend === 'webgpu' && this.stats.backend !== 'webgpu') throw new Error('WebGPU is not available')
     if (this.stats.backend === 'webgl2') {
       settleFlips()
@@ -276,9 +290,12 @@ class Renderer implements Engine {
     if (this.over) return Promise.reject(new Error(ENDED))
     const { lost, gone } = this, old = () => lost !== this.lost
     this.jobs++
-    const job = this.job.then(() => old() ? gone : Promise.race([work(), gone])).then(() => {}, async error => {
+    const job = this.job.then(() => {
+      if (this.over) throw new Error(ENDED)
+      return old() ? gone : Promise.race([work(), gone])
+    }).then(() => {}, async error => {
       // An error is often the first sign of a lost device, a moment before the browser says so.
-      if (!old()) await Promise.race([gone, new Promise(done => setTimeout(done, 1000))])
+      if (!old() && !this.over) await Promise.race([gone, new Promise(done => setTimeout(done, 1000))])
       throw error
     }).finally(() => { if (!old()) this.jobs-- })
     this.job = job.catch(() => {})
@@ -298,7 +315,8 @@ class Renderer implements Engine {
       await this.choose(quality)
     }
     // During the start nothing may wait for the screen. In a match the work leaves room for the pictures of play.
-    return this.alone(() => this.played ? change() : awake(() => Promise.race([change(), this.gone])))
+    const job = this.alone(() => this.played ? change() : awake(() => Promise.race([change(), this.gone])))
+    return job.catch(error => { if (!this.over) throw error })
   }
   private plan(quality: Quality): { level: QualityLevel; scale: number } {
     if (quality !== 'auto') return { level: quality, scale: qualityLevels[quality].scale }
@@ -306,7 +324,9 @@ class Renderer implements Engine {
     note('card ' + this.card)
     return this.careful ? { level: 'low', scale: level === 'low' ? scale : qualityLevels.low.scale } : { level, scale }
   }
-  private choose(quality: Quality): Promise<void> {
+  private async choose(quality: Quality): Promise<void> {
+    // A guess about the card may ask the browser for a context.
+    if (this.over) throw new Error(ENDED)
     this.quality = quality
     this.judge = quality === 'auto' ? new Judge() : null
     const { level, scale } = this.plan(quality)
@@ -443,15 +463,16 @@ class Renderer implements Engine {
   }
   private view: View | null = null
 
-  render(from: View | (() => View), dt: number): void {
-    if (this.over || !this.ready || this.jobs && !this.beside) return
+  render(from: View | (() => View), dt: number): boolean {
+    if (this.over || !this.ready || this.jobs && !this.beside) return false
     this.played = true
     const advice = !this.jobs && this.calm && this.judge?.advise(this.stats.quality, this.scale)
     if (advice) void this.alone(() => this.use(advice.level, advice.scale))
-    else try { this.draw(from, dt) } catch (error) {
+    else try { this.draw(from, dt); return true } catch (error) {
       // WebGL answers with nothing between the loss of the device and the word of it.
       if (!((this.renderer.backend as any).gl as WebGL2RenderingContext | undefined)?.isContextLost()) throw error
     }
+    return false
   }
   private draw(from: View | (() => View), dt: number): void {
     this.fit()
@@ -536,10 +557,11 @@ class Renderer implements Engine {
   // a new device, and then with the lowest quality. That happens once. After a second loss, or one that the driver calls a hang, nobody asks the card again.
   private recover(info: Loss): void {
     if (this.over) return
+    this.options.ongone?.()
     const from = performance.now(), webgl = this.stats.backend === 'webgl2', reason = new Error(`The graphics device was lost${info.message ? '. ' + info.message : ''}`)
     console.warn(reason.message)
+    this.over = this.final(info)
     this.lost++
-    this.over = this.lost > 1 || HANG.test(`${info.reason} ${info.message}`)
     this.course.stop()
     this.ready = false
     this.measuring = false
@@ -548,7 +570,7 @@ class Renderer implements Engine {
     this.end()
     Object.assign(this.renderer, { onDeviceLost() {}, render() {}, compileAsync: () => gone, _beginPreCompile() { throw reason } })
     // The canvas, the ticks and every material would keep all of it in memory. A tick of `awake` cannot be called off, so the next one leads nowhere.
-    ;(this.renderer as any)._animation.setContext({ requestAnimationFrame() {}, cancelAnimationFrame() {} })
+    ;(this.renderer as any)._animation?.setContext({ requestAnimationFrame() {}, cancelAnimationFrame() {} })
     this.renderer.dispose().catch(() => {})
     this.light.show()
     this.jobs = 0
@@ -558,22 +580,39 @@ class Renderer implements Engine {
     // The browser shows a lost WebGL canvas as a white page with a broken picture. WebGPU keeps the last picture.
     if (webgl) this.canvas.style.filter = 'brightness(.06)'
     this.careful = true
-    this.back = this.over ? Promise.reject(reason) : this.alone(async () => {
-      const wait = new AbortController(), late = new Promise<never>((_, refuse) => wait.signal.addEventListener('abort', () => refuse(new Error('The browser did not give the graphics back'))))
-      late.catch(() => {})
-      const clock = setTimeout(() => wait.abort(), PATIENCE)
-      await Promise.race([webgl ? restored(this.canvas) : offered(() => !this.over && !wait.signal.aborted), late])
-      await awake(async () => { await this.start(late); clearTimeout(clock); await this.build() })
-      this.canvas.style.filter = ''
-      note(`picture back after ${Math.round(performance.now() - from)} ms`)
-    })
-    this.back.catch(error => {
+    const end = (error: Error) => {
       if (this.over) return
       this.over = true
+      this.renderer.dispose().catch(() => {})
       this.options.onlost?.(error)
+    }
+    this.back = this.over ? Promise.reject(reason) : this.alone(async () => {
+      const wait = this.wait(PATIENCE)
+      try {
+        await Promise.race([webgl ? restored(this.canvas) : offered(wait.wanted), wait.late])
+        await awake(async () => { await this.start(wait); await this.build() })
+        this.canvas.style.filter = ''
+        note(`picture back after ${Math.round(performance.now() - from)} ms`)
+      } catch (error) {
+        end(error as Error)
+        throw error
+      } finally { wait.end() }
     })
+    this.back.catch(() => {})
     lose(reason)
     if (this.over) this.options.onlost?.(reason)
+  }
+  /** Whether nobody asks the card again after this loss. */
+  private final(info: Loss): boolean { return this.lost > 0 || HANG.test(`${info.reason} ${info.message}`) }
+  /** A wait for a device. After that time, or when somebody calls `halt`, it fails, and nobody wants the device any more. */
+  private wait(milliseconds: number): Wait {
+    let going = true, clock: ReturnType<typeof setTimeout>
+    const end = () => clearTimeout(clock), late = new Promise<never>((_, refuse) => {
+      this.halt = () => { going = false; end(); refuse(new Error('The browser gave no graphics')) }
+    })
+    late.catch(() => {})
+    clock = setTimeout(this.halt, milliseconds)
+    return { wanted: () => going && !this.over, late, end }
   }
   private watch(): void {
     this.gone = new Promise<never>((_, refuse) => { this.lose = refuse })
@@ -582,6 +621,7 @@ class Renderer implements Engine {
 
   dispose(): void {
     this.over = true
+    this.halt()
     this.graph.dispose()
     this.light.dispose()
     this.assets.dispose()
@@ -597,6 +637,8 @@ function shadersOf(simple: boolean): ReturnType<typeof context> {
   return contexts.get(simple)!
 }
 
+/** Whether anybody still wants a device, what fails once nobody does, and what to call when the wait is over. */
+interface Wait { wanted: () => boolean; late: Promise<never>; end: () => void }
 /** What the browser says about a lost device. */
 interface Loss { message?: string; reason?: string | null }
 /** The words of Direct3D, Metal and Vulkan for a card that hung or took too long, and of Metal for one that takes no more work because of that. */
@@ -604,12 +646,14 @@ const HANG = /hung|\bhang|ErrorHang|time[d ]*[ _-]?out|causing prior|Submissions
 const ENDED = 'There is no picture any more'
 /** Milliseconds until there has to be a new device. Chrome gives one back after a first loss, and none for two minutes after a second one. */
 const PATIENCE = 15_000
+/** The same for the first one, which may have to wait for a browser that has just begun. The lobby gives up after two minutes without progress. */
+const START = 60_000
 /** Resolves when the browser gives a lost WebGL context back. */
 const restored = (canvas: HTMLCanvasElement): Promise<unknown> => new Promise(done => canvas.addEventListener('webglcontextrestored', done, { once: true }))
 
 /** Resolves when the browser has a WebGPU device again. After a crash that takes a moment. */
-async function offered(going: () => boolean): Promise<void> {
-  while (going() && !await (navigator as any).gpu?.requestAdapter().catch(() => null)) await new Promise(done => setTimeout(done, 500))
+async function offered(wanted: () => boolean): Promise<void> {
+  while (wanted() && !await (navigator as any).gpu?.requestAdapter().catch(() => null)) await new Promise(done => setTimeout(done, 500))
 }
 
 /** Milliseconds until the card has done what it was asked so far, within a few. A busy screen adds some. The driver is not asked for any time. */

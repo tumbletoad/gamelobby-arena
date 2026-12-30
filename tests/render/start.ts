@@ -27,12 +27,12 @@ export async function blink(card: ReturnType<typeof createCard>) {
 /** On a busy computer a fixed time can be too short. */
 export const soon = async (there: () => boolean) => { for (let i = 0; i < 2000 && !there(); i++) await pause(1) }
 /** The real engine with a world of thirty things, each with a program of its own, on a card that does nothing by itself. */
-export async function start(t: TestContext, card = createCard(), early = 0, quality: 'low' | 'auto' = 'low', things = THINGS, shapes = (): BufferGeometry[] => [new BoxGeometry()]) {
+export async function start(t: TestContext, card = createCard(), early = 0, quality: 'low' | 'auto' = 'low', things = THINGS, shapes = (): BufferGeometry[] => [new BoxGeometry()], onlost = () => {}) {
   // three.js and the engine tell their troubles to the console.
   const told: string[] = []
   for (const kind of ['error', 'warn'] as const) t.mock.method(console, kind, (...what: unknown[]) => { if (kind === 'error') told.push(what.join(' ')) })
   const load = async () => new ArrayBuffer(0), fates: string[] = [], steps: number[] = []
-  const engine = await createEngine(card.canvas, { load, map: load, quality, backend: 'webgl2', onlost: () => fates.push('lost'), onprogress: done => steps.push(done) })
+  const engine = await createEngine(card.canvas, { load, map: load, quality, backend: 'webgl2', onlost: () => { fates.push('lost'); onlost() }, onprogress: done => steps.push(done) })
   const add = (from: number, to: number) => { for (let i = from; i < to; i++) {
     const material = new MeshBasicNodeMaterial()
     material.name = 'thing ' + i

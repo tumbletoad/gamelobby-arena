@@ -7,7 +7,7 @@ import { createNews } from '../hud/news.ts'
 import type { MapPackage, ViewKit } from '../map/view.ts'
 import { createClient, type Frame } from '../net/client.ts'
 import { teamIds } from '../net/slots.ts'
-import { createEngine } from '../render/engine.ts'
+import { createEngine, type View } from '../render/engine.ts'
 import { clock, timed, times } from '../render/trace.ts'
 import { has, ramWorks } from '../sim/hands.ts'
 import { ramReady } from '../sim/runner.ts'
@@ -24,8 +24,8 @@ import { createSteady } from './steady.ts'
 
 const teamNames = teamIds.map(id => id[0].toUpperCase() + id.slice(1))
 
-/** Loads one round, tells the lobby when its first picture is complete, and plays until the lobby closes it. */
-export async function play(session: GameSession, map: MapPackage): Promise<void> {
+/** Loads one round, tells the lobby when its first picture is complete, and plays until the lobby closes it. `fail` hears when there will be no picture any more. */
+export async function play(session: GameSession, map: MapPackage, fail: () => void): Promise<void> {
   const started = clock('start')
   const canvas = document.getElementById('world') as HTMLCanvasElement
   const screen = document.getElementById('screen')!
@@ -47,7 +47,9 @@ export async function play(session: GameSession, map: MapPackage): Promise<void>
   const sounds = timed('sound', audio.ready)
   sounds.catch(() => {})
   const engine = await timed('engine', createEngine(canvas, {
-    load: path => session.asset('core', path), map: path => session.asset('map', path), quality: preferences.quality, onlost: () => session.failed(),
+    load: path => session.asset('core', path), map: path => session.asset('map', path), quality: preferences.quality, onlost: fail,
+    // The match goes on while the graphics start again, and nobody runs or fires blind meanwhile.
+    ongone: () => { input.blind = true },
     onprogress: fraction => session.progress(fraction),
   }))
   const resize = () => engine.resize(innerWidth, innerHeight, devicePixelRatio)
@@ -91,15 +93,16 @@ export async function play(session: GameSession, map: MapPackage): Promise<void>
   const body = { health: 0, shield: 0, shieldReturning: false, water: 0, ramReady: false }
   const speed = { x: 0, y: 0, z: 0 }
 
+  /** Whoever sees something again may play again. */
+  const draw = (view: View, dt: number) => { if (engine.render(view, dt)) input.blind = false }
+
   function picture(now: number) {
     tick(picture)
     const dt = before ? (now - before) / 1000 : 0
     before = now
     if (dt > 0) fps += (1 / dt - fps) * Math.min(1, dt * 3)
-    // The match goes on while the graphics start again, and nobody runs or fires blind meanwhile.
-    input.blind = !engine.ready
     frame = client.frame(now, input)
-    if (!frame) { engine.render(camera.view, dt); return }
+    if (!frame) { draw(camera.view, dt); return }
     // Only the camera knows of a death before it is certain.
     const shown = steady(frame), { self } = shown
     if (frame.spawn) input.face(frame.spawn.yaw, frame.spawn.pitch)
@@ -144,7 +147,7 @@ export async function play(session: GameSession, map: MapPackage): Promise<void>
     hud.signs(place.signs, view, seen, input.scores)
     hud.update(shown, input.aim().yaw, input.scores, { fps, gpu: engine.stats.gpu ?? 0, backend: engine.stats.backend, picture: engine.ready })
     engine.calm = frame.phase !== 'live' || !self.alive
-    engine.render(view, dt)
+    draw(view, dt)
   }
 
   /** Names what the Ram does to the machine part in front, only where a press now or a moment later really works it. */

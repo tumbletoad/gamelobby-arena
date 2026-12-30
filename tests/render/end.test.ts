@@ -1,6 +1,11 @@
 // What a lost device leads to: one attempt per match, and none after a hang. All signals are made up, and no card is asked.
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test, type TestContext } from 'node:test'
+import { Input } from '../../src/client/input.ts'
+import { readPreferences } from '../../src/client/preferences.ts'
+import { round } from '../../src/client/round.ts'
+import { Button } from '../../src/sim/types.ts'
 import { createCard } from './card.ts'
 import { blink, pause, soon, start } from './start.ts'
 
@@ -124,9 +129,7 @@ test('without a new context within fifteen seconds it is over, and one that come
   all.card.lose()
   await pass(14_900)
   assert.deepEqual(all.fates, [])
-  // An error waits a second for the word of a lost device.
   await pass(200)
-  await pass(1000)
   assert.deepEqual(all.fates, ['lost'])
   t.mock.timers.reset()
   assert.equal(all.asked(), before)
@@ -151,11 +154,252 @@ for (const answer of ['nothing', 'no adapter', 'no device']) test(`WebGPU ends a
   for (let i = 0; i < 29; i++) await pass(500)
   assert.deepEqual(all.fates, [])
   await pass(600)
-  await pass(1000)
   assert.deepEqual(all.fates, ['lost'])
   assert.equal(questions, answer === 'no adapter' ? 30 : 1)
   for (let i = 0; i < 10; i++) await pass(500)
   assert.equal(questions, answer === 'no adapter' ? 30 : 1, 'somebody still asks for a device')
   await engine.setQuality('high')
   assert.deepEqual(all.fates, ['lost'])
+})
+
+/** A browser with WebGPU for the next attempt. It counts every question, and answers when the test says so. */
+function browser(t: TestContext, engine: any) {
+  const { navigator } = globalThis, answers: ((adapter: object | null) => void)[] = [], devices: ((device: object) => void)[] = [], destroyed: object[] = []
+  t.after(() => { Object.defineProperty(globalThis, 'navigator', { value: navigator, configurable: true }) })
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { gpu: { requestAdapter: () => new Promise(done => { answers.push(done) }) } } })
+  engine.options.backend = undefined
+  engine.stats.backend = 'webgpu'
+  const adapter = { features: new Set(), requestDevice: () => new Promise(done => { devices.push(done) }) }
+  const device = () => { const own = { features: new Set(['core-features-and-limits']), lost: new Promise(() => {}), limits: {}, destroy() { destroyed.push(own) } }; return own }
+  return { answers, devices, destroyed, adapter, device }
+}
+const passed = async () => { for (let i = 0; i < 30; i++) await new Promise(done => setImmediate(done)) }
+
+for (const [name, answer] of [['an adapter', true], ['the word that there is none', false]] as const) test(`${name} that comes after the fifteen seconds leads to no device and to no other way`, async t => {
+  const all = await match(t), pass = stand(t), { answers, devices, adapter } = browser(t, all.engine), before = all.asked()
+  all.tell('Unknown reason')
+  await pass(10)
+  answers[0]!(adapter)
+  await passed()
+  // three.js has asked again for itself.
+  assert.equal(answers.length, 2)
+  await pass(15_000)
+  assert.deepEqual(all.fates, ['lost'])
+  answers[1]!(answer ? adapter : null)
+  await pass(5000)
+  assert.deepEqual([answers.length, devices.length, all.asked(), ...all.fates], [2, 0, before, 'lost'])
+})
+
+test('a device that comes after the fifteen seconds goes back at once', async t => {
+  const all = await match(t), pass = stand(t), { answers, devices, destroyed, adapter, device } = browser(t, all.engine), before = all.asked()
+  all.tell('Unknown reason')
+  await pass(10)
+  answers[0]!(adapter)
+  await passed()
+  answers[1]!(adapter)
+  await passed()
+  assert.equal(devices.length, 1)
+  await pass(15_000)
+  assert.deepEqual([destroyed.length, ...all.fates], [0, 'lost'])
+  devices[0]!(device())
+  await pass(5000)
+  assert.deepEqual([destroyed.length, answers.length, devices.length, all.asked()], [1, 2, 1, before])
+})
+
+test('whoever closes the game while the graphics start again starts nothing', async t => {
+  const all = await match(t), { engine, card } = all, before = all.asked()
+  card.lose()
+  await pause(5)
+  engine.dispose()
+  const { calls } = card
+  card.restore()
+  await pause(200)
+  assert.deepEqual([all.asked(), card.calls, engine.ready, ...all.fates], [before, calls, false])
+})
+
+test('a change of quality that is under way then does not look at the card any more', async t => {
+  const all = await match(t), engine = all.engine as any
+  engine.asked = 'high'
+  let built = () => {}
+  engine.ahead = () => new Promise<void>(done => { built = done })
+  engine.settings = { ...engine.settings, simple: false }
+  const change = engine.setQuality('auto')
+  await passed()
+  engine.dispose()
+  engine.card = null
+  const before = all.asked()
+  built()
+  await change
+  assert.deepEqual([all.asked(), engine.card], [before, null])
+})
+
+for (const when of ['the first adapter', 'the second adapter', 'the device']) test(`the same while WebGPU waits for ${when}`, async t => {
+  const all = await match(t), { answers, devices, destroyed, adapter, device } = browser(t, all.engine), before = all.asked()
+  all.tell('Unknown reason')
+  await passed()
+  if (when !== 'the first adapter') { answers[0]!(adapter); await passed() }
+  if (when === 'the device') { answers[1]!(adapter); await passed() }
+  const had = [answers.length, devices.length]
+  all.engine.dispose()
+  answers.at(-1)!(adapter)
+  devices[0]?.(device())
+  await pause(700)
+  assert.deepEqual([answers.length, devices.length, all.asked(), destroyed.length, ...all.fates], [...had, before, devices.length])
+})
+
+test('nobody asks the browser for a context back after the last loss', async t => {
+  const lose = (card: ReturnType<typeof createCard>, statusMessage = '') => {
+    const event = Object.assign(new Event('webglcontextlost', { cancelable: true }), { statusMessage })
+    card.drop()
+    card.canvas.dispatchEvent(event)
+    return event.defaultPrevented
+  }
+  const first = await match(t)
+  assert.ok(lose(first.card))
+  await pause(1)
+  first.card.restore()
+  await first.engine.settled()
+  assert.ok(!lose(first.card))
+  assert.deepEqual(first.fates, ['lost'])
+  const second = await match(t)
+  assert.ok(!lose(second.card, 'The GPU hung'))
+  assert.deepEqual(second.fates, ['lost'])
+})
+
+test('a new quality that somebody asks for during a wait in vain asks for nothing either', async t => {
+  const all = await match(t), pass = stand(t), before = all.asked()
+  all.card.lose()
+  await pass(10)
+  const change = all.engine.setQuality('auto')
+  await pass(15_000)
+  await change
+  await pass(3000)
+  assert.deepEqual([all.asked(), ...all.fates], [before, 'lost'])
+})
+
+test('the lobby hears exactly once that a start has failed, whatever ends it', async t => {
+  const hang = (engine: any) => engine.renderer.onDeviceLost({ message: 'DXGI_ERROR_DEVICE_HUNG', reason: 'unknown' })
+  type Start = Awaited<ReturnType<typeof start>>
+  const ways: Record<string, (all: Start) => Promise<unknown>> = {
+    'a hang while loading': async ({ engine }) => { hang(engine) },
+    'two losses while loading': async ({ card, engine }) => {
+      const { renderer } = engine as any
+      await blink(card)
+      await soon(() => (engine as any).renderer !== renderer)
+      await blink(card)
+    },
+    'a hang after the last program': async ({ engine, compiled }) => { await compiled; hang(engine) },
+    'a hang in the match': async ({ engine, compiled }) => { await compiled; await pause(20); hang(engine) },
+    'a hang that comes twice': async ({ engine }) => { const { renderer } = engine as any, tell = renderer.onDeviceLost; hang(engine); tell({ message: 'hung' }) },
+  }
+  for (const [name, end] of Object.entries(ways)) {
+    let failed = 0
+    await round({ failed() { failed++ } }, async fail => {
+      const all = await start(t, createCard({ parallel }), 0, 'low', 3, undefined, fail)
+      void end(all)
+      const answer = await all.compiled
+      if (answer !== 'ready') throw new Error(answer)
+      await all.engine.settled()
+    })
+    await pause(60)
+    assert.equal(failed, 1, name)
+  }
+  // Without a loss, and without an engine.
+  for (const play of [() => Promise.reject(new Error('no map')), async (fail: () => void) => { fail(); fail(); throw new Error('no picture') }]) {
+    let failed = 0
+    await round({ failed() { failed++ } }, play)
+    assert.equal(failed, 1)
+  }
+  let failed = 0
+  await round({ failed() { failed++ } }, async () => {})
+  assert.equal(failed, 0)
+})
+
+test('who holds fire while the graphics go away and come back between two pictures has to press again', async t => {
+  const game = JSON.parse(readFileSync(new URL('../../game.json', import.meta.url), 'utf8'))
+  const input = new Input(readPreferences(Object.fromEntries(game.localSettings.map((s: { id: string; default: unknown }) => [s.id, s.default]))))
+  const all = await match(t), { engine, card } = all, view = { x: 0, y: 2, z: 0, yaw: 0, pitch: 0, roll: 0, fov: 1.75, zoom: 1 }
+  // As in the game.
+  ;(engine as any).options.ongone = () => { input.blind = true }
+  const draw = () => { if (engine.render(view, 1 / 60)) input.blind = false }, doing = (at: number) => { const { buttons, forward } = input.take(at); return [buttons & Button.fire, forward] }
+  input.press(1, 'Mouse0', true); input.press(1, 'KeyW', true)
+  draw()
+  assert.deepEqual(doing(8), [Button.fire, 1])
+  card.lose()
+  // In the same moment, without a picture.
+  assert.deepEqual(doing(16), [0, 0])
+  await pause(1)
+  card.restore()
+  await engine.settled()
+  assert.ok(engine.ready)
+  // The picture is there, but nobody has seen one.
+  input.press(17, 'KeyD', true); input.press(17, 'Mouse0', true)
+  assert.deepEqual(doing(24), [0, 0])
+  draw()
+  assert.deepEqual(doing(32), [0, 0])
+  input.press(33, 'Mouse0', false); input.press(34, 'Mouse0', true)
+  assert.deepEqual(doing(40), [Button.fire, 0])
+})
+
+/** three.js asks the browser and gets no answer. */
+async function mute(t: TestContext) {
+  const { WebGPURenderer } = await import('three/webgpu'), stage = Object.getPrototypeOf(WebGPURenderer.prototype), { init } = stage, made: any[] = []
+  const back = () => { stage.init = init }
+  t.after(back)
+  stage.init = function () { made.push(this); return new Promise(() => {}) }
+  return { made, back }
+}
+
+test('a hang while three.js still waits for its answers ends the start at once', async t => {
+  const { made } = await mute(t)
+  let lost = 0
+  const engine = start(t, createCard({ parallel }), 0, 'low', 3, undefined, () => lost++)
+  const failed = assert.rejects(engine, /device was lost.*HUNG/)
+  await passed()
+  assert.equal(made.length, 1)
+  made[0].onDeviceLost({ api: 'WebGPU', message: 'DXGI_ERROR_DEVICE_HUNG', reason: 'unknown' })
+  assert.equal(lost, 1)
+  await failed
+  await pause(50)
+  assert.deepEqual([lost, made.length], [1, 1])
+})
+
+test('another loss at that point gets its attempt', async t => {
+  const { made, back } = await mute(t), card = createCard({ parallel }), work = setInterval(() => { if (card.done < card.sent) card.done++ }, 1)
+  t.after(() => clearInterval(work))
+  let lost = 0
+  const engine = start(t, card, 0, 'low', 3, undefined, () => lost++)
+  await passed()
+  back()
+  card.drop()
+  made[0].onDeviceLost({ api: 'WebGL', message: 'Unknown reason', reason: null })
+  await pause(1)
+  card.restore()
+  const all = await engine
+  assert.equal(await all.compiled, 'ready')
+  assert.deepEqual([all.engine.ready, lost, made.length], [true, 0, 1])
+})
+
+test('a first start without any answer ends by itself, well before the lobby gives up', async t => {
+  await mute(t)
+  const pass = stand(t), engine = start(t, createCard({ parallel }), 0, 'low', 3), failed = assert.rejects(engine, /gave no graphics/)
+  let over = false
+  void failed.then(() => { over = true })
+  await pass(59_000)
+  assert.ok(!over)
+  await pass(1001)
+  // An error waits a second for the word of a lost device.
+  await pass(1001)
+  await failed
+})
+
+test('a loss after a start that failed for another reason brings nothing back', async t => {
+  const { WebGPURenderer } = await import('three/webgpu'), stage = Object.getPrototypeOf(WebGPURenderer.prototype), { init } = stage, card = createCard()
+  t.after(() => { stage.init = init })
+  let made = 0, lost = 0
+  stage.init = async function () { made++; await init.call(this); throw new Error('something else') }
+  await assert.rejects(start(t, card, 0, 'low', 3, undefined, () => lost++), /something else/)
+  await blink(card)
+  await pause(50)
+  assert.deepEqual([made, lost], [1, 0])
 })
