@@ -1,8 +1,7 @@
-import type { MapSim } from '../map/contract.ts'
 import type { MapView, ViewKit } from '../map/view.ts'
 
 /** Draws any level from its solids alone, so a new map is playable before it has art. */
-export async function plainView({ THREE, engine, level, panel, colors }: ViewKit, sim: MapSim): Promise<MapView> {
+export async function plainView({ THREE, engine, level }: ViewKit): Promise<MapView> {
   const { materials } = engine
   engine.still.add(materials.greybox(level.solids))
   const movers = level.movers.map(mover => {
@@ -20,11 +19,6 @@ export async function plainView({ THREE, engine, level, panel, colors }: ViewKit
     engine.scene.add(mesh)
     return mesh
   })
-  const score = document.createElement('div')
-  score.style.fontSize = '1.9em'
-  panel.append(score)
-  let written = ''
-
   return {
     update(frame) {
       movers.forEach((mesh, i) => {
@@ -37,12 +31,7 @@ export async function plainView({ THREE, engine, level, panel, colors }: ViewKit
         mesh.visible = height > level.water[i].min[1]
         if (mesh.visible) mesh.position.y = height
       })
-      const text = sim.teams
-        ? frame.teamPoints.map(Math.round).join('  :  ')
-        : [...frame.points].map((p, slot) => ({ p, slot })).sort((a, b) => b.p - a.p).slice(0, 3)
-          .map(({ p, slot }) => `<span style="color:${colors[slot]}">${Math.round(p)}</span>`).join('  ')
-      if (text !== written) score.innerHTML = written = text
     },
-    dispose() { score.remove() },
+    dispose() {},
   }
 }

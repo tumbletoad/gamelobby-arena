@@ -1,5 +1,5 @@
 import type { Match } from 'gamelobby-sdk'
-import type { Machine, MapSim, Outcome, Target } from '../map/contract.ts'
+import type { Machine, MapSim, Outcome, Rules, Target } from '../map/contract.ts'
 import type { GameEvent, Command, Item, Projectile, Runner } from '../sim/types.ts'
 import type { Tally } from '../sim/world.ts'
 import type { Surface } from '../sim/solids.ts'
@@ -70,6 +70,7 @@ export interface Frame {
   state: Record<string, number>
   /** What a Ram can work on this map. */
   targets: readonly Target[]
+  score: Rules['score']
   points: number[]
   teamPoints: number[]
   tally: Tally[]
@@ -249,7 +250,7 @@ export function createClient(options: ClientOptions): Client {
     const result: Frame = {
       ...picture, practice, runners, view, time: (now - start!) / 1000, dt: elapsed / 1000,
       phase: s.overAt ? 'over' : tick > s.liveFrom ? 'live' : 'countdown',
-      spawn, liveFrom: s.liveFrom, overAt: s.overAt, outcome: s.outcome, state: s.state, targets: world.rules.targets,
+      spawn, liveFrom: s.liveFrom, overAt: s.overAt, outcome: s.outcome, state: s.state, targets: world.rules.targets, score: world.rules.score,
       points: s.points, teamPoints: s.teamPoints, tally: s.tally, events, net,
     }
     spawn = null

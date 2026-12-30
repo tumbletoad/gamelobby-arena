@@ -16,6 +16,8 @@ maps/<id>/README.md        One page: the idea in a sentence, areas and callouts,
 
 The script of a map makes one call: `arena({ sim, view })`. Leave `view` out and the core draws the plain solids, the water and the moving parts, so a new map can be played on the first day. `view` gets three.js, the engine, the sound and an empty layer of the screen from the core. A map imports only types from the core, and the build refuses anything else apart from the pure helpers in `src/sim/math.ts` and `src/sim/tuning.ts`.
 
+The core writes the score at the top of the screen. Name the points that win and the number in `state` with the last step in `rules.score`, for example `{ goal: 5, ends: 'ends' }`. `view.goal` is one sentence for the countdown, `view.prompt` says what the Ram would do to a target, and `kit.panel` below the score belongs to the map.
+
 Try it with `node tools/match/server.mjs <id> 8130`. Bots need `node tools/play/nav.ts --map <id>` after every change of the shape.
 
 ## What a runner can do

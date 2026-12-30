@@ -52,7 +52,7 @@ export async function play(session: GameSession, map: MapPackage): Promise<void>
     panel: hud.panel, team, slot, names: slots.map(s => s.name), colors,
   }
   const [place, cast] = await Promise.all([
-    map.view ? map.view(kit) : plainView(kit, sim),
+    map.view ? map.view(kit) : plainView(kit),
     createCast(engine, { slots, self: slot, colors, level: sim.level }),
     audio.ready,
   ])

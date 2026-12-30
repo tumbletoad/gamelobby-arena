@@ -48,7 +48,23 @@ export const style = `
 .hud .charges { display: inline-flex; gap: .3em; margin-left: .9em; vertical-align: .45em; font-size: .36em }
 .hud .charges i { width: .95em; height: .95em; border-radius: 50%; border: 2px solid #f6f2ea; background: transparent }
 .hud .charges i.on { background: #f6f2ea }
-.hud .panel { left: 50%; top: 1.4em; transform: translateX(-50%); min-width: 10em; text-align: center }
+.hud .score { left: 50%; top: 1.2em; transform: translateX(-50%); display: grid; grid-template-columns: 11em auto 11em; gap: 1.1em; align-items: start; padding: .45em .9em .6em; background: rgba(12,16,18,.56); text-shadow: none }
+.hud .side { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: .1em .5em }
+.hud .side span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right }
+.hud .side b { font-size: 1.9em; font-weight: 600; line-height: .95; min-width: 1.05em; text-align: right }
+.hud .side.other { grid-template-columns: auto 1fr }
+.hud .side.other b { order: -1; text-align: left }
+.hud .side.other span { text-align: left }
+.hud .side .bar { grid-column: 1 / 3; height: .3em; margin: 0 }
+.hud .side.own .bar i { transform-origin: 100% 50% }
+.hud .side .bar.pips { display: flex; gap: .3em; background: none; box-shadow: none }
+.hud .side.own .bar.pips { flex-direction: row-reverse }
+.hud .side .bar, .hud .side .bar u { background: rgba(246,242,234,.2); box-shadow: none }
+.hud .side .bar u { flex: 0 1 1.5em; height: 100% }
+.hud .side .bar u.on { background: currentColor }
+.hud .clock { min-width: 3.2em; text-align: center; font-size: 1.15em; padding-top: .3em; opacity: .9 }
+.hud .clock.hurry { color: #ff9a80; opacity: 1 }
+.hud .panel { left: 50%; top: 5.6em; transform: translateX(-50%); min-width: 10em; text-align: center }
 .hud .feed { right: 2em; top: 1.6em; text-align: right; display: flex; flex-direction: column; gap: .3em; align-items: flex-end }
 .hud .feed div { padding: .24em .55em; background: rgba(12,16,18,.62); text-shadow: none; white-space: nowrap }
 .hud .feed .own { box-shadow: inset 0 0 0 1px rgba(246,242,234,.55) }

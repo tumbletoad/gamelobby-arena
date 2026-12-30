@@ -1,8 +1,8 @@
 // Shares this machine between jobs, for example a bake or a browser with a GPU.
 // node tools/heavy.mjs [--light | --quiet] <minutes> -- <command> [args]
 // One heavy job runs at a time. --light has three places of its own, for looks and checks that need little memory.
-// --quiet waits until nothing else runs and keeps it that way. Use it for timing, and keep it short.
-// Whoever asks first goes first. Jobs start only while enough memory is free, and run below normal priority.
+// --quiet waits until nothing else runs and keeps it that way. Use it for timing, for a minute at most.
+// Whoever asks first goes first, and quiet jobs before the others because they are short. Jobs start only while enough memory is free, and run below normal priority.
 import { spawn, spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createConnection, createServer } from 'node:net'
@@ -41,7 +41,7 @@ let leaving = []
 
 /** Takes one place of a lane, or all of them. Everybody who waits keeps a file fresh. Its name is the time of arrival, and an old file belongs to a process that is gone. */
 async function enter(lane, all) {
-  const queue = join(tmpdir(), `arena-${lane}.line`), ticket = `${Date.now()}-${process.pid}${all ? '-all' : ''}`
+  const queue = join(tmpdir(), `arena-${lane}.line`), ticket = `${kind === 'quiet' ? 0 : ''}${Date.now()}-${process.pid}${all ? '-all' : ''}`
   mkdirSync(queue, { recursive: true })
   const wait = () => writeFileSync(join(queue, ticket), '')
   const ahead = () => {

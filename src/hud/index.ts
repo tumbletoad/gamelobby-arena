@@ -6,6 +6,7 @@ import { Tool, toolNames, type Cause, type Feat, type GameEvent } from '../sim/t
 import type { ItemKind } from '../map/contract.ts'
 import type { Preferences } from '../client/preferences.ts'
 import { crosshair } from './crosshair.ts'
+import { createScore } from './score.ts'
 import { createTable } from './table.ts'
 import { style } from './style.ts'
 
@@ -25,7 +26,7 @@ const feats: Record<Feat, string> = {
 const runs = ['', '', 'Double', 'Triple', 'Four in a row', 'Five in a row', 'Six in a row', 'Seven in a row']
 
 /** Colours of runners as text: lighter, so names stay readable on dark. */
-const readable = (color: string) => `color-mix(in oklab, ${color} 72%, white)`
+export const readable = (color: string) => `color-mix(in oklab, ${color} 72%, white)`
 
 export function element(parent: Element, name: string, tag = 'div'): HTMLElement {
   const node = document.createElement(tag)
@@ -35,15 +36,15 @@ export function element(parent: Element, name: string, tag = 'div'): HTMLElement
 }
 
 /** Writes to the page only when a value changed. */
-function text(node: HTMLElement) {
+export function text(node: HTMLElement) {
   let shown = ''
   return (value: string | number) => { const next = String(value); if (next !== shown) node.textContent = shown = next }
 }
-function toggle(node: Element, name: string) {
+export function toggle(node: Element, name: string) {
   let on: boolean | null = null
   return (value: boolean) => { if (value !== on) node.classList.toggle(name, on = value) }
 }
-function scale(node: HTMLElement) {
+export function scale(node: HTMLElement) {
   let shown = -1
   return (value: number) => { if (Math.abs(value - shown) > 0.002) node.style.transform = `scaleX(${shown = Math.max(0, Math.min(1, value))})` }
 }
@@ -101,7 +102,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
     return { on: toggle(node, 'on'), none: toggle(node, 'none') }
   })
 
-  const panel = element(hud, 'panel')
+  const score = createScore(hud, options), panel = element(hud, 'panel')
   const feed = element(hud, 'feed')
   const notice = element(hud, 'notice'), taken = element(hud, 'taken')
   const countBox = element(hud, 'count hidden')
@@ -167,7 +168,8 @@ export function createHud(root: HTMLElement, options: HudOptions) {
         line.animate(fade, { duration: 5500 }).onfinish = () => line.remove()
         if (e.attacker === self && e.slot !== self) {
           aim.hit(100, false, true)
-          const praise = [runs[e.run], e.feat && feats[e.feat]].filter(Boolean).join(', ')
+          const run = runs[e.run], feat = e.feat ? feats[e.feat] : ''
+          const praise = run && feat ? `${run}, ${feat[0].toLowerCase()}${feat.slice(1)}` : run || feat
           say('You took out ' + name(e.slot), praise ? 2200 : 1500, praise)
         }
         if (e.slot === self) {
@@ -243,7 +245,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
       slot.on(i === r.toolNext)
     })
     vitalsBox.style.opacity = carry.style.opacity = alive ? '' : '.25'
-    aim.update(ramReady(r), alive && frame.phase !== 'over', r.tool, r.ready[r.tool] / Math.max(1, tools[toolNames[r.tool]].wait))
+    aim.update(ramReady(r), alive && !scores && frame.phase !== 'over', r.tool, r.ready[r.tool] / Math.max(1, tools[toolNames[r.tool]].wait))
 
     for (let i = wounds.length - 1; i >= 0; i--) {
       const w = wounds[i]
@@ -258,6 +260,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
     countNote(wait <= 0 ? '' : document.pointerLockElement ? goal : 'Click to take control')
     showDeath(alive || frame.phase !== 'live')
     respawn(1 - r.respawnLeft / respawnTotal)
+    score.update(frame)
     table.update(frame, scores || frame.phase === 'over')
 
     showNet(!preferences.frameRate)
