@@ -10,9 +10,9 @@ import { eyeHeight, fits } from '../../src/sim/move.ts'
 import { TICK } from '../../src/sim/tuning.ts'
 import { World } from '../../src/sim/world.ts'
 import { createBots } from '../../src/bots/index.ts'
-import { charge, clock, drown, heightOf, patience, sim, topOf, travel, waterAt, worth } from '../../maps/counterweight/sim.ts'
+import { charge, clock, drown, heightOf, patience, sim, topOf, travel, waterAt, wheelTime, worth } from '../../maps/counterweight/sim.ts'
 import { build } from '../../maps/counterweight/layout.ts'
-import { news } from '../../maps/counterweight/panel.ts'
+import { createHurry, floodLine, news } from '../../maps/counterweight/panel.ts'
 import { createGuide, ways } from '../../maps/counterweight/ways.ts'
 import { berth, bridge, crown, winch, deck, dry, head, shaft, sump, water, weight, wheel } from '../../maps/counterweight/plan.ts'
 import { degrees, press, put } from '../sim/yard.ts'
@@ -188,12 +188,12 @@ test('the winch answers wherever one of its two wheels can be seen, and not thro
   assert.equal(ramWinch(world, 0, 2, sump, 0), false)
 })
 
-test('before a minute is over the great wheel lets go, both decks sink and the water comes, slowly at first', () => {
+test('after half a minute the great wheel lets go, both decks sink and the water comes, slowly at first', () => {
   const world = begin(), heard: string[] = [], { state } = world.rules
   const from = world.tick
-  assert.ok(Math.abs(until(world, 'creak') - (clock.drop - clock.notice) / TICK) < 0.02)
+  assert.ok(Math.abs(until(world, 'creak') - (wheelTime(4) - clock.notice) / TICK) < 0.02)
   assert.ok(Math.abs(until(world, 'drop') - clock.notice / TICK) < 0.02)
-  assert.equal(world.tick - from, clock.drop)
+  assert.equal(world.tick - from, wheelTime(4))
   const falls = [height(world, 0)]
   for (let i = 0; i < 4; i++) { run(world, TICK / 2); falls.push(height(world, 0)); heard.push(...names(world)) }
   assert.ok(falls[0] - falls[1] < 0.15 && falls[3] - falls[4] > falls[0] - falls[1], falls.join())
@@ -229,8 +229,8 @@ test('the clock at the top counts to what comes next and is empty when nothing d
   const world = begin(four, { rounds: 3 }), { state, score } = world.rules, { ends } = score!
   const left = () => state[ends!] && (state[ends!] - world.tick) / TICK
   world.step([])
-  assert.ok(Math.abs(left() - clock.drop / TICK) < 0.05)
-  for (let i = 0; i < clock.drop + clock.under + clock.last; i++) { assert.ok(!left() || left() >= 0.5, 'nobody reads that time is over'); world.step([]); if (state.over) break; if (state.fall && world.tick === state.fall + 2) assert.ok(Math.abs(left() - clock.under / TICK) < 0.05) }
+  assert.ok(Math.abs(left() - wheelTime(4) / TICK) < 0.05)
+  for (let i = 0; i < wheelTime(4) + clock.under + clock.last; i++) { assert.ok(!left() || left() >= 0.5, 'nobody reads that time is over'); world.step([]); if (state.over) break; if (state.fall && world.tick === state.fall + 2) assert.ok(Math.abs(left() - clock.under / TICK) < 0.05) }
   assert.equal(left(), 0)
   assert.ok(Math.abs(waterAt(state, state.fall + clock.under) - head) < 0.02, 'it ends when the head goes under')
 })
@@ -246,7 +246,7 @@ test('a round nobody can win ends in the water, and draws cannot go on for ever'
     if (names(world).includes('round')) {
       rounds++
       assert.equal(rules.state.winner, -1)
-      assert.ok(world.tick - rules.state.begun < clock.drop + clock.under + 12 * TICK)
+      assert.ok(world.tick - rules.state.begun < wheelTime(4) + clock.under + 12 * TICK)
     }
   }
   assert.equal(rounds, 7)
@@ -487,6 +487,8 @@ test('the panel says where the decks really go, with the winch in either hand', 
     if ((loss ? tide : ember) === crew) continue
     const world = begin(four.slice(0, crew * 2)), { state } = world.rules, now = [ember, tide], before = [ember, tide]
     before[loss]++
+    // The great wheel stays out of it.
+    state.drop += 60 * TICK
     for (const team of [0, 1]) for (let i = crew - 1; i >= before[team]; i--) drop(world, i * 2 + team)
     state.lift = lift
     run(world, clock.lag + 2 * travel(deck.most) + 5)
@@ -608,19 +610,47 @@ test('the sign for the way up is there only for whoever stands a floor too low, 
   assert.equal(ways.length, 10)
 })
 
-test('one against one does not wait that long for the wheel', () => {
-  const world = begin([0, 1, 0, 1])
-  run(world, 5 * TICK)
-  drop(world, 0); drop(world, 1); world.step([])
-  assert.ok(Math.abs(until(world, 'drop') - clock.duel / TICK) < 0.05)
-  const pair = begin([0, 1])
-  assert.ok(Math.abs(until(pair, 'drop') - clock.drop / TICK) < 0.05, 'a match of one against one has the whole minute')
+test('a small round has less time, and every loss brings the wheel closer, never closer than its notice', () => {
+  for (const crew of [1, 2, 3, 4]) {
+    const world = begin(four.slice(0, 2 * crew))
+    assert.ok(Math.abs(until(world, 'drop') - wheelTime(crew) / TICK) < 0.05, `${crew} a side`)
+  }
+  assert.ok([2, 3, 4].every(crew => wheelTime(crew) > wheelTime(crew - 1)))
+  const world = begin(four.slice(0, 6)), { state } = world.rules, left = () => state.drop - world.tick, before = left()
+  run(world, 2 * TICK); drop(world, 0); world.step([])
+  assert.ok(Math.abs(left() - (before - 2 * TICK - clock.loss)) <= 1, 'one loss')
+  assert.ok(Math.abs(state.ends - state.drop) <= 1, 'the clock at the top says so in the same step')
+  // From here a loss leaves the notice and no less, and is heard at once.
+  run(world, left() - clock.notice - 3 * TICK); drop(world, 1); world.step([])
+  assert.equal(left(), clock.notice)
+  assert.ok(names(world).includes('creak'))
+  // Whoever falls after the notice changes nothing.
+  run(world, 2 * TICK); const last = state.drop; drop(world, 2); world.step([])
+  assert.equal(state.drop, last)
+})
+
+test('the line beside the panel says at once that a loss brought the flood closer, and only then', () => {
+  const world = begin(four.slice(0, 6)), { state } = world.rules, hurry = createHurry()
+  const watch = (steps: number) => { let told = 0; for (let i = 0; i < steps; i++) { world.step([]); if (hurry(state, world.tick)) told++ } return told }
+  assert.equal(watch(2 * TICK), 0, 'a round that goes on says nothing')
+  const left = () => Math.ceil((state.ends - world.tick) / TICK), before = left()
+  drop(world, 0)
+  assert.equal(watch(1), 1, 'in the step of the loss')
+  assert.equal(before - left(), clock.loss / TICK)
+  assert.equal(floodLine(left(), true), `Flood sooner. ${left()} s`)
+  assert.ok(Math.abs(watch(5 * TICK) / TICK - 2.8) < 0.05)
+  until(world, 'creak'); hurry(state, world.tick); drop(world, 1)
+  assert.equal(watch(TICK), 0, 'after the notice a loss changes nothing')
+  // The next round begins with more time again, and that is no news.
+  for (const slot of [2, 4]) drop(world, slot)
+  assert.equal(watch(clock.look + clock.wait + 2 * TICK), 0)
+  assert.ok(state.begun && state.round === 1)
 })
 
 test('without anybody on the other side a round goes on until the water ends it', () => {
   const world = begin([0]), from = world.tick
-  assert.ok(until(world, 'round') * TICK > clock.drop)
-  assert.ok(world.tick - from < clock.drop + clock.under + 12 * TICK)
+  assert.ok(until(world, 'round') * TICK > wheelTime(1))
+  assert.ok(world.tick - from < wheelTime(1) + clock.under + 12 * TICK)
 })
 
 test('a snapshot of the state is enough to predict the machine', () => {

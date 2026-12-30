@@ -11,7 +11,7 @@ A hoist in a deep shaft. Two crews of up to four stand on two iron decks with a 
 - A deck starts 0.4 s after the loss and needs 1.9 s for one step and 2.9 s for two. It stays under 4 m/s.
 - Shields run on the height of the deck. They return half a second after the last hit at the top, 4 s when level and 9 s at the bottom. All the way up they charge to 150.
 - A Ram on the yellow wheel turns the winch. The own deck goes up one step, the other one down one step, on top of the weight. It stays that way until the others turn it back, 3 s later at the earliest. No deck goes past its ends.
-- 32 s after the start the great wheel lets go. It creaks for 8 s before. Both decks and both counterweights sink, and after 3 s the water rises. Whoever runs at the creak or even at the drop gets to the head dry. One against one, the wheel lets go within 10 s.
+- The great wheel lets go 18, 22, 26 or 28 s after the start, with one to four a side. Every loss brings that 8 s closer, but never closer than the 8 s in which it creaks before. Both decks and both counterweights sink, and after 3 s the water rises. Whoever runs at the creak or even at the drop gets to the head dry.
 - Deep water takes a whole runner in exactly 9 s, at every height of the deck, also one who hops at its surface. It takes first what a high deck charged on top of a full shield. Nobody gets a shield back while adrift, and whoever stands again waits 4 s for it.
 - 28 s after the wheel the water reaches the head and stays knee-deep over it. Only the bridge in the middle stays dry, a low hump 0.15 m above the last water, 9 m long and 3.4 m wide. The last stand begins: everybody loses life, 4 every half second and a little more each time, wherever they are and whatever they do. A whole runner has 11 s. Only a crew that has the dry part of the bridge for itself loses nothing. While both stand on it, both lose. The phase line and the sign say "Get on the bridge" from 5 s before.
 - A round needs somebody on both sides. If a crew has left, the next one waits up to 30 s for its return. Then the match belongs to those who stayed.
@@ -122,7 +122,7 @@ The first wheel was a brake that held both decks for 8 s. To see what a wheel do
 | Lifts the own deck one step for 12 s | 2470 | 57% | 47% |
 | **Lifts the own deck one step until the others turn it back** | 2295 | **56%** | **44%** |
 
-The last one does the most, helps those who are behind (35% against 21%) as much as those who are ahead, and has no clock that somebody has to learn. The winch is turned about four times in a round.
+The last one does the most, helps those who are behind (35% against 21%) as much as those who are ahead, and has no clock that somebody has to learn. The winch is turned about three times in a round.
 
 ## What the last stand is worth
 

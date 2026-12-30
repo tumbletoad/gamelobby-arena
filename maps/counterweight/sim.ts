@@ -26,10 +26,10 @@ export const clock = {
   lag: steps(0.4),
   /** The winch pulls this long after the hit. The others can turn it back after `rest`. */
   bite: steps(0.25), rest: steps(3),
-  /** The great wheel lets go after this much of a round, and says so before. */
-  drop: steps(32), notice: steps(8),
-  /** One against one leaves nothing to weigh. Then it does not wait longer than this. */
-  duel: steps(10),
+  /** The great wheel lets go after this much of a round with one, two, three or four a side, and says so before. */
+  drop: [18, 22, 26, 28].map(steps), notice: steps(8),
+  /** Every loss brings that closer by so much, but never closer than the notice. So whoever falls first does not watch for long. */
+  loss: steps(8),
   flood: steps(flood),
   /** From letting go until the water reaches the floor of the head. Then the last stand begins. */
   under: steps(flood + (head - water.dry) / rise.speed + rise.speed / rise.pull / 2),
@@ -40,6 +40,8 @@ export const clock = {
   /** A look at the end of a round, then everybody is back on their deck and waits. */
   look: steps(2.5), wait: steps(3),
 }
+/** Steps from the start of a round until the great wheel lets go, with `crew` in the larger team. */
+export const wheelTime = (crew: number) => clock.drop[Math.max(1, Math.min(clock.drop.length, crew)) - 1]!
 /** Steps for a move of `d` metres: slow start, slow end, in time for the next fight. */
 export const travel = (d: number) => steps(0.8 + 0.33 * Math.abs(d))
 /**
@@ -102,11 +104,11 @@ function rules({ settings, slots }: RulesOptions): Rules {
   // `from`, `to`, `left`: one move of the decks. `lift` is 1 while Ember has the winch, -1 while Tide has it, and 0 until
   // somebody turns it. From `rest` on whoever does not have it can.
   // `drop` is the step at which the great wheel means to let go, `fall` the step at which it did, or 0.
-  // `duel` is when it does so because only two are left. `ends` is what the clock at the top counts down to.
+  // `ends` is what the clock at the top counts down to.
   // `ember` and `tide` count the living, `crew` is the larger team at the start of the round.
   // `last` is the step at which the last stand began. `hold` is 1 while Ember has the bridge alone and -1 while Tide has it.
   // `away` is the step at which a crew without anybody in the match has lost it, and `gone` is that team.
-  const state: State = { from: 0, to: 0, left: 0, lift: 0, rest: 0, drop: clock.drop, fall: 0, last: 0, hold: 0, over: 0, winner: -1, begun: 0, duel: 0, ends: 0, round: 0, crew: 0, ember: 0, tide: 0, away: 0, gone: -1 }
+  const state: State = { from: 0, to: 0, left: 0, lift: 0, rest: 0, drop: wheelTime(clock.drop.length), fall: 0, last: 0, hold: 0, over: 0, winner: -1, begun: 0, ends: 0, round: 0, crew: 0, ember: 0, tide: 0, away: 0, gone: -1 }
   let warned = false, met = false
   /** Who has the bridge, as everybody heard it last. */
   let told = 0
@@ -118,8 +120,8 @@ function rules({ settings, slots }: RulesOptions): Rules {
   const soaked = Array<number>(slots).fill(0)
   let left: Outcome | null = null
 
-  const reset = (from: number) => {
-    Object.assign(state, { from: 0, to: 0, left: from, lift: 0, rest: 0, fall: 0, last: 0, hold: 0, over: 0, winner: -1, begun: 0, duel: 0, ends: 0, drop: from + clock.drop, away: 0, gone: -1 })
+  const reset = (from: number, crew = clock.drop.length) => {
+    Object.assign(state, { from: 0, to: 0, left: from, lift: 0, rest: 0, fall: 0, last: 0, hold: 0, over: 0, winner: -1, begun: 0, ends: 0, drop: from + wheelTime(crew), away: 0, gone: -1 })
     warned = false
     told = 0
     adrift.fill(false)
@@ -139,7 +141,7 @@ function rules({ settings, slots }: RulesOptions): Rules {
 
   const self: Rules = {
     state,
-    fields: { from: 1 / 1024, to: 1 / 1024, left: 1, lift: 1, rest: 1, drop: 1, fall: 1, last: 1, hold: 1, over: 1, winner: 1, begun: 1, duel: 1, ends: 1, round: 1, crew: 1, ember: 1, tide: 1, away: 1, gone: 1 },
+    fields: { from: 1 / 1024, to: 1 / 1024, left: 1, lift: 1, rest: 1, drop: 1, fall: 1, last: 1, hold: 1, over: 1, winner: 1, begun: 1, ends: 1, round: 1, crew: 1, ember: 1, tide: 1, away: 1, gone: 1 },
     // A turn of the winch is called "brake" in the sound bank.
     announcements: ['creak', 'drop', 'last', 'bridge', 'brake', 'round', ...teamNames.map(team => 'weight.' + team)],
     points: Array(slots).fill(0),
@@ -180,18 +182,20 @@ function rules({ settings, slots }: RulesOptions): Rules {
       const [ember, tide] = count(world)
       if (!state.fall) recharge(world)
       if (!state.begun) {
-        reset(tick)
-        state.begun = tick
         state.crew = Math.max(ember, tide)
+        reset(tick, state.crew)
+        state.begun = tick
         met = ember > 0 && tide > 0
       } else {
-        for (const [team, now, was] of [[0, ember, state.ember], [1, tide, state.tide]]) if (now < was) world.announce('weight.' + teamNames[team], now, decks[team].side * deck.u, head + 6, 0)
+        for (const [team, now, was] of [[0, ember, state.ember], [1, tide, state.tide]]) if (now < was) {
+          state.drop = Math.min(state.drop, Math.max(tick + clock.notice, state.drop - (was - now) * clock.loss))
+          world.announce('weight.' + teamNames[team], now, decks[team].side * deck.u, head + 6, 0)
+        }
       }
       state.ember = ember; state.tide = tide
       met ||= ember > 0 && tide > 0
       if (met ? !ember || !tide : !ember && !tide) return finish(world, ember ? 0 : tide ? 1 : -1)
       if (state.fall) return sinking(world)
-      if (ember === 1 && tide === 1 && state.crew > 1) state.drop = Math.min(state.drop, Math.max(tick, state.duel ||= tick + clock.duel))
       state.ends = countdown(state.drop, tick)
       if (!warned && tick >= state.drop - clock.notice) { warned = true; world.announce('creak', clock.notice / TICK, 0, head + 8, 0) }
       if (tick >= state.drop) {

@@ -11,6 +11,8 @@ import { createGuide } from './ways.ts'
 // A line on the own side of it says what the clock at the top counts to. News of the own side stands below that line.
 
 const teams = ['Ember', 'Tide'], colors = ['#ff8a6f', '#6fb8ff'], yellow = '#ffd23f', cold = '#c9d0d0'
+/** Steps for which the line says that a loss has brought the flood closer. */
+const jump = 2.8 * TICK
 /** Seconds before the last stand from which the way up is a way to the bridge. */
 const early = 5
 /** Drawn in the signs, because a letter looks like a key: the wheel of the winch as in the section, the way up, and the bridge with the water below it. */
@@ -79,6 +81,20 @@ export function lineOf(e: { name: string; value: number }, own: number, { ember,
   return null
 }
 
+/** Tells whether the flood came closer a moment ago. The clock at the top jumps then, and the line beside the panel says why. */
+export function createHurry() {
+  let begun = 0, drop = 0, at = -Infinity
+  return (state: ViewFrame['state'], tick: number) => {
+    if (state.begun !== begun) at = -Infinity
+    else if (state.drop < drop) at = tick
+    begun = state.begun; drop = state.drop
+    return tick - at < jump
+  }
+}
+
+/** What the line says before the wheel lets go, `rest` seconds from now. */
+export const floodLine = (rest: number, sooner: boolean) => rest < 2 ? 'The wheel lets go' : sooner ? `Flood sooner. ${rest} s` : `Flood in ${rest} s`
+
 export function createPanel({ panel, newsLine, team, names, level: { marks } }: Pick<ViewKit, 'panel' | 'newsLine' | 'team' | 'names' | 'level'>) {
   const own = Math.max(0, team), sides = [own, 1 - own], at = [32, 168]
   const people = (x: number) => [0, 1, 2, 3].map(i => `<path class="one" d="M${x - 17.3 + i * 11.4} -14.2a2.5 2.5 0 0 1 1.5 4.5c1.6 .5 2.3 1.7 2.3 3.2v4.2h-7.6v-4.2c0-1.5 .7-2.7 2.3-3.2a2.5 2.5 0 0 1 1.5-4.5z"/>`).join('')
@@ -93,7 +109,7 @@ export function createPanel({ panel, newsLine, team, names, level: { marks } }: 
   const high: Sign = { x: 0, y: crown + 1.1, z: 0, color: yellow, full: true, text: 'Climb', icon: icons.up, hidden: true }
   /** The foot of the next ramp, for whoever stands a floor below what they need. It takes the place of the other two. */
   const step: Sign = { x: 0, y: 0, z: 0, color: yellow, full: true, text: 'Winch', icon: icons.up, close: true, hidden: true }
-  const guide = createGuide()
+  const guide = createGuide(), hurry = createHurry()
   /** Whether the own runner got into deep water and has not stood since, as the rules see it, and what this player was told already. */
   let adrift = false, deepAt = 0, toldRamp = 0, toldDeep = 0
   const drawn: Record<string, unknown> = {}
@@ -168,13 +184,14 @@ export function createPanel({ panel, newsLine, team, names, level: { marks } }: 
       const wading = self.alive && !!state.fall && !state.over && (adrift || !state.last && self.water > 0)
       if (adrift && toldDeep !== state.begun) { toldDeep = state.begun; say('Deep water takes your life', -1, yellow) }
       if (next && !climb && state.begun && self.grounded && self.y < sump + 1 && toldRamp !== state.begun) { toldRamp = state.begun; say('A ramp leads up to the winch', -1, yellow) }
+      const sooner = hurry(state, tick)
       const [line, tint] = state.away ? [`Waiting for ${teams[state.gone]}. ${rest} s`, '']
         : !state.begun || state.over ? ['', '']
         // What to do next, and never as if one were out already.
         : wading ? [state.last || !next ? adrift ? 'Swim to the bridge' : 'Onto the bridge' : adrift ? 'Swim to a green ramp' : 'Follow the green line up', yellow]
         : held >= 0 ? [held === own ? 'We hold the bridge' : 'They hold the bridge.\nTake it back', colors[held]]
         : state.last ? [there ? 'Hold the bridge alone or drown' : 'Onto the bridge', yellow]
-        : [close ? rest > 1 ? `Get on the bridge. ${rest} s` : 'The water comes' : state.fall ? `Tower under water in ${rest} s` : rest > 1 ? `Flood in ${rest} s` : 'The wheel lets go', state.fall || rest <= clock.notice / TICK ? yellow : '']
+        : [close ? rest > 1 ? `Get on the bridge. ${rest} s` : 'The water comes' : state.fall ? `Tower under water in ${rest} s` : floodLine(rest, sooner), state.fall || sooner || rest <= clock.notice / TICK ? yellow : '']
       set('phase', line, () => { phase.textContent = line })
       set('tint', tint, () => { phase.style.color = tint })
       set('side', held === 1 - own && !wading ? 'them' : '', () => { phase.className = String(drawn.side) })
