@@ -18,10 +18,10 @@
         "tool": "arc",
         "team": 0,
         "does": [
-          { "from": -1, "aim": [-0.68, -0.08, 0.73], "aimed": true, "forward": 0 },
-          { "from": 0.12, "aim": [-0.68, -0.08, 0.73], "aimed": true, "forward": 0, "press": ["jump"] },
-          { "from": 0.14, "aim": [-0.68, -0.08, 0.73], "aimed": true, "forward": 0 },
-          { "from": 0.31, "aim": [-0.68, -0.08, 0.73], "aimed": true, "forward": 0, "press": ["fire"] }
+          { "from": -1, "aim": [-0.68, -0.36, 0.73], "aimed": true, "forward": 0 },
+          { "from": 0.12, "aim": [-0.68, -0.36, 0.73], "aimed": true, "forward": 0, "press": ["jump"] },
+          { "from": 0.14, "aim": [-0.68, -0.36, 0.73], "aimed": true, "forward": 0 },
+          { "from": 0.31, "aim": [-0.68, -0.36, 0.73], "aimed": true, "forward": 0, "press": ["fire"] }
         ]
       },
       {
