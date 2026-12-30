@@ -338,6 +338,22 @@ test('hopping at the surface is swimming, and takes as much as swimming', () => 
     assert.ok(hopping.ends[0] < quiet.ends[0] + 3, `${place}: ${hopping.ends[0]} s with Space and ${quiet.ends[0]} s without`)
     assert.equal(hopping.winner, 1)
   }
+  // A floor under the feet ends it, also for somebody who never lets go of Space: up the ramp, onto the bridge, and still there.
+  for (const lets of [false, true]) {
+    const world = begin([0, 1]), { state } = world.rules, r = world.runners[0], path = [[-14, -9], [-8, -10], [-6.3, -1], [-1, 0]]
+    Object.assign(state, { drop: world.tick + 1 }); world.step([])
+    put(world, 0, -14, 0.02, 0, { ride: -1 }); put(world, 1, ...drumTop, { ride: -1 })
+    let swam = false
+    while (!state.over && r.alive) {
+      swam ||= r.water >= 2
+      if (path[0] && Math.hypot(path[0][0]! - r.x, path[0][1]! - r.z) < 1.8) path.shift()
+      // Once there, they push against their own speed.
+      const [x, z] = path[0] ?? [r.x - r.vx, r.z - r.vz], yaw = Math.round(Math.atan2(r.x - x!, r.z - z!) * 2 ** 20 / (2 * Math.PI))
+      world.step([press({ yaw, forward: swam && (path.length || Math.hypot(r.vx, r.vz) > 0.2) ? 1 : 0, buttons: swam && !(lets && !path.length) ? Button.jump : 0 }), press()])
+    }
+    assert.ok(swam && r.alive, `drowned on the dry bridge ${lets ? 'without' : 'with'} Space`)
+    assert.equal(state.winner, 0)
+  }
   // Whoever climbs out loses nothing more.
   const world = begin([0, 1]), { state } = world.rules, r = world.runners[0]
   Object.assign(state, { drop: world.tick + 1 }); world.step([])
@@ -569,6 +585,7 @@ test('the sign for the way up is there only for whoever stands a floor too low, 
   // In the air it stays where it was.
   const y = guide.next(at(8, sump, 0), 'winch')!.y
   assert.equal(guide.next(at(8, sump + 1, 0, { grounded: false }), 'winch')!.y, y)
+  assert.equal(guide.next(at(8, sump + 0.2, 0, { grounded: false, airborne: 10 }), 'winch')!.y, y)
   // Whoever swims has the ramp at their own height before them, and the bridge once they float over the last one.
   assert.ok(guide.next(at(14.2, 1.5, -4, { grounded: false, water: 2 }), 'bridge')!.y > y)
   assert.equal(guide.next(at(14.2, head - 0.5, 0, { grounded: false, water: 2 }), 'bridge'), null)

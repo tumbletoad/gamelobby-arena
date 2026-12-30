@@ -1,5 +1,6 @@
 // Which way leads up, for somebody who stands a floor or more below what they need. panel.ts puts a sign there.
 import type { Runner } from '../../src/sim/types.ts'
+import { move } from '../../src/sim/tuning.ts'
 import { crown, head, rake, shaft, sump, winch } from './plan.ts'
 
 /** A slope from one floor to the next one: along s at one u, or along u at one s. */
@@ -33,7 +34,7 @@ const hang = 2.1
 
 export interface Guide {
   /** Where to go up from here, or null when the need is on this floor or below it. The same object every time. */
-  next(self: Pick<Runner, 'x' | 'y' | 'z' | 'alive' | 'grounded'> & { water?: number }, need: Need): { way: Way; x: number; y: number; z: number } | null
+  next(self: Pick<Runner, 'x' | 'y' | 'z' | 'alive' | 'grounded'> & { water?: number; airborne?: number }, need: Need): { way: Way; x: number; y: number; z: number } | null
 }
 
 export function createGuide(): Guide {
@@ -44,7 +45,8 @@ export function createGuide(): Guide {
     next(self, need) {
       const goal = need === 'winch' ? winch : head
       // A jump must not make the sign hop, and a step on a ramp must not move it back. Whoever swims has the ramp at their own height before them.
-      if (self.grounded || self.y < stood || (self.water ?? 0) >= 2) stood = self.y
+      // Whoever holds Space never stands, so a new floor right before the jump counts as well.
+      if (self.grounded || (self.airborne ?? 99) < move.coyote + 4 && self.y > stood + 0.4 || self.y < stood || (self.water ?? 0) >= 2) stood = self.y
       if (!self.alive || stood > goal - 1.3) { way = null; return null }
 
       // A ramp can also be entered from the side, from a deck that stands beside it.

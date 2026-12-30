@@ -1,6 +1,6 @@
 import type { Sign, ViewFrame, ViewKit } from '../../src/map/view.ts'
 import type { GameEvent } from '../../src/sim/types.ts'
-import { TICK } from '../../src/sim/tuning.ts'
+import { move, TICK } from '../../src/sim/tuning.ts'
 import { berth, bridge, crown, winch, deck, dry, head, sump, wheel } from './plan.ts'
 import { clock, heightOf } from './sim.ts'
 import { createGuide } from './ways.ts'
@@ -146,8 +146,8 @@ export function createPanel({ panel, team, names, level: { marks } }: Pick<ViewK
       high.close = close
       const there = Math.abs(self.x) <= dry && Math.abs(self.z) <= bridge.wide + 0.3 && self.y > crown - 0.2
       high.hidden = !climb || !!state.over || !!next || close && there
-      // As in the rules, whoever hops at the surface is still in the water. It is the line for what happens now.
-      adrift = self.alive && !!state.fall && (self.water >= 2 || adrift && !self.grounded)
+      // As in the rules, whoever hops at the surface is still in the water, until they touch a floor. A picture can miss that step, so a moment longer counts.
+      adrift = self.alive && !!state.fall && (self.water >= 2 || adrift && self.airborne > 2 * move.coyote)
       const wading = self.alive && !!state.fall && !state.over && (adrift || !state.last && self.water > 0)
       if (adrift && toldDeep !== state.begun) { toldDeep = state.begun; say('Deep water takes your life', yellow) }
       if (next && !climb && state.begun && self.grounded && self.y < sump + 1 && toldRamp !== state.begun) { toldRamp = state.begun; say('A ramp leads up to the winch', yellow) }

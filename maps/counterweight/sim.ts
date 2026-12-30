@@ -1,7 +1,7 @@
 import type { Goal, Level, Machine, MapSim, Outcome, Point, Rules, RulesOptions } from '../../src/map/contract.ts'
 import type { Runner } from '../../src/sim/types.ts'
 import type { World } from '../../src/sim/world.ts'
-import { TICK, vitals } from '../../src/sim/tuning.ts'
+import { move, TICK, vitals } from '../../src/sim/tuning.ts'
 import { snap } from '../../src/sim/math.ts'
 import data from './generated/level.json' with { type: 'json' }
 import { berth, bridge, crown, winch, deck, dry, head, shaft, sump, water, weight, wheel } from './plan.ts'
@@ -270,8 +270,9 @@ function rules({ settings, slots }: RulesOptions): Rules {
     // What the water is about to cover is gone for this round, so nobody dives for it. What lies on the head stays.
     const wet = waterAt(state, tick) + 2
     for (const item of world.items) if (item.y < Math.min(wet, head - 0.5)) item.wait = never
-    for (const { slot, alive, water: wet, grounded } of world.runners) {
-      adrift[slot] = alive && (wet >= 2 || adrift[slot] && !grounded)
+    // Whoever holds Space jumps in the step that finds the floor and never ends one standing. After a jump the time in the air starts right above the coyote time.
+    for (const { slot, alive, water: wet, airborne } of world.runners) {
+      adrift[slot] = alive && (wet >= 2 || adrift[slot] && airborne > move.coyote + 1)
       soaked[slot] = adrift[slot] ? soaked[slot] + 1 : Math.max(0, soaked[slot] - 1)
     }
     state.ends = countdown(under, tick)
