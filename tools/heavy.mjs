@@ -29,8 +29,9 @@ const note = text => { if (text !== noted) console.error(noted = text) }
 // The system owns a place: it ends with the process that holds it, and nobody else can remove it.
 const places = { heavy: ['arena-heavy', 'arena-heavy-2'], light: ['arena-light', 'arena-light-2', 'arena-light-3', 'arena-light-4'] }
 const address = place => windows ? '\\\\.\\pipe\\' + place : { host: '127.0.0.1', port: 47116 + [...places.heavy, ...places.light].indexOf(place) }
+let started = false
 const take = place => new Promise(done => {
-  const server = createServer(socket => { socket.on('error', () => {}); socket.write(what) })
+  const server = createServer(socket => { socket.on('error', () => {}); socket.write(what + (started ? '' : kind === 'quiet' ? ' (quiet, waiting)' : ' (waiting for memory)')) })
   server.once('error', () => done(false)).listen(address(place), () => done(true))
 })
 /** Resolves when the holder of a place lets go. */
@@ -41,7 +42,11 @@ const holder = place => new Promise(done => {
 })
 let leaving = []
 const taken = new Set()
-const busy = place => new Promise(done => { const socket = createConnection(address(place), () => { socket.destroy(); done(true) }).on('error', () => done(false)) })
+/** Whether a heavy job runs in a place, or waits for memory in one that comes first. Of two that wait only the second needs room for both, so they never hold each other up. */
+const busy = place => new Promise(done => {
+  const socket = createConnection(address(place)).on('error', () => done(false)).on('close', () => done(false))
+  socket.on('data', text => { socket.destroy(); done(!/waiting/.test(text) || (!/quiet/.test(text) && place < [...taken][0])) })
+})
 
 /** Takes one place of a lane, or all of them. Everybody who waits keeps a file fresh. Its name is the time of arrival, and an old file belongs to a process that is gone. */
 async function enter(lane, all) {
@@ -87,6 +92,7 @@ for (const since = Date.now(); ;) {
   await sleep(1500 + Math.random() * 1500)
 }
 
+started = true
 setPriority(constants.priority.PRIORITY_BELOW_NORMAL)
 const child = spawn(command, args, { stdio: 'inherit', windowsHide: true })
 child.on('error', error => { console.error(error.message); process.exit(1) })
