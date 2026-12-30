@@ -1,6 +1,6 @@
 import { Blocks, createTrace } from '../sim/solids.ts'
 import type { Space } from '../sim/space.ts'
-import { Nav, STATIC, Way } from './nav.ts'
+import { Nav, STATIC, Way, halves } from './nav.ts'
 
 // Ways to a goal, as a field over all nodes. Fields are shared by all bots, made a little per
 // step and kept, because items and goals of the map are asked for again and again.
@@ -20,6 +20,8 @@ export interface Field {
 /** What a runner can use on the way. */
 export const Can = { ram: 1, slug: 2, hard: 4 } as const
 const KINDS = 8
+/** What a jump and a ledge take, in metres. */
+const HIGHEST = 1.7
 /** Bots prefer slightly different ways, so they do not walk in a row. */
 export const TASTES = 3
 
@@ -36,6 +38,8 @@ export class Routes {
   /** Walks that a moving part can shut, and which are shut now. Parts turn one by one, so whole states of the machine do not tell. */
   private readonly gates: number[] = []
   private readonly gated: Uint8Array
+  /** Jumps to or from a part that moves up and down. Between two known states of the machine the step may be too high. */
+  private readonly steps: Uint8Array
   private readonly shut: Uint8Array
   private readonly probe = createTrace()
   private gateAt = 0
@@ -49,14 +53,18 @@ export class Routes {
   private heapCost: Float32Array
   private heapSize = 0
 
+  /** What the half of the other team does to z. */
+  private readonly across: 1 | -1
+
   constructor(nav: Nav, space: Space, limit = 220) {
     this.nav = nav
     this.space = space
     this.limit = limit
+    this.across = halves(space.level)
     this.heap = new Int32Array(nav.count + 16)
     this.heapCost = new Float32Array(nav.count + 16)
     this.nav.follow(space)
-    this.gated = new Uint8Array(nav.count); this.shut = new Uint8Array(nav.count)
+    this.gated = new Uint8Array(nav.count); this.shut = new Uint8Array(nav.count); this.steps = new Uint8Array(nav.count)
     this.findGates()
     for (const link of this.gates) this.shut[link] = this.blocked(link) ? 1 : 0
   }
@@ -70,6 +78,7 @@ export class Routes {
     })
     for (let k = 0; k < nav.count; k++) {
       const a = nav.from[k], b = nav.to[k]
+      if (nav.way[k] === Way.jump && (nav.base[a] !== STATIC || nav.base[b] !== STATIC)) { this.gates.push(k); this.steps[k] = 1; continue }
       if (nav.way[k] !== Way.walk || nav.base[a] !== STATIC || nav.base[b] !== STATIC) continue
       const dx = nav.x[b] - nav.x[a], dz = nav.z[b] - nav.z[a], size = dx * dx + dz * dz || 1
       if (!parts.some(p => {
@@ -82,6 +91,7 @@ export class Routes {
 
   private blocked(link: number): boolean {
     const { nav, probe } = this, a = nav.from[link], b = nav.to[link]
+    if (this.steps[link]) return nav.y[b] - nav.y[a] > HIGHEST
     this.space.sweep(probe, nav.x[a], nav.y[a] + 1.2, nav.z[a], nav.x[b], nav.y[b] + 1.2, nav.z[b], 0.4, 0.3, 0.4, Blocks.runners)
     return (probe.t < 1 || probe.inside) && probe.mover >= 0
   }
@@ -98,7 +108,7 @@ export class Routes {
   }
 
   /** Whether a link holds with the machine as it is. */
-  holds(link: number): boolean { return this.gated[link] ? this.shut[link] === 0 : (this.nav.scenes[link] & this.nav.bit) !== 0 }
+  holds(link: number): boolean { return this.steps[link] && this.shut[link] ? false : this.gated[link] ? this.shut[link] === 0 : (this.nav.scenes[link] & this.nav.bit) !== 0 }
 
   /** The field towards a node, or null while it is being made. An outdated one serves meanwhile. */
   to(goal: number, can: number, taste: number): Field | null {
@@ -115,6 +125,12 @@ export class Routes {
     return field.ready ? field : null
   }
 
+  /** A field towards a node that is there already, whatever its taste. */
+  some(goal: number, can: number): Field | null {
+    for (let taste = 0; taste < TASTES; taste++) { const field = this.fields.get(goal * KINDS * TASTES + can * TASTES + taste); if (field?.ready) return field }
+    return null
+  }
+
   private forget() {
     let oldest: Field | null = null
     for (const f of this.fields.values()) if (f !== this.active && !this.queue.includes(f) && (!oldest || f.used < oldest.used)) oldest = f
@@ -129,13 +145,13 @@ export class Routes {
     cost = new Float32Array(nav.count)
     for (let i = 0; i < nav.count; i++) {
       const way = nav.way[i]
-      const barred = (this.gated[i] ? this.shut[i] === 1 : !(nav.scenes[i] & nav.bit)) || (way === Way.ram && !(can & Can.ram)) || (way === Way.slug && !(can & Can.slug)) ||
+      const barred = (this.steps[i] && this.shut[i] === 1) || (this.gated[i] ? this.shut[i] === 1 : !(nav.scenes[i] & nav.bit)) || (way === Way.ram && !(can & Can.ram)) || (way === Way.slug && !(can & Can.slug)) ||
         way === Way.tether || (!(can & Can.hard) && (nav.risk[i] > 1 || nav.need[i] > 1 || way === Way.kick))
       if (barred) { cost[i] = Infinity; continue }
       const to = nav.to[i]
       // Whole regions are liked more or less, not single links. Both halves of the map alike, so no team gets the better taste.
-      const side = nav.x[to] < 0 ? -1 : 1
-      const region = Math.imul(Math.floor(nav.x[to] * side / 7) * 73856093 ^ Math.floor(nav.z[to] * side / 7) * 19349663 ^ Math.floor(nav.y[to] / 3.5) * 83492791, taste * 2 + 1)
+      const side = nav.x[to] < 0 ? -1 : 1, deep = side < 0 ? this.across : 1
+      const region = Math.imul(Math.floor(nav.x[to] * side / 7) * 73856093 ^ Math.floor(nav.z[to] * deep / 7) * 19349663 ^ Math.floor(nav.y[to] / 3.5) * 83492791, taste * 2 + 1)
       const like = 1 + ((region >>> 8 & 255) / 255) * 0.28
       cost[i] = nav.time[i] * like + extra[way] + nav.risk[i] * 0.9
     }
@@ -147,7 +163,7 @@ export class Routes {
   work(budget: number): void {
     while (budget > 0) {
       if (!this.active) {
-        const next = this.queue.shift()
+        const next = this.nextInLine()
         if (!next) return
         this.active = next
         this.epochOfActive = this.epoch
@@ -161,6 +177,14 @@ export class Routes {
       }
       budget = this.relax(budget)
     }
+  }
+
+  /** Somebody stands and waits for a field that was never made, so the last one asked for comes first. The others have an outdated one meanwhile. */
+  private nextInLine(): Field | undefined {
+    const { queue } = this
+    let at = 0
+    for (let i = 0; i < queue.length; i++) if (!queue[i].ready && (queue[at].ready || queue[i].used > queue[at].used)) at = i
+    return queue.splice(at, 1)[0]
   }
 
   private fresh: { dist: Float32Array; next: Int32Array } = { dist: new Float32Array(0), next: new Int32Array(0) }

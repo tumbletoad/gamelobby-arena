@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import game from '../../game.json' with { type: 'json' }
 import { buildNav, printOf } from '../../src/bots/build.ts'
 import { createBots, type Skill } from '../../src/bots/index.ts'
-import { VERSION } from '../../src/bots/nav.ts'
+import { MOVER, Nav, STATIC, VERSION, halves } from '../../src/bots/nav.ts'
 import { LevelBuilder } from '../../src/map/build.ts'
 import type { MapSim } from '../../src/map/contract.ts'
 import { createRandom } from '../../src/sim/random.ts'
@@ -45,10 +45,52 @@ test('everything in the test arena can be reached from everywhere', () => {
   assert.deepEqual(report.problems, [])
 })
 
+/** A hall for two teams with a ledge, a ramp and a high deck on each side. The second half is the first in a mirror or turned around. */
+function hall(across: 1 | -1): MapSim {
+  const b = new LevelBuilder(), box = (x: number[], y: number[], z: number[], s: number) => {
+    const xs = x.map(v => v * s).sort((p, q) => p - q), zs = z.map(v => s < 0 ? v * across : v).sort((p, q) => p - q)
+    return b.box([xs[0], y[0], zs[0]], [xs[1], y[1], zs[1]])
+  }
+  b.box([-14, -1, -10], [14, 0, 10])
+  for (const s of [1, -1]) {
+    const z = (v: number) => s < 0 ? v * across : v
+    box([14, 15], [0, 8], [-10, 10], s); box([0, 14], [0, 8], [10, 11], s); box([0, 14], [0, 8], [-11, -10], s)
+    box([8, 14], [2.6, 3], [-10, -5], s); box([3, 5], [0, 1.2], [4, 7], s)
+    b.ramp([12.5 * s, 0, z(5)], [12.5 * s, 3, z(-5)], 2.6, 0.4)
+    // Spawns that fit a mirror as well as a turn, so they do not tell which one it is.
+    for (const at of [-7, 7]) b.spawn([10 * s, 0, at], 0, s < 0 ? 0 : 1)
+  }
+  b.mover('deck', () => b.box([-2, 3.6, -2], [2, 4, 2]))
+  return { id: 'hall', teams: 2, level: b.finish(-10), rules: () => ({ state: {}, fields: {}, points: Array(8).fill(0), teamPoints: [0, 0], targets: [], machine(_, out) { Object.assign(out.poses[0], { x: 0, y: 0, z: 0, yaw: 0 }) }, step() {}, died() {}, outcome: () => null, goals: () => [] }) }
+}
+
+const halls = ([1, -1] as const).map(across => { const map = hall(across); return { across, map, ways: new Nav(buildNav(map).data) } })
+
+test('both teams get the same ways, in a mirrored hall as in a turned one', () => {
+  for (const { across, map, ways } of halls) {
+    const links = new Set<string>()
+    assert.equal(halves(map.level), across)
+    const name = (n: number, s: number) => [ways.x[n] * s, ways.y[n], ways.z[n] * (s < 0 ? across : 1)].map(v => (v + 0).toFixed(2)).join()
+    for (let k = 0; k < ways.count; k++) links.add(`${name(ways.from[k], 1)} > ${name(ways.to[k], 1)} ${ways.way[k]}`)
+    const alone = Array.from({ length: ways.count }, (_, k) => `${name(ways.from[k], -1)} > ${name(ways.to[k], -1)} ${ways.way[k]}`).filter(link => !links.has(link))
+    assert.ok(ways.count > 100, `${ways.count} links`)
+    assert.deepEqual(alone, [])
+  }
+})
+
+test('whoever stands on a moving part is there, and whoever is below it is not', () => {
+  const { map, ways } = halls[0]
+  ways.follow(new World(map, { teams: [0, 1], settings: {}, random: createRandom(1), countdown: 1 }).space)
+  assert.equal(ways.base[ways.nodeAt(0.4, 4.2, 0.4)], MOVER)
+  assert.equal(ways.base[ways.nodeAt(0.4, 0.2, 0.4)], STATIC)
+  // Nor does a jump below it count.
+  assert.equal(ways.base[ways.nodeAt(0.4, 2.6, 0.4)], STATIC)
+})
+
 test('better bots react sooner, and none faster than a person', () => {
   const middle = skills.map(skill => {
     const times: number[] = []
-    for (let seed = 1; seed <= 15; seed++) {
+    for (let seed = 1; seed <= 45; seed++) {
       const { world, step } = meeting(field(false), skill, seed, [0, -12])
       const begin = world.tick
       let at = 0
@@ -56,7 +98,7 @@ test('better bots react sooner, and none faster than a person', () => {
       times.push(at || 3)
     }
     assert.ok(Math.min(...times) >= 0.13, `${skill} fired after ${Math.min(...times)} s`)
-    return times.sort((a, b) => a - b)[7]
+    return times.sort((a, b) => a - b)[22]
   })
   assert.ok(middle[0] < 1.6, `easy needs ${middle[0]} s`)
   for (let i = 1; i < 4; i++) assert.ok(middle[i] <= middle[i - 1] + 0.02, `median reaction ${middle.map(v => v.toFixed(2)).join(', ')}`)
@@ -159,9 +201,41 @@ test('an expert beats a beginner clearly and still can lose a life to a regular 
 test('bots keep going: nobody stays in one place without a reason', () => {
   for (const seed of [11, 12, 13]) {
     const r = playRound({ map: loftMap, nav, bots: 6, skills: ['regular'], seed, settings: {}, trace: false })
-    assert.deepEqual(r.stays.filter(s => s.seconds > 8), [])
+    assert.deepEqual([...r.stays.filter(s => s.seconds > 8), ...r.circles], [])
     assert.ok(r.kills.length > 20, `only ${r.kills.length} kills`)
   }
+})
+
+test('a vent that throws a bot up does not keep it', async () => {
+  const map = await loadMap('heliostat'), nav = readNav('heliostat')
+  // Alone below the hood of the Bellows, which is open to one side only. These four once needed 7 to 10 seconds.
+  for (const seed of [8, 9, 61, 112]) {
+    const world = new World(map, { teams: [-1, -1], settings: {}, random: createRandom(seed), countdown: 1 })
+    const crew = createBots(world, { slots: [0], skill: skills[seed % 4], random: createRandom(seed + 9), nav }), r = world.runners[0]
+    world.step([crew.command(0), idle(world)])
+    Object.assign(r, { x: 18.4 + (seed % 3 - 1) * 0.6, y: 0.5, z: -8.5 + (seed % 5 - 2) * 0.3, vx: 0, vy: 0, vz: 0 })
+    let ticks = 0
+    while (ticks < 7 * TICK && Math.hypot(r.x - 18.4, r.z + 8.5) <= 3) { world.step([crew.command(0), idle(world)]); ticks++ }
+    assert.ok(ticks < 7 * TICK, `seed ${seed} is still in the shaft after 7 s`)
+  }
+  // The round in which one was caught there for 20 seconds.
+  const caught = playRound({ map, nav, bots: 6, skills: ['regular'], seed: 3, settings: {}, trace: false })
+  assert.deepEqual([...caught.stays, ...caught.circles], [])
+})
+
+test('one who knows the map may be at the first light before it counts, a beginner never is', async () => {
+  const map = await loadMap('heliostat'), nav = readNav('heliostat')
+  const comes = (skill: Skill) => Array.from({ length: 12 }, (_, seed) => {
+    const world = new World(map, { teams: Array(5).fill(-1), settings: {}, random: createRandom(seed), countdown: 1 })
+    const crew = createBots(world, { slots: [0, 1, 2, 3, 4], skill, random: createRandom(seed + 9), nav })
+    for (let i = 0; i < 6.5 * TICK; i++) world.step(world.runners.map(r => crew.command(r.slot)))
+    const [light] = world.goals(world.runners[0])
+    assert.equal(light.act, 'reach', 'the light has not landed yet')
+    return [...crew.bots.values()].filter(b => b.plan.kind === 'goal' && Math.hypot(b.r.x - light.x, b.r.z - light.z) < 5).length
+  })
+  const experts = comes('expert')
+  assert.ok(Math.max(...experts) === 1 && experts.filter(n => n).length >= 5 && experts.includes(0), experts.join())
+  assert.equal(Math.max(...comes('easy')), 0)
 })
 
 test('fingers hold their keys, and not everybody starts on the same step', () => {

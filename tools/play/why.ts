@@ -64,7 +64,7 @@ if (values.stays) for (let seed = first; seed < first + Number(values.stays); se
       own.set(world.tick, describe(world, bot))
     }
   })!
-  for (const s of record.stays) {
+  for (const s of [...record.stays, ...record.circles]) {
     console.log(`\nSeed ${seed}, slot ${s.slot}, ${s.seconds} s at ${s.at.join(', ')} from second ${s.time}, ${s.plan}`)
     for (const [tick, text] of lines.get(s.slot)!) if (tick >= (s.time - 2) * TICK && tick <= (s.time + Math.min(s.seconds, Number(values.for))) * TICK) console.log(text)
   }

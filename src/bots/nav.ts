@@ -1,4 +1,4 @@
-import type { Pose } from '../map/contract.ts'
+import type { Level, Pose } from '../map/contract.ts'
 import type { Space } from '../sim/space.ts'
 import { cos, sin } from '../sim/math.ts'
 
@@ -47,6 +47,18 @@ export const NODE_BYTES = 8
 export const LINK_BYTES = 8
 /** Node positions rest on a mover or on the surface of a water box. */
 export const STATIC = 0, MOVER = 1, WATER = 64
+
+/**
+ * How the half of one team becomes the half of the other. The sides in x always change. This is the factor for z:
+ * -1 for half a turn, 1 for a mirror image. Spawns alone can fit both, so all solids count.
+ */
+export function halves({ solids, spawns }: Level): 1 | -1 {
+  if (!spawns.some(s => s.team === 1)) return -1
+  const same = (a: number, b: number) => Math.abs(a - b) < 0.02
+  const [turned, mirrored] = [true, false].map(turn => solids.filter(a => solids.some(b => same(a.min[0], -b.max[0]) && same(a.max[0], -b.min[0]) && same(a.min[1], b.min[1]) && same(a.max[1], b.max[1]) &&
+    (turn ? same(a.min[2], -b.max[2]) && same(a.max[2], -b.min[2]) : same(a.min[2], b.min[2]) && same(a.max[2], b.max[2])))).length)
+  return mirrored > turned ? 1 : -1
+}
 
 export const around: [number, number][] = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]]
 const directionOf = (dx: number, dz: number) => dz === 0 ? (dx > 0 ? 0 : 4) : dz > 0 ? 2 - dx : 6 + dx
@@ -103,6 +115,8 @@ export class Nav {
   readonly enter: Uint32Array
   readonly into: Uint32Array
   private readonly dynamic: number[] = []
+  /** 1 where something throws one up, 2 beside such a place, 0 elsewhere. */
+  readonly windy: Uint8Array
 
   constructor(data: NavData) {
     if (data.version !== VERSION) throw new Error('Navigation data has version ' + data.version)
@@ -168,6 +182,18 @@ export class Nav {
     const fill = this.enter.slice()
     this.into = new Uint32Array(count)
     for (let i = 0; i < count; i++) this.into[fill[this.to[i]]++] = i
+    this.windy = new Uint8Array(size)
+    if (data.gusts) for (let i = 0; i < size; i++) {
+      if (this.base[i] !== STATIC) continue
+      if (this.blows(this.x[i], this.y[i], this.z[i])) this.windy[i] = 1
+      else if ([[1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2]].some(([dx, dz]) => this.blows(this.x[i] + dx, this.y[i], this.z[i] + dz))) this.windy[i] = 2
+    }
+  }
+
+  /** Whether something throws one up from the floor below this place. */
+  blows(x: number, y: number, z: number): boolean {
+    const s = this.near(x, y, z, 0.5, 14)
+    return s >= 0 && this.gust[s] === 1
   }
 
   // The fine grid.
@@ -292,7 +318,8 @@ export class Nav {
     let best = -1, least = Infinity
     if (this.dynamic.length) {
       const surface = space ? space.water(x, y, z) : -Infinity
-      const swims = surface > y + 1
+      // At the surface as well, unless the feet are on something.
+      const swims = surface > y + 1 || (surface > y + 0.05 && this.near(x, y, z, 0.55, 0.9) < 0)
       if (ride >= 0 || swims) for (const n of this.dynamic) {
         if (!(this.nodeScenes[n] & this.bit)) continue
         if (ride >= 0 ? this.base[n] !== MOVER + ride : this.base[n] < WATER) continue
@@ -303,16 +330,22 @@ export class Nav {
       if (best >= 0 && least < 16) return best
     }
     let s = this.sample(x, y, z)
+    // A place on a moving part. The fixed floor far below it is another place, and so is a part overhead.
+    if (this.dynamic.length && (s < 0 || this.height[s] < y - 1)) {
+      const on = this.nearest(x, y, z, 2.5, this.dynamic, y + 0.6)
+      if (on >= 0) return on
+    }
     if (s < 0) s = this.near(x, y, z, 0.9, 60)
     if (s >= 0 && this.owner[s] < this.size) return this.owner[s]
     return best >= 0 ? best : this.nearest(x, y, z, 4)
   }
 
   /** The nearest node that holds now, whatever is between. For places that belong to none, such as a gap beside a raft. */
-  private nearest(x: number, y: number, z: number, within: number): number {
+  private nearest(x: number, y: number, z: number, within: number, among?: readonly number[], highest = Infinity): number {
     let best = -1, least = within * within
-    for (let n = 0; n < this.size; n++) {
-      if (!(this.nodeScenes[n] & this.bit)) continue
+    for (let i = 0, all = among?.length ?? this.size; i < all; i++) {
+      const n = among ? among[i] : i
+      if (!(this.nodeScenes[n] & this.bit) || this.y[n] > highest) continue
       const dx = this.x[n] - x, dy = (this.y[n] - y) * 1.5, dz = this.z[n] - z, d = dx * dx + dy * dy + dz * dz
       if (d < least) { least = d; best = n }
     }

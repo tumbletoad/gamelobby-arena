@@ -145,6 +145,10 @@ export function summary(map: MapSim, data: NavData, records: RoundRecord[], wall
   say('Stays over 6 s', `${stays.length} without a reason, freed itself ${records.reduce((s, r) => s + r.freed, 0)} times`)
   for (const s of stays.slice(0, 8)) out.push(`    ${s.seconds.toFixed(0)} s at ${s.at.join(', ')} (${nearest(level, ...s.at)}), seed ${s.seed}, slot ${s.slot}, second ${s.time}, ${s.plan}`)
 
+  const circles = records.flatMap(r => r.circles.map(s => ({ ...s, seed: r.seed }))).sort((a, b) => b.seconds - a.seconds), turning = circles.reduce((s, c) => s + c.seconds, 0) / Math.max(1, alive)
+  say('Circles over 8 s', `${circles.length} in one place, ${(turning * 100).toFixed(2)}% of the time`)
+  for (const s of circles.slice(0, 8)) out.push(`    ${s.seconds.toFixed(0)} s at ${s.at.join(', ')} (${nearest(level, ...s.at)}), seed ${s.seed}, slot ${s.slot}, second ${s.time}, ${s.plan}`)
+
   // Deaths that nobody meant, gathered per place of about three metres.
   for (const [cause, name] of [['machine', 'Crushed by machine'], ['fall', 'Fell to death'], ['water', 'Drowned']] as const) {
     const spots = new Map<string, { n: number; at: [number, number, number] }>()
@@ -178,6 +182,7 @@ export function summary(map: MapSim, data: NavData, records: RoundRecord[], wall
   const failed: string[] = []
   if (stuck > 0.02) failed.push('stuck')
   if (stays.length) failed.push('stays')
+  if (turning > 0.003) failed.push('circles')
   const decided = records.filter(r => r.winner !== null), best = [...skillNames].reverse().find(name => records[0].skills.includes(name))!
   const mixed = new Set(records[0].skills).size > 1, strong = decided.filter(r => r.skills[teams ? r.teams.indexOf(r.winner!) : r.winner!] === best).length
   const judged: Judged = {
@@ -191,7 +196,7 @@ export function summary(map: MapSim, data: NavData, records: RoundRecord[], wall
     map: map.id, judged, rounds: records.length, bots: count, skills: records[0].skills, seconds: records.map(r => r.seconds), leadChanges: mean(records.map(r => r.leadChanges)),
     comeback: halves ? turned / halves : null, margins, wins, side, killsPerMinute: fair.length / minutes, timeToKill: fair.map(k => k.time), ranges: fair.map(k => k.range),
     tools, fired, struck, firstSight: records.flatMap(r => r.firstSight), firstDamage: records.flatMap(r => r.firstDamage),
-    earlyDeaths: early / Math.max(1, lives), quiet: quiet / Math.max(1, alive), plans, stuck, stays, items, ways, unvisited: empty, announced: said, cost: mean(records.map(r => r.cost)),
+    earlyDeaths: early / Math.max(1, lives), quiet: quiet / Math.max(1, alive), plans, stuck, stays, circles, items, ways, unvisited: empty, announced: said, cost: mean(records.map(r => r.cost)),
   }
   return { text: out.join('\n') + '\n', numbers, failed }
 }

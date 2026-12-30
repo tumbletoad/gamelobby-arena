@@ -1,6 +1,7 @@
 import { gzipSync, gunzipSync } from 'node:zlib'
 import type { MapSim } from '../../src/map/contract.ts'
 import { printOf } from '../../src/bots/build.ts'
+import type { Bot } from '../../src/bots/bot.ts'
 import { createBots, type NavData, type Skill } from '../../src/bots/index.ts'
 import { wayNames } from '../../src/bots/nav.ts'
 import { has } from '../../src/sim/hands.ts'
@@ -54,6 +55,8 @@ export interface RoundRecord {
   freed: number
   /** Stays of more than six seconds in one place without a reason: place, seconds, slot, time, plan. */
   stays: { at: [number, number, number]; seconds: number; slot: number; time: number; plan: string }[]
+  /** Eight seconds or more within 2.5 metres to the side, at any height, although always busy: caught in a vent, or between two plans. Counts as stuck. */
+  circles: RoundRecord['stays']
   stuckAt: [number, number, number][]
   /** Metres per second while alive, average and share of time above running speed. */
   speed: number; fast: number
@@ -126,6 +129,41 @@ export function playBack(map: MapSim, replay: Replay, see: (world: World) => voi
   return world
 }
 
+/** Holding a post, hiding, waiting for the Ram at a wheel and fighting are reasons to stay. Judged here again, so that the bots do not mark their own work. */
+const settled = ({ r, plan, senses }: Bot) => {
+  const far = Math.hypot(plan.x - r.x, plan.z - r.z)
+  return (plan.act === 'hold' && far < plan.radius + 1 && Math.abs(plan.y - r.y) < 2.5) || plan.kind === 'retreat' || (plan.act === 'ram' && r.ramWait > 0 && far < 2.6) ||
+    senses.contacts.some(c => c.visible && c.noticed)
+}
+
+/** Looks four times a second whether a bot goes round in one place for eight seconds. */
+const LOOKS = 32
+class Ring {
+  private past: { x: number; y: number; z: number; idle: boolean; tick: number }[] = []
+  /** The circle it is in, from its first look to the last. */
+  round: { x: number; y: number; z: number; from: number; to: number; plan: string } | null = null
+
+  step(bot: Bot, now: number, slot: number, record: RoundRecord) {
+    const { r, plan } = bot, { past } = this
+    if (!r.alive) { past.length = 0; this.close(slot, record); return }
+    past.push({ x: r.x, y: r.y, z: r.z, idle: !settled(bot), tick: now })
+    if (past.length > LOOKS) past.shift()
+    if (past.length < LOOKS) return
+    const x = past.reduce((s, p) => s + p.x, 0) / LOOKS, z = past.reduce((s, p) => s + p.z, 0) / LOOKS
+    // A short fight or a short wait in between does not make it a reason to stay.
+    if (past.filter(p => p.idle).length < LOOKS * 0.7 || past.some(p => Math.hypot(p.x - x, p.z - z) > 2.5)) { this.close(slot, record); return }
+    this.round ??= { x, y: r.y, z, from: past[0].tick, to: now, plan: plan.kind + ' ' + plan.act }
+    this.round.to = now
+  }
+
+  close(slot: number, record: RoundRecord) {
+    const c = this.round
+    if (!c) return
+    record.circles.push({ at: [round(c.x, 1), round(c.y, 1), round(c.z, 1)], seconds: round((c.to - c.from) / TICK, 1), slot, time: round(c.from / TICK, 1), plan: c.plan })
+    this.round = null; this.past.length = 0
+  }
+}
+
 const round = (v: number, d = 2) => Math.round(v * 10 ** d) / 10 ** d
 
 export function playRound(options: RoundOptions): RoundRecord {
@@ -137,7 +175,7 @@ export function playRound(options: RoundOptions): RoundRecord {
   const crew = createBots(world, { slots: teams.map((_, i) => i), skill: skills, random: createRandom(seed ^ 0x5bd1e995), nav: options.nav })
   const record: RoundRecord = {
     seed, map: map.id, seconds: 0, parts: [], teams, skills, winner: null, course: [], leadChanges: 0, kills: [], damage: {}, fired: {}, struck: {}, pickups: [], carried: [0, 0, 0, 0, 0], held: [0, 0, 0, 0, 0],
-    firstSight: [], firstDamage: [], alive: 0, quiet: 0, longestQuiet: teams.map(() => 0), plans: {}, stuck: 0, freed: 0, stays: [], stuckAt: [], speed: 0, fast: 0,
+    firstSight: [], firstDamage: [], alive: 0, quiet: 0, longestQuiet: teams.map(() => 0), plans: {}, stuck: 0, freed: 0, stays: [], circles: [], stuckAt: [], speed: 0, fast: 0,
     ways: Object.fromEntries(wayNames.map(w => [w, [0, 0]])), announced: {}, tally: [], places: [], sights: [], cost: 0, worst: 0, end: '',
   }
   const tape = options.trace ? new Tape() : null
@@ -169,6 +207,7 @@ export function playRound(options: RoundOptions): RoundRecord {
     const s = spot[slot], seconds = (now - s.since) / TICK
     if (s.since && seconds > 6) record.stays.push({ at: [round(s.x, 1), round(s.y, 1), round(s.z, 1)], seconds: round(seconds, 1), slot, time: round(s.since / TICK, 1), plan: s.plan })
   }
+  const rings = teams.map(() => new Ring())
   let returned = world.items.map(() => world.liveFrom)
   const sides = map.teams || count
   const scoreOf = () => map.teams ? [...world.rules.teamPoints] : [...world.rules.points]
@@ -227,6 +266,7 @@ export function playRound(options: RoundOptions): RoundRecord {
         if (!r.alive || held || Math.hypot(r.x - s.x, r.z - s.z) > 1.5 || Math.abs(r.y - s.y) > 2) { leave(slot, now); Object.assign(s, { x: r.x, y: r.y, z: r.z, since: r.alive && !held ? now : 0, plan: bot.plan.kind + ' ' + bot.plan.act }) }
         else s.plan = bot.plan.kind + ' ' + bot.plan.act
       }
+      if (quarter) rings[slot].step(bot, now, slot, record)
       if (!r.alive) continue
       if (now % 6 === 0) {
         const contact = bot.senses.contacts.find(c => c.visible && c.noticed)
@@ -248,7 +288,7 @@ export function playRound(options: RoundOptions): RoundRecord {
       record.held[r.tool] += 0.25
       add(record.plans, bot.plan.kind + (bot.plan.kind === 'goal' ? ' ' + bot.plan.act : ''), 0.25)
       record.places.push(round(r.x, 1), round(r.y, 1), round(r.z, 1))
-      if (bot.stuck) { record.stuck += 0.25; record.stuckAt.push([round(r.x, 1), round(r.y, 1), round(r.z, 1)]) }
+      if (bot.stuck || rings[slot].round) { record.stuck += 0.25; record.stuckAt.push([round(r.x, 1), round(r.y, 1), round(r.z, 1)]) }
     }
     if (now % (5 * TICK) === 0) record.course.push(scoreOf())
     if (now % 30 === 0) {
@@ -257,7 +297,7 @@ export function playRound(options: RoundOptions): RoundRecord {
       if (score.filter(s => s === top).length === 1 && ahead !== leader) { if (leader >= 0) record.leadChanges++; leader = ahead }
     }
   }
-  teams.forEach((_, slot) => leave(slot, world.tick))
+  teams.forEach((_, slot) => { leave(slot, world.tick); rings[slot].close(slot, record) })
   for (const [, bot] of crew.bots) record.freed += bot.stuckCounts
   record.end = stateOf(world)
   if (tape) record.replay = { format: 1, map: map.id, print: printOf(map.level), seed, teams, settings, ticks: world.tick, commands: tape.pack(), end: record.end }

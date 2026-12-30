@@ -31,7 +31,7 @@ const EFFORT = 900
 export function createBots(world: World, options: BotOptions): Bots {
   const data = options.nav ?? (world.map as { nav?: NavData }).nav ?? null
   const routes = data ? new Routes(new Nav(data), world.space) : null
-  const crew: Crew = { bots: [], watch: new Watch(world), routes, grips: [] }
+  const crew: Crew = { bots: [], watch: new Watch(world), routes, grips: [], first: null, asked: -Infinity }
   const bots = new Map<number, Bot>()
   options.slots.forEach((slot, i) => {
     const skill = Array.isArray(options.skill) ? options.skill[i] ?? 'regular' : options.skill

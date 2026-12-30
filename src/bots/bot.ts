@@ -3,12 +3,12 @@ import { ANGLE, clampPitch, wrapYaw } from '../sim/math.ts'
 import { has } from '../sim/hands.ts'
 import { eyeHeight } from '../sim/move.ts'
 import { Blocks, createTrace } from '../sim/solids.ts'
-import { TICK, move, ram, slide, tools, items as itemRules } from '../sim/tuning.ts'
+import { TICK, move, ram, slide, swim, tools, items as itemRules } from '../sim/tuning.ts'
 import { Button, Tool, type Command, type Projectile, type Runner } from '../sim/types.ts'
 import type { World } from '../sim/world.ts'
 import { burst, meet, promise, wanted, type Shot } from './arms.ts'
 import { Hand, turnTo } from './hand.ts'
-import { STATIC, Way } from './nav.ts'
+import { WATER, MOVER, STATIC, Way } from './nav.ts'
 import { DOWN, Pilot, RUN_UP, createDrive, keysFor } from './pilot.ts'
 import { Can, TASTES, type Field, type Routes } from './routes.ts'
 import { Senses, type Contact, type Watch } from './senses.ts'
@@ -51,6 +51,9 @@ export interface Crew {
   routes: Routes | null
   /** Nodes from which each target can be rammed. */
   grips: number[][]
+  /** Who goes to a goal before it counts, if anybody, and when somebody last asked. */
+  first: Bot | null
+  asked: number
 }
 
 export class Bot {
@@ -170,6 +173,8 @@ export class Bot {
     if (!this.lived) this.born()
     this.senses.step(hand.yaw, hand.pitch)
     this.recall()
+    // Whoever turned something looks what it did.
+    if (this.skill.marks[1]) for (const e of world.events) if (e.type === 'ram' && e.slot === r.slot && e.on === 'target') this.marksAt = Math.min(this.marksAt, world.tick + steps(0.7))
     const turn = (world.tick + r.slot * 5) % 24
     if (turn === 0 || this.plan.node < 0) this.decide()
     if (turn % 12 === 6) this.chooseFoe()
@@ -196,10 +201,13 @@ export class Bot {
     this.link = -1; this.coming = -1; this.landing = this.missed = -1
     this.foe = null; this.lastFoe = -1
     this.tool = 0
-    this.taste = Math.floor(this.random() * TASTES)
+    // Beginners take the short plain way, always.
+    this.taste = this.skill.nimble ? Math.floor(this.random() * TASTES) : 0
     this.stuckAt = this.spotAt = this.world.tick; this.stuckX = r.x; this.stuckZ = r.z
     this.nearestFor = -1; this.given.clear(); this.blocked.clear()
     this.gazeUntil = 0; this.dodgeUntil = 0; this.escapeUntil = 0; this.returning = null; this.throwUntil = 0; this.lob = null; this.anchors.clear()
+    this.marks = []; this.marksAt = 0; this.urgent = false; this.pauseAt = this.pauseUntil = 0
+    this.trail.length = 0; this.awayUntil = 0; this.throws = 0; this.outUntil = 0; this.calmAt = this.world.tick; this.peak = r.y; this.shutWays.length = 0
     this.targetX = r.x; this.targetY = r.y; this.targetZ = r.z
     // Some hold the key already, others need a moment.
     this.late = steps(Math.max(0, this.random() * 0.55 - 0.15))
@@ -294,8 +302,11 @@ export class Bot {
     const { nav } = routes
     const here = nav.nodeAt(r.x, r.y, r.z, world.space, r.ride)
     const best: Plan = { kind: 'roam', x: 0, y: 0, z: 0, node: -1, radius: 1.2, act: 'none', index: -1, worth: -1, since: now }
+    const goals = this.markers(now), urgent = this.urgent = goals.some(g => g.urgent)
     const offer = (kind: Plan['kind'], node: number, x: number, y: number, z: number, worth: number, radius: number, act: Plan['act'], index: number) => {
-      if (node < 0 || worth <= 0 || (this.given.get(node) ?? 0) > now) return
+      if (node < 0 || worth <= 0 || (this.given.get(node) ?? 0) > now || (urgent && kind !== 'goal' && kind !== 'roam')) return
+      // Went round here for a while and got nowhere: something else first.
+      if (now < this.awayUntil && flatOf(x - this.awayX, z - this.awayZ) < 7) return
       const same = this.plan.kind === kind && this.plan.index === index && (kind !== 'roam' || this.plan.node === node)
       if (same) worth *= 1.3
       if (worth > best.worth) Object.assign(best, { kind, node, x, y, z, worth, radius, act, index })
@@ -320,13 +331,13 @@ export class Bot {
       const sure = m.back > now ? 1 : Math.max(0.55, 1 - (now - m.seen) / TICK / 90)
       let worth = value * sure / (1 + (time + Math.max(0, wait) * 1.5) / 4.5) * 1.5
       if (foe && foe.visible && item.kind.startsWith('health')) worth *= 1.2
+      if (this.comes) worth *= 0.4
       // One friend is enough.
       for (const mate of crew.bots) if (mate !== this && mate.r.team === r.team && r.team !== -1 && mate.plan.kind === 'item' && mate.plan.index === i) worth *= 0.3
       offer('item', node, item.x, item.y, item.z, worth, 0.5, 'reach', i)
     })
 
     // What the map is about.
-    const goals = world.goals(r)
     this.held = goals.filter(g => g.act !== 'reach')
     let top = 0.001
     for (const g of goals) top = Math.max(top, g.value)
@@ -339,7 +350,8 @@ export class Bot {
         node = this.gripFor(index)
         if (node < 0) return
         x = nav.x[node]; y = nav.y[node]; z = nav.z[node]
-      } else if (mine && this.plan.node >= 0 && flatOf(nav.x[this.plan.node] - x, nav.z[this.plan.node] - z) < 3.5) node = this.plan.node
+      // It does not change its mind either while it waits for the way.
+      } else if (mine && this.plan.node >= 0 && flatOf(nav.x[this.plan.node] - x, nav.z[this.plan.node] - z) < (this.field ? 3.5 : 12)) node = this.plan.node
       else node = nav.nodeAt(g.x, g.y + 0.2, g.z)
       if (node < 0) return
       const time = this.seconds(here, routes.to(node, this.can(g.act === 'ram'), 0), x, z)
@@ -349,6 +361,8 @@ export class Bot {
         flatOf(mate.plan.x - x, mate.plan.z - z) < 4) worth *= 0.6
       // Weak runners leave the objective to others for a moment.
       if (vigour < 80) worth *= 0.55 + 0.45 * (1 - skill.prudence)
+      // Beginners finish what is in front of them first.
+      if (foe && age < 3 && foeFar < 20) worth *= 1 - skill.quarrel * 0.6
       offer('goal', node, x, y, z, worth, g.act === 'ram' ? 0.6 : g.radius, g.act, g.act === 'ram' ? index : mine ? this.plan.index : Math.round(g.x * 7 + g.z * 131))
     })
 
@@ -390,9 +404,47 @@ export class Bot {
     this.plan = best
   }
 
+  /** What the map is about, as far as somebody of this skill has noticed. */
+  private markers(now: number): Goal[] {
+    const { skill, world, r } = this, [least, most] = skill.marks
+    let fresh = world.goals(r)
+    // Nothing but places to be: it does not count yet. One who knows the map may be there first, the others get ready.
+    this.comes = fresh.length > 0 && fresh.every(g => g.act === 'reach' && !g.urgent) && this.early(now)
+    if (this.comes) fresh = fresh.map(g => ({ ...g, act: 'hold' as const }))
+    else if (now === this.crew.asked) fresh = []
+    if (!most) return fresh
+    // What is urgent nobody overlooks for long.
+    if (fresh.some(g => g.urgent)) this.marksAt = Math.min(this.marksAt, now + steps(least * 0.5))
+    if (now < this.marksAt) return this.marks
+    this.marksAt = now + steps(least + this.random() * (most - least))
+    const top = Math.max(...fresh.map(g => g.value))
+    // To be somewhere before it counts is for those who know the map.
+    return this.marks = fresh.filter(g => g.urgent || !((g.act === 'ram' && this.random() < skill.overlook) || (g.act === 'reach' && g.value < top && this.random() >= skill.timing)))
+  }
+  /** Drawn once each time nothing counts yet, so that nobody can be sure: for one of them, by what that one knows. */
+  private early(now: number): boolean {
+    const { crew } = this
+    if (now - crew.asked > steps(2)) { const bot = crew.bots[Math.floor(this.random() * crew.bots.length)]; crew.first = this.random() < bot.skill.early ? bot : null }
+    crew.asked = now
+    return crew.first === this
+  }
+  private marks: Goal[] = []; private marksAt = 0
+  /** Goes to a goal before it counts, and takes only what lies on the way. */
+  private comes = false
+  /** Something in the map leaves no time for anything else. */
+  private urgent = false
+  /** The next stop to look around, and until when it lasts. */
+  private pauseAt = 0; private pauseUntil = 0
+
   private near(p: { x: number; y: number; z: number }, radius: number): boolean {
     const { r } = this
-    return Math.abs(p.y - r.y) < 1.6 && flatOf(p.x - r.x, p.z - r.z) < radius
+    return (Math.abs(p.y - r.y) < 1.6 || (p.y < r.y && this.afloat)) && flatOf(p.x - r.x, p.z - r.z) < radius
+  }
+
+  /** In water with nothing under the feet. A place on the bottom below counts as reached. */
+  private get afloat(): boolean {
+    const { r, crew } = this
+    return r.water >= 1 && !r.grounded && (r.water >= 2 || !crew.routes || crew.routes.nav.near(r.x, r.y, r.z, 0.55, 0.9) < 0)
   }
 
   private can(savesRam: boolean): number {
@@ -434,6 +486,7 @@ export class Bot {
         const to = nav.to[k]
         if (seen.has(to) || !routes.holds(k) || nav.way[k] > Way.jump) continue
         seen.add(to); ring.push(to)
+        if (nav.windy[to]) continue
         const mine = flatOf(nav.x[to] - r.x, nav.z[to] - r.z), theirs = flatOf(nav.x[to] - foe.x, nav.z[to] - foe.z)
         if (mine < 2 || mine > 16) continue
         const score = theirs - mine * 1.3 + (this.random() * 3)
@@ -490,16 +543,24 @@ export class Bot {
       return
     }
 
-    const { foe, plan } = this
+    const { foe, plan, skill } = this
     const engaged = foe !== null && foe.visible && foe.noticed
     const holding = plan.act === 'hold' && this.near(plan, plan.radius)
     if (engaged && (plan.kind === 'fight' || holding || plan.kind === 'roam')) { this.fightSteps(foe!, holding); this.careful(); return }
-    if (holding) { this.guard(); this.careful(); return }
+    if (holding) { this.guard(plan.radius * 0.7); this.careful(); return }
+    // Nobody stands like a post until the Ram is back.
+    if (plan.act === 'ram' && r.ramWait > 30 && this.near(plan, 1.9)) { this.guard(1.5); this.careful(); return }
     if (plan.kind === 'retreat' && this.near(plan, 1)) { this.wishX = this.wishZ = 0; return }
 
+    // Somebody who does not know the place stops now and then to look around.
+    if (skill.pauses[0] && !engaged && !this.urgent && r.grounded && r.ride < 0 && r.water < 1 && plan.kind !== 'retreat' && this.coming < 0) {
+      if (now >= this.pauseAt) { this.pauseUntil = this.pauseAt ? now + steps(skill.pauses[1] * (0.5 + this.random())) : 0; this.pauseAt = now + steps(skill.pauses[0] * (0.5 + this.random())) }
+      if (now < this.pauseUntil) { this.wishX = this.wishZ = 0; return }
+    }
     const dx = this.targetX - r.x, dz = this.targetZ - r.z, far = flatOf(dx, dz)
-    if (far < 0.3) { this.wishX = this.wishZ = 0; return }
+    if (far < 0.3) { this.wishX = this.wishZ = 0; if (this.dives()) this.buttons |= Button.slide; else if (r.water >= 2) this.buttons |= Button.jump; return }
     this.wishX = dx / far; this.wishZ = dz / far
+    if (this.dives()) { this.buttons |= Button.slide; return }
     if (r.water >= 2) { this.buttons |= Button.jump; return }
     this.climb(far)
     // Under fire on the way, do not walk in a line.
@@ -542,6 +603,7 @@ export class Bot {
     const { r, world, crew, plan } = this, routes = crew.routes!, { nav } = routes
     this.routed = now
     this.lower = -1
+    this.under = false
     if (plan.node < 0) return
     this.coming = -1
     if (plan.kind === 'fight' && this.foe) this.follow(this.foe)
@@ -551,7 +613,8 @@ export class Bot {
       return
     }
     const here = nav.nodeAt(r.x, floor, r.z, world.space, r.ride)
-    const field = routes.to(plan.node, this.can(plan.act === 'ram'), this.taste) ?? this.field ?? routes.to(plan.node, this.can(plan.act === 'ram'), 0)
+    const field = routes.to(plan.node, this.can(plan.act === 'ram'), this.taste) ?? routes.some(plan.node, this.can(plan.act === 'ram')) ?? this.field
+    if (field && this.afloat && (here < 0 || (nav.base[here] === STATIC && nav.y[here] < r.y - 0.9))) { this.field = field; this.swim(field, here, now); return }
     if (here < 0 || !field) return
     this.field = field
     // The best way in: from here straight to some node, then along the field.
@@ -578,7 +641,15 @@ export class Bot {
     const still = nav.base[here] === STATIC && r.water < 2
     for (let hop = 0; hop < 10; hop++) {
       const link = this.nextLink(field, n, now)
-      if (link < 0) break
+      if (link < 0) {
+        // Every way on from here has just failed. Another goal, and when that does not help, all ways once more.
+        if (hop === 0 && field.dist[n] > 0 && this.near({ x: nav.x[n], y: nav.y[n], z: nav.z[n] }, 1)) {
+          if (now - this.boxedAt < steps(3)) this.blocked.clear()
+          else { this.given.set(plan.node, now + steps(8)); plan.node = -1; plan.worth = 0 }
+          this.boxedAt = now
+        }
+        break
+      }
       const to = nav.to[link]
       // Already there, although another place is nearer. Happens on parts that move and tilt.
       if (this.near({ x: nav.x[to], y: nav.y[to], z: nav.z[to] }, 0.75) && Math.abs(nav.y[to] - r.y) < 0.5) { n = to; continue }
@@ -612,6 +683,52 @@ export class Bot {
     if (this.coming >= 0 && (r.grounded || r.water >= 1) && this.ready(this.coming, now)) this.board(this.coming)
   }
 
+  /** Afloat above the floor the ways are made for: straight to the place within reach that is best to go on from. */
+  private swim(field: Field, here: number, now: number) {
+    const { r, plan, crew } = this, { nav } = crew.routes!, { space } = this.world, found: { n: number; cost: number }[] = []
+    for (let n = 0; n < nav.size; n++) {
+      const far = flatOf(nav.x[n] - r.x, nav.z[n] - r.z), up = nav.y[n] - r.y
+      if (far > 14 || up > 1.3 || field.dist[n] === Infinity) continue
+      // What lies under water is swum over, slower than one walks there.
+      const under = space.water(nav.x[n], nav.y[n], nav.z[n]) > nav.y[n] + 1.2
+      if (under && far < 1.2 && n !== plan.node) continue
+      if (!under && up < -2) continue
+      found.push({ n, cost: far / swim.speed + field.dist[n] * (under ? 1.8 : 1) + (under ? 0.4 : 0) })
+    }
+    found.sort((a, b) => a.cost - b.cost)
+    this.under = false
+    for (const { n } of found.slice(0, 20)) {
+      const x = nav.x[n], z = nav.z[n], high = Math.max(r.y, nav.y[n] + 0.1) + 0.95
+      if (space.sweep(probe, r.x, high, r.z, x, high, z, 0.38, 0.6, 0.38, Blocks.runners).t < 0.97) continue
+      this.targetX = this.aheadX = x; this.targetY = this.aheadY = nav.y[n]; this.targetZ = this.aheadZ = z
+      this.straight = flatOf(x - r.x, z - r.z)
+      return
+    }
+    // Nothing at this height. Then through the door below, the way one would walk it.
+    if (here >= 0 && field.dist[here] < Infinity) {
+      let n = here
+      for (let hop = 0; hop < 5 && field.next[n] >= 0; hop++) {
+        const to = nav.to[field.next[n]]
+        if (hop && !nav.direct(nav.x[here], nav.y[here], nav.z[here], nav.x[to], nav.y[to], nav.z[to])) break
+        n = to
+      }
+      this.under = true
+      this.targetX = this.aheadX = nav.x[n]; this.targetY = this.aheadY = nav.y[n]; this.targetZ = this.aheadZ = nav.z[n]
+      return
+    }
+    this.given.set(plan.node, now + steps(4))
+    this.lost(nav.nodeAt(r.x, r.y, r.z))
+  }
+  /** The way on leads through a door under water. */
+  private under = false
+
+  /** What it wants lies on the bottom right below. */
+  private dives(): boolean {
+    const { r, plan } = this
+    if (this.under) return r.water >= 1 && !r.grounded && r.y > this.targetY + 0.5
+    return plan.kind === 'item' && plan.y < r.y - 0.6 && r.water >= 1 && !r.grounded && flatOf(plan.x - r.x, plan.z - r.z) < 1.4 + (r.y - plan.y) * 0.6 && r.health > 40
+  }
+
   /** Comes to a jump from behind, so that the run and the jump are one line. */
   private lineUp(floor: number) {
     const { r, coming } = this, nav = this.crew.routes!.nav
@@ -634,6 +751,8 @@ export class Bot {
   /** Where the next jump goes, once it is near. */
   private leapYaw = NaN; private leapFar = 0
 
+  private boxedAt = -1000
+
   /** Leaves a link alone for some seconds. On parts that move, everything is different a moment later. */
   private bar(link: number, seconds: number) {
     const nav = this.crew.routes!.nav, moves = nav.base[nav.from[link]] !== STATIC && nav.way[link] === Way.walk
@@ -652,9 +771,21 @@ export class Bot {
     for (let k = nav.first[n]; k < nav.first[n + 1]; k++) {
       if ((this.blocked.get(k) ?? 0) > now || !routes.holds(k) || nav.way[k] > Way.jump) continue
       const cost = nav.time[k] + field.dist[nav.to[k]]
-      if (cost < least) { least = cost; best = k }
+      if (cost < least && !this.leadsBack(field, nav.to[k], n, now)) { least = cost; best = k }
     }
     return best < 0 && nav.way[link] === Way.walk ? link : best
+  }
+
+  /** Whether the way from a neighbour comes back to where one is, or needs a link that failed a moment ago. */
+  private leadsBack(field: Field, from: number, n: number, now: number): boolean {
+    const { nav } = this.crew.routes!
+    for (let at = from, hop = 0; hop < 8; hop++) {
+      const link = field.next[at]
+      if (link < 0) return field.dist[at] > 0
+      if (nav.to[link] === n || (this.blocked.get(link) ?? 0) > now) return true
+      at = nav.to[link]
+    }
+    return false
   }
 
   /** A straight walk that neither the fixed level nor a moving part stops. */
@@ -676,6 +807,8 @@ export class Bot {
     const pushes = way === Way.ram || way === Way.slug
     // Afloat above the start. That jump begins on the ground.
     if (nav.base[a] === STATIC && r.y > y + 0.7) { this.bar(link, 3); return false }
+    // Beside a raft or a lift that is too high for a step. First up there, with a jump.
+    if (nav.base[a] >= MOVER && nav.base[a] < WATER && r.grounded && r.ride !== nav.base[a] - MOVER && y - r.y > move.step) return false
     if (pushes && this.near({ x, y, z }, 3.4)) this.lower = link
     const low = !pushes || this.hand.pitch < DOWN + 0.3
     if (!need || nav.base[a] !== STATIC || r.water >= 2) {
@@ -734,11 +867,13 @@ export class Bot {
     if (r.grounded) this.floorY = r.y
     if (r.water >= 1) this.wetAt = now
     // A stroke at the surface is no throw. Whoever swims climbs out by the way it follows.
-    if (!routes || r.grounded || now - this.wetAt < steps(0.6)) { this.landing = this.missed = -1; return false }
-    const { nav } = routes
+    if (!routes) return false
+    const { nav } = routes, gone = nav.data.gusts !== undefined && this.leave(now)
+    if (gone) return true
+    if (r.grounded || now - this.wetAt < steps(0.6)) { this.landing = this.missed = -1; return false }
     if (this.landing < 0) {
       const deep = !up && (now + r.slot) % 6 === 0 && r.airborne > 3 && this.intoTheDeep()
-      if (up && now - this.thrownAt > steps(0.5)) { this.thrownAt = now; if (this.ride(now)) return this.link >= 0 ? this.flyLink() : true }
+      if (up && now - this.thrownAt > steps(0.5)) { this.thrownAt = now; this.throws++; if (this.ride(now)) return this.link >= 0 ? this.flyLink() : true }
       else if (deep) { if (!this.rescue()) return false }
       else if (r.airborne < steps(0.5) || r.vy < -9 || now % 6 || (r.airborne < 100 && nav.near(r.x, r.y, r.z, 0.3, 1.4) >= 0)) return false
       if (!deep) {
@@ -763,6 +898,63 @@ export class Bot {
     this.risky = nav.near(r.x, r.y, r.z, 0.3, 14) < 0
     return true
   }
+  /** Times it was thrown up since it last stood in still air, when that was, and the highest it came. */
+  private throws = 0; private calmAt = 0; private peak = 0
+  /** The one way out that it holds, until when, and the ways that did not work. */
+  private outX = 0; private outZ = 0; private outUntil = 0
+  private readonly shutWays: { x: number; z: number; until: number }[] = []
+
+  /** Caught in a column of air: after two ways out that failed it holds one direction until it stands outside. */
+  private leave(now: number): boolean {
+    const { r, drive } = this, { nav } = this.crew.routes!
+    if (this.r.water >= 1 || (r.grounded && !nav.blows(r.x, r.y, r.z))) {
+      // A few steps on, so that the next way does not begin on the brink.
+      if (this.outUntil > now + 12) this.outUntil = now + 12
+      if (now >= this.outUntil) { this.throws = 0; this.calmAt = now; this.peak = r.y; this.outUntil = 0; return false }
+    } else {
+      this.peak = Math.max(this.peak, r.y)
+      if (!this.outUntil) {
+        if (this.throws < 3 && (this.throws < 2 || now - this.calmAt < steps(3))) return false
+        if (!nav.blows(r.x, r.y, r.z) || !this.wayOut(now)) return false
+      } else if (now >= this.outUntil) {
+        this.shutWays.push({ x: this.outX, z: this.outZ, until: now + steps(12) })
+        if (!this.wayOut(now)) { this.outUntil = 0; return false }
+      }
+    }
+    if (this.link >= 0) { this.bar(this.link, 12); this.link = -1 }
+    this.landing = SPOT; this.coming = -1; this.pilot.phase = 1
+    this.wishX = drive.x = this.outX; this.wishZ = drive.z = this.outZ
+    drive.face = true; drive.yaw = drive.pitch = drive.turn = NaN; drive.buttons = 0
+    this.risky = true
+    return true
+  }
+
+  /** The nearest floor in still air that a flight as high as the last ones reaches, best on the level of the roof. */
+  private wayOut(now: number): boolean {
+    const { r } = this, { nav } = this.crew.routes!, { space } = this.world
+    let least = Infinity
+    for (let i = this.shutWays.length; i--;) if (this.shutWays[i].until < now) this.shutWays.splice(i, 1)
+    for (let i = 0; i < 16; i++) {
+      const x = Math.cos(i * Math.PI / 8), z = Math.sin(i * Math.PI / 8)
+      let cost = 0
+      for (const w of this.shutWays) if (w.x * x + w.z * z > 0.8) cost += 20
+      for (let d = 0.5; d < 7; d += 0.5) {
+        const px = r.x + x * d, pz = r.z + z * d, s = nav.sample(px, this.peak, pz, 0.3, 20)
+        if (s < 0 || nav.blows(px, this.peak, pz)) continue
+        const y = nav.height[s], high = Math.max(y + 0.15, Math.min(r.y, this.peak - 0.3)) + 0.95
+        if (space.sweep(probe, r.x, high, r.z, px, high, pz, 0.38, 0.85, 0.38, Blocks.runners).t < 1 || probe.inside) break
+        // There has to be room to land, and no second column behind it.
+        const wide = nav.sample(px + x, y, pz + z, 0.5, 1) >= 0 && !nav.blows(px + x, y, pz + z)
+        cost += d + Math.max(0, this.peak - y) * 0.5 + (wide ? 0 : 2)
+        if (cost < least) { least = cost; this.outX = x; this.outZ = z }
+        break
+      }
+    }
+    if (least === Infinity) return false
+    this.outUntil = now + steps(2.2)
+    return true
+  }
+
   /** The flight has to end where it should, so the view belongs to it. */
   private risky = true
 
@@ -823,7 +1015,7 @@ export class Bot {
       const far = flatOf(nav.x[n] - r.x, nav.z[n] - r.z)
       if (far > 5 || Math.abs(nav.y[n] - r.y) > 3 || !(nav.nodeScenes[n] & nav.bit)) continue
       const dx = (nav.x[n] - r.x) / (far || 1), dz = (nav.z[n] - r.z) / (far || 1), out = nav.outOfGust(r.x, r.y, r.z, dx, dz)
-      const down = out > far ? Infinity : field.dist[n] + 0.5 + out * 0.5 + (far - out) / 6
+      const down = out > far || nav.windy[n] === 1 ? Infinity : field.dist[n] + 0.5 + out * 0.5 + (far - out) / 6
       if (down < least) { least = down; node = n; link = -1 }
       if (far < 3.2) for (let k = nav.first[n]; k < nav.first[n + 1]; k++) {
         const b = nav.to[k]
@@ -848,7 +1040,7 @@ export class Bot {
       let best = -1, least = Infinity
       for (let n = 0; n < nav.size; n++) {
         const far = flatOf(nav.x[n] - r.x, nav.z[n] - r.z), up = nav.y[n] - r.y
-        if (far > 8 || far < 1.2 || up > top || up < -9 || n === this.missed || !(nav.nodeScenes[n] & nav.bit) || tried.includes(n)) continue
+        if (far > 8 || far < 1.2 || up > top || up < -9 || n === this.missed || nav.windy[n] === 1 || !(nav.nodeScenes[n] & nav.bit) || tried.includes(n)) continue
         const over = r.vy * r.vy - 2 * move.gravity * up, time = over > 0 ? (r.vy + Math.sqrt(over)) / move.gravity : 0.15
         const force = flatOf((nav.x[n] - r.x) / time - r.vx, (nav.z[n] - r.z) / time - r.vz) / time
         if (force > 40) continue
@@ -888,10 +1080,10 @@ export class Bot {
    */
   private unstick(now: number) {
     const { r, plan } = this
+    this.circles(now)
     if (this.escapeUntil > now) return
-    // The plain one: a long stay in one place that is neither a post, a hiding place nor a fight.
-    const excused = (plan.act === 'hold' && this.near(plan, plan.radius + 0.5)) || (plan.kind === 'retreat' && this.near(plan, 1.5)) || (this.foe !== null && this.foe.visible && this.foe.noticed)
-    if (excused || Math.abs(r.y - this.spotY) > 2 || flatOf(r.x - this.spotX, r.z - this.spotZ) > 1.5) { this.spotX = r.x; this.spotY = r.y; this.spotZ = r.z; this.spotAt = now }
+    // The plain one: a long stay in one place without a reason.
+    if (this.excused || Math.abs(r.y - this.spotY) > 2 || flatOf(r.x - this.spotX, r.z - this.spotZ) > 1.5) { this.spotX = r.x; this.spotY = r.y; this.spotZ = r.z; this.spotAt = now }
     else if (now - this.spotAt > 3 * TICK) {
       this.stuckCount += 2
       this.escape(now)
@@ -920,6 +1112,36 @@ export class Bot {
       plan.node = -1; plan.worth = 0
     }
   }
+
+  /** A post, a hiding place, a fight and a Ram that is not back yet are reasons to stay. */
+  get excused(): boolean {
+    const { plan, foe, r } = this
+    return (plan.act === 'hold' && this.near(plan, plan.radius + 0.5)) || (plan.kind === 'retreat' && this.near(plan, 1.5)) || (foe !== null && foe.visible && foe.noticed) ||
+      (plan.act === 'ram' && r.ramWait > 0 && this.near(plan, 2.6))
+  }
+
+  /** The fourth watch: whoever goes round in one place for six seconds, however busy, does something else somewhere else. */
+  private circles(now: number) {
+    if ((now + this.r.slot) % 30) return
+    const { r, plan, trail } = this
+    trail.push(r.x, r.z, this.excused ? 1 : 0)
+    if (trail.length <= 72) return
+    trail.splice(0, 3)
+    let x = 0, z = 0, busy = 0
+    for (let i = 0; i < 72; i += 3) { x += trail[i] / 24; z += trail[i + 1] / 24; busy += trail[i + 2] }
+    if (busy > 6) return
+    for (let i = 0; i < 72; i += 3) if (flatOf(trail[i] - x, trail[i + 1] - z) > 2.5) return
+    trail.length = 0
+    this.awayX = x; this.awayZ = z; this.awayUntil = now + steps(8)
+    if (plan.node >= 0) this.given.set(plan.node, now + steps(12))
+    plan.node = -1; plan.worth = 0
+    if (this.link >= 0 && !this.pilot.committed) { this.bar(this.link, 20); this.link = -1 }
+    this.taste = Math.floor(this.random() * TASTES)
+    this.stuckCounts++
+  }
+  private readonly trail: number[] = []
+  /** Where that was, and until when it looks for something elsewhere. */
+  private awayX = 0; private awayZ = 0; private awayUntil = 0
 
   /** Something is wrong here. Get away, and do not come back the same way soon. */
   private escape(now: number) {
@@ -1085,11 +1307,11 @@ export class Bot {
   }
 
   /** Holds a place without standing still. */
-  private guard() {
+  private guard(radius: number) {
     const { r, plan, world } = this, now = world.tick
     if (now >= this.weaveUntil) {
       this.weaveUntil = now + steps(0.5 + this.random() * 1.6)
-      const a = this.random() * Math.PI * 2, d = Math.sqrt(this.random()) * plan.radius * 0.7
+      const a = this.random() * Math.PI * 2, d = Math.sqrt(this.random()) * radius
       this.targetX = plan.x + Math.cos(a) * d; this.targetZ = plan.z + Math.sin(a) * d
       this.posted = false
     }

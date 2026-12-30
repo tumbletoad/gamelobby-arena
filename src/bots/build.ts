@@ -6,7 +6,7 @@ import type { Space } from '../sim/space.ts'
 import { body, move, ram, slide, tools } from '../sim/tuning.ts'
 import { Button, Tool, type Command, type Runner } from '../sim/types.ts'
 import { World } from '../sim/world.ts'
-import { LINK_BYTES, MOVER, NODE_BYTES, Nav, STATIC, VERSION, WATER, Way, around, pack, type NavData } from './nav.ts'
+import { LINK_BYTES, MOVER, NODE_BYTES, Nav, STATIC, VERSION, WATER, Way, around, halves, pack, type NavData } from './nav.ts'
 import { Pilot, RUN_UP, createDrive, keysFor, type Leg } from './pilot.ts'
 
 // Makes navigation data at build time. Nothing here is guessed from shapes: every walk, drop and
@@ -144,16 +144,20 @@ function cross(bench: Bench, leg: Leg, drive: ReturnType<typeof createDrive>, pi
   return -1
 }
 
-/** Index of the opposite of each direction in `around`. */
-const opposite = around.map(([dx, dz]) => around.findIndex(([x, z]) => x === -dx && z === -dz))
+interface Twins {
+  /** What the other half does to z. */
+  across: 1 | -1
+  /** Index of the same direction on the other side, for each in `around`. */
+  heading: number[]
+  scenes: number[]; movers: number[]; water: number[]; /** Turns a place on a part, once it has changed sides, into the same place on its twin. */ angle: number[]
+}
 
-interface Turn { scenes: number[]; movers: number[]; water: number[]; /** Turns a place on a part into the same place on its twin. */ angle: number[] }
-
-/** Which scene, moving part and water is which after half a turn around the middle. Null when the level has no such twin. */
-function findTurn(benches: Bench[], level: Level): Turn | null {
+/** Which scene, moving part and water is which on the other side. Null when the two halves are not the same. */
+function findTwins(benches: Bench[], level: Level): Twins | null {
   if (!level.spawns.some(s => s.team === 1)) return null
+  const across = halves(level), mirrored = across > 0
   const same = (a: number, b: number) => Math.abs(a - b) < 0.02
-  const water = level.water.map(a => level.water.findIndex(b => a.min.every((_, i) => i === 1 ? same(a.min[1], b.min[1]) && same(a.max[1], b.max[1]) : same(a.min[i], -b.max[i]) && same(a.max[i], -b.min[i]))))
+  const water = level.water.map(a => level.water.findIndex(b => a.min.every((_, i) => i === 1 ? same(a.min[1], b.min[1]) && same(a.max[1], b.max[1]) : i === 2 && mirrored ? same(a.min[2], b.min[2]) && same(a.max[2], b.max[2]) : same(a.min[i], -b.max[i]) && same(a.max[i], -b.min[i]))))
   if (water.includes(-1)) return null
   const extent = (scene: number, m: number) => {
     const pose = benches[scene].space.machine.poses[m], c = cos(pose.yaw), s = sin(pose.yaw), out = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]
@@ -164,14 +168,15 @@ function findTurn(benches: Bench[], level: Level): Turn | null {
   let movers = level.movers.map(() => level.movers.map((_, i) => i))
   const scenes = benches.map((bench, from) => benches.findIndex((other, to) => {
     if (!water.every((w, i) => { const a = bench.space.machine.water[i], b = other.space.machine.water[w]; return a === b || same(a, b) })) return false
-    const found = movers.map((list, m) => { const [x0, y0, z0, x1, y1, z1] = extent(from, m); return list.filter(k => [-x1, y0, -z1, -x0, y1, -z0].every((v, i) => same(v, extent(to, k)[i]))) })
+    const found = movers.map((list, m) => { const [x0, y0, z0, x1, y1, z1] = extent(from, m); return list.filter(k => [-x1, y0, mirrored ? z0 : -z1, -x0, y1, mirrored ? z1 : -z0].every((v, i) => same(v, extent(to, k)[i]))) })
     if (found.some(list => !list.length)) return false
     movers = found
     return true
   }))
   if (scenes.includes(-1)) return null
-  const angle = movers.map(([to], m) => benches[0].space.machine.poses[m].yaw + Math.PI - benches[scenes[0]].space.machine.poses[to].yaw)
-  return { scenes, movers: movers.map(list => list[0]), water, angle }
+  const angle = movers.map(([to], m) => -across * benches[0].space.machine.poses[m].yaw - benches[scenes[0]].space.machine.poses[to].yaw)
+  const heading = around.map(([dx, dz]) => around.findIndex(([x, z]) => x === -dx && z === dz * across))
+  return { across, heading, scenes, movers: movers.map(list => list[0]), water, angle }
 }
 
 interface Spot { x: number; y: number; z: number; base: number; scenes: number; low: boolean; name?: string }
@@ -272,35 +277,35 @@ export function createBuilder(map: MapSim, options: BuildOptions = {}): Builder 
     if (n >= 0 && r.grounded && Math.abs(r.y - heights[n]) < 0.3) open[s] |= 1 << d
     else if (r.y < y - 0.05 || !r.grounded) drop[s] |= 1 << d
   }
-  // A level for two teams looks the same after half a turn. Then every node and link is made for both sides at once,
-  // so that no team gets the better ways.
+  // A level for two teams is the same on both sides, after half a turn or as a mirror image. Then every node and link
+  // is made for both sides at once, so that no team gets the better ways.
   const twinSample = new Int32Array(samples).fill(-1)
-  const turn = findTurn(benches, level)
+  const twins = findTwins(benches, level), across = twins?.across ?? -1
   let lonely = 0
-  if (turn) for (let s = 0; s < samples; s++) {
-    const ix = Math.round((-px(s) - x0) / cell), iz = Math.round((-pz(s) - z0) / cell)
-    if (ix >= 0 && iz >= 0 && ix < nx && iz < nz) for (let i = start[iz * nx + ix]; i < start[iz * nx + ix + 1]; i++) if (Math.abs(heights[i] - heights[s]) < 0.02) twinSample[s] = i
+  if (twins) for (let s = 0; s < samples; s++) {
+    const ix = Math.round((-px(s) - x0) / cell), iz = Math.round((pz(s) * across - z0) / cell)
+    // The rim of the grid has nothing across from it. That is no difference.
+    if (ix < 0 || iz < 0 || ix >= nx || iz >= nz) continue
+    for (let i = start[iz * nx + ix]; i < start[iz * nx + ix + 1]; i++) if (Math.abs(heights[i] - heights[s]) < 0.02) twinSample[s] = i
     if (twinSample[s] < 0) lonely++
   }
-  // The rim of the grid can lack a few.
-  const turned = turn !== null && lonely < samples * 0.02
-  if (turned) for (let s = 0; s < samples; s++) {
-    // `around` lists opposite directions in pairs of `d` and `opposite[d]`.
-    const t = twinSample[s]
+  const paired = twins !== null && lonely < samples * 0.02
+  if (paired) for (let s = 0; s < samples; s++) {
+    const t = twinSample[s], { heading } = twins!
     if (t < 0) { open[s] = drop[s] = 0; continue }
     if (t < s) continue
     let there = 0, falls = 0
-    for (let d = 0; d < 8; d++) { if (open[t] & 1 << opposite[d]) there |= 1 << d; if (drop[t] & 1 << opposite[d]) falls |= 1 << d }
+    for (let d = 0; d < 8; d++) { if (open[t] & 1 << heading[d]) there |= 1 << d; if (drop[t] & 1 << heading[d]) falls |= 1 << d }
     open[s] &= there; drop[s] |= falls & ~open[s]
     open[t] = drop[t] = 0
-    for (let d = 0; d < 8; d++) { if (open[s] & 1 << d) open[t] |= 1 << opposite[d]; if (drop[s] & 1 << d) drop[t] |= 1 << opposite[d] }
+    for (let d = 0; d < 8; d++) { if (open[s] & 1 << d) open[t] |= 1 << heading[d]; if (drop[s] & 1 << d) drop[t] |= 1 << heading[d] }
   }
-  const turnBits = (bits: number) => { let out = 0; if (turn) turn.scenes.forEach((to, from) => { if (bits & 1 << from) out |= 1 << to }); return out }
+  const otherBits = (bits: number) => { let out = 0; if (twins) twins.scenes.forEach((to, from) => { if (bits & 1 << from) out |= 1 << to }); return out }
   /** The node on the other side, for each node. Its own number when there is none. */
   const twin: number[] = []
   const firstOf = (i: number) => twin[i] >= i
-  const turnEdge = (e: Edge): Edge => ({ ...e, to: twin[e.to], scenes: turnBits(e.scenes), ...(e.point && { point: [-e.point[0], e.point[1], -e.point[2]] as [number, number, number] }) })
-  log(`Walks between samples${turned ? ', the same from both sides' : ''}, ${since()}`)
+  const otherEdge = (e: Edge): Edge => ({ ...e, to: twin[e.to], scenes: otherBits(e.scenes), ...(e.point && { point: [-e.point[0], e.point[1], e.point[2] * across] as [number, number, number] }) })
+  log(`Walks between samples${paired ? ', the same from both sides' : ''}, ${since()}`)
 
   // Nodes. A temporary Nav without nodes answers straight walks.
   const encodeGrid = (owner: Uint16Array) => ({
@@ -347,11 +352,11 @@ export function createBuilder(map: MapSim, options: BuildOptions = {}): Builder 
   }
   const nodeAt = (s: number, name?: string) => {
     const index = spots.length
-    for (const at of turned ? [s, twinSample[s]] : [s]) {
+    for (const at of paired ? [s, twinSample[s]] : [s]) {
       spots.push({ x: px(at), y: heights[at], z: pz(at), base: STATIC, scenes: every, low: !!lowness[at], ...(at === s && { name }) })
       claim(spots.length - 1, Math.min(3.2, 1.7 + room[at] * cell * 0.35))
     }
-    twin.push(...turned ? [index + 1, index] : [index])
+    twin.push(...paired ? [index + 1, index] : [index])
     return index
   }
   const problems: string[] = [], notes: string[] = []
@@ -383,7 +388,7 @@ export function createBuilder(map: MapSim, options: BuildOptions = {}): Builder 
     }
     islandSize.push(size)
   }
-  for (const s of order) if (owner[s] < 0 && !(turned && twinSample[s] < 0) && islandSize[island[s]] >= 5) nodeAt(s)
+  for (const s of order) if (owner[s] < 0 && !(paired && twinSample[s] < 0) && islandSize[island[s]] >= 5) nodeAt(s)
   log(`${spots.length} nodes, ${since()}`)
 
   // Walking links. Where two regions touch but their nodes do not see each other, a node is added.
@@ -404,7 +409,7 @@ export function createBuilder(map: MapSim, options: BuildOptions = {}): Builder 
     fileAll()
     edges = []
     spots.forEach((a, i) => {
-      if (!firstOf(i)) { edges[i] = edges[twin[i]].map(turnEdge); return }
+      if (!firstOf(i)) { edges[i] = edges[twin[i]].map(otherEdge); return }
       const list: Edge[] = []
       const candidates = around4(a.x, a.z, 5.5).filter(k => k !== i && spots[k].base === STATIC && Math.abs(spots[k].x - a.x) + Math.abs(spots[k].z - a.z) < 8)
         .map(k => ({ k, time: walkTime(a, spots[k]) })).sort((p, q) => p.time - q.time || p.k - q.k)
@@ -466,11 +471,12 @@ export function createBuilder(map: MapSim, options: BuildOptions = {}): Builder 
   const nodeOn = (spot: Spot) => {
     const index = spots.length
     spots.push(spot)
-    if (!turned) { twin.push(index); return }
+    if (!paired) { twin.push(index); return }
     let { x, z, base } = spot
-    if (base >= WATER) { x = -x; z = -z; base = WATER + turn!.water[base - WATER] }
+    x = -x; z *= across
+    if (base >= WATER) base = WATER + twins!.water[base - WATER]
     else {
-      const m = base - MOVER, to = turn!.movers[m], a = turn!.angle[m], c = cos(a), s = sin(a)
+      const m = base - MOVER, to = twins!.movers[m], a = twins!.angle[m], c = cos(a), s = sin(a)
       ;[x, z] = [c * x + s * z, c * z - s * x]
       base = MOVER + to
     }
@@ -479,7 +485,7 @@ export function createBuilder(map: MapSim, options: BuildOptions = {}): Builder 
     twin.push(index + 1, index)
   }
   level.movers.forEach((mover, m) => {
-    if (turned && turn!.movers[m] < m) return
+    if (paired && twins!.movers[m] < m) return
     let ux = 0, uz = 0
     for (const s of mover.solids) { ux = Math.max(ux, Math.abs(s.min[0]), Math.abs(s.max[0])); uz = Math.max(uz, Math.abs(s.min[2]), Math.abs(s.max[2])) }
     const far = Math.sqrt(ux * ux + uz * uz)
@@ -497,7 +503,7 @@ export function createBuilder(map: MapSim, options: BuildOptions = {}): Builder 
     })
   })
   level.water.forEach((box, w) => {
-    if (turned && turn!.water[w] < w) return
+    if (paired && twins!.water[w] < w) return
     for (let x = box.min[0] + 0.8; x < box.max[0]; x += 2.4) for (let z = box.min[2] + 0.8; z < box.max[2]; z += 2.4) {
       const spot: Spot = { x, y: -1.05, z, base: WATER + w, scenes: 0, low: false }
       benches.forEach((bench, scene) => {
@@ -508,7 +514,7 @@ export function createBuilder(map: MapSim, options: BuildOptions = {}): Builder 
       if (spot.scenes) nodeOn(spot)
     }
   })
-  const sameScenes = () => { if (turned) spots.forEach((s, i) => { if (!firstOf(i)) s.scenes = turnBits(spots[twin[i]].scenes) }) }
+  const sameScenes = () => { if (paired) spots.forEach((s, i) => { if (!firstOf(i)) s.scenes = otherBits(spots[twin[i]].scenes) }) }
   sameScenes()
   for (let i = fixedNodes; i < spots.length; i++) edges.push([])
   if (spots.length > 0x7ffe) throw new Error('Too many nodes')
@@ -599,7 +605,7 @@ export function createBuilder(map: MapSim, options: BuildOptions = {}): Builder 
 
   // Walks that a moving part or water can block. A part that stands still blocks as well.
   const solidParts = level.movers.length + level.water.length > 0
-  for (let i = 0; i < fixedNodes; i++) edges[i] = !firstOf(i) ? edges[twin[i]].map(turnEdge) : edges[i].filter(e => {
+  for (let i = 0; i < fixedNodes; i++) edges[i] = !firstOf(i) ? edges[twin[i]].map(otherEdge) : edges[i].filter(e => {
     const a = spots[i], b = spots[e.to]
     if (!solidParts || !touched(a, b)) {
       if (a.low || b.low || wide(a, b) || stroll(benches[0], a, b) >= 0) return true
@@ -852,7 +858,7 @@ export function createBuilder(map: MapSim, options: BuildOptions = {}): Builder 
       .sort((a, b) => a.e.time + a.e.risk * 0.3 - b.e.time - b.e.risk * 0.3 || a.from - b.from || a.e.to - b.e.to)
     for (const { from, e } of all) if (!leads(from, e.to, e.time * 1.2 + slack, e.scenes & spots[from].scenes & spots[e.to].scenes)) {
       edges[from].push(e)
-      if (twin[from] !== from) edges[twin[from]].push(turnEdge(e))
+      if (twin[from] !== from) edges[twin[from]].push(otherEdge(e))
     }
     for (const list of added) list.length = 0
   }

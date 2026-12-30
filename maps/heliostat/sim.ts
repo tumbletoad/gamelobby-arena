@@ -319,8 +319,6 @@ function rules({ settings, slots, random }: RulesOptions): Rules {
   /** Where good play happens. */
   function goals(world: World, r: Runner): Goal[] {
     const { tick } = world
-    // Bots take a tool first and leave when the light lands. So whoever walks to its sign at once is alone there for a moment.
-    if (landing(state, tick)) return []
     lightAt(state, tick, now)
     const { to } = trip(state, tick)
     const span = (p: Point) => Math.sqrt((p[0] - r.x) * (p[0] - r.x) + (p[1] - r.y) * (p[1] - r.y) + (p[2] - r.z) * (p[2] - r.z))
@@ -329,6 +327,8 @@ function rules({ settings, slots, random }: RulesOptions): Rules {
       const { at, stand } = places[i], [x, y, z] = stand ?? at
       return { x, y, z, radius: stand ? 1.5 : light.radius - 0.8, value, act }
     }
+    // Most bots take a tool first and leave when the light lands. Now and then one is there before it, so nobody can be sure to be alone.
+    if (landing(state, tick)) return [spot(to, 9, 'reach')]
     const away = span([now.x, now.y, now.z])
     const list = [now.moving ? { x: now.x, y: now.y, z: now.z, radius: light.radius - 0.8, value: 10, act: 'hold' as const } : spot(to, 10, 'hold')]
     // Be there first.
