@@ -1,5 +1,5 @@
 import type { Frame } from '../net/client.ts'
-import { Button, Tool, type GameEvent } from '../sim/types.ts'
+import { Tool, type GameEvent } from '../sim/types.ts'
 
 // Every tool from the ground has a second use that nobody guesses. One line tells of it, the first time in a match that
 // somebody holds the tool in a quiet moment. Never twice, and never to somebody who used it already.
@@ -30,7 +30,9 @@ export function createLessons(slot: number) {
 
   return {
     event(e: GameEvent, { self, time }: Pick<Frame, 'self' | 'time'>) {
-      if (e.type === 'fire' && e.alt && e.slot === slot) done.add(e.tool)
+      if (e.slot === slot && e.type === 'fire' && e.alt) done.add(e.tool)
+      // The line can let go again before the next picture, so the runner in it does not tell.
+      if (e.slot === slot && e.type === 'tether' && e.on) done.add(Tool.arc)
       if (e.type === 'hit' && e.attacker >= 0 && e.attacker !== e.slot) {
         if (e.slot === slot) attacked = time
         else if (e.attacker === slot) fought = time
@@ -42,9 +44,8 @@ export function createLessons(slot: number) {
       }
     },
     /** The tool to tell of in this picture, or -1. A new line waits until its place is `free`. */
-    update({ self: r, time, phase, projectiles, runners, space }: Pick<Frame, 'self' | 'time' | 'phase' | 'projectiles' | 'runners' | 'space'>, free: boolean): number {
-      if (r.tether) done.add(Tool.arc)
-      if (r.tool === Tool.piledriver && r.held & Button.alt && projectiles.some(p => p.kind === 'slug' && p.owner === slot)) done.add(Tool.piledriver)
+    update({ self: r, time, phase, runners, space }: Pick<Frame, 'self' | 'time' | 'phase' | 'runners' | 'space'>, free: boolean): number {
+      if (r.setOff) done.add(Tool.piledriver)
       const calm = r.alive && phase === 'live' && time - attacked > quiet
       if (shown >= 0) {
         if (!calm || !free || r.tool !== shown || time >= until || done.has(shown)) { done.add(shown); shown = -1 }

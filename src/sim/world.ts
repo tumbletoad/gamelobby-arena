@@ -344,7 +344,7 @@ export class World implements Outside {
   detonate(r: Runner): void {
     for (const p of [...this.projectiles]) {
       if (p.kind !== 'slug' || p.owner !== r.slot) continue
-      if (p.age >= tools.piledriver.alt.arm) this.burst(p, r.slot)
+      if (p.age >= tools.piledriver.alt.arm) { r.setOff = true; this.burst(p, r.slot) }
       else p.bounces = 1
     }
   }
@@ -514,6 +514,7 @@ export class World implements Outside {
         }
       }
       if (p.age >= spec.life || (p.kind === 'slug' && p.bounces && p.age >= tools.piledriver.alt.arm)) {
+        if (p.kind === 'slug' && p.bounces) this.runners[p.owner].setOff = true
         if (p.kind === 'charge' || p.kind === 'slug') this.burst(p, p.owner)
         else this.remove(p)
       }

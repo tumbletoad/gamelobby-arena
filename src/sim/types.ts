@@ -62,6 +62,8 @@ export interface Runner {
   ramWait: number
   /** One fresh press in the final steps of the wait, even if released. */
   ramQueued: boolean
+  /** The second fire has set off an own slug in the air. Only the own screen reads it, in the picture after the step, so no snapshot carries it. */
+  setOff: boolean
   tether: boolean
   tetherX: number; tetherY: number; tetherZ: number
   health: number

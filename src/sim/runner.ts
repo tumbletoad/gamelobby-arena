@@ -8,7 +8,7 @@ export function createRunner(slot: number, team: number): Runner {
     slot, team, alive: false,
     x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0,
     low: false, eye: body.eye, grounded: false, ride: -1, water: 0, sliding: false, slideRest: 0, loose: 0, airborne: 0, jumped: false, hop: 0,
-    kicks: 0, kickX: 0, kickZ: 0, held: 0, blocked: 0, ramWait: 0, ramQueued: false,
+    kicks: 0, kickX: 0, kickZ: 0, held: 0, blocked: 0, ramWait: 0, ramQueued: false, setOff: false,
     tether: false, tetherX: 0, tetherY: 0, tetherZ: 0,
     health: 0, shield: 0, shieldWait: 0, safeLeft: 0,
     tool: 0, toolNext: 0, toolWait: 0, ready: [0, 0, 0, 0, 0], toolAltWait: 0, owned: 1, ammo: [0, 0, 0, 0, 0],

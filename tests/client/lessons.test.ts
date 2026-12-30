@@ -3,9 +3,14 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readPreferences } from '../../src/client/preferences.ts'
 import { createHud } from '../../src/hud/index.ts'
-import type { Frame } from '../../src/net/client.ts'
+import { createLessons } from '../../src/hud/lessons.ts'
+import { createClient, type Frame } from '../../src/net/client.ts'
+import { capture, packSnapshot } from '../../src/net/snapshot.ts'
 import { createRunner } from '../../src/sim/runner.ts'
-import { Button, Tool, type EventBody, type Projectile, type Runner } from '../../src/sim/types.ts'
+import { TICK, tools } from '../../src/sim/tuning.ts'
+import { Button, Tool, toolNames, type EventBody, type Runner } from '../../src/sim/types.ts'
+import { match } from '../net/match.ts'
+import { course, pitchDegrees, press, put, start } from '../sim/yard.ts'
 import { Page } from './page.ts'
 
 const slots = ['Me', 'Rival'].map((name, i) => ({ id: name, name, team: -1, bot: i > 0 }))
@@ -13,7 +18,7 @@ const slots = ['Me', 'Rival'].map((name, i) => ({ id: name, name, team: -1, bot:
 function play(alt = 'Mouse2') {
   const root = new Page(), hud = createHud(root as never, { slots: slots as never, self: 0, colors: ['#888', '#c33'], teamNames: [], preferences: readPreferences({ alt }), sound: true })
   const self = Object.assign(createRunner(0, -1), { alive: true, owned: 31, ammo: [0, 9, 110, 6, 5], health: 100 }), rival = Object.assign(createRunner(1, -1), { alive: true, x: 40 })
-  const box = root.all('notice')[0]!, projectiles: Projectile[] = []
+  const box = root.all('notice')[0]!
   const shown = new Set<object>()
   const space = { sees: () => true }
   let clock = 0
@@ -24,14 +29,14 @@ function play(alt = 'Mouse2') {
     Object.assign(self, fields)
     for (let i = 0; i < Math.max(1, Math.round(seconds * 60)); i++) {
       clock += 1 / 60
-      const frame = { practice: false, self, authorityAlive: true, runners: [self, rival], dt: 1 / 60, time: clock, tick: clock * 120, liveFrom: 0, overAt: 0, outcome: null, phase: 'live', projectiles, items: [], space, state: {}, targets: [], points: [0, 0], teamPoints: [], tally: [0, 1].map(() => ({ kills: 0, deaths: 0, damage: 0, shots: 0, hits: 0, streak: 0, best: 0 })), events: [], cues: [], net: { rttMs: 60, pending: 0, loss: 0 } } as unknown as Frame
+      const frame = { practice: false, self, authorityAlive: true, runners: [self, rival], dt: 1 / 60, time: clock, tick: clock * 120, liveFrom: 0, overAt: 0, outcome: null, phase: 'live', projectiles: [], items: [], space, state: {}, targets: [], points: [0, 0], teamPoints: [], tally: [0, 1].map(() => ({ kills: 0, deaths: 0, damage: 0, shots: 0, hits: 0, streak: 0, best: 0 })), events: [], cues: [], net: { rttMs: 60, pending: 0, loss: 0 } } as unknown as Frame
       if (!i) for (const e of events) hud.event({ tick: 0, ...e }, frame)
       hud.update(frame, 0, false, { fps: 60, gpu: 0, backend: '', picture: true })
     }
     return shown.size ? [...box.children.map(node => node.textContent), box.own].join(' ') : ''
   }
   run(3)
-  return { run, hud, projectiles, rival, space }
+  return { run, hud, rival, space }
 }
 const hit = (slot: number, attacker: number) => ({ slot, type: 'hit', attacker, cause: 'riveter', amount: 16, shield: true, broke: false, head: false, x: 0, y: 1, z: 0 }) as const
 const shot = (z: number) => ({ slot: 1, type: 'shot', tool: Tool.riveter, x: 40, y: 1, z, tx: -40, ty: 1, tz: z, surface: null, victim: -1, nx: 0, ny: 0, nz: 0 }) as const
@@ -72,20 +77,17 @@ test('An own fight comes first, but own shots end no line', () => {
 })
 
 test('Whoever uses it needs no line, before it or during it', () => {
-  const fire = { slot: 0, type: 'fire', tool: Tool.breaker, alt: true } as const
+  const fire = { slot: 0, type: 'fire', tool: Tool.breaker, alt: true } as const, hook = { slot: 0, type: 'tether', on: true, x: 0, y: 0, z: 0 } as const
   const before = play()
-  before.run(0, {}, fire); before.run(0, { tether: true }); before.projectiles.push({ kind: 'slug', owner: 0 } as Projectile)
-  before.run(0, { tether: false, tool: Tool.piledriver, toolWait: 9, held: Button.alt })
-  before.projectiles.length = 0
-  for (const [tool] of lines) assert.equal(before.run(4, { tool, toolWait: 0, held: 0 }), '')
+  before.run(0, {}, fire, hook); before.run(0, { setOff: true })
+  for (const [tool] of lines) assert.equal(before.run(4, { tool, setOff: false }), '')
   const during = play()
   assert.notEqual(during.run(1, { tool: Tool.breaker }), '')
   assert.equal(during.run(0, {}, fire), '')
   assert.notEqual(during.run(1, { tool: Tool.arc }), '')
-  assert.equal(during.run(0, { tether: true }), '')
-  assert.notEqual(during.run(1, { tether: false, tool: Tool.piledriver, held: Button.alt }), '', 'nothing of the own is in the air yet')
-  during.projectiles.push({ kind: 'slug', owner: 0 } as Projectile)
-  assert.equal(during.run(0), '')
+  assert.equal(during.run(0, {}, hook), '')
+  assert.notEqual(during.run(1, { tool: Tool.piledriver }), '')
+  assert.equal(during.run(0, { setOff: true }), '')
 })
 
 test('Nobody reads in front of an opponent', () => {
@@ -111,4 +113,61 @@ test('No line for the dead, for empty tools, or when the hands change', () => {
   assert.equal(run(1, { tool: Tool.arc, alive: true, ammo: [0, 9, 0, 6, 5] }), '')
   assert.notEqual(run(1, { tool: Tool.piledriver }), '')
   assert.equal(run(0, { tool: Tool.riveter }), '')
+})
+
+/** Plays the real client against a real host that answers 8 steps later, two steps per picture. Says which tool still needs its line afterwards, or -1. */
+function learn(tool: number, up: number, buttons: (step: number) => number, first = 0): number {
+  const host = start(), lag = 8
+  host.tick = 600
+  const r = put(host, 0, -40, 0, -40, { owned: 31, tool, toolNext: tool, ammo: [0, 9, 110, 6, 5] })
+  put(host, 1, 50, 0, 50)
+  const client = createClient({ map: course, match: match(2), selfId: 'p0', send() {} }), teacher = createLessons(0)
+  // `first` moves the pictures by one step against the buttons.
+  const at = (seq: number) => press({ seq, pitch: pitchDegrees(up), buttons: buttons(seq - first) })
+  let seq = 0, needs = -1
+  const input = { take: () => at(++seq) }
+  for (let picture = 0; picture < 260; picture++) {
+    const ack = Math.max(0, seq - lag) & ~1, now = picture * 2 * 1000 / TICK
+    while (host.tick < 600 + ack) host.step([at(host.tick - 599)])
+    client.receive(packSnapshot({ ...capture(host), epoch: 1, visible: 3, ack }, 0, host.rules.fields), now)
+    const frame = client.frame(now, input)!
+    for (const e of frame.events) teacher.event(e, frame)
+    // There is room for the line only at the end, when everything has come down.
+    needs = teacher.update(frame, picture > 255)
+  }
+  assert.ok(r.alive && seq > 500)
+  return needs
+}
+const during = (from: number, to: number, button: number) => (step: number) => step >= from && step < to ? button : 0
+const both = (...parts: ((step: number) => number)[]) => (step: number) => parts.reduce((sum, part) => sum | part(step), 0)
+const shoot = during(40, 42, Button.fire), arm = tools.piledriver.alt.arm
+
+test('Whoever sets off a slug knows it, also when it is gone before the next picture', () => {
+  for (const first of [0, 1]) {
+    assert.equal(learn(Tool.piledriver, 60, shoot, first), Tool.piledriver, 'a shot alone teaches nothing')
+    assert.equal(learn(Tool.piledriver, 60, both(shoot, during(80, 81, Button.alt)), first), -1)
+    assert.equal(learn(Tool.piledriver, 60, both(shoot, during(44, 45, Button.alt)), first), -1, 'pressed before it was armed')
+  }
+})
+
+test('Second fire without a burst teaches nothing', () => {
+  assert.equal(learn(Tool.piledriver, 60, both(shoot, during(10, 400, Button.alt))), Tool.piledriver, 'held since before the shot')
+  assert.equal(learn(Tool.piledriver, 60, during(80, 81, Button.alt)), Tool.piledriver, 'nothing in the air')
+  assert.equal(learn(Tool.piledriver, -60, both(shoot, during(43, 44, Button.alt))), Tool.piledriver, `it hit the floor within ${arm} steps, before it was armed`)
+})
+
+test('The bouncing shot and the grapple count when they happen, however short', () => {
+  for (const first of [0, 1]) {
+    assert.equal(learn(Tool.arc, -45, during(40, 41, Button.alt), first), -1, 'one step on the line')
+    assert.equal(learn(Tool.arc, 60, during(40, 60, Button.alt), first), Tool.arc, 'nothing to hold on to')
+    assert.equal(learn(Tool.breaker, 60, both(shoot, during(60, 100, Button.alt)), first), Tool.breaker, `the ${toolNames[Tool.breaker]} was not ready`)
+    assert.equal(learn(Tool.breaker, 60, during(40, 41, Button.alt), first), -1)
+  }
+})
+
+test('No snapshot carries what only the own screen needs', () => {
+  const host = start(), r = put(host, 0, 0, 0, 0), pack = () => packSnapshot({ ...capture(host), epoch: 1, visible: 3 }, 0, host.rules.fields)
+  const before = pack()
+  r.setOff = true
+  assert.deepEqual(pack(), before)
 })
