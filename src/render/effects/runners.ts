@@ -7,7 +7,6 @@ import { move, ram as push, vitals } from '../../sim/tuning.ts'
 import type { GameEvent } from '../../sim/types.ts'
 import { graphite, painted, type Plate } from './armour.ts'
 import type { BitLook } from './bits.ts'
-import { bubble } from './blasts.ts'
 import type { FrontLook } from './fronts.ts'
 import type { Kit } from './kit.ts'
 import { air, heat, light, machine, random, surfaceOf, water, type Light3 } from './looks.ts'
@@ -15,8 +14,8 @@ import type { MarkLook } from './marks.ts'
 import { edgeOf } from './shots.ts'
 import { sheet, stamps } from './sheet.ts'
 import type { SpriteLook } from './sprites.ts'
-import { dust, spark, splash } from './strike.ts'
-import { face, turnUp } from './tumble.ts'
+import { bubble, dust, froth, spark, splash } from './strike.ts'
+import { face, place, turnUp } from './tumble.ts'
 
 const glint: SpriteLook = { cells: sheet.flash, life: [0.04, 0.055], size: [0.07, 0.14], from: light('#dcf7fb', 9), fade: 0.8, soft: 0.03 }
 /** The moment the shield gives in. */
@@ -25,11 +24,13 @@ const headLight = light('#fff4e6', 3), punchLight = light('#fff6ea', 1.6)
 const needle: SpriteLook = { cells: sheet.needle, life: [0.1, 0.2], size: [0.008, 0.005], drag: 6, fall: 5, from: light('#d2f4fa', 9), to: light('#7fc4d0', 1.5), stretch: 0.03, fade: 1, soft: 0.02 }
 const wound: SpriteLook = { ...dust, life: [0.24, 0.36], size: [0.05, 0.2], from: light('#4d4a48'), cover: 0.5 }
 const plate: BitLook = { shape: [0.05, 0.042, 0.004], life: [0.55, 1.05], drag: 2.6, fall: 9, spin: 4.5, color: light('#9fd6df', 0.5), glow: light('#c6f3fa', 9), shine: 1.2, bounce: 0.35 }
+/** Under water they only drift apart. */
+const drifting: BitLook = { ...plate, life: [0.5, 0.85], drag: 7, fall: 5, spin: 1.6 }
 const shell: BitLook = { shape: [0.07, 0.05, 0.016], life: [1.1, 2], drag: 0.7, fall: 19, spin: 3.6, color: [1, 1, 1], shine: 0.25, bounce: 0.3 }
 /** What a joint gives off when it lets go: short sparks, and dust of graphite. */
 const chip: SpriteLook = { ...spark, life: [0.07, 0.17], size: [0.008, 0.005], from: heat.straw, to: heat.dull, fall: 9 }
 const soot: SpriteLook = { ...dust, cells: sheet.mist, life: [0.09, 0.16], size: [0.04, 0.13], drag: 12, from: light('#303336'), cover: 0.6, erode: 1, soft: 0.08 }
-const wisp: SpriteLook = { ...soot, cells: sheet.curl, life: [0.2, 0.42], size: [0.05, 0.22], cover: 0.6, erode: 1 }
+const wisp: SpriteLook = { ...soot, cells: sheet.puff, life: [0.2, 0.42], size: [0.05, 0.22], cover: 0.6, erode: 1 }
 /** Right of the runner, above the soles and ahead, in metres. */
 const joints = [[0.24, 1.44, 0], [-0.24, 1.44, 0], [0.34, 1.16, 0.08], [-0.34, 1.16, 0.08], [0.13, 0.92, 0], [-0.13, 0.92, 0], [0.12, 0.5, 0.06], [-0.12, 0.5, 0.06]] as const
 /** Plates that come off, where they sit and which way they look: to the right, up, ahead. `head` ones stand on their head. */
@@ -46,11 +47,17 @@ const worn: readonly { plate: Plate; side: number; up: number; ahead: number; ou
   { plate: 'shin', side: -0.15, up: 0.74, ahead: 0.09, out: [-0.6, 0.05, 0.8], size: 0.95, dark: true, head: true },
   { plate: 'shoulder', side: -0.36, up: 1.12, ahead: 0.1, out: [-0.9, 0.1, 0.42], size: 0.72 },
 ]
+/** The ones that come loose under water. */
+const loose = [1, 4, 6, 8]
+/** Air that is left in somebody who drowned. It leaves as a column and is gone at the surface. */
+const lost: readonly SpriteLook[] = [froth, bubble].map(look => ({ ...look, drag: 2.6, fall: -2.9 }))
+/** Metres per second and seconds of a bubble that rises by itself. */
+const RISE = 1.1, LAG = 0.38
 const rubble: BitLook = { ...shell, shape: [0.02, 0.014, 0.01] }
-const puff: SpriteLook = { cells: sheet.curl, life: [0.35, 0.55], size: [0.16, 0.62], drag: 6, from: air.plain, cover: 0.65, lit: 1, erode: 1, spin: 0.1, fade: 0.8, soft: 0.3 }
-const lifted: SpriteLook = { ...dust, life: [0.4, 0.6], size: [0.07, 0.34], drag: 5, fall: -0.3, cover: 0.65, soft: 0.25 }
+const puff: SpriteLook = { cells: sheet.puff, life: [0.35, 0.55], size: [0.2, 0.78], drag: 6, from: air.plain, cover: 0.65, lit: 1, erode: 1, spin: 0.1, fade: 0.8, soft: 0.3 }
+const lifted: SpriteLook = { ...dust, life: [0.4, 0.6], size: [0.2, 0.68], drag: 5, fall: -0.2, cover: 0.55, soft: 0.35 }
 /** Thrown up by somebody who slides. Low, long and thin, so it reads as one trail. */
-const trail: SpriteLook = { ...lifted, life: [0.4, 0.75], size: [0.09, 0.4], cover: 0.4 }
+const trail: SpriteLook = { ...lifted, life: [0.4, 0.75], size: [0.16, 0.62], cover: 0.42 }
 const mist: SpriteLook = { cells: sheet.mist, life: [0.3, 0.5], size: [0.08, 0.36], drag: 4, fall: 3, from: water.foam, cover: 0.34, lit: 1, erode: 0.7, soft: 0.2 }
 const drop: SpriteLook = { cells: sheet.drop, life: [0.25, 0.5], size: [0.014, 0.009], vary: 0.6, drag: 0.8, fall: 17, from: water.foam, cover: 0.7, lit: 1, stretch: 0.025, fade: 0.6, soft: 0.02 }
 const scuff: MarkLook = { stamp: stamps.scuff, size: [0.15, 0.19], life: 12, cover: 0.8, relief: 0.2 }
@@ -100,10 +107,13 @@ export class Runners {
       sprites.add(glint, x + nx * 0.06, e.y, z + nz * 0.06, 0, 0, 0, force * 0.8)
       sprites.spray(needle, Math.round(3 + force * 3), x + nx * 0.05, e.y, z + nz * 0.05, nx, 0.15, nz, 2, 8, 1.1)
     } else {
-      const wear = painted(kit.wears[e.slot] ?? air.bright)
-      sprites.add(wound, x + nx * 0.05, e.y, z + nz * 0.05, nx * 1.4, 0.4, nz * 1.4, force)
-      sprites.spray(spark, Math.round(4 + force * 4), x + nx * 0.04, e.y, z + nz * 0.04, nx, 0.25, nz, 2, 9, 0.9)
-      bits.spray(shell, e.head ? 7 : 3, x + nx * 0.04, e.y, z + nz * 0.04, nx, 0.4, nz, 1.5, 4.5, 0.8, 0.2, wear, undefined, kit.floor(r.x, r.y + 0.3, r.z))
+      if (r.water >= 3) sprites.spray(froth, Math.round(2 + force * 2), x + nx * 0.05, e.y, z + nz * 0.05, nx, 0.3, nz, 0.5, 2.5, 0.8, 0.7)
+      else {
+        const wear = painted(kit.wears[e.slot] ?? air.bright)
+        sprites.add(wound, x + nx * 0.05, e.y, z + nz * 0.05, nx * 1.4, 0.4, nz * 1.4, force)
+        sprites.spray(spark, Math.round(4 + force * 4), x + nx * 0.04, e.y, z + nz * 0.04, nx, 0.25, nz, 2, 9, 0.9)
+        bits.spray(shell, e.head ? 7 : 3, x + nx * 0.04, e.y, z + nz * 0.04, nx, 0.4, nz, 1.5, 4.5, 0.8, 0.2, wear, undefined, kit.floor(r.x, r.y + 0.3, r.z))
+      }
       if (e.head) {
         kit.rings.add('air', x, e.y, z, kit.eye.x - x, kit.eye.y - e.y, kit.eye.z - z, 0.05, 0.42, 0.18, 0.022, headLight)
         sprites.add(glint, x + nx * 0.06, e.y, z + nz * 0.06, 0, 0, 0, 1.9, [1.4, 1, 0.75])
@@ -122,13 +132,13 @@ export class Runners {
     const far = kit.away(r.x, y, r.z), big = Math.min(3.2, Math.max(1, far / 16)), loud = kit.calm.allow(r.x, y, r.z, kit.time)
     kit.fronts.add(breakFront, r.x, y, r.z, 1.12 * Math.sqrt(big), 0, 1, 0, -1.1, loud)
 
-    const floor = kit.floor(r.x, r.y + 0.3, r.z)
+    const floor = kit.floor(r.x, r.y + 0.3, r.z), wet = r.water >= 3
     for (let i = 0; i < 38; i++) {
       // The skin comes apart where it stood, all around the body.
       const a = i * 2.39996, h = (i + 0.5) / 38, wide = 0.36 + 0.12 * Math.sin(h * Math.PI), c = Math.cos(a), d = Math.sin(a), v = 3.2 + random() * 4.2
-      kit.bits.add(plate, r.x + c * wide, r.y + h * (r.low ? 1.05 : 1.85), r.z + d * wide, r.vx * 0.6 + c * v, r.vy * 0.4 + 1.4 + (h - 0.4) * 4.5 + random() * 1.5, r.vz * 0.6 + d * v, big * (0.75 + random() * 0.95), undefined, undefined, floor)
+      kit.bits.add(wet ? drifting : plate, r.x + c * wide, r.y + h * (r.low ? 1.05 : 1.85), r.z + d * wide, r.vx * 0.6 + c * v, r.vy * 0.4 + 1.4 + (h - 0.4) * 4.5 + random() * 1.5, r.vz * 0.6 + d * v, big * (0.75 + random() * 0.95), undefined, undefined, floor)
     }
-    kit.sprites.spray(needle, 26, r.x, y, r.z, 0, 0.2, 0, 7, 17, 1.8, big * 1.3)
+    if (!wet) kit.sprites.spray(needle, 26, r.x, y, r.z, 0, 0.2, 0, 7, 17, 1.8, big * 1.3)
     kit.sprites.add(burst, r.x, y, r.z, 0, 0, 0, Math.sqrt(big) * (0.4 + 0.6 * loud))
     kit.flash(r.x, y + 0.2, r.z, '#c9f1f7', 9, 8, 0.14, loud < 1 ? 0.03 : 1)
   }
@@ -158,6 +168,7 @@ export class Runners {
     if (!body || !r) return
     body.shield = 0; body.back = -1
     const wear = painted(kit.wears[e.slot] ?? air.bright), tall = r.eye / 1.62, yaw = r.yaw * ANGLE, c = Math.cos(yaw), d = Math.sin(yaw)
+    if (r.water >= 3 || e.cause === 'water') { this.drown(r, wear, c, d); return }
     const vx = e.vx * 0.5, vy = Math.max(0, e.vy) * 0.35, vz = e.vz * 0.5, floor = kit.floor(r.x, r.y + 0.3, r.z), big = Math.min(1.3, Math.max(1, kit.away(r.x, r.y + 1, r.z) / 20))
     // First the pressure leaves through the joints, with sparks and the black dust that greased them.
     for (const [side, up, ahead] of joints) {
@@ -175,13 +186,34 @@ export class Runners {
       const ex = self ? d : eye.x - x, ez = self ? c : eye.z - z, far = Math.hypot(ex, ez) || 1, at = (sx * ex + sz * ez) / far
       if (at > 0 && (self || far < 7)) { const less = at * (self ? 1.15 : 0.8); sx -= ex / far * less - ez / far * less * (random() - 0.5); sz -= ez / far * less + ex / far * less * (random() - 0.5) }
       const b = kit.armour.take(plate, dark ? graphite : wear, size * big * (0.94 + random() * 0.12), 0.02 + random() * 0.035, Math.floor(random() * 64))
-      b.x = x; b.y = y; b.z = z
+      place(b, frame.space, { x: r.x, y, z: r.z }, x, y, z)
       b.vx = sx; b.vy = vy + 1.4 + ou * 1.2 + random() * 2; b.vz = sz
       face(b, ox, ou, oz, head ? -1 : 1)
       b.wx = (random() - 0.5) * 20; b.wy = (random() - 0.5) * 6; b.wz = (random() - 0.5) * 20
       const fall = Math.max(0.1, y - Math.max(floor, y - 4))
       turnUp(b, (b.vy + Math.sqrt(b.vy * b.vy + 2 * move.gravity * fall)) / move.gravity)
     }
+  }
+
+  /** Under water nothing burns and nothing flies. A few plates let go and sink, and the air goes up. */
+  private drown(r: VisibleRunner, wear: Light3, c: number, d: number): void {
+    const { kit } = this, tall = r.eye / 1.62, height = kit.space.water(r.x, r.y, r.z)
+    loose.forEach((which, i) => {
+      const { plate, side, up, ahead, out: [os, ou, oa], size, dark, head } = worn[which]!, ox = c * os - d * oa, oz = -d * os - c * oa, y = r.y + up * tall, v = 0.35 + random() * 0.35
+      const b = kit.armour.take(plate, dark ? graphite : wear, size, 0.05 + i * 0.16 + random() * 0.1, Math.floor(random() * 64))
+      place(b, kit.space, { x: r.x, y, z: r.z }, r.x + c * side - d * ahead, y, r.z - d * side - c * ahead)
+      b.vx = r.vx * 0.3 + ox * v; b.vy = 0.15; b.vz = r.vz * 0.3 + oz * v
+      face(b, ox, ou, oz, head ? -1 : 1)
+      b.wx = (random() - 0.5) * 5; b.wy = (random() - 0.5) * 2; b.wz = (random() - 0.5) * 5
+    })
+    // First everything at once out of the chest, then less and less. Large ones are rare.
+    for (let i = 0; i < 64; i++) {
+      const k = i / 64, y = r.y + (0.95 + random() * 0.45) * tall, deep = height - y, wide = 0.1 + 0.16 * random(), a = random() * Math.PI * 2, vy = 0.4 + random() * 1.2 * (1 - k), life = Math.min(2.4, (deep - vy * LAG) / RISE + LAG) * (0.8 + random() * 0.2)
+      if (life < 0.1) continue
+      kit.sprites.add({ ...lost[i % 5 ? 0 : 1]!, life: [life, life] }, r.x + Math.cos(a) * wide, y, r.z + Math.sin(a) * wide, r.vx * 0.3 + (random() - 0.5) * 1.1, vy, r.vz * 0.3 + (random() - 0.5) * 1.1, i % 5 ? 0.6 + random() * 0.7 : 1.2 + random() * 1.8, undefined, k * k * 2.2)
+    }
+    // It breaks the surface where the column ends.
+    if (height - r.y < 4 && height > r.y) for (let i = 0; i < 5; i++) kit.rings.add('ripple', r.x + (random() - 0.5) * 0.3, height + 0.008, r.z + (random() - 0.5) * 0.3, 0, 1, 0, 0.08, 0.6 + random() * 0.3, 0.9, 0.05, water.foam, 0.35, (height - r.y) / RISE * 0.5 + i * 0.35)
   }
 
   ram(e: Extract<GameEvent, { type: 'ram' }>, frame: Frame): void {
@@ -245,7 +277,7 @@ export class Runners {
   land(e: Extract<GameEvent, { type: 'land' }>, frame: Frame): void {
     const r = this.who(frame, e.slot), { speed } = e, force = (speed - 4) / 10
     if (!r || force <= 0) return
-    const { kit } = this, look = surfaceOf(e.surface), count = Math.round(4 + Math.min(1, force) * 7)
+    const { kit } = this, look = surfaceOf(e.surface), count = Math.round(5 + Math.min(1, force) * 7)
     for (let i = 0; i < count; i++) {
       const a = (i + random() * 0.7) / count * Math.PI * 2, v = 2.6 + Math.min(1, force) * 3.2
       kit.sprites.add(lifted, r.x + Math.cos(a) * 0.2, r.y + 0.05, r.z + Math.sin(a) * 0.2, r.vx * 0.3 + Math.cos(a) * v, 0.5, r.vz * 0.3 + Math.sin(a) * v, (0.35 + Math.min(1, force) * 0.5) * (0.4 + look.dusty * 0.6), look.dust)
@@ -320,12 +352,12 @@ export class Runners {
         // Hands and feet leave a trail of small ones, and every breath a few large ones.
         const breath = kit.time % 1.3 < 0.3, up = breath ? r.eye - 0.12 : 0.1 + random() * 0.9, wide = breath ? 0.2 : 0.55, stray = breath ? 2.6 : 1
         for (let i = breath ? 3 : 1; i > 0; i--) {
-          kit.sprites.add(bubble, r.x + (random() - 0.5) * wide, r.y + up, r.z + (random() - 0.5) * wide, r.vx * 0.3 + (random() - 0.5) * stray, random() * stray, r.vz * 0.3 + (random() - 0.5) * stray, (mine ? 0.6 : 1.3) * (breath ? 1.5 : 0.7 + random() * 0.6))
+          kit.sprites.add(random() < 0.4 ? bubble : froth, r.x + (random() - 0.5) * wide, r.y + up, r.z + (random() - 0.5) * wide, r.vx * 0.3 + (random() - 0.5) * stray, random() * stray, r.vz * 0.3 + (random() - 0.5) * stray, (mine ? 0.6 : 1.2) * (breath ? 1.5 : 0.7 + random() * 0.6))
         }
       }
     }
   }
 }
-const coneFog: SpriteLook = { cells: sheet.curl, life: [0.18, 0.3], size: [0.12, 0.46], drag: 8.5, from: air.plain, cover: 0.6, lit: 1, erode: 1, stretch: 0.02, fade: 0.8, soft: 0.15 }
+const coneFog: SpriteLook = { cells: sheet.jet, life: [0.16, 0.28], size: [0.1, 0.34], from: air.plain, cover: 0.55, lit: 1, erode: 0.5, root: 0.075, fade: 0.8, soft: 0.15 }
 const punch: SpriteLook = { cells: sheet.flash, life: [0.045, 0.055], size: [0.24, 0.5], from: light('#fbfaf4', 6), to: heat.copper, fade: 0.9, soft: 0.1 }
 const scuffed: Light3 = light('#24221f')

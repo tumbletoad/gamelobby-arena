@@ -1,4 +1,4 @@
-"""Drawn shapes for the sprite sheet: flashes, sparks, drops, solid bits and the sheet of water, and the sheet of marks.
+"""Drawn shapes for the sprite sheet: sparks, drops and the sheet of water, and the sheet of marks. Gas and smoke come from gas.mjs.
 
     node tools/forge/blender.mjs --light tools/forge/effects/shapes.py <out folder>
 """
@@ -82,31 +82,9 @@ def sprites():
     d = np.hypot(x * 1.12, y) / 0.86
     ball = np.sqrt(np.clip(1 - d * d, 0, 1))
     save('drop', smooth(1, 0.86, d), (x * 0.9, y * 0.9), 0.35 + 0.5 * (1 - ball) + 0.75 * np.exp(-((x + 0.3) ** 2 + (y - 0.38) ** 2) / 0.03))
-    ring = np.exp(-((r - 0.78) / 0.07) ** 2)
-    save('bubble', ring * 0.85 + 0.1 * (r < 0.78) + np.exp(-((x + 0.32) ** 2 + (y - 0.36) ** 2) / 0.018), (x * 0.7, y * 0.7), 0.7 + 0 * r)
-    save('ring', np.exp(-((r - 0.82) / 0.05) ** 2))
     spots = field(11, 5, 60, 0.6)
     m = np.clip(1 - r * 1.05, 0, 1) ** 0.8 * smooth(-0.6, 1.6, spots + 0.9 - r)
     save('mist', m, (x * 0.4, y * 0.4), 0.8 + 0 * r)
-    # Torn sheets of burning gas. A few long tongues, many short ones, edges frayed by a warped angle.
-    for i in range(4):
-        warp = field(30 + i, 2, 14, 1.0) * 0.12 * smooth(0, 0.6, r)
-        b = a + warp
-        rng = np.random.default_rng(50 + i)
-        reach = np.full_like(r, 0.2)
-        for k in range(9 + i):
-            at, wide, long = rng.uniform(-np.pi, np.pi), rng.uniform(0.07, 0.2), rng.uniform(0.35, 0.95) if k < 5 else rng.uniform(0.25, 0.5)
-            off = np.angle(np.exp(1j * (b - at)))
-            reach = np.maximum(reach, long * np.exp(-(off / wide) ** 2 * (0.4 + 0.6 * np.clip(r / long, 0, 1))))
-        reach *= 1 + 0.12 * field(60 + i, 6, 40, 0.8)
-        t = r / np.maximum(reach, 0.02)
-        save(f'flash_{i}', np.clip(1.15 - t, 0, 1) ** 0.8 * (0.55 + 0.45 * np.exp(-(r / 0.3) ** 2)) + np.exp(-(r / 0.16) ** 2))
-    for name, seed, stretch in (('crumb', 71, 1.1), ('splinter', 72, 3.6), ('sliver', 73, 1.5), ('flake', 74, 1.2)):
-        edge = 0.72 + 0.1 * around(seed, 2, 7)
-        body = np.hypot(x * stretch, y) / edge
-        h = np.clip(1 - body, 0, 1) ** 0.5 + 0.1 * field(seed, 2, 9, 1.4)
-        lean, o = relief(blur(h, 4), 0.6)
-        save(name, smooth(1, 0.95, body), lean, o * 0.8)
 
 
 def water():

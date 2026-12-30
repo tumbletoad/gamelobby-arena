@@ -31,16 +31,29 @@ const HOP = 0.34, HARD = 1.6
 /** Radians per second it turns at most. */
 const MOST = 24
 const REST = 0.12, STEP = 1 / 120
-const under = createTrace(), ahead = createTrace()
+/** Water holds a plate back, flat ways more than along its edge. That lets it slip sideways while it sinks. */
+const FLAT = 9, EDGE = 3.6, SINK = 0.2
+const under = createTrace(), ahead = createTrace(), around = createTrace()
+interface Plane { on: boolean; nx: number; ny: number; nz: number; d: number }
 /** A plane that the body may not pass: direction and distance from the origin. */
-const floor = { on: false, nx: 0, ny: 1, nz: 0, d: 0 }, wall = { on: false, nx: 0, ny: 1, nz: 0, d: 0 }
-type Plane = typeof floor
+const plane = (): Plane => ({ on: false, nx: 0, ny: 1, nz: 0, d: 0 })
+const floor = plane(), wall = plane(), side = plane()
 
 export function tumbler(mould: Mould): Tumbler {
   return { mould, size: 1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, qx: 0, qy: 0, qz: 0, qw: 1, wx: 0, wy: 0, wz: 0, still: 0, asleep: false }
 }
 
-/** Moves a body by `dt` seconds. It looks for the floor and a wall once, then takes steps short enough for a hard bounce. */
+/** Metres from its middle to its corners. */
+const wide = (b: Tumbler) => Math.hypot(b.mould.half[0], b.mould.half[1]) * b.size
+
+/** Puts a body at a place, or as close to it as it gets from a free place without touching anything. So it never begins inside a wall. */
+export function place(b: Tumbler, space: Space, from: { x: number; y: number; z: number }, x: number, y: number, z: number): void {
+  const r = wide(b)
+  space.sweep(ahead, from.x, from.y, from.z, x, y, z, r, r, r, Blocks.shots)
+  b.x = from.x + (x - from.x) * ahead.t; b.y = from.y + (y - from.y) * ahead.t; b.z = from.z + (z - from.z) * ahead.t
+}
+
+/** Moves a body by `dt` seconds. It looks for the floor and for walls once, then takes steps short enough for a hard bounce. */
 export function tumble(b: Tumbler, space: Space, dt: number): void {
   const reach = 0.12 * b.size
   look(space, floor, under, b.x, b.y + 0.06, b.z, 0, -(0.3 + reach + Math.max(0, -b.vy) * dt), 0)
@@ -49,9 +62,10 @@ export function tumble(b: Tumbler, space: Space, dt: number): void {
     if (floor.on && floor.nx * b.x + floor.ny * b.y + floor.nz * b.z - floor.d < 0.13 * b.size) return
     b.asleep = false; b.still = 0
   }
-  const flat = Math.hypot(b.vx, b.vz)
+  const up = Math.max(0, b.vy), speed = Math.hypot(b.vx, up, b.vz)
   wall.on = false
-  if (flat > 0.4) { const far = (reach + flat * dt) / flat; look(space, wall, ahead, b.x, b.y, b.z, b.vx * far, 0, b.vz * far) }
+  if (speed > 0.4) { const far = (reach + speed * dt) / speed; look(space, wall, ahead, b.x, b.y, b.z, b.vx * far, up * far, b.vz * far) }
+  beside(space, b)
   const wet = space.water(b.x, b.y, b.z) > b.y
   for (let left = Math.min(dt, 0.1); left > 1e-6; left -= STEP) step(b, Math.min(left, STEP), wet)
 }
@@ -64,10 +78,40 @@ function look(space: Space, plane: Plane, trace: typeof under, x: number, y: num
   plane.d = trace.nx * (x + dx * trace.t) + trace.ny * (y + dy * trace.t) + trace.nz * (z + dz * trace.t)
 }
 
+/**
+ * The face of the solid that the body stands against, even if it moves along it, hardly moves or only turns.
+ * Asks what a box around it touches. The box begins at its middle, so the floor below stays out of it.
+ */
+function beside(space: Space, b: Tumbler): void {
+  const r = wide(b), y = b.y + r * 0.5
+  side.on = false
+  space.sweep(around, b.x, y, b.z, b.x, y, b.z, r, r * 0.45, r, Blocks.shots)
+  const { solid, mover } = around
+  if (!around.inside || !solid) return
+  // Parts of the machine are turned and moved. Their solids are not.
+  const pose = mover < 0 ? undefined : space.machine.poses[mover], c = pose ? Math.cos(pose.yaw) : 1, s = pose ? Math.sin(pose.yaw) : 0
+  const x = b.x - (pose?.x ?? 0), h = b.y - (pose?.y ?? 0), z = b.z - (pose?.z ?? 0), lx = c * x - s * z, lz = s * x + c * z, { planes } = solid
+  // The face that it is least behind of. From inside that is the shortest way out.
+  let best = -Infinity
+  for (let i = 0; i < solid.faces * 4; i += 4) {
+    const nx = planes[i]!, ny = planes[i + 1]!, nz = planes[i + 2]!, far = nx * lx + ny * h + nz * lz - planes[i + 3]!
+    if (far <= best) continue
+    best = far
+    side.nx = c * nx + s * nz; side.ny = ny; side.nz = c * nz - s * nx
+  }
+  side.on = true
+  side.d = side.nx * b.x + side.ny * b.y + side.nz * b.z - best
+}
+
 function step(b: Tumbler, dt: number, wet: boolean): void {
-  const drag = Math.exp(-(wet ? 5 : 0.12) * dt), turning = Math.exp(-(wet ? 6 : 0.25) * dt)
-  b.vy -= move.gravity * (wet ? 0.35 : 1) * dt
+  const drag = Math.exp(-(wet ? EDGE : 0.12) * dt), turning = Math.exp(-(wet ? 3 : 0.25) * dt)
+  b.vy -= move.gravity * (wet ? SINK : 1) * dt
   b.vx *= drag; b.vy *= drag; b.vz *= drag
+  if (wet) {
+    const fx = 2 * (b.qx * b.qz + b.qy * b.qw), fy = 2 * (b.qy * b.qz - b.qx * b.qw), fz = 1 - 2 * (b.qx * b.qx + b.qy * b.qy)
+    const less = (b.vx * fx + b.vy * fy + b.vz * fz) * (1 - Math.exp((EDGE - FLAT) * dt))
+    b.vx -= fx * less; b.vy -= fy * less; b.vz -= fz * less
+  }
   b.wx *= turning; b.wy *= turning; b.wz *= turning
   b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt
   const { qx, qy, qz, qw, wx, wy, wz } = b, h = dt / 2
@@ -79,6 +123,7 @@ function step(b: Tumbler, dt: number, wet: boolean): void {
   b.qx *= n; b.qy *= n; b.qz *= n; b.qw *= n
   const touched = floor.on && meet(b, floor)
   if (wall.on) meet(b, wall)
+  if (side.on) meet(b, side)
   const spin = Math.hypot(b.wx, b.wy, b.wz)
   // A blow on a corner would make it whirl like a leaf.
   if (spin > MOST) { const k = MOST / spin; b.wx *= k; b.wy *= k; b.wz *= k }

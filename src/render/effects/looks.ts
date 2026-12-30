@@ -16,7 +16,7 @@ let next = createRandom(1)
 export const random = () => next()
 export const reseed = (seed: number) => { next = createRandom(seed) }
 
-// Ember, tide and the yellow of the machine are taken. Heat here goes from straw white through pale copper to dull brown, and never through a strong orange.
+// Ember, tide and the yellow of the machine are taken. Sparks go from straw white through pale copper to dull brown. Hot gas takes its colour from its temperature and is orange only on its thin edge.
 export const heat = {
   white: light('#fff1dc', 26),
   straw: light('#ffdcae', 14),

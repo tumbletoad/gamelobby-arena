@@ -7,7 +7,7 @@ import { tools } from '../../sim/tuning.ts'
 import { Tool, type GameEvent } from '../../sim/types.ts'
 import type { BoltLook } from './bolts.ts'
 import type { Kit } from './kit.ts'
-import { CLING, type Shining } from './mouths.ts'
+import { CLING, type Along, type Shining } from './mouths.ts'
 import { air, arc, heat, light, random, type Light3 } from './looks.ts'
 import type { RibbonLook } from './ribbons.ts'
 import { sheet } from './sheet.ts'
@@ -17,12 +17,15 @@ import type { SpriteLook } from './sprites.ts'
 type Shot = Extract<GameEvent, { type: 'shot' }>
 type Fire = Extract<GameEvent, { type: 'fire' }>
 
-const flash: SpriteLook = { cells: sheet.flash, life: [0.026, 0.034], size: [0.085, 0.12], vary: 0.2, from: heat.white, to: heat.copper, fade: 0.4, soft: 0.05 }
+/** Hot gas that leaves an opening. Two pictures long, white at the mouth, orange where it thins out, and gone. */
+const flames: readonly SpriteLook[] = sheet.flames.map(cells => ({ cells, life: [0.03, 0.036], size: [0.06, 0.09], vary: 0.2, from: [0.03, 0.026, 0.022], heat: 1.08, cool: 0.55, cover: 0.55, root: 0.02, fade: 0.25, soft: 0.05 }))
+/** The same gas for whoever looks along it. */
+const flash: SpriteLook = { cells: sheet.flash, life: [0.026, 0.03], size: [0.06, 0.085], vary: 0.2, from: [0.03, 0.026, 0.022], heat: 1, cool: 0.7, cover: 0.4, fade: 0.3, soft: 0.05 }
 const glow: SpriteLook = { cells: sheet.glow, round: 0.4, life: [0.05, 0.06], size: [0.16, 0.1], from: light('#ffe3bf', 1.6), fade: 1.5 }
 /** Air that leaves a mouth. White, because it is cold and full of fog. */
-const jet: SpriteLook = { cells: sheet.jet, life: [0.16, 0.26], size: [0.04, 0.15], drag: 9, from: air.plain, cover: 0.42, lit: 1, erode: 1, stretch: 0.03, fade: 0.6, soft: 0.05 }
-const vent: SpriteLook = { ...jet, life: [0.12, 0.2], size: [0.02, 0.085], cover: 0.36 }
-const smoke: SpriteLook = { cells: sheet.curl, life: [0.4, 0.7], size: [0.07, 0.26], drag: 4, fall: -0.8, from: light('#c9c6c0'), cover: 0.3, lit: 1, erode: 1, spin: 0.15, fade: 0.8 }
+const jet: SpriteLook = { cells: sheet.jet, life: [0.16, 0.26], size: [0.045, 0.13], from: air.plain, cover: 0.42, lit: 1, erode: 0.5, root: 0.035, fade: 0.7, soft: 0.05 }
+const vent: SpriteLook = { ...jet, life: [0.12, 0.2], size: [0.02, 0.07], cover: 0.36 }
+const smoke: SpriteLook = { cells: sheet.puff, life: [0.4, 0.7], size: [0.08, 0.32], drag: 4, fall: -0.8, from: light('#c9c6c0'), cover: 0.3, lit: 1, erode: 1, spin: 0.15, fade: 0.8 }
 
 /** Dark sides hold the bright middle together. Without them it is lost on a wall in the sun. */
 const tracer: RibbonLook = { kind: 'heat', life: 0.055, width: [0.014, 0.005], core: heat.white, edge: light('#ffb787', 0.55), share: 0.42, cover: 0.72, fade: 1.6 }
@@ -65,6 +68,8 @@ const shine = {
   piledriver: { color: '#ffdcb8', day: [1.3, 6, 0.08], dark: [9, 11, 0.26] },
   plumbline: { color: '#f4efff', day: [2.4, 7, 0.09], dark: [8, 10, 0.14] },
 } satisfies Record<string, Shining>
+/** Turns a length in metres into the speed that a flame of this file is drawn with. */
+const REACH = 1 / 0.02
 /** Sparks per second at the end of a beam. */
 const SPARKS = 90
 
@@ -96,8 +101,10 @@ export class Shots {
     mouths.open(slot, frame)
     // The own tool sits so close to its mouth that every shot would light it up white. There the light stands further ahead.
     const mine = slot === kit.options.self, near = mine ? 0.55 : 1, before = mine ? 1 : 0.15
-    /** Pneumatic tools blow off to both sides. */
-    const vents = (back: number, side: number, up: number, scale: number) => { for (const way of [side, -side]) mouths.sprite(slot, vent, [0, 0, 0], [back, way, up], near * scale, CLING) }
+    /** Gas from an opening `at` the mouth, `long` metres forward, to the right and up. */
+    const burn = (at: Along, long: Along, wide = 1) => mouths.sprite(slot, flames[Math.floor(random() * 3)]!, at, [long[0] * REACH * near, long[1] * REACH * near, long[2] * REACH * near], near * wide)
+    /** Pneumatic tools blow off to both sides, `at` metres before the mouth and beside the bore. */
+    const vents = (at: number, beside: number, back: number, side: number, up: number, scale: number) => { for (const way of [1, -1]) mouths.sprite(slot, vent, [at, beside * way, 0], [back, side * way, up], near * scale, CLING) }
     switch (tool) {
       case Tool.riveter:
         if (alt) {
@@ -105,9 +112,11 @@ export class Shots {
           for (let i = 0; i < 3; i++) mouths.sprite(slot, jet, [0, 0, 0], [9 - i * 2.5, 0, 0], near * (1.1 + i * 0.25), CLING)
           mouths.ring(slot, 0.06, 0.03, 0.17 * near + 0.05, 0.16, 0.012, air.bright)
         } else {
-          mouths.sprite(slot, flash, [0.03, 0, 0], [0, 0, 0], near * 0.9)
+          burn([0, 0, 0], [0.34, 0, 0])
+          mouths.sprite(slot, flash, [0.02, 0, 0], [0, 0, 0], near)
           mouths.sprite(slot, jet, [0, 0, 0], [7, 0, 0.1], near, CLING)
-          vents(0.5, 3.4, 0.6, 1)
+          // Slanted ports on both sides of the hammer.
+          vents(-0.34, 0.022, 1.6, 3.4, 0.6, 1)
         }
         if (alt) mouths.light(slot, before, shine.rivet)
         else mouths.glow(slot, before, shine.riveter)
@@ -117,16 +126,23 @@ export class Shots {
           mouths.ring(slot, 0.05, 0.05, 0.42 * near, 0.2, 0.022, air.bright)
           for (let i = 0; i < 4; i++) mouths.sprite(slot, jet, [0, 0, 0], [11 - i * 2, (random() - 0.5) * 2, 0], near * 1.8, CLING)
         } else {
-          for (let i = 0; i < 2; i++) mouths.sprite(slot, flash, [0.05 + i * 0.12, 0, 0], [2, 0, 0], near * (2.4 - i * 0.7))
+          // Nine bores in a wide throat, so the gas leaves as a fan.
+          for (const side of [-1, 0, 1]) burn([-0.02, side * 0.045, 0], [side ? 0.46 : 0.62, side * 0.13, 0], side ? 1.5 : 1.9)
+          mouths.sprite(slot, flash, [0.03, 0, 0], [0, 0, 0], near * 1.7)
           mouths.spray(slot, jet, 6, 6, 14, 0.42, near * 1.7)
           mouths.spray(slot, spark, mine ? 5 : 9, 7, 18, 0.35, near, 0.02)
         }
-        vents(0.5, 6, 1, 2.2)
+        vents(-0.02, 0.07, 0.5, 6, 1, 2.2)
         mouths.spray(slot, smoke, 2, 1, 2.5, 0.4, near)
         mouths.light(slot, before, alt ? shine.puck : shine.breaker)
         break
       case Tool.piledriver:
         if (alt) break
+        // Forward out of the bore, and through the slots left, right and on top.
+        burn([0, 0, 0], [0.5, 0, 0], 2)
+        for (const side of [1, -1]) burn([-0.025, side * 0.05, 0], [0.1, side * 0.36, 0], 1.3)
+        burn([-0.025, 0, 0.05], [0.1, 0, 0.3], 1.2)
+        mouths.sprite(slot, flash, [0.03, 0, 0], [0, 0, 0], near * 1.8)
         mouths.ring(slot, 0.05, 0.06, 0.5 * near, 0.22, 0.03, air.bright)
         mouths.ring(slot, 0.3, 0.04, 0.3 * near, 0.18, 0.018, air.bright, 0.015)
         mouths.spray(slot, jet, 7, 5, 15, 0.3, near * 2)
@@ -136,8 +152,11 @@ export class Shots {
         mouths.light(slot, before, shine.piledriver)
         break
       case Tool.plumbline:
-        mouths.sprite(slot, flash, [0.06, 0, 0], [0, 0, 0], near * 1.5)
-        vents(-1, 9, 1.6, 2)
+        // A thin needle of gas along the line, and two through the open sides of the head.
+        burn([0, 0, 0], [0.42, 0, 0], 0.9)
+        for (const side of [1, -1]) burn([-0.03, side * 0.012, 0], [0.06, side * 0.36, 0.02], 0.9)
+        mouths.sprite(slot, flash, [0.02, 0, 0], [0, 0, 0], near * 1.1)
+        vents(-0.03, 0.012, -1, 9, 1.6, 2)
         mouths.sprite(slot, jet, [0, 0, 0], [16, 0, 0], near * 1.4, CLING)
         mouths.light(slot, before, shine.plumbline)
     }

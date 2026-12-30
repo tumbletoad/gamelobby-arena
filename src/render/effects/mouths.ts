@@ -183,6 +183,8 @@ export class Mouths {
     if (rider.kind !== 'sprite') return
     if (m.there) this.put(rider, m)
     const { pool } = this.kit.sprites, d = pool.data, row = rider.index * pool.stride
+    // What stands in an opening does not fly. It stays where the mouth was.
+    if (d[row + 24]! < 0) return
     // The card slows the first speed down by itself, so what comes later has to be larger to arrive as itself.
     const slowed = Math.exp(-rider.drag * (time - rider.born)), went = (1 - slowed) / rider.drag
     for (const [i, v] of [m.vx, m.vy, m.vz].entries()) { d[row + 4 + i]! += v / slowed; d[row + i]! -= v / slowed * went }

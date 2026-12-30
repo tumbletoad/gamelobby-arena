@@ -7,7 +7,7 @@ import type { GameEvent, ProjectileKind } from '../../sim/types.ts'
 import type { LitMaterial } from '../material/lit.ts'
 import { edgeOf } from './shots.ts'
 import type { Kit } from './kit.ts'
-import { air, heat, light } from './looks.ts'
+import { air, heat, light, random } from './looks.ts'
 import type { RibbonLook } from './ribbons.ts'
 import { sheet } from './sheet.ts'
 import type { SpriteLook } from './sprites.ts'
@@ -24,6 +24,8 @@ const trails: Record<ProjectileKind, RibbonLook> = { fragment: chipTrail, puck: 
 
 // Lights that ride on something are added for one picture at a time, and stand still within it. They must not live longer.
 const ember: SpriteLook = { cells: sheet.glow, round: 0.05, life: [0.001, 0.001], size: [0.075, 0.075], vary: 0, from: heat.straw, fade: 0, soft: 0.04 }
+/** Gas that burns behind the slug. Every picture shows another flame. */
+const tail: readonly SpriteLook[] = sheet.flames.map(cells => ({ cells, life: [0.001, 0.001], size: [0.075, 0.075], vary: 0.25, from: [0.03, 0.026, 0.022], heat: 0.95, cool: 1, cover: 0.4, root: 0.05, fade: 0, soft: 0.05 }))
 const lamp: SpriteLook = { cells: sheet.glow, round: 0.6, life: [0.001, 0.001], size: [0.2, 0.2], vary: 0, from: [1, 1, 1], fade: 0, soft: 0.05 }
 
 type Body = Exclude<ProjectileKind, 'fragment'>
@@ -48,7 +50,7 @@ export class Flying {
       material.emissive.set(color); material.emissiveIntensity = power
       return material
     }
-    const hot = glowing('#ffc890', 5)
+    const hot = glowing('#ffc890', 5), base = glowing('#ff8a3c', 1.6)
     const model = (shape: BufferGeometry, material: LitMaterial, part: BufferGeometry, lit: LitMaterial): Model => {
       const mesh = new Mesh(shape, material), inner = new Mesh(part, lit)
       mesh.castShadow = true
@@ -67,7 +69,7 @@ export class Flying {
     const charge = turned([[0, -0.1], [0.05, -0.1], [0.066, -0.088], [0.066, -0.05], [0.058, -0.042], [0.058, -0.02], [0.07, -0.014], [0.07, 0.014], [0.058, 0.02], [0.058, 0.042], [0.066, 0.05], [0.066, 0.088], [0.05, 0.1], [0.022, 0.1], [0.022, 0.122], [0, 0.122]])
     const chargeRing = new CylinderGeometry(0.0715, 0.0715, 0.02, 20, 1, true)
     this.bodies = {
-      slug: make(8, () => model(slug, steel, slugBack, hot)),
+      slug: make(8, () => model(slug, steel, slugBack, base)),
       puck: make(6, () => model(puck, dark, puckRim, hot)),
       rivet: make(12, () => { const m = model(rivet, steel, rivet, glowing('#ffc890', 9)); m.light.scale.setScalar(1.04); return m }),
       charge: make(10, () => model(charge, dark, chargeRing, glowing('#ffffff', 6))),
@@ -156,7 +158,12 @@ export class Flying {
     this.spot.set(track.vx, track.vy, track.vz)
     if (track.kind === 'slug' || (track.kind === 'rivet' && track.stuck === -1)) {
       if (speed > 0.1) mesh.quaternion.setFromUnitVectors(up, this.spot.divideScalar(speed))
-      if (track.kind === 'slug') { mesh.rotateY(age * 22); kit.sprites.add(ember, track.x - this.spot.x * 0.2, track.y - this.spot.y * 0.2, track.z - this.spot.z * 0.2, 0, 0, 0, 1.1) }
+      if (track.kind === 'slug') {
+        const { x, y, z } = this.spot, back = -(6 + random() * 5)
+        mesh.rotateY(age * 22)
+        kit.sprites.add(ember, track.x - x * 0.18, track.y - y * 0.18, track.z - z * 0.18, 0, 0, 0, 0.6)
+        kit.sprites.add(tail[Math.floor(random() * 3)]!, track.x - x * 0.16, track.y - y * 0.16, track.z - z * 0.16, x * back, y * back, z * back)
+      }
       else kit.sprites.add(ember, track.x, track.y, track.z, 0, 0, 0, 0.85)
     } else if (track.kind === 'puck') {
       mesh.rotation.set(age * 7, age * 31, 0)

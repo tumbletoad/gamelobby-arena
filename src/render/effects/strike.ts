@@ -8,7 +8,13 @@ import { sheet, stamps } from './sheet.ts'
 import type { SpriteLook } from './sprites.ts'
 
 export const spark: SpriteLook = { cells: sheet.spark, life: [0.12, 0.34], size: [0.011, 0.007], vary: 0.4, drag: 2.2, fall: 15, from: heat.straw, to: heat.dull, cool: 0.8, stretch: 0.028, fade: 1.2, soft: 0.02 }
-export const dust: SpriteLook = { cells: sheet.curl, life: [0.4, 0.62], size: [0.08, 0.36], drag: 7, fall: 0.6, from: [1, 1, 1], cover: 0.75, lit: 1, erode: 1, spin: 0.1, fade: 0.7, soft: 0.2 }
+export const dust: SpriteLook = { cells: sheet.puff, life: [0.4, 0.62], size: [0.1, 0.42], drag: 7, fall: 0.6, from: [0.7, 0.7, 0.7], cover: 0.8, lit: 1, erode: 0.3, spin: 0.08, fade: 0.8, soft: 0.25 }
+/** Dust that a hit presses out of a surface. */
+const spurt: SpriteLook = { cells: sheet.jet, life: [0.16, 0.26], size: [0.05, 0.13], from: [0.8, 0.8, 0.8], cover: 0.8, lit: 1, erode: 0.5, root: 0.05, fade: 0.7, soft: 0.05 }
+export const bubble: SpriteLook = { cells: sheet.bubble, life: [0.6, 1.4], size: [0.012, 0.02], vary: 0.6, drag: 3.5, fall: -3.2, from: light('#e4f5f5', 1.4), cover: 0.9, lit: 1, fade: 0.3, soft: 0.03, upright: true }
+/** A handful of small ones that travel together. */
+export const froth: SpriteLook = { ...bubble, cells: sheet.froth, size: [0.05, 0.1], cover: 0.8, upright: false }
+const murk: SpriteLook = { ...dust, life: [0.6, 1], drag: 5, fall: -0.1, cover: 0.5 }
 const crumb: BitLook = { shape: [0.016, 0.012, 0.008], life: [0.5, 0.9], drag: 0.6, fall: 20, spin: 7, color: [1, 1, 1], shine: 0.02 }
 const splinter: BitLook = { ...crumb, shape: [0.034, 0.004, 0.003], spin: 5, drag: 2 }
 const sliver: BitLook = { ...crumb, shape: [0.02, 0.013, 0.002], spin: 8, shine: 0.7 }
@@ -37,10 +43,16 @@ export function strike(kit: Kit, surface: Surface | null, x: number, y: number, 
   const rx = dx - 1.6 * into * nx, ry = dy - 1.6 * into * ny, rz = dz - 1.6 * into * nz
   const ox = x + nx * 0.02, oy = y + ny * 0.02, oz = z + nz * 0.02
   const many = far < 30 ? 1 : 0.5
-  sprites.spray(spark, Math.round((2 + 9 * look.sparks) * Math.sqrt(size) * many), ox, oy, oz, rx, ry, rz, 3, 12 * Math.sqrt(size), 0.75, Math.sqrt(size), undefined, floor)
-  sprites.add(dust, ox, oy, oz, nx * 2.4, ny * 2.4, nz * 2.4, look.dusty * 0.55 * size + 0.3, look.dust)
-  if (look.dusty > 0.4) sprites.add(dust, ox, oy, oz, (nx + rx) * 1.6, (ny + ry) * 1.6, (nz + rz) * 1.6, look.dusty * 0.42 * size, look.dust)
-  if (look.bits && far < 25) solids.spray(bits[look.bits], Math.round(3 + 2 * size), ox, oy, oz, nx, ny, nz, 1.5, 5, 0.7, Math.sqrt(size), look.bit, undefined, floor)
+  if (kit.space.water(ox, oy, oz) > oy) {
+    // Water stops the grit. A little air and a cloud of dirt are all that it gives.
+    sprites.spray(froth, Math.round(2 + size), ox, oy, oz, nx, ny, nz, 0.6, 3, 0.8, 0.7 * Math.sqrt(size))
+    sprites.add(murk, ox, oy, oz, nx * 1.5, ny * 1.5, nz * 1.5, look.dusty * 0.5 * size + 0.4, look.dust)
+  } else {
+    sprites.spray(spark, Math.round((2 + 9 * look.sparks) * Math.sqrt(size) * many), ox, oy, oz, rx, ry, rz, 3, 12 * Math.sqrt(size), 0.75, Math.sqrt(size), undefined, floor)
+    sprites.add(dust, ox, oy, oz, nx * 2.4, ny * 2.4, nz * 2.4, look.dusty * 0.55 * size + 0.3, look.dust)
+    if (look.dusty > 0.4) sprites.add(spurt, x, y, z, (nx + rx * 0.6) * 5, (ny + ry * 0.6) * 5, (nz + rz * 0.6) * 5, Math.sqrt(look.dusty * size), look.dust)
+    if (look.bits && far < 25) solids.spray(bits[look.bits], Math.round(3 + 2 * size), ox, oy, oz, nx, ny, nz, 1.5, 5, 0.7, Math.sqrt(size), look.bit, undefined, floor)
+  }
   if (marked) marks.add(hole[look.hole], x, y, z, nx, ny, nz, dark(look.inside), look.inside, surface === 'rubber' || surface === 'sand' ? 0 : 3, Math.sqrt(size))
 }
 

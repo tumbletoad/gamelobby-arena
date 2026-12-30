@@ -8,7 +8,7 @@ import { sheet } from './sheet.ts'
 import type { SpriteLook } from './sprites.ts'
 
 const track = light('#dfe9ea', 1.1)
-const breath: SpriteLook = { cells: sheet.jet, life: [0.25, 0.4], size: [0.05, 0.2], drag: 6, from: air.plain, cover: 0.4, lit: 1, erode: 1, fade: 0.8, soft: 0.1 }
+const breath: SpriteLook = { cells: sheet.jet, life: [0.25, 0.4], size: [0.05, 0.15], from: air.plain, cover: 0.4, lit: 1, erode: 0.5, root: 0.1, fade: 0.8, soft: 0.1 }
 
 export class Items {
   private readonly kit: Kit

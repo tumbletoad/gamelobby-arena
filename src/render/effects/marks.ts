@@ -82,7 +82,7 @@ function mark(engine: Engine, air: Air, map: Texture): NodeMaterial {
       vRight.assign(vec4(x.div(size.mul(long)), r2.w)); vUp.assign(vec4(y.div(size), 0)); vNormal.assign(vec4(n, deep))
       const fade = t.smoothstep(0.8, 1).oneMinus()
       vStain.assign(vec4(r3.xyz, r2.z.mul(fade)))
-      vBare.assign(vec4(r4.xyz, r3.w.mul(age.mul(-4).exp())))
+      vBare.assign(vec4(r4.xyz, r3.w.mul(age.mul(-6).exp())))
       vLight.assign(vec4(air.ambient(r0.xyz.add(n.mul(0.1))), 0))
     })
     return clip
@@ -101,7 +101,7 @@ function mark(engine: Engine, air: Air, map: Texture): NodeMaterial {
     const sun = air.sunlight.mul(air.sunny(place.add(vNormal.xyz.mul(0.06)))).mul(normal.dot(air.light.direction).max(0))
     const light = vLight.rgb.mul(normal.y.mul(0.25).add(0.8)).add(sun.mul(1.33)).toConst()
     const color = mix(vBare.rgb, vStain.rgb, image.b).toConst()
-    return vec4(color.mul(light).mul(cover).add(vec3(1, 0.55, 0.32).mul(vBare.a).mul(image.b).mul(cover)), cover)
+    return vec4(color.mul(light).mul(cover).add(vec3(1, 0.34, 0.09).mul(vBare.a).mul(image.b).mul(cover)), cover)
   })()
   return material
 }
