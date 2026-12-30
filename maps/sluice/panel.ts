@@ -14,7 +14,7 @@ const dry = water.middle - water.swing, stay = 2.8
 
 const style = `
 .lock { display: flex; flex-direction: column; align-items: center }
-.lock svg { width: 14.6em; height: 3.94em; overflow: visible; filter: drop-shadow(0 0 .12em rgba(8,12,14,.9)) }
+.lock svg { width: 14.6em; height: 3.94em; overflow: visible }
 .lock .tank { fill: rgba(12,16,18,.62); stroke-width: 2 }
 .lock .wet { fill: #a8d9de; transform-box: fill-box; transform-origin: 50% 100% }
 .lock .line { stroke: #ff4a30; stroke-width: 2.4 }
@@ -80,7 +80,7 @@ export function createPanel({ panel, team, level }: Pick<ViewKit, 'panel' | 'tea
         group.setAttribute('class', holder === -1 ? 'shut' : holder === own ? 'open' : 'open back')
         group.style.color = signs[i].color = holder === -1 ? closed : colors[holder]
         signs[i].full = holder !== -1
-        if (!first) group.animate([{ filter: 'brightness(2.4)' }, { filter: 'none' }], { duration: 500, easing: 'ease-out' })
+        if (!first) group.animate({ color: ['#fff', getComputedStyle(group).color] }, { duration: 500, easing: 'ease-out' })
       }
     },
     event(e: GameEvent) {

@@ -91,7 +91,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
     const late = scale(element(bar, 'late', 'i')), now = scale(element(bar, '', 'i'))
     return { box, bar, number, word, late, now, danger: toggle(box, 'danger'), filling: toggle(box, 'filling'), down: toggle(box, 'down') }
   }
-  const shield = gauge('shield', '<path d="M12 2.2 20.5 5v6.6c0 5-3.4 8.400-8.500 10.200-5.100-1.800-8.500-5.200-8.500-10.200V5z"/><path class="crack" d="m13.500 3-3.300 6.200 4 2.600-3.400 9"/>')
+  const shield = gauge('shield', '<path d="M12 2.2 20.5 5v6.6c0 5-3.4 8.400-8.500 10.200-5.100-1.800-8.500-5.200-8.500-10.200V5z"/><path class="crack" d="M12.400 3 9 9.500 13 12.100 9.700 20.900h1.900L15.300 11.500 11.500 9 14.500 3z"/>')
   const health = gauge('health', '<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>')
   health.word('Health')
   const extra = scale(element(shield.bar, 'extra', 'i'))
@@ -170,7 +170,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
         break
       case 'shield-break':
         if (e.slot === self) shield.box.animate(preferences.motion
-          ? [{ filter: 'brightness(3)', transform: 'scale(1.12)' }, { filter: 'none', transform: 'none' }]
+          ? [{ color: '#fff', transform: 'scale(1.12)' }, { transform: 'none' }]
           : [{ opacity: 0.6 }, { opacity: 1 }], { duration: 380, easing: 'ease-out' })
         break
       case 'death': {
@@ -216,12 +216,20 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   }
 
   /** Shows where a hit came from, turning with the view until it fades. */
-  const wounds: { node: HTMLElement; x: number; z: number; until: number }[] = []
+  const wounds: { node: SVGElement; x: number; z: number; until: number }[] = []
+  /** Of plain filled shapes, as everything here. For a mask, a blur or a filter the browser builds a shader when it first shows, and the game stands still for that long. */
+  function arrow() {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    node.setAttribute('viewBox', '-50 -50 100 100')
+    node.innerHTML = '<path d="M-13.60 -44.47L-7.57 -47.80A48.4 48.4 0 0 1 7.57 -47.80L13.60 -44.47L6.98 -44.05A44.6 44.6 0 0 0 -6.98 -44.05Z"/><path d="M-7.27 -45.93L-3.29 -47.09A47.2 47.2 0 0 1 3.29 -47.09L7.27 -45.93L3.19 -45.69A45.8 45.8 0 0 0 -3.19 -45.69Z"/>'
+    hurt.append(node)
+    return node
+  }
   function point(e: Extract<GameEvent, { type: 'hit' }>, frame: Frame) {
     const from = frame.runners.find(r => r.slot === e.attacker)
     const x = from ? from.x : e.x, z = from ? from.z : e.z
     const known = wounds.find(w => Math.abs(w.x - x) + Math.abs(w.z - z) < 3)
-    const wound = known ?? { node: element(hurt, '', 'i'), x, z, until: 0 }
+    const wound = known ?? { node: arrow(), x, z, until: 0 }
     wound.x = x; wound.z = z; wound.until = frame.time + 0.9
     if (!known) wounds.push(wound)
     wound.node.animate([{ opacity: Math.min(1, 0.55 + e.amount / 100) }, { opacity: 0 }], { duration: 900, easing: 'cubic-bezier(.5,0,.9,.6)', fill: 'forwards' })

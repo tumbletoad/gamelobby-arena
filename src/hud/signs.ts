@@ -78,8 +78,9 @@ export function createSigns(parent: HTMLElement) {
         const middle = Math.hypot(x, y)
         // Near by, the thing itself says enough.
         light = (close ? 1 : Math.min(1, Math.max(0, (far - 6) / 4))) * (out ? 0.65 : middle < 0.1 ? 0.22 : middle < 0.2 ? 0.22 + (middle - 0.1) * 6 : 0.82)
-        const px = x * half, py = -y * half
-        if (!(Math.abs(px - mark.x) + Math.abs(py - mark.y) < 0.2)) mark.node.style.transform = `translate(${(mark.x = px).toFixed(1)}px,${(mark.y = py).toFixed(1)}px)`
+        // On whole pixels the letters stay sharp, and the browser needs no extra shader for soft edges, which it would build during play.
+        const grid = devicePixelRatio, px = Math.round((wide + x * half) * grid) / grid - wide, py = Math.round((half - y * half) * grid) / grid - half
+        if (px !== mark.x || py !== mark.y) mark.node.style.transform = `translate(${mark.x = px}px,${mark.y = py}px)`
         if (sign.color !== mark.color) mark.node.style.color = mark.color = sign.color
         mark.word(sign.text); mark.full(sign.full); mark.named(!out && middle < 0.55)
       }

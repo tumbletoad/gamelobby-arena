@@ -55,8 +55,8 @@ export interface Rules {
   announcements?: readonly string[]
   points: number[]
   teamPoints: number[]
-  /** What the core writes at the top of the screen: the points that win, their name when they are few, and which number in `state` holds the last step of the match. */
-  score?: { goal?: number; unit?: string; ends?: string }
+  /** What the core writes at the top of the screen: the points that win, their name when they are few, which number in `state` holds the last step of the match, and from how many seconds before it the clock turns red, 30 without a word. */
+  score?: { goal?: number; unit?: string; ends?: string; hurry?: number }
   /** How much each slot did for the machine, for example pumps turned. The lobby shows it after the round under the name in `work` of map.json. */
   work?: number[]
   targets: Target[]

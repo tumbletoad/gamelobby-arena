@@ -45,7 +45,7 @@ export function createScore(parent: HTMLElement, { slots, self, colors, teamName
       const ends = score?.ends ? state[score.ends] : 0
       const left = ends ? Math.max(0, Math.ceil((ends - (overAt || tick)) / TICK)) : 0
       time(!ends ? '' : phase === 'live' && !left ? 'Overtime' : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`)
-      hurry(phase === 'live' && ends > 0 && left <= 30)
+      hurry(phase === 'live' && ends > 0 && left <= (score?.hurry ?? 30))
       hide[1](practice)
       if (teams) {
         const against = 1 - team
