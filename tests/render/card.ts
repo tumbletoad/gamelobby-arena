@@ -1,8 +1,8 @@
 // A graphics card for tests that draws nothing. It answers what three.js asks of WebGL 2, and builds its programs one after another like Firefox:
 // nobody can see whether one is ready, and whoever asks for one stops the page until all that were sent before are done.
-// A program is done when the test counts `done` up.
+// A program is done when the test counts `done` up. The first `faulty` fences fail, or are not even made if it is `silent` about them.
 type Program = { text: string; sent: number; again: boolean }
-export function createCard({ broken = (_text: string, _again: boolean): boolean => false } = {}) {
+export function createCard({ broken = (_text: string, _again: boolean): boolean => false, faulty = 0, silent = false } = {}) {
   const numbers = new Map<string, number>(), number = (name: string) => numbers.get(name) ?? numbers.set(name, 5000 + numbers.size).get(name)!
   const limits: Record<string, unknown> = { MAX_TEXTURE_SIZE: 16384, MAX_TEXTURE_IMAGE_UNITS: 16, MAX_UNIFORM_BLOCK_SIZE: 65536, UNIFORM_BUFFER_OFFSET_ALIGNMENT: 256 }
   const card = {
@@ -27,7 +27,7 @@ export function createCard({ broken = (_text: string, _again: boolean): boolean 
     getProgramParameter: program => { if (card.lost) return null; asked(program); return !broken(program.text, program.again) },
     getUniformBlockIndex: program => { asked(program); return 0 }, getUniformLocation: program => { asked(program); return {} },
     getProgramInfoLog: () => '', getShaderInfoLog: () => '', getShaderSource: shader => shader.text, getActiveUniforms: () => [],
-    fenceSync: () => ({ after: card.sent, losses: card.losses }), clientWaitSync: fence => number(card.lost || fence.losses < card.losses ? 'WAIT_FAILED' : fence.after > card.done ? 'TIMEOUT_EXPIRED' : 'ALREADY_SIGNALED'), getSyncParameter: () => number('SIGNALED'),
+    fenceSync: () => { const bad = faulty-- > 0; return bad && silent ? null : { bad, after: card.sent, losses: card.losses } }, clientWaitSync: sync => number(sync.bad || card.lost || sync.losses < card.losses ? 'WAIT_FAILED' : sync.after > card.done ? 'TIMEOUT_EXPIRED' : 'ALREADY_SIGNALED'), getSyncParameter: () => number('SIGNALED'),
     checkFramebufferStatus: () => number('FRAMEBUFFER_COMPLETE'), getSupportedExtensions: () => [], getContextAttributes: () => ({}), isContextLost: () => card.lost, getError: () => 0, getAttribLocation: () => 0,
     getShaderPrecisionFormat: () => ({ precision: 23, rangeMin: 127, rangeMax: 127 }),
   }

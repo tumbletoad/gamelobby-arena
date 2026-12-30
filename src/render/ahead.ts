@@ -74,15 +74,20 @@ export function patient(renderer: WebGPURenderer): void {
   const backend = renderer.backend as any, gl = backend.gl as WebGL2RenderingContext | undefined
   if (!gl || backend.parallel) return
   const { createRenderPipeline: create, _completeCompile: complete } = backend, waiting: { send(): void; take(): void }[] = []
+  const pause = (time: number) => new Promise(next => setTimeout(next, time))
   /** False when the context was lost. */
   const done = async (): Promise<boolean> => {
     const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
-    if (!fence) return false
-    // The first look also sends off what still waits in the page.
-    let answer: number
-    while ((answer = gl.clientWaitSync(fence, gl.SYNC_FLUSH_COMMANDS_BIT, 0)) === gl.TIMEOUT_EXPIRED) await new Promise(next => setTimeout(next, 2))
-    gl.deleteSync(fence)
-    return answer !== gl.WAIT_FAILED
+    if (fence) {
+      // The first look also sends off what still waits in the page.
+      let answer: number
+      while ((answer = gl.clientWaitSync(fence, gl.SYNC_FLUSH_COMMANDS_BIT, 0)) === gl.TIMEOUT_EXPIRED) await pause(2)
+      gl.deleteSync(fence)
+      if (answer !== gl.WAIT_FAILED) return true
+    }
+    // A loss shows by now. Without one the page asks for the programs all the same, and stands still for as long as they take.
+    await pause(50)
+    return !gl.isContextLost()
   }
   let busy = false
   const work = async () => {

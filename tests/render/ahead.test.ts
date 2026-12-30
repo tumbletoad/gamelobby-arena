@@ -31,7 +31,8 @@ async function start(t: TestContext, card = createCard()) {
   const steps: number[] = [], compiled = engine.compile(done => steps.push(done)).then(() => 'ready', (error: Error) => error.message)
   let until = Infinity
   const work = setInterval(() => { if (card.done < Math.min(card.sent, until)) card.done++ }, 1)
-  t.after(() => { clearInterval(work); engine.dispose() })
+  // Whatever still waits for a program gets it, or it would ask forever.
+  t.after(() => { clearInterval(work); card.done = Infinity; engine.dispose() })
   return { card, engine, told, fates, steps, compiled, stopAt(program: number) { until = program } }
 }
 /** The text of one of the things. */
@@ -76,6 +77,15 @@ test('a program that fails twice leaves a hole, and the match starts', async t =
   assert.equal(card.texts.filter(thing(7)).length, 2)
   assert.ok(told.some(line => /holes. 1 programs.*thing 7/.test(line)), told.join('\n'))
   assert.equal(steps.at(-1), 1)
+})
+
+test('a fence that fails without a lost device does not end the start, only the page stands still for the programs', async t => {
+  for (const silent of [false, true]) {
+    const { card, engine, told, compiled } = await start(t, createCard({ faulty: 2, silent }))
+    assert.equal(await compiled, 'ready')
+    assert.ok(engine.ready && card.done === card.sent && card.stops > 0)
+    assert.deepEqual(told, [])
+  }
 })
 
 test('without any picture nothing is ready', async t => {
