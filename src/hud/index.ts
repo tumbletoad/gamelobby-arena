@@ -1,4 +1,4 @@
-import type { Frame, Slot } from '../net/client.ts'
+import { cutOff, type Frame, type Slot } from '../net/client.ts'
 import { ANGLE } from '../sim/math.ts'
 import { TICK, tools, vitals } from '../sim/tuning.ts'
 import { ramReady } from '../sim/runner.ts'
@@ -134,7 +134,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   let killerSlot = -1, told = true
   let respawnTotal: number = vitals.respawn, goal = ''
   let readoutAt = 0
-  let troubleSince = 0, wetUntil = 0
+  let lossSince = 0, wetUntil = 0
   const name = (slot: number) => slots[slot]?.name ?? ''
   const fade = [{ opacity: 1 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }]
 
@@ -343,10 +343,9 @@ export function createHud(root: HTMLElement, options: HudOptions) {
       readoutAt = frame.time
       netText(`${Math.round(readout.fps)} fps   ${readout.gpu ? readout.gpu.toFixed(1) + ' ms gpu   ' : ''}${Math.round(frame.net.rttMs)} ms   ${readout.backend}`)
     }
-    const bad = frame.phase !== 'over' && (frame.net.pending > 40 || frame.net.loss > 0.15)
-    if (!bad) troubleSince = frame.time
+    if (frame.net.loss < 0.15) lossSince = frame.time
     troubleText(readout.picture ? 'Connection problem' : 'The picture is coming back')
-    showTrouble(readout.picture && frame.time - troubleSince < 0.7)
+    showTrouble(readout.picture && (frame.phase === 'over' || !cutOff(frame.net) && frame.time - lossSince < 0.7))
   }
 
   return {

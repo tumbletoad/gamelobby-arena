@@ -38,6 +38,8 @@ export interface NetStats {
   delayMs: number
   /** Fraction of snapshots missed, including late arrivals. */
   loss: number
+  /** Milliseconds of the picture since the host last said something new. */
+  silentMs: number
   /** Current unapplied visual offset, and total number of position reconciliations. */
   error: number
   corrections: number
@@ -94,6 +96,11 @@ export interface Client {
   dispose(): void
 }
 
+/** As many commands wait for the host at most: half a second. Beyond that the own runner stands still. */
+const PENDING = 60
+/** Whether players are cut off for half a second, in either direction. What they see then is only what their own computer expects. */
+export const cutOff = ({ silentMs, pending }: NetStats) => silentMs > 500 || pending >= PENDING
+
 export function createClient(options: ClientOptions): Client {
   const { map, match, selfId, send } = options
   const slots = slotsFor(match, map.teams)
@@ -105,7 +112,7 @@ export function createClient(options: ClientOptions): Client {
   const clock = new Clock()
   const contacts = new Contacts()
   const history = new Map<number, Snapshot>()
-  const net: NetStats = { rttMs: 0, jitterMs: 0, delayMs: 0, loss: 0, error: 0, corrections: 0,
+  const net: NetStats = { rttMs: 0, jitterMs: 0, delayMs: 0, loss: 0, silentMs: 0, error: 0, corrections: 0,
     maxError: 0, sent: 0, received: 0, ack: 0, pending: 0, serverTick: 0 }
   const pending: Command[] = []
   const predicted = new Map<string, number>()
@@ -196,6 +203,8 @@ export function createClient(options: ClientOptions): Client {
     }
     due.length = waiting
 
+    // A page that stood still itself does not count as silence.
+    net.silentMs = previous === s ? net.silentMs + Math.min(100, elapsed) : 0
     if (previous !== s) {
       world.restore(s)
       for (const c of pending) world.run(c)
@@ -225,7 +234,7 @@ export function createClient(options: ClientOptions): Client {
     for (let i = 0; i < count; i++) {
       const until = now - (count - 1 - i + fraction) * interval
       const wish = input.take(until)
-      if (pending.length >= 60) continue
+      if (pending.length >= PENDING) continue
       const c: Command = { ...wish, seq: ++seq, view: Math.round(seen * 256) / 256 }
       if (lastRunners && !spawn && (c.buttons & Button.ram)) world.ramView.set(c, lastRunners)
       pending.push(c)
