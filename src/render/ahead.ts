@@ -1,10 +1,22 @@
 // Makes pipelines ahead of time, so nothing has to be compiled in the middle of a picture.
 import { Scene, type Camera, type Object3D, type WebGPURenderer } from 'three/webgpu'
 
+/** What the page may send to a browser that stops it when too much is under way, see `patient`. It counts from `watch()` to `rest()`. */
+interface Traffic { watch(): void; room(): Promise<unknown> | undefined; rest(): void }
+const traffic = new WeakMap<object, Traffic>()
+
+/** The kinds of things that asked for a program before. */
+const known = new WeakMap<object, Set<string>>()
+/** What a program counts in the progress against a thing that shares one. A compiler takes about that much longer than the page. */
+const PROGRAM = 40
+/** Things of one kind share a program. Close enough to say how many programs a row will need before the first is written. */
+const kind = ({ object, material, side, renderContext }: any): string =>
+  [material.id, side, renderContext.id, object.isInstancedMesh, object.isSkinnedMesh, ...Object.keys(object.geometry.attributes)].join()
+
 /**
  * Runs drawing code without drawing. Every picture it would take only asks for its pipelines. Because this is the real drawing code, it cannot forget
  * a pipeline that the first frame needs. All the work forms one row, and after a few milliseconds of it the page gets its turn. So the loading screen
- * stays alive, and pictures of play may go on meanwhile.
+ * stays alive, and pictures of play may go on meanwhile. `progress` counts things and programs that are done, out of all in the row.
  */
 export async function rehearse(renderer: WebGPURenderer, draw: () => void, progress: (done: number, all: number) => void = () => {}): Promise<void> {
   const jobs: Promise<void>[] = [], stage = renderer as any, { depth } = stage, row: unknown[] = []
@@ -32,11 +44,37 @@ export async function rehearse(renderer: WebGPURenderer, draw: () => void, progr
     }
   }
   try { draw() } finally { delete stage.render; delete stage._createObjectPipeline }
+  // For good. A rehearsal that a loss has ended may notice that only while the next one builds the same passes.
   for (const [material, node] of corners) material.vertexNode = node
-  const all = new Scene()
-  all.onBeforeRender = () => { stage._compilationPromises.push(...row) }
-  jobs.push(renderer.compileAsync(all, camera, null, ({ loaded, total }) => progress(loaded, total)))
-  try { await Promise.all(jobs) } finally { for (const material of corners.keys()) material.vertexNode = null }
+  const all = new Scene(), { backend } = stage, { createRenderPipeline: create } = backend, { compileComputeAsync: compute } = stage, room = traffic.get(backend)
+  const kinds = known.get(backend) ?? new Set<string>(), weights = row.map(thing => { const { size } = kinds; return kinds.add(kind(thing)).size > size ? PROGRAM : 1 })
+  const total = weights.reduce((a, b) => a + b, 0)
+  known.set(backend, kinds)
+  let done = 0, asked: Promise<unknown>[] = []
+  backend.createRenderPipeline = (object: any, promises: Promise<unknown>[] | null) => {
+    if (!promises) return create.call(backend, object, promises)
+    const own: Promise<unknown>[] = []
+    create.call(backend, object, own)
+    promises.push(...own)
+    asked.push(...own)
+  }
+  // three.js waits for nothing between two things of the row but a step of computing. So one that computes nothing follows each of them.
+  stage.compileComputeAsync = (step: unknown) => {
+    if (typeof step !== 'number') return compute.call(stage, step)
+    const count = () => progress(done += step, total)
+    if (asked.length) Promise.all(asked).then(count, () => {})
+    else count()
+    asked = []
+    return room?.room()
+  }
+  all.onBeforeRender = () => { stage._compilationPromises.push(...row.flatMap((thing, i) => [thing, { computeNodes: weights[i] }])) }
+  room?.watch()
+  jobs.push(renderer.compileAsync(all, camera))
+  try { await Promise.all(jobs) } finally {
+    backend.createRenderPipeline = create
+    delete stage.compileComputeAsync
+    room?.rest()
+  }
 }
 
 const broken = (backend: any, pipeline: any): boolean => {
@@ -64,8 +102,15 @@ export function stubborn(renderer: WebGPURenderer): void {
   }
 }
 
-/** How many programs are under way at the same time. The compiler takes them one after another, and should not run dry while the page writes the next. */
-const GROUP = 10
+/** So many programs, or so many characters of them, go off together. Firefox tells of a group only when all of it is done, and the progress should not stand still for a second. */
+const GROUP = 4, LONG = 100_000
+/** Firefox sends what the page asks for in pieces of this many bytes, and anything larger at once. */
+const PIECE = 100_000
+/** After 70 pieces without an answer Firefox holds the page until the card has caught up. One thing of a map can need twenty by itself. */
+const PIECES = 30
+/** What carries much to the card, and the place of its content. */
+const LARGE: Record<string, number> = { shaderSource: 1, bufferData: 1, bufferSubData: 2, texSubImage2D: 8, texSubImage3D: 10, compressedTexSubImage2D: 7, compressedTexSubImage3D: 9 }
+
 /**
  * Lets the browser build programs of WebGL while the page goes on. Firefox cannot say whether one is ready, and asking for it stops the page until all
  * that were sent before are done. So they go in groups. A fence behind each group tells when it is done, and only then the page asks for them.
@@ -73,7 +118,7 @@ const GROUP = 10
 export function patient(renderer: WebGPURenderer): void {
   const backend = renderer.backend as any, gl = backend.guarded as WebGL2RenderingContext | undefined
   if (!gl || backend.parallel) return
-  const { createRenderPipeline: create, _completeCompile: complete } = backend, waiting: { send(): void; take(): void }[] = []
+  const { createRenderPipeline: create, _completeCompile: complete } = backend, waiting: { size: number; send(): void; take(): void }[] = []
   const pause = (time: number) => new Promise(next => setTimeout(next, time))
   // Direct3D leaves a fence lying for more than a second when nothing before it is work for the card. Building programs and filling buffers is none, a copy is.
   // Without both buffers there is no copy, and the answers only take longer.
@@ -110,16 +155,46 @@ export function patient(renderer: WebGPURenderer): void {
   }
   // three.js sends with every look when it waits for numbers from the card.
   backend.utils._clientWaitAsync = async () => { if (!await done()) throw new Error('The graphics device was lost') }
+  // The pieces that were sent since a group went off, and the end of that group.
+  let pieces = 0, under: Promise<unknown> | undefined
+  const { gl: all } = backend, clean = () => { for (const name in LARGE) delete all[name] }
+  traffic.set(backend, {
+    watch() {
+      // The context of a lost device comes back with the counting of the renderer before.
+      clean()
+      for (const [name, at] of Object.entries(LARGE)) {
+        const own = all[name] as (...what: any[]) => void
+        all[name] = (...what: any[]) => {
+          const size = what[at]?.byteLength ?? what[at]?.length ?? 0
+          // What was collected so far goes off before anything large.
+          pieces += size > PIECE ? 2 : size / PIECE
+          own.apply(all, what)
+        }
+      }
+    },
+    room: () => pieces > PIECES ? under : undefined,
+    // After a loss the counting may be that of the next renderer.
+    rest() { if (!gl.isContextLost()) clean() },
+  })
+  const next = () => {
+    const group: typeof waiting = []
+    for (let size = 0; waiting.length && group.length < GROUP && size < LONG; size += group.at(-1)!.size) group.push(waiting.shift()!)
+    return group
+  }
   let busy = false
   const work = async () => {
     if (busy) return
     busy = true
     // Whatever is asked for in the same turn goes along, and three.js counts a program as used only after asking for it.
     await null
-    for (let group; (group = waiting.splice(0, GROUP)).length;) {
+    for (let group; (group = next()).length;) {
       for (const one of group) one.send()
+      const there = done()
+      under = there
       // Nobody waits for these any more.
-      if (!await done()) return
+      if (!await there) return
+      under = undefined
+      pieces = 0
       for (const one of group) one.take()
     }
     busy = false
@@ -132,6 +207,7 @@ export function patient(renderer: WebGPURenderer): void {
       // What was thrown away meanwhile needs no program any more.
       const step = (work: () => void) => { try { if (pipeline.usedTimes > 0) work() } catch (error) { refuse(error) } }
       waiting.push({
+        size: pipeline.vertexProgram.code.length + pipeline.fragmentProgram.code.length,
         send: () => step(() => {
           // three.js would ask right after sending.
           backend._completeCompile = () => {}

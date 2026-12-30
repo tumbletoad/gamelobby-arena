@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { SphereGeometry } from 'three/webgpu'
 import { createCard } from './card.ts'
 import { blink, counted, pause, soon, start, thing, THINGS } from './start.ts'
 
@@ -10,7 +11,7 @@ test('programs go off in groups, and the page never waits for one', async t => {
   assert.ok(card.sent > THINGS && card.done === card.sent)
   assert.equal(card.stops, 0, 'the page asked for a program before it was done')
   assert.equal(card.idle, 0, 'a fence without work before it')
-  assert.ok(card.most > 5 && card.most <= 10, `${card.most} at a time`)
+  assert.ok(card.most > 1 && card.most <= 4, `${card.most} at a time`)
   assert.deepEqual(told, [])
   assert.ok(steps.length > THINGS)
   counted(steps)
@@ -25,6 +26,46 @@ test('the page goes on while the card takes long for one program', async t => {
   assert.equal(card.stops, 0, 'the page stood still')
   stopAt(Infinity)
   assert.equal(await compiled, 'ready')
+})
+
+/** Three shapes for each program, with more than 200 kB of corners and as much to join them. */
+const large = () => [0, 1, 2].map(() => new SphereGeometry(1, 160, 120))
+
+test('the page goes on while large models go to the card beside the programs', async t => {
+  const { card, engine, compiled, stopAt } = await start(t, createCard(), 0, 'low', THINGS, large)
+  stopAt(5)
+  await pause(400)
+  stopAt(Infinity)
+  assert.equal(await compiled, 'ready')
+  assert.ok(engine.ready)
+  assert.equal(card.stops, 0, 'the page sent more than the browser takes without an answer')
+})
+
+test('the page also goes on after a loss, when the browser hands out the same context again', async t => {
+  const { card, engine, compiled, stopAt } = await start(t, createCard({ same: true }), 0, 'low', THINGS, large)
+  stopAt(5)
+  await pause(400)
+  await blink(card)
+  stopAt(card.sent + 5)
+  await pause(400)
+  stopAt(Infinity)
+  assert.equal(await compiled, 'ready')
+  assert.ok(engine.ready)
+  assert.equal(card.stops, 0, 'the page sent more than the browser takes without an answer')
+})
+
+test('the progress follows the compiler', async t => {
+  const { card, steps, compiled, stopAt } = await start(t)
+  stopAt(20)
+  await soon(() => card.done === 20)
+  await pause(200)
+  // The programs of `compile()` are a third of the way, and there are about fifty.
+  const half = steps.at(-1)!, all = steps.length
+  assert.ok(half > 0.08 && half < 0.24, `${half} after 20 programs`)
+  stopAt(Infinity)
+  assert.equal(await compiled, 'ready')
+  assert.ok(steps.length >= all + 6)
+  counted(steps)
 })
 
 test('nothing is ready before the last program is there', async t => {

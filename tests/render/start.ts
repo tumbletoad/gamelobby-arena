@@ -1,6 +1,7 @@
 // A start of the real engine on the card of `card.ts`, for the tests of it.
 import assert from 'node:assert/strict'
 import type { TestContext } from 'node:test'
+import type { BufferGeometry } from 'three/webgpu'
 import { createCard } from './card.ts'
 
 const nothing = () => {}
@@ -26,7 +27,7 @@ export async function blink(card: ReturnType<typeof createCard>) {
 /** On a busy computer a fixed time can be too short. */
 export const soon = async (there: () => boolean) => { for (let i = 0; i < 2000 && !there(); i++) await pause(1) }
 /** The real engine with a world of thirty things, each with a program of its own, on a card that does nothing by itself. */
-export async function start(t: TestContext, card = createCard(), early = 0, quality: 'low' | 'auto' = 'low', things = THINGS) {
+export async function start(t: TestContext, card = createCard(), early = 0, quality: 'low' | 'auto' = 'low', things = THINGS, shapes = (): BufferGeometry[] => [new BoxGeometry()]) {
   // three.js and the engine tell their troubles to the console.
   const told: string[] = []
   for (const kind of ['error', 'warn'] as const) t.mock.method(console, kind, (...what: unknown[]) => { if (kind === 'error') told.push(what.join(' ')) })
@@ -36,7 +37,7 @@ export async function start(t: TestContext, card = createCard(), early = 0, qual
     const material = new MeshBasicNodeMaterial()
     material.name = 'thing ' + i
     material.colorNode = vec3(float(MARK + i), 0, 0)
-    engine.still.add(new Mesh(new BoxGeometry(), material))
+    for (const shape of shapes()) engine.still.add(new Mesh(shape, material))
   } }
   let until = Infinity
   const work = setInterval(() => { if (card.done < Math.min(card.sent, until)) card.done++ }, 1)
