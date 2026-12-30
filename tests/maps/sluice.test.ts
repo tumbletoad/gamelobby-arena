@@ -137,13 +137,28 @@ function flood(world: World, slot: number) {
 }
 const pause = clock.look + clock.wait
 
-test('three pumps held flood the enemy in 80 seconds, with warnings on the way', () => {
+test('three pumps held flood the enemy in 80 seconds, two runners alone in 60, with warnings on the way', () => {
+  assert.ok(Math.abs(flood(begin({}, [0, 1, 0]), 0).seconds - 80) < 1.5)
   const world = begin(), { seconds, heard } = flood(world, 0)
-  assert.ok(Math.abs(seconds - 80) < 1.5, 'seconds: ' + seconds)
-  assert.deepEqual(heard, ['flood', 'surge', 'flood', 'flood', 'horn'])
+  assert.ok(Math.abs(seconds - 60) < 1.5, 'seconds: ' + seconds)
+  assert.deepEqual(heard.filter(name => name !== 'surge'), ['flood', 'flood', 'flood', 'horn'])
   assert.deepEqual(world.rules.teamPoints, [1, 0])
   assert.equal(world.outcome, null)
   assert.ok(Math.abs(waterOf(world, 'tide/chamber') - redLine) < 0.01)
+})
+
+test('the last fifth of the way to the red line takes twice as long, and nothing on the way back', () => {
+  const rate = (part: number, pump: number) => {
+    const world = begin(), { state } = world.rules
+    Object.assign(state, { balance: Math.round(part * full), since: world.tick, pump0: pump })
+    run(world, 1)
+    const from = waterOf(world, 'ember/chamber')
+    run(world, 120)
+    return Math.abs(waterOf(world, 'ember/chamber') - from)
+  }
+  const plain = rate(0, 1)
+  assert.ok(Math.abs(rate(-0.9, 1) / plain - 0.5) < 0.02)
+  assert.ok(Math.abs(rate(-0.9, 0) / plain - 1) < 0.02)
 })
 
 test('after a flood the gates open, everybody starts again and the water is equal', () => {

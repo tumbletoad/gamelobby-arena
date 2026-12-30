@@ -1,6 +1,6 @@
 import type { Sign, ViewFrame, ViewKit } from '../../src/map/view.ts'
 import type { GameEvent } from '../../src/sim/types.ts'
-import { high, redLine, water } from './plan.ts'
+import { high, redLine, stair, water } from './plan.ts'
 
 // Says how the lock stands: two tanks with the red line, and a pipe between them for every pump. The own side is
 // on the left, like the score above it. Each pipe carries the letter of the sign over its pump, and an arrow shows
@@ -42,6 +42,9 @@ export function createPanel({ panel, team, level }: Pick<ViewKit, 'panel' | 'tea
     const [x, y, z] = level.marks['pump/' + i].at
     return { x, y: y + (y >= high ? 4.4 : 2.5), z, color: closed, full: false, text }
   })
+  // The water that drowns a side also lifts its stair to the balcony. Whoever is losing gets shown the way.
+  const side = ['ember', 'tide'][own], raft = level.movers.findIndex(m => m.id === side + '/stair'), [stairX, , stairZ] = level.marks[side + '/stair'].at
+  const climb: Sign = { x: stairX - Math.sign(stairX) * 5.75, y: 0, z: stairZ, color: colors[own], full: true, text: 'Up', hidden: true }
   const key = (i: number) => `pump${i}`
   let fades: Animation | undefined
 
@@ -54,7 +57,7 @@ export function createPanel({ panel, team, level }: Pick<ViewKit, 'panel' | 'tea
 
   return {
     goal: 'Open pumps with {ram} and flood their chamber to the red line',
-    signs,
+    signs: [...signs, climb],
     prompt(target: number, { state }: ViewFrame) {
       const holder = state[key(target)]
       return holder === own ? null : holder === -1 ? 'Open the pump' : 'Close their pump'
@@ -66,6 +69,8 @@ export function createPanel({ panel, team, level }: Pick<ViewKit, 'panel' | 'tea
         wet[i].style.transform = `scaleY(${(drawn[i] = part).toFixed(3)})`
         tanks[i].classList.toggle('late', part >= 0.8)
       })
+      climb.y = machine.poses[raft].y + stair.deck + 1.6
+      climb.hidden = drawn[0] < 0.45
       for (let i = 0; i < 3; i++) {
         const holder = state[key(i)]
         if (holder === holders[i]) continue
@@ -80,7 +85,8 @@ export function createPanel({ panel, team, level }: Pick<ViewKit, 'panel' | 'tea
     event(e: GameEvent) {
       if (e.type !== 'map') return
       const ours = Math.sign(level.marks[['ember', 'tide'][own] + '/chamber'].at[0]) === Math.sign(e.x)
-      if (e.name === 'flood' && e.value >= 75) say(`${ours ? 'Our' : 'Their'} chamber is ${e.value >= 90 ? 'about to flood' : 'filling up'}`, ours ? colors[0] : '')
+      if (e.name === 'flood' && e.value < 75) { if (ours) say('Our chamber is filling. The stair now reaches the balcony', colors[0]) }
+      else if (e.name === 'flood') say(`${ours ? 'Our' : 'Their'} chamber is ${e.value >= 90 ? 'about to flood' : 'nearly full'}`, ours ? colors[0] : '')
       else if (e.name === 'horn') say(e.value === own ? 'Their chamber is flooded' : 'Our chamber is flooded', colors[e.value])
       else if (e.name === 'surge') say('All pumps run faster')
       else if (e.name === 'overtime') say('Overtime. The next pump decides')

@@ -13,7 +13,9 @@ import { deep, high, piston, raftAt, sea, stair, water, wheel } from './plan.ts'
 export const level = data as unknown as Level
 
 const PUMPS = 3
-const flows: Record<string, number> = { slow: 3, normal: 4, fast: 6 }
+const flows: Record<string, number> = { slow: 12, normal: 16, fast: 24 }
+/** Two runners alone meet less often. More water per pump gives every turn of a wheel more weight. */
+const duel = 1.5
 /** The pumps speed up during a flood, for both sides alike, so that a balanced one still finds its end. */
 export const gears = [{ from: 0, speed: 2 }, { from: 60, speed: 3 }, { from: 120, speed: 5 }, { from: 180, speed: 8 }, { from: 240, speed: 12 }]
 /** The gear at a step of a flood that began at step `begun`. */
@@ -24,7 +26,9 @@ export function gearAt(tick: number, begun: number): number {
 }
 /** All pumps at normal flow in first gear bring a chamber from equal to the red line in this many seconds. */
 const CLEAN = 90
-export const full = CLEAN * TICK * PUMPS * flows.normal * gears[0].speed
+/** From this part of the way on the water rises at half the speed, so whoever is losing has time for a last try. */
+const brink = 0.8
+export const full = CLEAN * TICK * PUMPS * flows.normal * gears[0].speed / (2 - brink)
 
 export const clock = {
   /** After a flood the gates open: a moment to see it, then everybody starts again and waits. The water runs back. */
@@ -51,7 +55,7 @@ const pools = level.water.map(w => w.id.endsWith('/sea') ? 2 : w.id.startsWith('
 const levelOf = (team: number, balance: number) => water.middle + (team === 0 ? -1 : 1) * water.swing * balance / full
 
 function rules({ settings, slots }: RulesOptions): Rules {
-  const flow = flows[String(settings.flow)] ?? flows.normal
+  const flow = (flows[String(settings.flow)] ?? flows.normal) * (slots > 2 ? 1 : duel)
   const limit = Math.round((Number(settings.minutes) || 15) * 60 * TICK)
   const goal = Math.max(1, Math.min(3, Math.round(Number(settings.floods) || 2)))
   // `balance` holds at step `since` and changes only with a pump, so a snapshot predicts the water exactly.
@@ -68,9 +72,11 @@ function rules({ settings, slots }: RulesOptions): Rules {
     const push = (open(0) - open(1)) * flow
     let sum = state.balance, now = state.since
     while (push && now < tick) {
-      const gear = gearAt(now, state.begun), next = gears[gear + 1]
-      const until = next ? Math.min(tick, state.begun + next.from * TICK) : tick
-      sum += push * gears[gear].speed * (until - now)
+      const gear = gearAt(now, state.begun), next = gears[gear + 1], left = full * brink - Math.sign(push) * sum
+      let rate = push * gears[gear].speed, until = next ? Math.min(tick, state.begun + next.from * TICK) : tick
+      if (left <= 0) rate /= 2
+      else until = Math.min(until, now + Math.ceil(left / Math.abs(rate)))
+      sum += rate * (until - now)
       now = until
     }
     return Math.max(-full, Math.min(full, sum))
