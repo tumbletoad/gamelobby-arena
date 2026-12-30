@@ -143,7 +143,7 @@ export class Light implements LightRig {
     this.shadow.draw(renderer, scene, still, 'still')
     this.shadow.draw(renderer, scene, still, 'moving')
     this.only(scene, this.sky.mesh, still)
-    this.reflections.draw(renderer, scene, 0)
+    this.reflections.draw(renderer, scene, 0, undefined, 1)
     this.show()
   }
   /** The sky, and how the sun looks at the place. */

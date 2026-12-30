@@ -13,6 +13,7 @@ import type { Curve } from './frame/output.ts'
 import { guess, Judge } from './guess.ts'
 import { Light } from './light/rig.ts'
 import { Materials, type Looks } from './material/index.ts'
+import { layers } from './material/lit.ts'
 import { steady } from './material/steady.ts'
 import { loadPlace, type Place } from './place.ts'
 import { qualityLevels, type Quality, type QualityLevel, type QualitySettings } from './quality.ts'
@@ -285,7 +286,7 @@ class Renderer implements Engine {
   /** Makes the shaders of the simple way, or of the full one, while the picture goes on with the other. */
   private async ahead(simple: boolean): Promise<void> {
     const { renderer, gone, lost } = this
-    const take = (simple: boolean) => { renderer.contextNode = shadersOf(simple); this.contacts.simple = simple }
+    const take = (simple: boolean) => { renderer.contextNode = shadersOf(simple); this.contacts.simple = this.light.reflections.simple = simple }
     let pipelines: Promise<void>
     try {
       take(simple)
@@ -303,9 +304,9 @@ class Renderer implements Engine {
     this.assets.anisotropy = this.settings.anisotropy
     this.assets.skip = this.settings.skip
     this.resized = true
-    const shadows = this.light.shadow.prepare(this.renderer, this.settings.shadows), reflections = this.light.reflections.prepare(this.settings.reflections)
+    const shadows = this.light.shadow.prepare(this.renderer, this.settings.shadows), reflections = this.light.reflections.prepare(this.settings.reflections, { layers, packed: this.stats.backend === 'webgl2' }, this.light.air)
     this.renderer.contextNode = shadersOf(this.settings.simple)
-    this.contacts.simple = this.settings.simple
+    this.contacts.simple = this.light.reflections.simple = this.settings.simple
     // Pickups and tools float or lie close to a wall. The soft spot below them is enough.
     this.light.shadow.least = this.settings.simple ? 1 : 0
     if (!this.ready) return

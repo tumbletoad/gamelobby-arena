@@ -44,13 +44,21 @@ export function pack(direct: Vec4, ambient: Vec4, travel: Vec4): N {
 /** Where nothing is drawn: black, looking at the eye, at rest. */
 export const EMPTY = [0, 0, 512 | 512 << 10, MIDDLE | MIDDLE << 14] as const
 
+/** A target for `pack`. */
+export function wholeTarget(depthTexture: DepthTexture): RenderTarget {
+  const target = new RenderTarget(1, 1, { format: RGBAIntegerFormat, type: UnsignedIntType, depthTexture, minFilter: NearestFilter, magFilter: NearestFilter, generateMipmaps: false })
+  target.texture.name = 'whole'
+  return target
+}
+/** Direct and ambient light of a packed pixel together. */
+export const openLight = (pixel: N): Vec3 => { const p = pixel.toConst(); return open9(p.x).add(open9(p.y)) as unknown as Vec3 }
+
 export class Packed {
   readonly target: RenderTarget
   private readonly pass: Pass
 
   constructor(depth: DepthTexture) {
-    this.target = new RenderTarget(1, 1, { format: RGBAIntegerFormat, type: UnsignedIntType, depthTexture: depth, minFilter: NearestFilter, magFilter: NearestFilter, generateMipmaps: false })
-    this.target.texture.name = 'whole'
+    this.target = wholeTarget(depth)
     this.pass = new Pass('Unpack', this.open(this.target.texture))
     ;(this.pass.material as NodeMaterial).blending = NoBlending
   }

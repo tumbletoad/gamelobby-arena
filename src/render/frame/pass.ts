@@ -10,8 +10,8 @@ export class Pass {
     this.material.fragmentNode = picture as any
     this.material.depthTest = this.material.depthWrite = false
   }
-  draw(renderer: WebGPURenderer, target: RenderTarget | null): void {
-    renderer.setRenderTarget(target)
+  draw(renderer: WebGPURenderer, target: RenderTarget | null, side = 0): void {
+    renderer.setRenderTarget(target, side)
     this.quad.render(renderer as any)
   }
   dispose(): void { this.material.dispose() }

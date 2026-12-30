@@ -2,11 +2,13 @@
 // Every place is one tile in a single texture, so a material needs one texture unit for all of them and blends per pixel.
 // A tile holds six sharpness levels one below the other, each half as large as the one before. Each level is an octahedral map with a border of one texel.
 import {
-  CubeCamera, CubeRenderTarget, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, NodeMaterial, QuadMesh, RenderTarget, Vector4,
+  CubeTexture, HalfFloatType, LinearFilter, NodeMaterial, QuadMesh, RenderTarget, Vector4,
   type Node, type Scene, type WebGPURenderer
 } from 'three/webgpu'
 import { cubeTexture, float, Fn, If, int, Loop, mix, screenCoordinate, texture, uniform, uniformArray, vec2, vec3, vec4, renderGroup } from 'three/tsl'
 import { either, fromOctahedral, luminance, octahedral, shared, type Scalar, type Vec2, type Vec3, type Vec4 } from '../tsl.ts'
+import type { Air } from './air.ts'
+import { Capture, type Solid } from './capture.ts'
 
 /** A place where reflections are taken. The box is the room around it. Smaller boxes win over larger ones. */
 export interface ReflectionSpot {
@@ -34,9 +36,10 @@ export class Reflections {
   private readonly atlasSize = uniform(new Vector4(1, 1, 0, 0)).setGroup(renderGroup)
 
   // For filling the atlas.
-  private cube = new CubeRenderTarget(16, { type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter })
-  private camera = new CubeCamera(0.05, 1000, this.cube)
-  private readonly source = cubeTexture(this.cube.texture)
+  private capture: Capture | null = null
+  private readonly source = cubeTexture(new CubeTexture())
+  /** The simple way draws everything into one target in the main picture too. */
+  simple = false
   private readonly corner = uniform(new Vector4())
   private readonly roughness = uniform(0)
   private readonly filter = new QuadMesh(new NodeMaterial())
@@ -54,16 +57,15 @@ export class Reflections {
   }
 
   /** Tells whether all places have to be taken again. */
-  prepare(size: number): boolean {
+  prepare(size: number, solid: Solid, air: Air): boolean {
     if (this.size.value === size && this.atlas.width > 1) return false
     this.size.value = size
     const width = size * COLUMNS, height = size * 2 * Math.ceil((REFLECTION_SPOTS + 1) / COLUMNS)
     this.atlas.setSize(width, height)
     this.atlasSize.value.set(1 / width, 1 / height, 0, 0)
-    this.cube.dispose()
-    this.cube = new CubeRenderTarget(size, { type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter })
-    this.camera = new CubeCamera(0.05, 1000, this.cube)
-    this.source.value = this.cube.texture
+    this.capture?.dispose()
+    this.capture = new Capture(size, solid, air)
+    this.source.value = this.capture.cube.texture
     return true
   }
 
@@ -77,11 +79,8 @@ export class Reflections {
     rows[index * 3 + 2]!.set(...(spot?.max ?? [0, 0, 0]), Math.floor(index / COLUMNS) * 2)
     return pixel.slice(0, 12)
   }
-  draw(renderer: WebGPURenderer, scene: Scene, index: number, spot?: ReflectionSpot): void {
-    if (spot) this.camera.position.set(...spot.at)
-    else this.camera.position.set(0, 0, 0)
-    this.camera.updateMatrixWorld()
-    this.camera.update(renderer as any, scene)
+  draw(renderer: WebGPURenderer, scene: Scene, index: number, spot?: ReflectionSpot, sides?: number): void {
+    this.capture!.take(renderer, scene, spot?.at ?? [0, 0, 0], this.simple, sides)
     const size = this.size.value, left = (index % COLUMNS) * size, top = Math.floor(index / COLUMNS) * size * 2
     renderer.setRenderTarget(this.atlas)
     const autoClear = renderer.autoClear
@@ -261,7 +260,7 @@ export class Reflections {
   }
 
   dispose(): void {
-    for (const target of [this.atlas, this.cube, this.meanTarget]) target.dispose()
+    for (const target of [this.atlas, this.capture, this.meanTarget]) target?.dispose()
     for (const quad of [this.filter, this.mean]) (quad.material as NodeMaterial).dispose()
   }
 }
