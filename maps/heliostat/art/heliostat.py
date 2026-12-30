@@ -168,5 +168,5 @@ if '--bake' in args:
     began = time.time()
     # The engine draws the edges of the sun itself. What is left for the map is soft.
     light.bake(out, BAKED, preview='--final' not in args, samples=int(value('--final', 0)) or None, density=10 if '--final' in args else 14, spacing=2.0,
-               bounds=((-36, -34, -3), (32, 32, 13)), cell=600.0, scratch=SCRATCH)
+               bounds=((-36, -34, -3), (32, 32, 13)), cell=600.0, scratch=SCRATCH, map_id='heliostat', clefts=('rock_cut',))
     print(f'[heliostat] baked in {time.time() - began:.0f} s')

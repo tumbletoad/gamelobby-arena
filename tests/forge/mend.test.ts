@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { DataUtils } from 'three'
+import { lines } from '../../tools/forge/dark.ts'
+import { describe, judge, mended, repair } from '../../tools/forge/mend.ts'
+import { Light, face, search, type Scene, type Vec } from '../../tools/forge/sight.ts'
+
+// Upright faces that look along z, each with a patch of 16 x 16 texels of its own and one brightness.
+const PATCH = 16, SIZE = 128, LIT = 0.5
+function build(faces: { from: Vec; wide: number; high: number; light: number; mat?: string; back?: true }[]): Scene {
+  const px = new Uint16Array(SIZE * SIZE * 4), walls = faces.flatMap(({ from: [x, y, z], wide, high, light, mat = 'iron_green', back }, i) => {
+    const left = i % (SIZE / PATCH) * PATCH, top = Math.floor(i / (SIZE / PATCH)) * PATCH, a = [left + 1.5, top + 1.5].map(v => v / SIZE), b = [left + PATCH - 1.5, top + PATCH - 1.5].map(v => v / SIZE)
+    for (let v = 0; v < PATCH; v++) for (let u = 0; u < PATCH; u++) for (let c = 0; c < 4; c++) px[((top + v) * SIZE + left + u) * 4 + c] = DataUtils.toHalfFloat(c < 3 ? light : 1)
+    const q: Vec[] = [[x, y, z], [x + wide, y, z], [x + wide, y + high, z], [x, y + high, z]], uv = [[a[0], a[1]], [b[0], a[1]], [b[0], b[1]], [a[0], b[1]]]
+    return [[0, 1, 2], [0, 2, 3]].map(k => { const t = back ? [k[0], k[2], k[1]] : k; return face(t.map(j => q[j]), t.map(j => uv[j]), mat) })
+  })
+  return { walls, corners: walls.flatMap(w => w.q.flat()), low: [-20, -5, -20], high: [20, 10, 20], light: new Light([{ file: 'light_0.ktx2', width: SIZE, height: SIZE, start: 0 }], px), eyes: new Float32Array(0) }
+}
+/** The brightness of the patch of a face after the repair, with everything in the open and in sight, unless `hidden` names the face. */
+function run(scene: Scene, clefts?: string[], hidden = -1) {
+  const places = search(scene, clefts), seen = places.wall.map(w => w >> 1 === hidden ? 0 : 1), open = seen.map(() => 1), changes = repair(scene, places, seen, open), light = new Light(scene.light.pages, mended(scene, changes))
+  return { places, seen, changes, light: (i: number) => { const { page, uv } = scene.walls[i * 2]; return light.value(light.at(page, (uv[0][0] + uv[2][0]) / 2, (uv[0][1] + uv[2][1]) / 2)) } }
+}
+const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 0.002, `${a} is not ${b}`)
+const wall = { from: [0, 0.02, 0] as Vec, wide: 6, high: 3, light: LIT }
+
+test('A black line at the foot of a wall takes the light of the wall', () => {
+  const scene = build([wall, { from: [0, 0, 0.003], wide: 6, high: 0.013, light: 0 }]), { changes, light } = run(scene)
+  near(light(1), LIT); near(light(0), LIT)
+  assert.ok(changes.length > 0 && changes.every(c => !c.twin && c.after > c.before))
+  assert.match(describe(changes)[0], /black +iron_green/)
+})
+
+test('Of two faces in one plane the darker one takes the light of the brighter one', () => {
+  const { changes, light } = run(build([wall, { from: [8, 0, 0], wide: 3.4, high: 0.4, light: 0.1 }, { from: [9, 0, 0.0005], wide: 1.2, high: 0.4, light: 0.3 }]))
+  near(light(1), 0.3); near(light(2), 0.3)
+  assert.ok(changes.length > 0 && changes.every(c => c.twin))
+})
+
+test('The repair says where the brighter of two faces does not fit what lies around', () => {
+  const { changes } = run(build([wall, { from: [8, 0, 0], wide: 4, high: 3, light: 0.1 }, { from: [9.5, 1, 0], wide: 0.5, high: 0.5, light: 0.5 }]))
+  assert.ok(changes.some(c => Math.abs(c.odd - 0.1) < 0.002))
+  assert.match(describe(changes).join('\n'), /around it 0\.1/)
+})
+
+test('What is dark on purpose, out of sight, turned away or far from light stays as it is', () => {
+  const foot = { from: [0, 0, 0.003] as Vec, wide: 6, high: 0.013, light: 0 }
+  near(run(build([wall, { ...foot, mat: 'rock_cut' }]), ['rock_cut']).light(1), 0)
+  near(run(build([wall, foot]), [], 1).light(1), 0)
+  near(run(build([wall, { ...foot, back: true }])).light(1), 0)
+  near(run(build([wall, { ...foot, from: [0, -1, 0] }])).light(1), 0)
+  near(run(build([wall, { ...foot, light: 0.1 }])).light(1), 0.1)
+})
+
+test('A thin dark line is listed by its length, and gone after the repair', () => {
+  const scene = build([wall, { from: [0, 0, 0.003], wide: 6, high: 0.013, light: 0 }]), { places, seen, changes } = run(scene), all = places.wall.map((_, i) => i), [line, ...more] = lines(places, all, seen, () => 'iron_green')
+  assert.equal(more.length, 0)
+  assert.ok(line.long > 5 && line.long <= 6, `${line.long} m`)
+  near(line.wide, 0.013 * 6 / line.long)
+  assert.ok(line.beside && !line.twin)
+  assert.equal(search({ ...scene, light: new Light(scene.light.pages, mended(scene, changes)) }).wall.length, 0)
+})
+
+test('More than two texels in a hundred are no repair', () => {
+  assert.ok(judge(200, 10_000).fine)
+  assert.ok(!judge(201, 10_000).fine)
+})

@@ -87,4 +87,4 @@ if '--bake' in args or '--moving' in args:
 
 if '--bake' in args:
     light.bake(out, BAKED, preview='--final' not in args, samples=int(value('--final', 0)) or None, density=12, spacing=2.0, bounds=((-47, -30, -4), (47, 30, 13)), cell=600.0,
-               scratch=os.path.join(ROOT, '.audit', 'sluice', 'light'))
+               scratch=os.path.join(ROOT, '.audit', 'sluice', 'light'), map_id='sluice')

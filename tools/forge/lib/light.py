@@ -18,6 +18,7 @@ Empties made by `spot` become reflection spots."""
 import json
 import math
 import os
+import subprocess
 import tempfile
 import time
 import bpy
@@ -29,6 +30,7 @@ from . import export, heaven, image, scene, surface
 F = np.float32
 CELL = 4          # texels, the size of a compressed block. Charts never share one.
 WIDTH = 4096      # of a light map, at most
+MEND = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'mend.ts')
 
 
 def engine(v):
@@ -367,7 +369,7 @@ def _fill(values, good):
 
 
 def bake(out, environment, preview=False, density=16, samples=None, bounces=8, spacing=1.5, bounds=None, sun_mask=False,
-         cubes=0, cell=24.0, scratch=None):
+         cubes=0, cell=24.0, scratch=None, map_id=None, clefts=()):
     """Bakes the open scene. See the top of the file.
 
     density   texels per metre. 16 shows the soft shade of a railing, 8 is enough for a hillside.
@@ -376,6 +378,8 @@ def bake(out, environment, preview=False, density=16, samples=None, bounces=8, s
     cubes     pixels of baked reflection cubes per spot. The engine draws its own, so 0 is right for the game.
     cell      metres. The world is cut into pieces of this size, so that what is out of sight is not drawn.
     scratch   a folder that keeps the light maps as EXR. Otherwise they are thrown away after packing.
+    map_id    the map in maps/ that this is. With it mend.ts repairs small dark faults that a runner can see. It needs the walkable places of the map.
+    clefts    materials that are dark on purpose, like cut rock. The repair leaves them alone.
     Returns the content of light.json."""
     began = time.time()
     marks = []
@@ -654,19 +658,26 @@ def bake(out, environment, preview=False, density=16, samples=None, bounces=8, s
         spots=[dict(at=[round(v, 3) for v in engine(o.location)],
                     min=[round(v, 3) for v in (o['spot'][0], o['spot'][2], -o['spot'][4])],
                     max=[round(v, 3) for v in (o['spot'][3], o['spot'][5], -o['spot'][1])]) for o in spots],
-        environment={k: environment[k] for k in ('sun', 'sky') if k in environment}, texels=density, preview=preview)
+        environment={k: environment[k] for k in ('sun', 'sky') if k in environment}, texels=density, preview=preview, **({'clefts': list(clefts)} if clefts else {}))
     with open(os.path.join(out, 'light.json'), 'w', encoding='utf8', newline='\n') as f:
         json.dump(info, f, indent=1)
         f.write('\n')
+    faults = []
+    if map_id:
+        faults += _mend(map_id, out, scratch)
+        lap('repaired')
+    else:
+        print('[light] No map is named, so dark faults in sight are not repaired', flush=True)
     for f in sorted(os.listdir(out)):
         budget[f] = os.path.getsize(os.path.join(out, f))
         print(f'[light] {budget[f] / 1e6:8.3f} MB  {f}')
     lap('done')
     if lost:
-        text = f'{len(lost)} places lost their light on the way into the map, for example at ' + ', '.join(f'({x:.1f}, {y:.1f}, {z:.1f})' for x, y, z in lost[:8]) + ' in game axes'
+        faults.append(f'{len(lost)} places lost their light on the way into the map, for example at ' + ', '.join(f'({x:.1f}, {y:.1f}, {z:.1f})' for x, y, z in lost[:8]) + ' in game axes')
+    if faults:
         if not preview:
-            raise RuntimeError(text + '. All files are written, but do not ship them.')
-        print('[light] WARNING: ' + text, flush=True)
+            raise RuntimeError('. '.join(faults) + '. All files are written, but do not ship them.')
+        print('[light] WARNING: ' + '. '.join(faults), flush=True)
     return info
 
 
@@ -739,6 +750,15 @@ def _lost(color, raw, good, free, part, page):
             at = np.clip(share[best], 0, 1) @ corners[hit[best]]
             places[x, y] = (float(at[0]), float(at[2]), float(-at[1]))
     return list(places.values())
+
+
+def _mend(map_id, out, scratch):
+    """Lets mend.ts give small dark faults in sight the light beside them. It reads the finished folder and the light from before it was packed, and packs
+    it again. Returns what is wrong when there is too much to repair. The light then stays as it was baked, so that one can see the fault."""
+    done = subprocess.run(['node', MEND, map_id, os.path.abspath(out), '--raw', os.path.abspath(scratch), '--out', os.path.abspath(out)], capture_output=True, text=True,
+                          encoding='utf8', creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    print(done.stdout.strip(), flush=True)
+    return [done.stderr.strip()] if done.returncode else []
 
 
 def _guides(part, page):

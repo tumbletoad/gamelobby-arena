@@ -88,5 +88,5 @@ if '--bake' in args or '--moving' in args:
 if '--bake' in args:
     began = time.time()
     light.bake(out, BAKED, preview='--final' not in args, samples=int(value('--final', 0)) or None, density=12, spacing=2.0,
-               bounds=((-35, -14, -6), (35, 14, 14)), cell=600.0, scratch=os.path.join(ROOT, '.audit', 'counterweight', 'light'))
+               bounds=((-35, -14, -6), (35, 14, 14)), cell=600.0, scratch=os.path.join(ROOT, '.audit', 'counterweight', 'light'), map_id='counterweight')
     print(f'[counterweight] baked in {time.time() - began:.0f} s')
