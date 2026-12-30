@@ -116,7 +116,7 @@ export const tools: readonly ToolFeel[] = [
     fire: { back: 0.0020, climb: 0.16 * deg, roll: 0.30 * deg, heave: 0.0014, even: true },
     alt: { back: 0, climb: 0, roll: 0, heave: 0 },
     raise: [{ at: 0.18, roll: -0.6 * deg, climb: 0.3 * deg }],
-    left: { shift: [0, 0.011, -0.01], turn: [-0.45, -0.36, -0.55], elbow: [0.07, -1, 0.15], shoulder: [0.08, -0.25, 0.17] },
+    left: { shift: [0, 0.003, -0.01], turn: [-0.45, -0.36, -0.55], elbow: [0.07, -1, 0.15], shoulder: [0.08, -0.25, 0.17] },
   },
   {
     weight: 1.5,

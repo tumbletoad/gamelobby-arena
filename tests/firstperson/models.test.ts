@@ -32,9 +32,9 @@ function points(root: Node): Vector3[] {
   return list
 }
 
-test('All art of the tools stays below 24 MB', () => {
+test('All art of the tools stays below 17 MB', () => {
   const bytes = readdirSync(folder).reduce((sum, file) => sum + statSync(new URL(file, folder)).size, 0)
-  assert.ok(bytes < 24e6, `${bytes / 1e6} MB`)
+  assert.ok(bytes < 17e6, `${bytes / 1e6} MB`)
 })
 
 /** Volume of each closed piece of a model, in cubic millimetres. A piece that is inside out has a negative one. Open sheets are left out. */

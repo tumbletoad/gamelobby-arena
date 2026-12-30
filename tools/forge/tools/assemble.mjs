@@ -7,16 +7,20 @@ import { ALL_EXTENSIONS, EXTMeshoptCompression, KHRMaterialsEmissiveStrength, KH
 import { NodeIO } from '@gltf-transform/core'
 import { dedup, prune, quantize, reorder, simplifyPrimitive, unpartition, weld } from '@gltf-transform/functions'
 import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer'
+import sharp from 'sharp'
 import { texture } from '../pack.mjs'
 import { clips } from './clips.mjs'
 
 const NAMES = ['riveter', 'breaker', 'arc', 'piledriver', 'plumbline', 'pickups']
 /** Triangles of the two world models. */
 const LODS = [6000, 1500]
-/** How each map is stored. Normals get the space, the rest is smooth enough for less. */
+/**
+ * How each map is stored. ETC1S has one colour and four steps of brightness for a block of pixels, which ruins a normal map. With its two directions apart,
+ * one as brightness and one as opacity, it comes closer to the source than UASTC with rate-distortion does, in less than half the space.
+ */
 const MAPS = {
   base: { kind: 'color', etc1s: true, quality: 255 },
-  normal: { kind: 'normal', lambda: 2.2 },
+  normal: { kind: 'normal', etc1s: true, quality: 255, apart: true },
   orm: { kind: 'orm', size: 1024, lambda: 2.5 },
   glow: { kind: 'color', size: 512, etc1s: true, quality: 160 },
 }
@@ -44,6 +48,20 @@ await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready, MeshoptSimplifier
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder })
 await mkdir(to, { recursive: true })
 const grips = existsSync(join(to, 'grips.json')) ? JSON.parse(await readFile(join(to, 'grips.json'), 'utf8')) : { tools: {} }
+
+/** A normal map with x in the colour and y in the opacity. Whoever reads it finds z, because a normal has length one. */
+async function apart(file, size) {
+  const { data, info } = await sharp(file).removeAlpha().toColourspace('rgb16').raw({ depth: 'ushort' }).toBuffer({ resolveWithObject: true })
+  const from = new Uint16Array(data.buffer, data.byteOffset, data.byteLength / 2), k = info.width / (size ?? info.width), width = info.width / k, height = info.height / k, out = new Uint16Array(width * height * 4)
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const sum = [0, 0, 0]
+    for (let v = 0; v < k; v++) for (let u = 0; u < k; u++) for (let c = 0; c < 3; c++) sum[c] += from[((y * k + v) * info.width + x * k + u) * 3 + c] / 32767.5 - 1
+    const long = Math.hypot(...sum) || 1, [right, up] = sum.map(n => Math.round((n / long + 1) * 32767.5)), at = (y * width + x) * 4
+    out[at] = out[at + 1] = out[at + 2] = right
+    out[at + 3] = up
+  }
+  return sharp(out, { raw: { width, height, channels: 4 } }).toColourspace('rgb16').png({ compressionLevel: 1 }).toBuffer()
+}
 
 const flip = ([x, y, z]) => [x, z, -y]
 const quaternion = ([axis, degrees]) => {
@@ -153,14 +171,14 @@ for (const name of only.length ? only : NAMES) {
   // Materials.
   doc.createExtension(KHRTextureBasisu).setRequired(true)
   const maps = {}
-  await Promise.all(Object.entries(MAPS).map(async ([map, { kind, ...rest }]) => {
+  await Promise.all(Object.entries(MAPS).map(async ([map, { kind, apart: split, ...rest }]) => {
     // Things on the floor are never as close as the tool in the hands.
     const options = name === 'pickups' ? { ...rest, size: (rest.size ?? 2048) / 2 } : rest
     const file = `${source}_${map}.png`
     if (!existsSync(file)) return
     // Each step of the pipeline is slow, so finished textures are kept beside their source.
     const kept = `${source}_${map}.ktx2`
-    if (!existsSync(kept) || (await stat(kept)).mtimeMs < (await stat(file)).mtimeMs) await writeFile(kept, await texture(file, { kind, ...options, normal: map === 'orm' ? `${source}_normal.png` : null }))
+    if (!existsSync(kept) || (await stat(kept)).mtimeMs < (await stat(file)).mtimeMs) await writeFile(kept, await texture(split ? await apart(file, options.size) : file, { kind, ...options, normal: map === 'orm' ? `${source}_normal.png` : null }))
     maps[map] = doc.createTexture(`${name}_${map}`).setImage(new Uint8Array(await readFile(kept))).setMimeType('image/ktx2')
   }))
   for (const m of root.listMaterials()) {

@@ -74,10 +74,10 @@ try {
 if (!failed && !values.try) await sheet(join(work, 'sheet.jpg'), Object.values(recipes).map(({ out }) => join(root, out)).filter(existsSync))
 process.exit(failed ? 1 : 0)
 
-/** The lobby shows the middle of a picture in boxes between a square and 2.4:1 and cuts off the rest. The smallest box of a map is 64x44. */
+/** The lobby shows the middle of a picture in boxes between 283x320 and 300x119, which is twice as large here, and cuts off the rest. The smallest box of a map is 64x44. */
 async function sheet(out, pictures) {
   const { default: sharp } = await import('sharp')
-  const cuts = [[691, 288], [283, 280], [339, 208], [144, 88], [64, 44]], gap = 24, half = cuts.reduce((sum, [w]) => sum + w + gap, gap), row = cuts[0][1] + gap, parts = []
+  const cuts = [[600, 238], [283, 320], [339, 208], [144, 88], [64, 44]], gap = 24, tall = Math.max(...cuts.map(([, h]) => h)), half = cuts.reduce((sum, [w]) => sum + w + gap, gap), row = tall + gap, parts = []
   for (const [i, picture] of pictures.entries()) for (const side of [0, 1]) {
     let left = side * half + gap
     for (const [w, h] of cuts) {
@@ -86,7 +86,7 @@ async function sheet(out, pictures) {
     }
     const name = relative(root, resolve(picture)).split(sep).slice(-2).join(' ').replace(/\.\w+$/, '')
     const label = `<svg width="260" height="30"><text y="22" font-family="sans-serif" font-size="20" fill="${side ? '#f4f5f6' : '#16181b'}">${name}</text></svg>`
-    parts.push({ input: Buffer.from(label), left: left - gap - cuts[4][0] - gap - cuts[3][0], top: i * row + gap + cuts[0][1] - 30 })
+    parts.push({ input: Buffer.from(label), left: left - gap - cuts[4][0] - gap - cuts[3][0], top: i * row + gap + tall - 30 })
   }
   const card = color => ({ width: half, height: pictures.length * row + gap, channels: 3, background: color })
   await sharp({ create: { ...card('#f4f5f6'), width: 2 * half } })

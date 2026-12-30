@@ -1,7 +1,7 @@
 // What the first-person tools, the tools of the others and the things in the arena have in common.
-import { Color, Mesh, type Material, type Object3D } from 'three/webgpu'
+import { Color, Mesh, NormalGAPacking, type Material, type Object3D } from 'three/webgpu'
 import {
-  cameraPosition, cameraViewMatrix, diffuseColor, dot, float, Fn, If, int, Loop, materialAO, materialEmissive, normalView, normalize, normalWorld, positionViewDirection, positionWorld, roughness, specularColor, vec3, vec4,
+  cameraPosition, cameraViewMatrix, diffuseColor, dot, float, Fn, If, int, Loop, materialAO, materialEmissive, normalMap, normalView, normalize, normalWorld, positionViewDirection, positionWorld, roughness, specularColor, texture, vec2, vec3, vec4,
 } from 'three/tsl'
 import type { Engine, LitMaterial } from '../../render/engine.ts'
 import { luminance } from '../../render/tsl.ts'
@@ -34,6 +34,13 @@ const spark = new Set(['hot', 'arc', 'filament', 'fuse', 'level'])
 /** The body of a tool carries the name of the tool, and one of them is called arc as well. Only the body has textures. */
 const shines = (material: LitMaterial) => !material.map && spark.has(material.name)
 
+/** The normal maps of the tools hold how far a face leans to the right in the colour and how far up in the opacity, see tools/forge/tools/assemble.mjs. */
+function twoWays({ normalMap: map, normalScale }: LitMaterial) {
+  const node = normalMap(texture(map!), vec2(normalScale.x, normalScale.y)) as any
+  node.unpackNormalMode = NormalGAPacking
+  return node
+}
+
 /** Gives a model the materials of the engine and returns the ones that shine. */
 export function dress(engine: Engine, root: Object3D): Lamp[] {
   const glasses = new Map<string, Material>(), lamps = new Map<LitMaterial, Lamp>()
@@ -49,6 +56,7 @@ export function dress(engine: Engine, root: Object3D): Lamp[] {
   root.traverse(node => {
     if (!(node instanceof Mesh) || clear[node.material.name]) return
     const material = node.material as LitMaterial
+    if (material.normalMap && !material.normalNode) material.normalNode = twoWays(material)
     if (material.emissiveMap || shines(material)) lamps.set(material, { material, strength: material.emissiveIntensity, spill: !!material.emissiveMap })
   })
   return [...lamps.values()]

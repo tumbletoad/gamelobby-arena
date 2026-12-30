@@ -26,13 +26,15 @@ node tools/heavy.mjs --light 8 -- node tools/forge/tools/assemble.mjs .audit/too
 node tools/forge/tools/show.mjs shots.json .audit/tools/engine
 ```
 
-`make.py riveter <folder> 1` leaves out the bake and gives a plain grey model in half a minute, to try a shape in the game. `show.mjs --scene place` and `--scene yard` draw the tools in a baked place, whose folder comes from `STAGE_ASSETS`. A shot can also show things on the floor (`things`), others with a tool in their hands (`runners`) or one tool alone (`portrait`). `portraits.json` holds the pictures of all five tools:
+`make.py riveter <folder> 1` leaves out the bake and gives a plain grey model in half a minute, to try a shape in the game. `show.mjs --scene place` and `--scene yard` draw the tools in a baked place. `STAGE_ASSETS` names the folder above it, see [the forge](../README.md). A shot can also show things on the floor (`things`), others with a tool in their hands (`runners`) or one tool alone (`portrait`). `portraits.json` holds the pictures of all five tools:
 
 ```sh
-node tools/forge/tools/show.mjs tools/forge/tools/portraits.json .audit/tools/beauty --size 1920x1080 --scene yard
+STAGE_ASSETS=.audit/forge/stage node tools/forge/tools/show.mjs tools/forge/tools/portraits.json .audit/tools/beauty --size 1920x1080 --scene yard
 ```
 
 After a change in `clips.mjs` or in a hold only the second step is needed, as long as the shape stays the same.
+
+The normal maps are the largest part of each file. They keep x in the three colours and y in alpha, so the small ETC1S format holds both directions apart and one map takes 1.1 MB, not 2.5. `twoWays` in `src/client/firstperson/models.ts` reads them and finds z again. Files and code belong together: a map that is stored the usual way looks wrong there.
 
 ## Movement
 
