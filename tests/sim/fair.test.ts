@@ -105,6 +105,25 @@ test('a steep tether lifts from the ground at once', () => {
   assert.ok(top > 2.5, 'height ' + top)
 })
 
+test('the Arc takes a second fire that began during its draw and is still held, once', () => {
+  const pull = (from: number, to: number) => {
+    const [world, a] = duel(30, Tool.riveter)
+    a.owned |= 1 << Tool.arc; a.ammo[Tool.arc] = tools.arc.ammo
+    Object.assign(a, { x: 18, z: 0 })
+    let on = 0
+    const at: number[] = []
+    for (let i = 0; i < 90; i++) {
+      world.step([press({ tool: Tool.arc, buttons: i >= from && i < to ? Button.alt : 0, yaw: degrees(-90), pitch: pitchDegrees(65) })])
+      for (const e of world.events) if (e.type === 'tether' && e.slot === 0 && e.on) { on++; at.push(i) }
+    }
+    return { on, first: at[0] }
+  }
+  // A first press on the Riveter would fire its second shot, so it begins with the draw.
+  for (const from of [1, 2, 15, 29]) assert.deepEqual(pull(from, 90), { on: 1, first: tools.swap }, `pressed at step ${from}`)
+  for (const from of [30, 31, 45]) assert.deepEqual(pull(from, 90), { on: 1, first: from }, `pressed at step ${from}`)
+  assert.equal(pull(5, 20).on, 0, 'let go before the draw ends')
+})
+
 test('nobody lands under water', () => {
   const world = start()
   put(world, 0, 35, 0, -25)

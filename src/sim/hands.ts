@@ -35,6 +35,8 @@ export const has = (r: Runner, tool: number) => (r.owned & (1 << tool)) !== 0 &&
 export function useHands(r: Runner, cmd: Command, before: number, out: Outside): void {
   const buttons = cmd.buttons & ~r.blocked
   const pressed = buttons & ~before
+  // The Arc waits only for its draw. Whoever pressed second fire too early and still holds it gets the tether as soon as it is ready.
+  const drawn = r.tool === Tool.arc && r.toolWait === 1
   if (r.ramWait > 0) r.ramWait--
   if (r.toolWait > 0) r.toolWait--
   if (r.toolAltWait > 0) r.toolAltWait--
@@ -59,7 +61,7 @@ export function useHands(r: Runner, cmd: Command, before: number, out: Outside):
     out.emit(r, { type: 'swap', tool: r.tool })
     return
   }
-  if (buttons & Button.alt) second(r, cmd, (pressed & Button.alt) !== 0, ex, ey, ez, out)
+  if (buttons & Button.alt) second(r, cmd, drawn || (pressed & Button.alt) !== 0, ex, ey, ez, out)
   if (fire && !r.tether && r.ready[r.tool] === 0 && has(r, r.tool)) first(r, cmd, ex, ey, ez, out)
 }
 
