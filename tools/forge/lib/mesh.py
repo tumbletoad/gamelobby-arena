@@ -126,12 +126,13 @@ class Part:
         ou, ov = self._origin(mat)
         slot, edge_slot = self._slot(mat), self._slot(edge) if edge and c else None
         verts = {}
+        gone = lambda s, axis: ('+' if s > 0 else '-') + 'xyz'[axis] in skip
 
         def vert(sx, sy, sz, axis):
-            """A corner of the big face that looks along axis."""
+            """A corner of the big face that looks along axis. It ends where the chamfer begins, and runs on to the end where a side is left out."""
             key = (sx, sy, sz, axis if c else 0)
             if key not in verts:
-                p = [s * (h[i] - (0 if i == axis or not c else c)) for i, s in enumerate((sx, sy, sz))]
+                p = [s * (h[i] - (0 if i == axis or gone(s, i) else c)) for i, s in enumerate((sx, sy, sz))]
                 if taper and sz > 0:
                     p[0] *= taper[0]; p[1] *= taper[1]
                 verts[key] = (self.bm.verts.new(m @ Vector(p)), p)
@@ -153,7 +154,7 @@ class Part:
         ring = ((-1, -1), (1, -1), (1, 1), (-1, 1))
         for axis in range(3):
             for sign in (-1, 1):
-                if ('+' if sign > 0 else '-') + 'xyz'[axis] in skip:
+                if gone(sign, axis):
                     continue
                 a, b = [i for i in range(3) if i != axis]
                 pts = []
@@ -170,8 +171,7 @@ class Part:
                 a, b = [i for i in range(3) if i != axis]
                 for sa in (-1, 1):
                     for sb in (-1, 1):
-                        gone = [('+' if s > 0 else '-') + 'xyz'[i] in skip for i, s in ((a, sa), (b, sb))]
-                        if any(gone):
+                        if gone(sa, a) or gone(sb, b):
                             continue
                         s = [0, 0, 0]
                         s[a], s[b] = sa, sb
@@ -186,7 +186,7 @@ class Part:
             for sx in (-1, 1):
                 for sy in (-1, 1):
                     for sz in (-1, 1):
-                        if any(('+' if s > 0 else '-') + n in skip for s, n in ((sx, 'x'), (sy, 'y'), (sz, 'z'))):
+                        if gone(sx, 0) or gone(sy, 1) or gone(sz, 2):
                             continue
                         q = [vert(sx, sy, sz, i) for i in range(3)]
                         if sx * sy * sz < 0:
