@@ -1,6 +1,6 @@
 // Plays every effect through the real simulation, in front of a bright and a dark wall, with runners of the right size beside it.
 // tools/stage/strips.mjs turns the acts into film strips.
-import { Mesh, PlaneGeometry, Vector3, type Object3D, type SkinnedMesh } from 'three/webgpu'
+import { DataUtils, Mesh, PlaneGeometry, Vector3, type Object3D, type SkinnedMesh } from 'three/webgpu'
 import { createCast } from '../../src/client/cast.ts'
 import { createCamera } from '../../src/client/camera.ts'
 import { armour, teamColors, wear } from '../../src/client/palette.ts'
@@ -9,6 +9,8 @@ import { LevelBuilder } from '../../src/map/build.ts'
 import type { MapSim, Target } from '../../src/map/contract.ts'
 import type { Frame } from '../../src/net/client.ts'
 import type { Engine, View } from '../../src/render/engine.ts'
+import type { Light } from '../../src/render/light/rig.ts'
+import { Volume } from '../../src/render/light/volume.ts'
 import { ANGLE, ANGLE_STEPS } from '../../src/sim/math.ts'
 import { createRandom } from '../../src/sim/random.ts'
 import type { Surface } from '../../src/sim/solids.ts'
@@ -231,6 +233,8 @@ export interface Take {
 /** Drives the acts. The page of the stage finds it as `window.effects`. */
 export interface EffectsStage {
   names: string[]
+  /** Turns the daylight off, for what shots do to a dark room. `weak` leaves them as they are by day, to compare the cost. */
+  dark(weak?: boolean): Promise<void>
   /** Draws the take and calls `picture` for each of its eight moments. */
   play(take: Take, picture: (index: number) => void | Promise<void>): Promise<{ events: string[]; first: boolean; focus: { x: number; y: number } }>
   /** Eight runners who fire everything they have, and four blasts. Returns milliseconds. */
@@ -348,6 +352,15 @@ export async function effects(engine: Engine): Promise<StageScene> {
   const tick = () => new Promise(requestAnimationFrame)
   const stage: EffectsStage = {
     names: Object.keys(acts),
+    async dark(weak = false) {
+      const half = DataUtils.toHalfFloat(0.012), data = new Uint16Array(8 * 12)
+      for (let i = 0; i < data.length; i += 4) data[i] = half
+      engine.light.set({ ...lights.coast!, sun: { ...lights.coast!.sun, power: 0 }, sky: { ...lights.coast!.sky, brightness: 0.01, clouds: 0 }, air: { density: 0 } })
+      engine.light.probes({ size: [2, 2, 2], origin: [-50, -50, -50], spacing: [100, 100, 100], data })
+      const { volume } = engine.light as Light
+      volume.level = weak ? () => Infinity : Volume.prototype.level
+      await engine.light.refresh()
+    },
     async play({ act: name, bay, distance: wish = 3, motion = true, behind = false, victim: color = 'sky', at: moments }, picture) {
       const act = acts[name]!, distance = Math.max(wish, act.near ?? 0), { world, stand, show, events } = open()
       const at: Point = act.place ?? [bays[bay], 0, 0]

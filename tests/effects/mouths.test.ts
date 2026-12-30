@@ -8,6 +8,7 @@ import { Ring } from '../../src/render/effects/ring.ts'
 import type { SpriteLook } from '../../src/render/effects/sprites.ts'
 import type { View } from '../../src/render/engine.ts'
 import { ANGLE } from '../../src/sim/math.ts'
+import type { Trace } from '../../src/sim/solids.ts'
 
 const look = { cells: [0, 1], life: [0.3, 0.3], size: [1, 1], drag: 4 } as unknown as SpriteLook
 const near = (a: readonly number[], b: readonly number[], what: string) => a.forEach((v, i) => assert.ok(Math.abs(v - b[i]!) < 1e-4, `${what}: ${a} is not ${b}`))
@@ -16,7 +17,7 @@ const near = (a: readonly number[], b: readonly number[], what: string) => a.for
 function stand() {
   const sprites = new Ring(16, 8), rings = new Ring(16, 6), tips = [[0, 1.5, 0], [5, 1.5, 0]], lights: Vector3[] = []
   const kit = {
-    time: 1, wears: [[1, 1, 1], [1, 1, 1]],
+    time: 1, wears: [[1, 1, 1], [1, 1, 1]], space: { ray: (out: Trace) => Object.assign(out, { t: 1, inside: false }) }, room: () => 4, dark: () => 0,
     options: { self: 0, muzzle: (slot: number, out: Vector3) => out.fromArray(tips[slot]!) },
     sprites: { pool: sprites, add(l: SpriteLook) { const i = sprites.take(9), at = i * sprites.stride; sprites.data[at + 3] = kit.time; sprites.data[at + 7] = l.life[0]; sprites.data[at + 10] = l.drag!; return i } },
     rings: { pool: rings, add: () => rings.take(9) },
@@ -34,7 +35,7 @@ test('What belongs to a mouth stays on it while its runner steps and turns', () 
     mouths.open(slot, frame)
     mouths.sprite(slot, look, [0.1, 0, 0], [2, 0, 0])
     mouths.ring(slot, 0.3, 0, 1, 0.3, 0.1, [1, 1, 1])
-    mouths.light(slot, 1, '#fff', 1, 4, 0.3)
+    mouths.light(slot, 1, { color: '#fff', day: [1, 4, 0.3], dark: [1, 4, 0.3] })
     for (let i = 0; i < 12; i++) {
       // The body of the own seat follows a step later than its eyes, so only the view counts there.
       const yaw = i * 0.1, x = Math.sin(yaw), z = Math.cos(yaw)

@@ -20,11 +20,11 @@ export class Flashes {
   private readonly rows = uniformArray(Array.from({ length: FLASHES * 2 }, () => new Vector4()), 'vec4').setGroup(renderGroup)
   readonly count = shared(0)
 
-  /** Adds a light and returns a handle to move or end it. */
-  add(at: Vector3, flash: Flash): { move(at: Vector3): void; end(): void } {
+  /** Adds a light and returns a handle to move it, to change its power or to end it. */
+  add(at: Vector3, flash: Flash): { move(at: Vector3): void; dim(power: number): void; end(): void } {
     const slot: Slot = { ...flash, color: flash.color.clone(), x: at.x, y: at.y, z: at.z, age: 0, importance: 0 }
     this.slots.push(slot)
-    return { move(at) { slot.x = at.x; slot.y = at.y; slot.z = at.z }, end() { slot.life = 0 } }
+    return { move(at) { slot.x = at.x; slot.y = at.y; slot.z = at.z }, dim(power) { slot.power = power }, end() { slot.life = 0 } }
   }
 
   update(seconds: number, eye: Vector3): void {

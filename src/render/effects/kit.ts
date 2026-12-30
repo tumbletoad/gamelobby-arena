@@ -23,6 +23,12 @@ import { Sprites } from './sprites.ts'
 
 /** A wall near a point. */
 export interface Wall { hit: boolean; x: number; y: number; z: number; nx: number; ny: number; nz: number; far: number; surface: Surface | null }
+/** A light that burns. */
+export interface Shine { move(at: Vector3): void; dim(power: number): void; end(): void }
+/** Mean light of a place, as the picture shows it, that is dark and that is day. */
+const DARK = [0.12, 0.26] as const
+/** Metres that light goes around a corner. */
+const SPILL = 4
 const ways = [[0, -1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0]] as const
 
 export class Kit {
@@ -108,8 +114,28 @@ export class Kit {
     return this.trace.t < 1 && !this.trace.inside ? y - this.trace.t * 8 : -1e4
   }
 
+  /** How far light gets from a point: to the nearest wall, at most `reach`. 0 if nothing that it lights is in sight. A light throws no shadow, so one behind a closed wall would shine through and give somebody away. */
+  room(x: number, y: number, z: number, reach: number): number {
+    const { eye, space, trace } = this
+    let nearest = reach, seen = space.sees(eye.x, eye.y, eye.z, x, y, z)
+    for (const [dx, dy, dz] of ways) {
+      space.ray(trace, x, y, z, x + dx * SPILL, y + dy * SPILL, z + dz * SPILL, Blocks.shots)
+      const far = trace.inside ? 0 : trace.t * SPILL
+      nearest = Math.min(nearest, far)
+      // Around a corner the light falls on what lies before it.
+      seen ||= space.sees(eye.x, eye.y, eye.z, x + dx * far * 0.9, y + dy * far * 0.9, z + dz * far * 0.9)
+    }
+    return seen ? Math.max(nearest, 0.05) : 0
+  }
+
+  /** 1 in a dark room, 0 in daylight. Shots light what is dark. Where the sun or the sky lights a place they would only flicker. */
+  dark(x: number, y: number, z: number): number {
+    const { volume, picture } = this.air.light, k = Math.min(1, Math.max(0, (volume.level(x, y, z) * picture.exposure - DARK[0]) / (DARK[1] - DARK[0])))
+    return 1 - k * k * (3 - 2 * k)
+  }
+
   /** A short light on everything around. Strong ones go through the limit for flashes, unless the caller already asked and passes `loud`. */
-  flash(x: number, y: number, z: number, color: string, power: number, radius: number, life: number, loud?: number): { move(at: Vector3): void } {
+  flash(x: number, y: number, z: number, color: string, power: number, radius: number, life: number, loud?: number): Shine {
     const look = this.flashLook
     this.color.set(color)
     look.radius = radius; look.life = life

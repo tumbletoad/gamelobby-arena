@@ -63,8 +63,8 @@ export interface LightRig {
   map(root: Object3D, texture: Texture, scale?: number): void
   /** Draws the still shadows, the sky and the reflections again, for example after a wall was removed. */
   refresh(): Promise<void>
-  /** A short light. Returns a handle to move or end it. */
-  flash(at: Vector3, flash: { radius?: number; color?: ColorRepresentation; power?: number; life?: number }): { move(at: Vector3): void; end(): void }
+  /** A short light. Returns a handle to move it, to change its power or to end it. */
+  flash(at: Vector3, flash: { radius?: number; color?: ColorRepresentation; power?: number; life?: number }): { move(at: Vector3): void; dim(power: number): void; end(): void }
   /** Points at the sun. */
   readonly towardsSun: Readonly<Vector3>
 }

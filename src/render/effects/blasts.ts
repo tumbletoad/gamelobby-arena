@@ -38,14 +38,14 @@ export function explode(kit: Kit, e: Explode): void {
   if (wet) { under(kit, x, y, z, depth, radius, loud); return }
 
   // One blast too many keeps its front, which is the part that matters, and leaves out the fire. A calm picture only leaves out the core.
-  const full = loud === 1, burns = loud > WEAK, some = burns ? 1 : 0.4
+  // In a dark room the light lasts as long as the fire.
+  const dark = kit.dark(x + wall.nx, y + wall.ny, z + wall.nz), full = loud === 1, burns = loud > WEAK, some = burns ? 1 : 0.4
   if (full) {
     // Small, and gone before the eye can rest on it.
     sprites.add(bloom, x, y, z, 0, 0, 0, part)
     for (let i = 0; i < 2; i++) sprites.add(core, x, y, z, 0, 0, 0, part * (i ? 0.7 : 1))
   }
-  kit.flash(x + wall.nx * 0.3, y + (open ? 0 : wall.ny * 0.3), z + wall.nz * 0.3, kind === 'charge' ? '#fff0dd' : '#ffd6a6', 26 * part, radius * 3, 0.13, full ? 1 : burns ? 0.12 : 0.02)
-
+  kit.flash(x + wall.nx * 0.3, y + (open ? 0 : wall.ny * 0.3), z + wall.nz * 0.3, kind === 'charge' ? '#fff0dd' : '#ffd6a6', 26 * part, radius * (3 + 0.5 * dark), 0.13 + 0.15 * dark, full ? 1 : burns ? 0.12 : 0.02)
 
   if (kind === 'slug' && open) {
     // Set off in the air: a clean star of needles that all end at the edge, without dust.

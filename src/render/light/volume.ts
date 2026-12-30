@@ -11,7 +11,7 @@
 //                            mean = average of L(w) over the sphere, moment = average of L(w) * w (x, y, z)
 // Radiance is in the units of the scene. Direct sunlight is left out. The sky and all bounced light are included.
 // A probe inside a wall must hold the light of its nearest free neighbour, or light leaks as darkness.
-import { ClampToEdgeWrapping, Data3DTexture, HalfFloatType, LinearFilter, RGBAFormat, Vector3 } from 'three/webgpu'
+import { ClampToEdgeWrapping, Data3DTexture, DataUtils, HalfFloatType, LinearFilter, RGBAFormat, Vector3 } from 'three/webgpu'
 import { float, Fn, texture3D, vec3 } from 'three/tsl'
 import { shared, type Scalar, type Vec3, type Vec4 } from '../tsl.ts'
 
@@ -70,6 +70,16 @@ export class Volume {
     this.size.value.set(nx, ny, nz)
     this.origin.value.set(origin[0] - spacing[0] / 2, origin[1] - spacing[1] / 2, origin[2] - spacing[2] / 2)
     this.inverseRange.value.set(1 / (nx * spacing[0]), 1 / (ny * spacing[1]), 1 / (nz * spacing[2]))
+  }
+
+  /** Brightness of the mean light around a point, from the nearest probe and for the processor. Infinity as long as a place has no probes. */
+  level(x: number, y: number, z: number): number {
+    const { origin: { value: from }, inverseRange: { value: part }, size: { value: size } } = this
+    if (size.x * size.y * size.z === 1) return Infinity
+    const { data } = this.map.value.image as { data: Uint16Array }, cell = (at: number, count: number) => Math.min(count - 1, Math.max(0, Math.floor(at * count)))
+    const index = ((cell((z - from.z) * part.z, size.z) + 1) * size.y + cell((y - from.y) * part.y, size.y)) * size.x + cell((x - from.x) * part.x, size.x)
+    const color = (size.z + 2) * size.y * size.x, mean = (c: number) => DataUtils.fromHalfFloat(data[(c * color + index) * 4]!)
+    return 0.2126 * mean(0) + 0.7152 * mean(1) + 0.0722 * mean(2)
   }
 
   /** The probes around a point. `normal` moves the lookup off the surface, away from probes behind it. */

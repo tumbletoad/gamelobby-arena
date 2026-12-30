@@ -7,7 +7,7 @@ import { tools } from '../../sim/tuning.ts'
 import { Tool, type GameEvent } from '../../sim/types.ts'
 import type { BoltLook } from './bolts.ts'
 import type { Kit } from './kit.ts'
-import { CLING } from './mouths.ts'
+import { CLING, type Shining } from './mouths.ts'
 import { air, arc, heat, light, random, type Light3 } from './looks.ts'
 import type { RibbonLook } from './ribbons.ts'
 import { sheet } from './sheet.ts'
@@ -56,6 +56,15 @@ interface Beam {
 }
 /** Seconds of each of these lights. */
 const SHINE = 0.16
+/** What a shot does to the room around it. The Riveter has one light that breathes, so its life says nothing. */
+const shine = {
+  riveter: { color: '#ffd2a0', day: [0.4, 4, 0], dark: [2.2, 8, 0] },
+  rivet: { color: '#ffd2a0', day: [0.6, 4, 0.2], dark: [3, 7, 0.22] },
+  breaker: { color: '#ffd2a0', day: [3, 7, 0.08], dark: [5.5, 8, 0.12] },
+  puck: { color: '#ffd2a0', day: [1.2, 7, 0.08], dark: [3, 8, 0.12] },
+  piledriver: { color: '#ffdcb8', day: [1.3, 6, 0.08], dark: [9, 11, 0.26] },
+  plumbline: { color: '#f4efff', day: [2.4, 7, 0.09], dark: [8, 10, 0.14] },
+} satisfies Record<string, Shining>
 /** Sparks per second at the end of a beam. */
 const SPARKS = 90
 
@@ -100,7 +109,8 @@ export class Shots {
           mouths.sprite(slot, jet, [0, 0, 0], [7, 0, 0.1], near, CLING)
           vents(0.5, 3.4, 0.6, 1)
         }
-        mouths.light(slot, before, '#ffd9ac', alt ? 0.6 : 0.4, 4, 0.2)
+        if (alt) mouths.light(slot, before, shine.rivet)
+        else mouths.glow(slot, before, shine.riveter)
         break
       case Tool.breaker:
         if (alt) {
@@ -113,7 +123,7 @@ export class Shots {
         }
         vents(0.5, 6, 1, 2.2)
         mouths.spray(slot, smoke, 2, 1, 2.5, 0.4, near)
-        mouths.light(slot, before, '#ffd2a0', alt ? 1.2 : 3, 7, 0.08)
+        mouths.light(slot, before, alt ? shine.puck : shine.breaker)
         break
       case Tool.piledriver:
         if (alt) break
@@ -123,13 +133,13 @@ export class Shots {
         // The recoil of the hammer leaves at the back.
         for (const side of [4, -4]) mouths.sprite(slot, jet, [-0.75, 0, 0], [-5, side, 0.6], near * 1.6, CLING)
         mouths.spray(slot, smoke, 3, 1, 3, 0.4, near * 1.3)
-        mouths.light(slot, before, '#ffe6cc', 1.3, 6, 0.08)
+        mouths.light(slot, before, shine.piledriver)
         break
       case Tool.plumbline:
         mouths.sprite(slot, flash, [0.06, 0, 0], [0, 0, 0], near * 1.5)
         vents(-1, 9, 1.6, 2)
         mouths.sprite(slot, jet, [0, 0, 0], [16, 0, 0], near * 1.4, CLING)
-        mouths.light(slot, before, '#f4efff', 2.4, 7, 0.09)
+        mouths.light(slot, before, shine.plumbline)
     }
   }
 
