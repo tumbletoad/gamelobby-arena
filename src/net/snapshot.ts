@@ -1,0 +1,209 @@
+import type { Outcome } from '../map/contract.ts'
+import type { Projectile, Runner } from '../sim/types.ts'
+import type { World, Tally } from '../sim/world.ts'
+import { GRID, snap } from '../sim/math.ts'
+import { DT } from '../sim/tuning.ts'
+import { createRunner } from '../sim/runner.ts'
+import { Bits } from './bits.ts'
+import { kinds, readEvent, writeEvent, type Notice } from './events.ts'
+import type { VisibleRunner } from './client.ts'
+
+export const limit = 1376
+
+export interface Snapshot {
+  tick: number
+  epoch: number
+  ack: number
+  rtt: number
+  /** Suggested change to client command rate, per mille. */
+  rate: number
+  liveFrom: number
+  overAt: number
+  outcome: Outcome | null
+  visible: number
+  runners: Runner[]
+  waits: number[]
+  state: Record<string, number>
+  points: number[]
+  teamPoints: number[]
+  tally: Tally[]
+  projectiles: Projectile[]
+  notices: Notice[]
+}
+
+export function capture(w: World): Snapshot {
+  return {
+    tick: w.tick, liveFrom: w.liveFrom, overAt: w.overAt, outcome: w.outcome,
+    epoch: 0, ack: 0, rtt: 0, rate: 0, visible: 0,
+    runners: w.runners.map(r => ({ ...r, ready: r.ready.slice(), ammo: r.ammo.slice() })),
+    waits: w.items.map(i => i.wait),
+    state: { ...w.rules.state }, points: w.rules.points.slice(), teamPoints: w.rules.teamPoints.slice(),
+    tally: w.tally.map(t => ({ ...t })), projectiles: w.projectiles.map(p => ({ ...p })), notices: [],
+  }
+}
+
+const motion = ['x', 'y', 'z', 'vx', 'vy', 'vz'] as const
+const anchor = ['tetherX', 'tetherY', 'tetherZ'] as const
+const counters = [
+  'ride', 'slideRest', 'loose', 'airborne', 'kicks', 'held', 'ramWait', 'shieldWait', 'safeLeft', 'toolNext',
+  'toolWait', 'toolAltWait', 'owned', 'charges', 'chargeWait', 'respawnLeft', 'hop',
+] as const
+const stats = ['kills', 'deaths', 'damage', 'shots', 'hits', 'streak', 'best'] as const
+
+function pose(b: Bits, r: VisibleRunner, old: VisibleRunner | undefined) {
+  r.alive = b.flag(r.alive)
+  for (const k of motion) r[k] = b.delta(r[k], old?.[k], GRID)
+  r.yaw = b.delta(r.yaw, old?.yaw)
+  r.pitch = b.delta(r.pitch, old?.pitch)
+  r.eye = b.delta(r.eye, old?.eye, GRID)
+  r.low = b.flag(r.low)
+  r.grounded = b.flag(r.grounded)
+  r.sliding = b.flag(r.sliding)
+  r.water = b.uint(2, r.water)
+  r.tool = b.uint(3, r.tool)
+  r.tether = b.flag(r.tether)
+}
+
+function inventory(b: Bits, r: Runner, old?: Runner) {
+  for (const k of counters) r[k] = b.delta(r[k], old?.[k])
+  for (const k of ['kickX', 'kickZ', 'health', 'shield'] as const) r[k] = b.delta(r[k], old?.[k], GRID)
+  r.jumped = b.flag(r.jumped)
+  for (let i = 0; i < r.ready.length; i++) {
+    r.ready[i] = b.delta(r.ready[i], old?.ready[i])
+    r.ammo[i] = b.delta(r.ammo[i], old?.ammo[i])
+  }
+}
+
+function state(b: Bits, s: Snapshot, self: number, fields: Record<string, number>, base?: Snapshot) {
+  s.ack = b.uint(24, s.ack)
+  s.rtt = b.uint(12, s.rtt)
+  s.rate = b.uint(8, s.rate + 128) - 128
+  s.liveFrom = b.delta(s.liveFrom, base?.liveFrom)
+  s.overAt = b.delta(s.overAt, base?.overAt)
+  if (s.overAt) {
+    const winner = b.uint(4, (s.outcome?.winner ?? -1) + 1)
+    s.outcome = { winner: winner ? winner - 1 : null }
+  }
+  s.visible = b.uint(8, s.visible)
+  if (!(s.visible & (1 << self))) throw new RangeError('Missing local state')
+  for (let i = 0; i < s.runners.length; i++) {
+    if (!(s.visible & (1 << i))) continue
+    const r = s.runners[i], prev = base && (base.visible & (1 << i)) ? base.runners[i] : undefined
+    pose(b, r, prev)
+    if (r.tether || i === self) {
+      const was = prev && (i === self || prev.tether) ? prev : undefined
+      for (const k of anchor) r[k] = b.delta(r[k], was?.[k], GRID)
+    }
+    if (i === self) inventory(b, r, prev)
+  }
+  for (const k in fields) s.state[k] = b.delta(s.state[k], base?.state[k], 1 / fields[k])
+  for (let i = 0; i < s.points.length; i++) s.points[i] = b.delta(s.points[i], base?.points[i], GRID)
+  for (let i = 0; i < s.teamPoints.length; i++) s.teamPoints[i] = b.delta(s.teamPoints[i], base?.teamPoints[i], GRID)
+  for (let i = 0; i < s.waits.length; i++) {
+    const predicted = base ? Math.max(0, base.waits[i] + base.tick - s.tick) : 0
+    s.waits[i] = b.delta(s.waits[i], predicted)
+  }
+  for (let i = 0; i < s.tally.length; i++) {
+    for (const k of stats) s.tally[i][k] = b.delta(s.tally[i][k], base?.tally[i][k])
+  }
+}
+
+function projectile(b: Bits, p: Projectile, old: Projectile | undefined, age: number, self: number) {
+  // Most long-lived rivets are pinned to masonry. The ID and one bit suffice
+  // while nothing but age changes. A Ram can dislodge one between snapshots.
+  if (old?.stuck === -2 && b.flag(p.stuck === -2 && p.owner === old.owner && p.seq === old.seq &&
+      p.age === old.age + age && p.x === old.x && p.y === old.y && p.z === old.z)) {
+    if (b.reading) { Object.assign(p, old); p.age += age }
+    return
+  }
+  p.owner = b.uint(3, p.owner)
+  p.kind = kinds[b.uint(3, kinds.indexOf(p.kind))]
+  p.index = b.uint(4, p.index)
+  if (p.owner === self) p.seq = b.delta(p.seq, old?.owner === self ? old.seq : -1)
+  p.stuck = b.uint(4, p.stuck + 2) - 2
+  p.age = b.delta(p.age, old ? old.age + age : 0)
+  p.bounces = b.delta(p.bounces, old?.bounces)
+  for (const k of ['x', 'y', 'z'] as const) {
+    const v = `v${k}` as const
+    const expected = old ? old[k] + (old.stuck === -1 ? snap(old[v] * DT) * age : 0) : 0
+    p[k] = b.delta(p[k], expected, GRID)
+    p[v] = b.delta(p[v], old?.[v], GRID)
+  }
+  if (p.stuck >= 0) {
+    for (const k of ['ox', 'oy', 'oz'] as const) p[k] = b.delta(p[k], old?.stuck === p.stuck ? old[k] : 0, GRID)
+  }
+}
+
+/** A baseline contains exactly the entities sent to this recipient. Leave room for fresh events. */
+export function packSnapshot(s: Snapshot, self: number, fields: Record<string, number>, base?: Snapshot): Uint8Array {
+  const b = new Bits()
+  b.uint(8, 0xb2)
+  b.uint(16, s.epoch)
+  b.uint(24, s.tick)
+  b.uint(24, base?.tick)
+  state(b, s, self, fields, base)
+  const before = new Map(base?.projectiles.map(p => [p.id, p]))
+  const budget = (s.notices.length ? limit - 280 : limit - 1) * 8
+  let prev = 0, count = 0
+  for (const p of s.projectiles) {
+    const mark = b.pos
+    b.flag(true)
+    b.delta(p.id, prev)
+    projectile(b, p, before.get(p.id), s.tick - (base?.tick ?? 0), self)
+    if (b.pos > budget) { b.pos = mark; break }
+    prev = p.id
+    count++
+  }
+  s.projectiles.length = count
+  b.flag(false)
+  prev = count = 0
+  for (const n of s.notices) {
+    const mark = b.pos
+    b.flag(true)
+    b.delta(n.id, prev)
+    writeEvent(b, n.event, s.tick, self)
+    if (b.pos + 1 > limit * 8) { b.pos = mark; break }
+    prev = n.id
+    count++
+  }
+  s.notices.length = count
+  b.flag(false)
+  if (b.pos > limit * 8) throw new RangeError('Map state exceeds snapshot budget')
+  return b.packet()
+}
+
+export function unpackSnapshot(data: Uint8Array, self: number, world: World, history: Map<number, Snapshot>): Snapshot | null {
+  if (!(data instanceof Uint8Array) || data.length > limit || data.length < 16) return null
+  const b = new Bits(data)
+  if (b.uint(8) !== 0xb2) return null
+  const epoch = b.uint(16), tick = b.uint(24), from = b.uint(24)
+  const base = history.get(from)
+  if (!tick || (from && (!base || base.epoch !== epoch || from >= tick || ((tick - from) & 1)))) return null
+  const s: Snapshot = {
+    epoch, tick, liveFrom: 0, overAt: 0, outcome: null, visible: 0, ack: 0, rtt: 0, rate: 0,
+    runners: world.runners.map(r => createRunner(r.slot, r.team)), waits: Array(world.items.length),
+    state: {}, points: Array(world.rules.points.length), teamPoints: Array(world.rules.teamPoints.length),
+    tally: world.runners.map(() => ({ kills: 0, deaths: 0, damage: 0, shots: 0, hits: 0, streak: 0, best: 0 })),
+    projectiles: [], notices: [],
+  }
+  state(b, s, self, world.rules.fields, base)
+  const before = new Map(base?.projectiles.map(p => [p.id, p]))
+  let prev = 0
+  while (b.flag()) {
+    const id = b.delta(0, prev)
+    const p: Projectile = { id, owner: 0, kind: 'rivet', index: 0, seq: -1, age: 0, bounces: 0, stuck: -1,
+      x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, ox: 0, oy: 0, oz: 0 }
+    projectile(b, p, before.get(id), tick - from, self)
+    if (!p.kind || !s.runners[p.owner] || p.stuck >= s.runners.length) throw new RangeError('Unknown projectile')
+    s.projectiles.push(p)
+    prev = id
+  }
+  prev = 0
+  while (b.flag()) {
+    const id = b.delta(0, prev)
+    s.notices.push({ id, event: readEvent(b, tick), retry: 0 })
+    prev = id
+  }
+  b.end()
+  return s
+}

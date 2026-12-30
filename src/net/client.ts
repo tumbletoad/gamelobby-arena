@@ -1,0 +1,268 @@
+import type { Match } from 'gamelobby-sdk'
+import type { Machine, MapSim, Outcome, Target } from '../map/contract.ts'
+import type { GameEvent, Command, Item, Projectile, Runner } from '../sim/types.ts'
+import type { Tally } from '../sim/world.ts'
+import type { Surface } from '../sim/solids.ts'
+import type { Space } from '../sim/space.ts'
+import { isPractice, slotsFor, type Slot } from './slots.ts'
+import { unpackSnapshot, type Snapshot } from './snapshot.ts'
+import { packInput, repeat } from './commands.ts'
+import { Prediction, predictionKey } from './predict.ts'
+import { Clock, playback, stepMs } from './playback.ts'
+import { clamp } from '../sim/math.ts'
+
+export { slotsFor, type Slot } from './slots.ts'
+
+export interface ClientOptions {
+  map: MapSim
+  match: Match
+  selfId: string
+  send(payload: Uint8Array): void
+}
+
+export interface Controls {
+  take(untilMs: number): Omit<Command, 'seq' | 'view'>
+  aim?(): { yaw: number; pitch: number }
+}
+
+export type VisibleRunner = Pick<Runner, 'slot' | 'team' | 'alive' | 'x' | 'y' | 'z' | 'vx' | 'vy' | 'vz' |
+  'yaw' | 'pitch' | 'eye' | 'low' | 'grounded' | 'sliding' | 'water' | 'tether' | 'tetherX' | 'tetherY' | 'tetherZ' | 'tool'> &
+  { surface?: Surface | null; held?: number }
+
+export interface NetStats {
+  rttMs: number
+  jitterMs: number
+  delayMs: number
+  /** Fraction of snapshots missed, including late arrivals. */
+  loss: number
+  /** Current unapplied visual offset, and total number of position reconciliations. */
+  error: number
+  corrections: number
+  /** Largest correction in metres and total bytes, since joining. */
+  maxError: number
+  sent: number
+  received: number
+  ack: number
+  pending: number
+  serverTick: number
+}
+
+/** Read during this frame only. Runners include self. Find by slot, not array index. */
+export interface Frame {
+  practice: boolean
+  time: number
+  dt: number
+  /** Local picture step and remote picture step, both fractional. */
+  tick: number
+  view: number
+  liveFrom: number
+  overAt: number
+  outcome: Outcome | null
+  phase: 'countdown' | 'live' | 'over'
+  /** Initial authority facing, once per local life. */
+  spawn: { yaw: number; pitch: number } | null
+  self: Runner
+  runners: VisibleRunner[]
+  projectiles: Projectile[]
+  items: Item[]
+  machine: Machine
+  space: Space
+  state: Record<string, number>
+  /** What a Ram can work on this map. */
+  targets: readonly Target[]
+  points: number[]
+  teamPoints: number[]
+  tally: Tally[]
+  events: GameEvent[]
+  net: NetStats
+}
+
+export interface Client {
+  readonly practice: boolean
+  readonly slot: number
+  readonly slots: Slot[]
+  receive(payload: Uint8Array, nowMs?: number): void
+  /** Null until the first snapshot. Use the same monotonic clock as receive and input. */
+  frame(nowMs: number, input: Controls): Frame | null
+  dispose(): void
+}
+
+export function createClient(options: ClientOptions): Client {
+  const { map, match, selfId, send } = options
+  const slots = slotsFor(match, map.teams)
+  const practice = isPractice(slots)
+  const slot = slots.findIndex(s => s.id === selfId && !s.bot)
+  if (slot < 0) throw new RangeError('Local player missing from match')
+  const world = new Prediction(map, slots.map(s => s.team), match.mapSettings, slot)
+  const clock = new Clock()
+  const history = new Map<number, Snapshot>()
+  const net: NetStats = { rttMs: 0, jitterMs: 0, delayMs: 0, loss: 0, error: 0, corrections: 0,
+    maxError: 0, sent: 0, received: 0, ack: 0, pending: 0, serverTick: 0 }
+  const pending: Command[] = []
+  const predicted = new Map<string, number>()
+  const arrived = new Set<number>()
+  const due: GameEvent[] = []
+  let latest: Snapshot | undefined, previous: Snapshot | undefined
+  let spawn: Frame['spawn'] = null
+  let closed = false, delivered = 0, seq = 0, mask = 0, alive = false
+  let start: number | undefined
+  let prior = 0, nextSend = 0, sentSeq = 0, fraction = 0
+  const sends: number[] = []
+  let last: Command | undefined
+  let correction = { x: 0, y: 0, z: 0, left: 0 }
+  let before: Pick<Runner, 'x' | 'y' | 'z' | 'alive'> | undefined
+
+  function receive(data: Uint8Array, now = performance.now()) {
+    if (closed) return
+    let s: Snapshot | null
+    try { s = unpackSnapshot(data, slot, world, history) } catch { return }
+    if (!s || (latest && (s.epoch < latest.epoch || s.tick <= latest.tick - 96 ||
+        (s.epoch === latest.epoch && ((latest.tick - s.tick) & 1))))) return
+    if (s.epoch !== latest?.epoch) {
+      if (latest && s.tick <= latest.tick) return
+      latest = previous = before = last = undefined
+      pending.length = due.length = delivered = 0
+      arrived.clear()
+      predicted.clear()
+      history.clear()
+      mask = seq = fraction = 0
+      correction = { x: 0, y: 0, z: 0, left: 0 }
+      nextSend = now
+      sentSeq = 0
+      prior = now
+      start ??= now
+    }
+    if (history.has(s.tick) || s.ack > seq) return
+    net.received += data.length
+    history.set(s.tick, s)
+    for (const { id, event } of s.notices) {
+      if (id <= delivered || arrived.has(id)) continue
+      arrived.add(id)
+      const key = predictionKey(event)
+      if (event.slot !== slot || !key || !predicted.has(key)) due.push(event)
+    }
+    while (arrived.delete(delivered + 1)) delivered++
+    if (latest && s.tick < latest.tick) {
+      const age = (latest.tick - s.tick) / 2
+      if (age <= 32) mask = (mask | (1 << (age - 1))) >>> 0
+      return
+    }
+    if (latest) {
+      const gap = (s.tick - latest.tick) / 2
+      mask = gap > 32 ? 0 : gap === 32 ? 0x80000000 : ((mask << gap) | (1 << (gap - 1))) >>> 0
+    }
+    const r = s.runners[slot]
+    if (r.alive && (!alive || (latest && latest.liveFrom !== s.liveFrom))) spawn = { yaw: r.yaw, pitch: r.pitch }
+    alive = r.alive
+    clock.observe(s.tick, latest?.tick ?? 0, now, net)
+    latest = s
+    net.serverTick = s.tick
+    net.rttMs = s.rtt
+    net.ack = s.ack
+    while (pending.length && pending[0].seq <= s.ack) pending.shift()
+    for (const t of history.keys()) if (t <= s.tick - 192) history.delete(t)
+    for (const [k, n] of predicted) if (n < s.ack - 480) predicted.delete(k)
+  }
+
+  function frame(now: number, input: Controls): Frame | null {
+    if (!latest || closed) return null
+    const s = latest, elapsed = Math.max(0, now - prior)
+    prior = now
+    const seen = clock.view || s.tick
+    const view = clock.advance(now, s.tick, net.delayMs)
+    const events: GameEvent[] = []
+    let waiting = 0
+    for (const e of due) {
+      if (e.slot === slot || e.type === 'hit' || e.type === 'death' || e.tick <= view) events.push(e)
+      else due[waiting++] = e
+    }
+    due.length = waiting
+
+    world.restore(s)
+    for (const c of pending) world.run(c)
+    // Compare at the exact same command, before this frame's new input.
+    const r = world.self
+    const fade = Math.max(0, correction.left - elapsed)
+    const weight = fade / (correction.left || 1)
+    correction.x *= weight; correction.y *= weight; correction.z *= weight; correction.left = fade
+    if (!r.alive || !before?.alive || spawn) correction = { x: 0, y: 0, z: 0, left: 0 }
+    else if (previous !== s && previous?.ack) {
+      const x = before.x - r.x, y = before.y - r.y, z = before.z - r.z
+      const error = Math.hypot(x, y, z)
+      if (error) {
+        net.corrections++
+        net.maxError = Math.max(net.maxError, error)
+        correction = error > 2 ? { x: 0, y: 0, z: 0, left: 0 } :
+          { x: correction.x + x, y: correction.y + y, z: correction.z + z, left: 80 }
+      }
+    }
+    previous = s
+    const interval = stepMs / (1 + s.rate / 1000)
+    fraction += Math.min(100, elapsed) / interval
+    const count = Math.floor(fraction + 1e-8)
+    fraction = clamp(fraction - count, 0, 1)
+    for (let i = 0; i < count; i++) {
+      const until = now - (count - 1 - i + fraction) * interval
+      const wish = input.take(until)
+      if (pending.length >= 60) continue
+      const c: Command = { ...wish, seq: ++seq, view: Math.round(seen * 256) / 256 }
+      pending.push(c)
+      last = c
+      for (const e of world.run(c)) {
+        const key = predictionKey(e)
+        if (e.slot === slot && key) { predicted.set(key, c.seq); events.push(e) }
+      }
+    }
+    net.pending = pending.length
+    while (sends.length && now - sends[0] >= 1000 - 1e-6) sends.shift()
+    if (seq > sentSeq && sends.length < 60 && now >= nextSend - 1e-6) {
+      const backup = net.loss < .01 && net.jitterMs < 4 ? 4 : repeat
+      const count = Math.min(repeat, seq - sentSeq + backup)
+      let bytes: Uint8Array
+      try {
+        bytes = packInput({ epoch: s.epoch, tick: s.tick, mask, commands: pending.slice(-count) })
+      } catch {
+        // Never interrupt drawing for an unsendable sample. Retire this batch.
+        // The authority releases held buttons and recovers at the next valid sequence.
+        bytes = new Uint8Array()
+      }
+      sentSeq = seq
+      if (bytes.length) {
+        sends.push(now)
+        nextSend = Math.max(now + stepMs, nextSend + 2 * stepMs)
+        net.sent += bytes.length
+        send(bytes)
+      }
+    }
+    before = { x: r.x, y: r.y, z: r.z, alive: r.alive }
+    const picture = world.picture(fraction, last)
+    const { self, space, tick } = picture
+    const aim = input.aim?.() ?? last
+    if (aim) { self.yaw = aim.yaw; self.pitch = aim.pitch }
+    net.error = Math.hypot(correction.x, correction.y, correction.z)
+    self.x += correction.x; self.y += correction.y; self.z += correction.z
+    const runners = playback(self, view, history, s, space)
+    for (const p of picture.projectiles) if (p.stuck >= 0) {
+      const target = runners.find(r => r.slot === p.stuck)
+      if (target) { p.x = target.x + p.ox; p.y = target.y + p.oy; p.z = target.z + p.oz }
+    }
+    const result: Frame = {
+      ...picture, practice, runners, view, time: (now - start!) / 1000, dt: elapsed / 1000,
+      phase: s.overAt ? 'over' : tick > s.liveFrom ? 'live' : 'countdown',
+      spawn, liveFrom: s.liveFrom, overAt: s.overAt, outcome: s.outcome, state: s.state, targets: world.rules.targets,
+      points: s.points, teamPoints: s.teamPoints, tally: s.tally, events, net,
+    }
+    spawn = null
+    return result
+  }
+
+  function dispose() {
+    closed = true
+    latest = previous = undefined
+    history.clear()
+    predicted.clear()
+    arrived.clear()
+    due.length = pending.length = 0
+  }
+  return { slot, slots, practice, receive, frame, dispose }
+}

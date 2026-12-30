@@ -1,0 +1,88 @@
+import type { Command } from '../sim/types.ts'
+import { Button } from '../sim/types.ts'
+import { clamp } from '../sim/math.ts'
+import { TICK, rewind } from '../sim/tuning.ts'
+import type { Batch } from './commands.ts'
+
+/** One command at most per world step. Correct clock drift on the producer, never by
+ * taking two turns or silently merging a pair of clicks on the authority. */
+export class InputQueue {
+  ack = 0
+  rtt = 0
+  rate = 0
+  lastPacket = -1
+  private next = new Map<number, Command>()
+  private high = 0
+  private last: Command | null = null
+  private started = false
+  private missing = 0
+  private previous = 0
+  private jitter = 0
+  private mean = 0
+  private batch = 2
+  private budget = 12
+  private refilled = 0
+
+  allow(tick: number) {
+    this.budget = Math.min(12, this.budget + (tick - this.refilled) * 90 / TICK)
+    this.refilled = tick
+    if (this.budget < 1) return false
+    this.budget--
+    return true
+  }
+
+  accept(batch: Batch, tick: number, measured: number) {
+    const commands = batch.commands, end = commands[commands.length - 1].seq
+    if (end <= this.ack || end > this.ack + 24) return false
+    if (end > this.high) {
+      const elapsed = this.lastPacket >= 0 ? tick - this.lastPacket : 0
+      const fresh = end - this.high
+      if (elapsed) {
+        this.jitter += (Math.min(8, Math.abs(elapsed - fresh)) - this.jitter) * .1
+        this.batch += (fresh - this.batch) * .07
+      }
+      this.lastPacket = tick
+      this.high = end
+      this.rtt = Number.isFinite(measured) ? Math.round(clamp(measured, 0, 4095)) : 0
+    }
+    for (const c of commands) {
+      if (c.seq <= this.ack || this.next.has(c.seq)) continue
+      this.next.set(c.seq, c)
+    }
+    return true
+  }
+
+  take(tick: number): Command | null {
+    if (!this.next.size && !this.started) return null
+    const cushion = Math.min(6, (this.rtt ? 2 : 1) + this.jitter * 1.4)
+    if (!this.started) {
+      if (this.next.size < Math.ceil(cushion) + 1 && tick - this.lastPacket < 4) return null
+      this.started = true
+      this.mean = this.next.size
+    }
+    this.mean += (this.next.size - this.mean) * .025
+    const target = cushion + (this.batch + 1) * .5
+    this.rate = Math.round(clamp((target - this.mean) * 9, -60, 45))
+    let c = this.next.get(this.ack + 1)
+    if (!c && ++this.missing > 3 && this.next.size) {
+      // A gap outlived all redundant copies. Retire it permanently.
+      c = this.next.get(Math.min(...this.next.keys()))
+    }
+    if (!c) {
+      if (!this.last || this.missing > 6) return null
+      const held = Button.jump | Button.slide
+      return { ...this.last, seq: -1, buttons: this.last.buttons & held, tool: -1, view: tick }
+    }
+    this.missing = 0
+    this.ack = c.seq
+    this.next.delete(c.seq)
+    // The transport measures the round trip. Add queueing and the two-step picture
+    // buffer, allow modest jitter and never let the clock run backwards.
+    const expected = tick - this.rtt * TICK / 1000 - Math.min(8, this.mean) - 2
+    const oldest = Math.max(0, tick - rewind, expected - 2, this.previous)
+    c.view = clamp(c.view, oldest, Math.max(oldest, Math.min(tick, expected + 2)))
+    this.previous = c.view
+    this.last = c
+    return c
+  }
+}
