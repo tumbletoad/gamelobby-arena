@@ -103,7 +103,8 @@ export class Runners {
     const x = from ? r.x + nx * 0.38 : e.x, z = from ? r.z + nz * 0.38 : e.z
     const force = Math.min(2.2, 0.75 + e.amount / 40)
     if (e.shield) {
-      kit.shields.hit(e.slot, x - r.x, e.y - r.y, z - r.z, body.shield, Math.min(1.5, 0.8 + e.amount / 60))
+      // Close by its rings are as wide as a face, so it answers more quietly there.
+      kit.shields.hit(e.slot, x - r.x, e.y - r.y, z - r.z, body.shield, Math.min(1.5, 0.8 + e.amount / 60), Math.min(1, 0.25 + kit.away(x, e.y, z) * 0.14))
       sprites.add(glint, x + nx * 0.06, e.y, z + nz * 0.06, 0, 0, 0, force * 0.8)
       sprites.spray(needle, Math.round(3 + force * 3), x + nx * 0.05, e.y, z + nz * 0.05, nx, 0.15, nz, 2, 8, 1.1)
     } else {

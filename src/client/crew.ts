@@ -1,8 +1,9 @@
 // The bodies of all runners: where they are, what they hold and what the events of the game do to them.
-import { Color, type Vector3 } from 'three/webgpu'
+import { Color, Vector3 } from 'three/webgpu'
 import type { Frame, Slot, VisibleRunner } from '../net/client.ts'
 import type { Engine, View } from '../render/engine.ts'
 import { footing } from '../render/footing.ts'
+import { strike } from '../render/material/runner.ts'
 import { Runners, type Ground, type RunnerInput, type World } from '../render/runner/index.ts'
 import { ANGLE } from '../sim/math.ts'
 import { Blocks, createTrace } from '../sim/solids.ts'
@@ -33,7 +34,7 @@ export async function createCrew(engine: Engine, { slots, self, colors }: CrewOp
   })
 
   let space: Space | undefined, won = false
-  const under = createTrace(), foot = 0.05
+  const under = createTrace(), foot = 0.05, place = new Vector3()
   const ground: Ground = (x, y, z, out) => {
     if (!space) return false
     const top = y + 0.55, low = y - 0.6
@@ -68,11 +69,14 @@ export async function createCrew(engine: Engine, { slots, self, colors }: CrewOp
       case 'ram': rig.ramUp(e.on, input.pitch); break
       case 'shield-break': state.shield = 0; break
       case 'shield-return': state.shield = 1; break
-      case 'spawn': rig.reset(); state.shield = 1; state.hitAge = 10; won = false; break
+      case 'spawn': rig.reset(); state.shield = 1; state.hitAge = 10; for (const hit of state.earlier) hit.age = 10; won = false; break
       case 'hit': {
         const from = frame.runners.find(r => r.slot === e.attacker) ?? e
         rig.hit(input.x - from.x, input.z - from.z, e.amount)
-        if (e.shield) { state.hit.set(e.x, e.y, e.z); state.hitAge = 0; state.hitPower = Math.min(1, 0.35 + e.amount / 80) }
+        if (!e.shield) break
+        // The place goes along with the runner, whose body still stands where the last picture had it.
+        const at = frame.runners.find(r => r.slot === e.slot) ?? input
+        strike(state, one.body.root.worldToLocal(place.set(input.x + e.x - at.x, input.y + e.y - at.y, input.z + e.z - at.z)), e.amount)
         break
       }
       case 'death': rig.die(e.vx, e.vy, e.vz, e.cause === 'water'); break
@@ -90,6 +94,7 @@ export async function createCrew(engine: Engine, { slots, self, colors }: CrewOp
     const far = Math.hypot(r.x - view.x, r.y - view.y, r.z - view.z)
     rig.ground = r.alive && (far > NEAR || r.slot === self) ? null : ground
     state.hitAge += frame.dt
+    for (const hit of state.earlier) hit.age += frame.dt
     body.update(input, frame.dt, far * Math.tan(view.fov / 2) * 9 / 16 / view.zoom / Math.tan(Math.PI / 6))
     // Whoever's eyes the picture uses has a body only for the look back after a death.
     body.root.visible = r.slot !== self && r.slot !== eyes || !r.alive && Math.hypot(r.x - view.x, r.y + 0.8 - view.y, r.z - view.z) > CLEAR

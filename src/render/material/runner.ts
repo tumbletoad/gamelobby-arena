@@ -1,10 +1,12 @@
 // The look that all runners share. The art brings the maps. The state of each runner comes from its meshes, so all of them use one material.
-import { Color, LightingNode, NormalGAPacking, Vector3, type NodeBuilder, type Object3D, type Texture } from 'three/webgpu'
-import { float, mix, normalMap as leaning, normalView, normalWorld, positionViewDirection, positionWorld, texture, uniform, uv, vec3 } from 'three/tsl'
+import { Color, LightingNode, NormalGAPacking, Vector3, Vector4, type NodeBuilder, type Object3D, type Texture } from 'three/webgpu'
+import { float, mix, modelPosition, modelWorldMatrix, normalMap as leaning, normalView, normalWorld, positionView, positionViewDirection, positionWorld, texture, uniform, uv, vec3, vec4 } from 'three/tsl'
 import type { Light } from '../light/rig.ts'
 import { luminance, noise, rgb, type Scalar, type Vec3 } from '../tsl.ts'
 import { LitMaterial } from './lit.ts'
 
+/** A hit on the shield: place as the runner carries it along, from the soles and with its yaw, seconds since then, strength from 0 to 1. */
+export interface Struck { at: Vector3; age: number; power: number }
 /** Put it on a mesh or on any object above it as `userData.runner`, and change its fields at any time. */
 export interface RunnerState {
   color: Color
@@ -14,12 +16,26 @@ export interface RunnerState {
   lift: number
   /** Shield from 0 to 1. */
   shield: number
-  /** The last hit on the shield: place in the world, seconds since then, strength from 0 to 1. */
+  /** The last hit on the shield, as in `Struck`. */
   hit: Vector3
   hitAge: number
   hitPower: number
+  /** Those before it, the youngest first. With them even the hits of the Arc run to their end. */
+  earlier: readonly Struck[]
 }
-export const runnerState = (color: Color): RunnerState => ({ color, edge: 1, lift: 1, shield: 1, hit: new Vector3(), hitAge: 10, hitPower: 0 })
+export const runnerState = (color: Color): RunnerState => ({ color, edge: 1, lift: 1, shield: 1, hit: new Vector3(), hitAge: 10, hitPower: 0, earlier: Array.from({ length: 3 }, () => ({ at: new Vector3(), age: 10, power: 0 })) })
+
+/** A new hit on the shield. Those before it go on where they are, so nothing jumps. Pellets that land together make one strong hit. */
+export function strike(state: RunnerState, at: Vector3, damage: number): void {
+  const together = !state.hitAge && at.distanceTo(state.hit) < 0.45, { earlier } = state
+  if (!together) for (let i = earlier.length - 1; i >= 0; i--) {
+    const to = earlier[i]!, from = earlier[i - 1] ?? { at: state.hit, age: state.hitAge, power: state.hitPower }
+    to.at.copy(from.at); to.age = from.age; to.power = from.power
+  }
+  state.hit.copy(at)
+  state.hitPower = Math.min(1, (together ? state.hitPower : 0.35) + damage / 80)
+  state.hitAge = 0
+}
 
 export interface RunnerMaps {
   map?: Texture | null
@@ -51,9 +67,12 @@ const pure = rgb(perRunner(new Color(), (state, self) => { const { r, g, b } = p
 const edge = perRunner(1, (state, self) => { self.value = state.edge }) as Scalar
 const lift = perRunner(1, (state, self) => { self.value = state.lift }) as Scalar
 const shield = perRunner(1, (state, self) => { self.value = state.shield }) as Scalar
-const hit = perRunner(new Vector3(), (state, self) => { self.value.copy(state.hit) }) as Vec3
-const hitAge = perRunner(10, (state, self) => { self.value = state.hitAge }) as Scalar
-const hitPower = perRunner(0, (state, self) => { self.value = state.hitPower }) as Scalar
+/** Place and age of the last hits, and their strengths. */
+const struck = [
+  perRunner(new Vector4(0, 0, 0, 10), (state, self) => { const { x, y, z } = state.hit; self.value.set(x, y, z, state.hitAge) }),
+  ...[0, 1, 2].map(i => perRunner(new Vector4(0, 0, 0, 10), (state, self) => { const { at, age } = state.earlier[i]!; self.value.set(at.x, at.y, at.z, age) })),
+]
+const powers = perRunner(new Vector4(), (state, self) => { const [a, b, c] = state.earlier; self.value.set(state.hitPower, a!.power, b!.power, c!.power) })
 
 /**
  * Soft light on a runner, so that armour, suit and tool stay apart from each other and from the wall in every shadow. It counts as light from
@@ -118,14 +137,22 @@ export class RunnerMaterial extends LitMaterial {
     const open = orm ? ((texture(orm, uv()) as any).x as Scalar).smoothstep(0.35, 0.85) : float(1)
     const facing = normalView.dot(positionViewDirection).clamp(0, 1).toConst()
     const rim = facing.oneMinus().pow(3.2).mul(normalWorld.y.mul(0.35).add(0.75)).mul(open).mul(edge)
-    // A hit runs over the shield as a ring, from the place where it landed.
-    const distance = positionWorld.sub(hit).length().toConst()
-    const front = hitAge.mul(4.2).toConst(), ring = distance.sub(front).div(hitAge.mul(0.5).add(0.09)).pow2().negate().exp()
-    const grain = noise(positionWorld.mul(38)).mul(0.7).add(0.55)
-    const flare = distance.mul(-7).exp().mul(hitAge.mul(-14).exp()).mul(2.2)
-    const answer = ring.mul(grain).add(flare).mul(hitAge.mul(3.4).oneMinus().max(0)).mul(hitPower).toConst()
-    const pale = mix(color, vec3(1), 0.45)
-    this.emissiveNode = color.mul(rim.mul(1.5)).add(pale.mul(answer.mul(2.6).add(facing.oneMinus().pow(2).mul(answer).mul(3)))).add(color.mul((parts as any).y).mul(shield.mul(1.6).add(0.25))) as any
+    // The shield answers a hit in two parts, and between them the armour keeps its colour: the place itself, no wider than a hand and gone after two pictures,
+    // and a narrow front that runs from there over the plates in the colour of the runner. From four metres on both get wider and stronger, or they would be lost far away.
+    const beyond = positionView.z.negate().sub(4).clamp(0, 14).toConst(), here = positionWorld.sub(modelPosition).toConst()
+    const [run, spot] = struck.map((one, i) => {
+      const age = one.w as Scalar, place = modelWorldMatrix.mul(vec4(one.xyz, 1)).xyz.sub(modelPosition).toConst(), out = place.mul(vec3(1, 0, 1)).toConst(), away = here.sub(place).toConst()
+      // The place lies a little before the plates or between them. How deep hardly counts, so both parts show on whatever is there.
+      const distance = away.sub(out.mul(away.dot(out).div(out.dot(out).max(1e-4)).mul(0.7))).length().toConst(), power = [powers.x, powers.y, powers.z, powers.w][i] as Scalar
+      return [
+        distance.sub(age.mul(4.2)).sub(beyond.mul(0.01)).div(beyond.mul(0.009).add(0.026)).pow2().negate().exp().mul(age.mul(5).oneMinus().max(0)).mul(power),
+        distance.div(beyond.mul(0.01).add(0.045)).pow2().negate().exp().mul(age.mul(-45).exp()).mul(power),
+      ] as const
+    }).reduce((a, b) => [a[0].add(b[0]), a[1].add(b[1])]) as [Scalar, Scalar]
+    // Pale colours give more light than deep ones, so they get less of it.
+    const front = run.mul(noise(here.mul(38)).mul(0.7).add(0.55)).mul(beyond.mul(0.12).add(1)).div(luminance(pure).mul(1.2).add(0.35))
+    const answer = pure.mul(front).add(mix(pure, vec3(1), float(0.5).div(beyond.mul(0.3).add(1))).mul(spot.mul(beyond.mul(0.25).add(5))))
+    this.emissiveNode = color.mul(rim.mul(1.5)).add(answer).add(color.mul((parts as any).y).mul(shield.mul(1.6).add(0.25))) as any
     this.urgencyNode = float(0.8)
   }
   override setupMaterialLightings(builder: NodeBuilder) { return [...super.setupMaterialLightings(builder), new Fill(...fill.armour, this.painted)] as any }

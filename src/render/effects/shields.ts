@@ -14,7 +14,7 @@ const BAND = 0.7
 
 export class Shields {
   readonly pool: Pool
-  private readonly slots: { used: number; next: number }[]
+  private readonly slots: { used: number; next: number; strength: number }[]
   private readonly now: { value: number }
 
   constructor(engine: Engine, air: Air, colors: readonly Light3[]) {
@@ -25,7 +25,7 @@ export class Shields {
       for (let i = 0; i < HITS; i++) d[at + 4 + i * 4 + 3] = -1e3
       d[at + 16] = color[0]; d[at + 17] = color[1]; d[at + 18] = color[2]; d[at + 19] = 1
       d[at + 20] = d[at + 21] = -1e3
-      return { used: -Infinity, next: 0 }
+      return { used: -Infinity, next: 0, strength: 0 }
     })
   }
 
@@ -38,13 +38,16 @@ export class Shields {
     this.pool.touch(slot, until)
   }
 
-  /** A hit at a point relative to the soles. `level` is what is left of the shield, 0 to 1. */
-  hit(slot: number, x: number, y: number, z: number, level: number, strength: number): void {
-    const state = this.slots[slot]!, at = slot * this.pool.stride, d = this.pool.data, i = at + 4 + state.next * 4
-    state.next = (state.next + 1) % HITS
+  /** A hit at a point relative to the soles. `level` is what is left of the shield, 0 to 1, and `quiet` how much of its light shows. */
+  hit(slot: number, x: number, y: number, z: number, level: number, strength: number, quiet: number): void {
+    const state = this.slots[slot]!, at = slot * this.pool.stride, d = this.pool.data, last = at + 4 + (state.next + HITS - 1) % HITS * 4
+    // Pellets that land together are one hit. Each with rings of its own would hide the runner behind them.
+    const together = d[last + 3] === Math.fround(this.now.value) && Math.hypot(d[last]! - x, d[last + 1]! - y, d[last + 2]! - z) < 0.45, i = together ? last : at + 4 + state.next * 4
+    if (!together) state.next = (state.next + 1) % HITS
     d[i] = x; d[i + 1] = y; d[i + 2] = z; d[i + 3] = this.now.value
     d[at + 19] = level
-    d[at + 22] = strength
+    state.strength = together ? Math.min(1.5, Math.max(strength, state.strength) + 0.2) : strength
+    d[at + 22] = state.strength * quiet
     this.use(slot, HIT)
   }
   /** A band runs up the body when the shield comes back. */
