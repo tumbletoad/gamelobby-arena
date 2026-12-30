@@ -59,13 +59,18 @@ const ask = place => new Promise(done => {
 
 /** What a job does with the card, empty when it does not need it. Only bakes share it with each other. */
 const card = /blender/i.test(command) ? 'bake' : !args.some(arg => /typescript/.test(arg)) && args.some(arg => /browser|chrome|capture/i.test(arg) || /\.m?[jt]s$/.test(arg) && existsSync(arg) && /playwright/.test(readFileSync(arg, 'utf8'))) ? 'draw' : ''
-/** Waits until everybody who came earlier and does not share is done. The file stays until this process ends. */
+/**
+ * Waits until everybody who came earlier and does not share is done. The file stays until this process ends.
+ * A bake gets the place of a job that gave it up with ARENA_PLACE, the time in that job's file. Only while somebody before that place is still there, because then no browser behind it runs.
+ */
 async function takeCard() {
-  const line = join(tmpdir(), 'arena-card'), ticket = `${Date.now()}-${process.pid}-${card}`
+  const line = join(tmpdir(), 'arena-card'), given = process.env.ARENA_PLACE
   mkdirSync(line, { recursive: true })
+  const runs = pid => { try { return process.kill(pid, 0) } catch (error) { return error.code === 'EPERM' } }
+  const free = given && card === 'bake' && readdirSync(line).some(name => name < given && runs(Number(name.split('-')[1])))
+  const ticket = `${free ? given : Date.now()}-${process.pid}-${card}`
   writeFileSync(join(line, ticket), '')
   process.once('exit', () => rmSync(join(line, ticket), { force: true }))
-  const runs = pid => { try { return process.kill(pid, 0) } catch (error) { return error.code === 'EPERM' } }
   const earlier = () => readdirSync(line).some(name => {
     const [, pid, use] = name.split('-')
     if (runs(Number(pid))) return !(use === 'bake' && card === 'bake') && name < ticket
