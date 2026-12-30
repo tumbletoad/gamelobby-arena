@@ -16,7 +16,7 @@ const look = {
    * In shade it stays darker than the trail of a shot, also while a gleam passes. */
   add: 0.065, lift: 0.4, shade: 0.5,
   /** The gleam: metres from one to the next, metres of its tail and of its front, and how much brighter it is. */
-  apart: 26, tail: 2.4, front: 0.5, gleam: 1.2,
+  apart: 26, tail: 2.4, front: 0.5, gleam: 0.6,
   /** Metres from the eye at which it begins to fade and at which it is gone. */
   far: [38, 60],
   /** Seconds in which it goes out before it points to another station. */
