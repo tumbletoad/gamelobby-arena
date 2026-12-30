@@ -34,7 +34,7 @@ function outside() {
     if (status !== 0) throw new Error(`${map}: ${stderr.trim().split('\n').slice(-12).join('\n') || 'no answer'}`)
     return JSON.parse(stdout.trim().split('\n').at(-1))
   }
-  if (options.check) for (const plant of ['size', 'kind', 'destroyed', 'query']) {
+  if (options.check) for (const plant of ['size', 'kind', 'destroyed', 'query', 'sum']) {
     const { problems } = run(tree, maps[0], join(kept, name, 'check'), plant)
     console.log(`planted ${plant}: ${problems.length ? 'found, ' + problems[0][0] : 'NOT FOUND'}`)
     if (!problems.length) process.exitCode = 1
@@ -73,7 +73,7 @@ function outside() {
 }
 
 async function inside(out) {
-  const { build } = await import('esbuild'), { createDevice } = await import('./shaders/device.mjs'), { map } = options
+  const { build } = await import('esbuild'), { createDevice } = await import('./shaders/device.mjs'), { restarted } = await import('./shaders/sums.ts'), { map } = options
   const from = performance.now(), { log, gpu, context, Pass, Encoder } = createDevice(options.plant)
   // The match of this tool runs on the files of the other tree.
   const redirect = {
@@ -140,6 +140,7 @@ async function inside(out) {
     const text = plain(code), sign = createHash('sha1').update(text).digest('hex').slice(0, 10)
     if (signs.has(sign)) continue
     signs.add(sign)
+    for (const name of restarted(code)) { const what = `${title(label)} ${stage}: the sum ${name} begins anew in every round of a loop`; log.problems.set(what, (log.problems.get(what) ?? 0) + 1) }
     textures = Math.max(textures, code.match(/:\s*texture_/g)?.length ?? 0)
     writeFileSync(join(out, `${title(label)} ${stage} ${sign}.wgsl`), text)
   }

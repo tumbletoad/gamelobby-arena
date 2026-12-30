@@ -1,4 +1,6 @@
 // A graphics device that draws nothing. It keeps every shader and checks at every draw what a browser would check, and says all of it instead of only the first.
+import { restart } from './sums.ts'
+
 const align = (n, a) => Math.ceil(n / a) * a
 const split = body => {
   const parts = []
@@ -43,11 +45,11 @@ function wishes(code) {
 const samplesOf = format => format.startsWith('depth') ? ['depth', 'unfilterable-float'] : format.endsWith('uint') ? ['uint'] : format.endsWith('sint') ? ['sint'] : ['float', 'unfilterable-float']
 const bytesOf = format => { const [, , bits, n] = /^(\D+)(\d+)(?:x(\d))?/.exec(format); return bits / 8 * (n ?? 1) }
 
-/** `plant` puts in one error of a kind, to see that it is found: `size`, `kind`, `destroyed` or `query`. */
+/** `plant` puts in one error of a kind, to see that it is found: `size`, `kind`, `destroyed`, `query` or `sum`. */
 export function createDevice(plant) {
   const log = { modules: new Set(), pipelines: [], problems: new Map(), draws: 0, groups: 0 }
   const problem = text => log.problems.set(text, (log.problems.get(text) ?? 0) + 1)
-  const spoil = code => plant === 'size' ? code.replace(/(array<\s*vec4<f32>\s*,\s*)24\b/, '$148') : plant === 'kind' ? code.replace('texture_3d<f32>', 'texture_2d<f32>') : code
+  const spoil = code => plant === 'size' ? code.replace(/(array<\s*vec4<f32>\s*,\s*)24\b/, '$148') : plant === 'kind' ? code.replace('texture_3d<f32>', 'texture_2d<f32>') : plant === 'sum' ? restart(code) : code
 
   class Thing {
     gone = false
