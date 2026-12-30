@@ -61,3 +61,26 @@ test('After a death the picture stays inside the room', () => {
     assert.ok(view.y > self.y)
   }
 })
+
+test('Whoever waits for the next round watches friends, and can change to another', () => {
+  const runners = [1, 1, 0, 1].map((team, slot) => Object.assign(createRunner(slot, team), { alive: true, x: slot * 6, y: 0, z: 8 }))
+  const [self] = runners
+  const frame = { self, runners, dt: 1 / 60, time: 0, phase: 'live', space: new Space(yard()) } as unknown as Frame
+  const camera = createCamera(0)
+  camera.update(frame, ahead, preferences())
+  Object.assign(self, { alive: false, respawnLeft: 60000 })
+  const run = (seconds: number) => { for (let i = 0; i < seconds * 60; i++) camera.update(frame, ahead, preferences()) }
+  run(1)
+  assert.equal(camera.watching, -1, 'the own fall comes first')
+  run(2)
+  assert.equal(camera.watching, 1)
+  assert.ok(Math.abs(camera.view.x - 6) < 0.1 && camera.view.z > 9, 'behind the friend')
+  camera.next(frame)
+  assert.equal(camera.watching, 3, 'never an opponent')
+  runners[3].alive = false
+  run(0.1)
+  assert.equal(camera.watching, 1)
+  self.alive = true
+  run(0.1)
+  assert.equal(camera.watching, -1)
+})

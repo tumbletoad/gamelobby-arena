@@ -169,6 +169,18 @@ export function createHud(root: HTMLElement, options: HudOptions) {
     wound.node.animate([{ opacity: Math.min(1, 0.55 + e.amount / 100) }, { opacity: 0 }], { duration: 900, easing: 'cubic-bezier(.5,0,.9,.6)', fill: 'forwards' })
   }
 
+  let watched = -1
+  /** Names the runner on the picture while the own one waits for the next round. */
+  function watch(slot: number) {
+    if (slot === watched) return
+    watched = slot
+    if (slot < 0) return
+    deathWho.textContent = 'Watching'
+    deathName.textContent = name(slot)
+    deathName.style.color = readable(colors[slot])
+    deathHow.textContent = ''
+  }
+
   function update(frame: Frame, yaw: number, scores: boolean, readout: Readout) {
     const r = frame.self
     const alive = r.alive
@@ -215,7 +227,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   }
 
   return {
-    panel, event, update, say,
+    panel, event, update, say, watch,
     configure(next: Preferences) { preferences = next; aim.configure(next) },
     dispose() { root.replaceChildren() },
   }

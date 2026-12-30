@@ -71,7 +71,7 @@ export async function play(session: GameSession, map: MapPackage): Promise<void>
   Object.assign(camera.view, { x: start.at[0], y: start.at[1] + 1.62, z: start.at[2], yaw: start.yaw * Math.PI / 180, fov: preferences.fov * Math.PI / 180 })
   engine.render(camera.view, 0)
 
-  let before = 0, fps = 0, counted = Infinity, ended = false
+  let before = 0, fps = 0, counted = Infinity, ended = false, fired = false
   const body = { health: 0, shield: 0, shieldReturning: false, water: 0, ramReady: false }
   const speed = { x: 0, y: 0, z: 0 }
 
@@ -103,6 +103,10 @@ export async function play(session: GameSession, map: MapPackage): Promise<void>
     announce(frame)
 
     const view = camera.update(frame, input.aim(), preferences)
+    const firing = (self.held & Button.fire) !== 0
+    if (camera.watching >= 0 && firing && !fired) camera.next(frame)
+    fired = firing
+    hud.watch(camera.watching)
     place.update(frame)
     cast.update(frame, view, preferences)
     speed.x = self.vx; speed.y = self.vy; speed.z = self.vz
