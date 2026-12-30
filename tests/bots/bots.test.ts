@@ -99,6 +99,22 @@ test('whoever stays in one place gets a charge', () => {
   assert.ok(off.sort((a, b) => a - b)[off.length >> 1] < 3.5, `bursts ${off.map(v => v.toFixed(1)).join(', ')} m from them`)
 })
 
+test('a bot follows a target that moves', () => {
+  // The target goes once round the ring, 5 metres from its middle.
+  const target = { id: 0, x: 0, y: 1.2, z: 5, radius: 0.6 }, hits: { x: number; z: number }[] = []
+  const map: MapSim = { ...loftMap, rules: options => ({
+    ...loftMap.rules(options), targets: [target], outcome: () => null,
+    step(world: World) { const a = world.tick / TICK * 0.15; target.x = Math.sin(a) * 5; target.z = Math.cos(a) * 5 },
+    rammed() { hits.push({ x: target.x, z: target.z }) },
+    goals: () => [{ x: target.x, y: target.y, z: target.z, radius: 1.6, value: 6, act: 'ram' as const }],
+  }) }
+  const world = new World(map, { teams: [-1], settings: {}, random: createRandom(4), countdown: 1 })
+  const crew = createBots(world, { slots: [0], skill: 'hard', random: createRandom(5), nav })
+  for (let i = 0; i < 45 * TICK; i++) world.step([crew.command(0)])
+  const far = hits.filter(h => Math.hypot(h.x, h.z - 5) > 4).length
+  assert.ok(far >= 5, `${hits.length} hits, ${far} of them after it had moved on`)
+})
+
 test('a silent runner behind a wall stays unknown', () => {
   for (let seed = 1; seed <= 6; seed++) {
     const { world, bot, step } = meeting(field(true), 'expert', seed, [0, -9], false)

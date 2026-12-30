@@ -1349,7 +1349,7 @@ export class Bot {
         break
     }
     if (fire) this.fireUntil = now + (tool === Tool.riveter || tool === Tool.arc ? 14 : 1)
-    if (now < this.fireUntil) this.buttons |= Button.fire
+    if (now < this.fireUntil && !this.wastes(ey, foe)) this.buttons |= Button.fire
     this.seconds2(foe, far, off, size, now)
   }
 
@@ -1456,6 +1456,18 @@ export class Bot {
     const dx = lob.x - r.x, dz = lob.z - r.z, time = Math.min(1.2, flatOf(dx, dz) / Math.cos(pitch) / tools.charge.speed)
     const yaw = yawTo(dx - r.vx * 0.5 * time, dz - r.vz * 0.5 * time) + aside, off = this.missesBy(ey, yaw, pitch, lob)
     if (off < lob.off && space.sees(shot.x, shot.y + 0.15, shot.z, lob.x, lob.y + 1, lob.z)) { lob.off = off; lob.yaw = yaw; lob.pitch = pitch; lob.aside = aside }
+  }
+
+  /** A charge that is shot goes off. Whether one flies where the next shot goes, before it is of use there. */
+  private wastes(ey: number, foe: Contact): boolean {
+    const { r, hand } = this, flat = Math.cos(hand.pitch), ux = -Math.sin(hand.yaw) * flat, uy = Math.sin(hand.pitch), uz = -Math.cos(hand.yaw) * flat
+    for (const p of this.world.projectiles) {
+      if (p.kind !== 'charge') continue
+      const x = p.x - r.x, y = p.y - ey, z = p.z - r.z, along = x * ux + y * uy + z * uz, far = Math.sqrt(x * x + y * y + z * z)
+      if (along < 0 || far * far - along * along > 0.4 || (p.owner !== r.slot && far > 4.5)) continue
+      if (Math.sqrt((p.x - foe.x) ** 2 + (p.y - foe.y - 0.9) ** 2 + (p.z - foe.z) ** 2) > 2.6) return true
+    }
+    return false
   }
 
   private missesBy(ey: number, yaw: number, pitch: number, at: { x: number; y: number; z: number }): number {

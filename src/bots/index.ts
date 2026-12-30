@@ -1,3 +1,4 @@
+import type { Target } from '../map/contract.ts'
 import { body, ram } from '../sim/tuning.ts'
 import type { Command } from '../sim/types.ts'
 import type { World } from '../sim/world.ts'
@@ -39,13 +40,21 @@ export function createBots(world: World, options: BotOptions): Bots {
     crew.bots.push(bot)
   })
   let last = -1
+  /** Where each target was when its places were looked for. */
+  const looked: { x: number; y: number; z: number }[] = []
   const prepare = () => {
     if (world.tick === last) return
-    if (last < 0 && routes) crew.grips = grips(world, routes.nav)
     last = world.tick
     crew.watch.step()
     if (!routes) return
     if (last % 6 === 0) routes.update()
+    // A target may move with the machine. The places to ram it from move too.
+    world.rules.targets.forEach((t, i) => {
+      const at = looked[i]
+      if (at && Math.hypot(t.x - at.x, t.y - at.y, t.z - at.z) < 0.5) return
+      looked[i] = { x: t.x, y: t.y, z: t.z }
+      crew.grips[i] = grips(world, routes.nav, t)
+    })
     routes.work(EFFORT)
   }
   return {
@@ -59,17 +68,15 @@ export function createBots(world: World, options: BotOptions): Bots {
   }
 }
 
-/** Places from which each target of the map can be rammed, nearest first. */
-function grips(world: World, nav: Nav): number[][] {
-  return world.rules.targets.map(t => {
-    const found: { n: number; far: number }[] = []
-    for (let n = 0; n < nav.size; n++) {
-      const dx = nav.x[n] - t.x, dy = nav.y[n] + body.eye - t.y, dz = nav.z[n] - t.z
-      const far = Math.sqrt(dx * dx + dy * dy + dz * dz)
-      if (far > ram.grip + t.radius - 0.35) continue
-      const near = Math.min(1, (t.radius + 0.6) / far)
-      if (world.space.sees(nav.x[n], nav.y[n] + body.eye, nav.z[n], t.x + dx * near, t.y + dy * near, t.z + dz * near)) found.push({ n, far })
-    }
-    return found.sort((a, b) => a.far - b.far).slice(0, 8).map(f => f.n)
-  })
+/** Places from which a target of the map can be rammed, nearest first. */
+function grips(world: World, nav: Nav, t: Target): number[] {
+  const found: { n: number; far: number }[] = []
+  for (let n = 0; n < nav.size; n++) {
+    const dx = nav.x[n] - t.x, dy = nav.y[n] + body.eye - t.y, dz = nav.z[n] - t.z
+    const far = Math.sqrt(dx * dx + dy * dy + dz * dz)
+    if (far > ram.grip + t.radius - 0.35) continue
+    const near = Math.min(1, (t.radius + 0.6) / far)
+    if (world.space.sees(nav.x[n], nav.y[n] + body.eye, nav.z[n], t.x + dx * near, t.y + dy * near, t.z + dz * near)) found.push({ n, far })
+  }
+  return found.sort((a, b) => a.far - b.far).slice(0, 8).map(f => f.n)
 }
