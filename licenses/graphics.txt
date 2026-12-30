@@ -620,6 +620,28 @@ OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
 TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 
+MaterialX in three.js
+---------------------
+https://github.com/mrdoob/three.js/blob/r188/src/nodes/materialx/DISCLAIMER.md
+The full Apache License appears above under Basis Universal.
+
+MaterialX is a project of the
+[Academy Software Foundation](https://www.aswf.io/) and relies on the ASWF
+governance policies, supported by the Linux Foundation.
+<https://github.com/AcademySoftwareFoundation/MaterialX>
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+<http://www.apache.org/licenses/LICENSE-2.0>
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
 cyrb53 in three.js
 ------------------
 Copyright (c) 2018 bryc (https://github.com/bryc). Public domain.
