@@ -149,7 +149,7 @@ export function createClient(options: ClientOptions): Client {
     for (const { id, event } of s.notices) {
       if (id <= delivered || arrived.has(id)) continue
       arrived.add(id)
-      if (event.type === 'cue') { cues.push(locate(event, s.runners[slot])); continue }
+      if (event.type === 'cue') { cues.push(locate(event, s.runners[event.ears < 0 ? slot : event.ears])); continue }
       // By the time a snapshot shows the new life, an old command may have turned it already.
       if (event.type === 'spawn' && event.slot === slot && event.tick > born) { born = event.tick; spawn = { yaw: event.yaw, pitch: 0 } }
       const key = predictionKey(event)

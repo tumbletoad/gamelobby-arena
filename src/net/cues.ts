@@ -10,6 +10,8 @@ export interface Cue {
   bearing: number
   distance: number
   level: number
+  /** Slot of the friend from whose ears it is measured, or -1 for the own ones. */
+  ears: number
 }
 
 export interface SoundCue extends Vec { id: string }
@@ -38,10 +40,10 @@ export function sound(e: GameEvent): string | undefined {
   }
 }
 
-export function cue(tick: number, id: string, a: Vec, b: Vec): Cue {
+export function cue(tick: number, id: string, a: Vec, b: Vec, ears = -1): Cue {
   const x = b.x - a.x, z = b.z - a.z
   return {
-    type: 'cue', tick, id,
+    type: 'cue', tick, id, ears,
     bearing: Math.round(Math.atan2(z, x) * 8 / Math.PI) & 15,
     distance: Math.min(15, Math.floor(Math.hypot(x, z) / 8)),
     level: Math.abs(b.y - a.y) < 3 ? 0 : b.y > a.y ? 1 : 2,
@@ -59,10 +61,12 @@ export function writeCue(b: Bits, e: Cue) {
   b.uint(4, e.bearing)
   b.uint(4, e.distance)
   b.uint(2, e.level)
+  b.flag(e.ears >= 0)
+  if (e.ears >= 0) b.uint(3, e.ears)
 }
 
 export function readCue(b: Bits, tick: number): Cue {
   const id = sounds[b.uint(7)]
   if (!id) throw new RangeError('Unknown sound')
-  return { type: 'cue', tick, id, bearing: b.uint(4), distance: b.uint(4), level: b.uint(2) }
+  return { type: 'cue', tick, id, bearing: b.uint(4), distance: b.uint(4), level: b.uint(2), ears: b.flag() ? b.uint(3) : -1 }
 }

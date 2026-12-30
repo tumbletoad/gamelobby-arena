@@ -6,6 +6,8 @@ import { capture, unpackSnapshot } from '../../src/net/snapshot.ts'
 import { createClient } from '../../src/net/client.ts'
 import { Interest, visibleSlots } from '../../src/net/interest.ts'
 import { idle } from '../../src/sim/runner.ts'
+import { Bits } from '../../src/net/bits.ts'
+import { locate, readCue, writeCue, type Cue } from '../../src/net/cues.ts'
 import { course, put, start } from '../sim/yard.ts'
 import { match } from './match.ts'
 
@@ -34,7 +36,8 @@ test('behind a wall footsteps and fire yield anonymous coarse cues without a pos
     const s = unpackSnapshot(packet, 0, w, new Map())!
     assert.equal(s.visible, 1)
     for (const { event } of s.notices) if (event.type === 'cue') {
-      assert.deepEqual(Object.keys(event).sort(), ['bearing', 'distance', 'id', 'level', 'tick', 'type'])
+      assert.deepEqual(Object.keys(event).sort(), ['bearing', 'distance', 'ears', 'id', 'level', 'tick', 'type'])
+      assert.equal(event.ears, -1)
       assert.ok(Number.isInteger(event.bearing) && event.bearing >= 0 && event.bearing < 16)
       assert.equal(event.distance, 1)
     }
@@ -139,4 +142,19 @@ test('whoever waits long sees through the eyes of friends, and with a new life o
   assert.deepEqual([seen(), look().waits[0], told], [false, -1, ['cue']], 'the first snapshot of a new life')
   a.alive = false; a.team = friend.team = -1
   assert.ok(!seen(), 'everybody for themselves')
+})
+
+test('a hidden sound beside a watched friend comes from beside that friend', () => {
+  const w = start([0, 0, 1])
+  const [a, , enemy] = [put(w, 0, 59, .004, -50), put(w, 1, 27, .004, 0), put(w, 2, 13, .004, 4)]
+  Object.assign(a, { alive: false, respawnLeft: 600 * 120 })
+  const heard: Cue[] = [], s = capture(w)
+  new Interest(e => { if (e.type === 'cue') heard.push(e) }).filter(w, a, s, [{ type: 'fire', slot: 2, tick: w.tick, tool: 0, alt: false }])
+  assert.equal(s.visible & (1 << enemy.slot), 0)
+  assert.deepEqual(heard.map(e => [e.id, e.ears]), [['riveter.fire', 1]])
+  const bits = new Bits()
+  writeCue(bits, heard[0])
+  const back = readCue(new Bits(bits.packet()), heard[0].tick), at = locate(back, w.runners[back.ears])
+  assert.deepEqual(back, heard[0])
+  assert.ok(Math.hypot(at.x - enemy.x, at.z - enemy.z) < 7, `${at.x} ${at.z}`)
 })

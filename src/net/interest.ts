@@ -104,9 +104,9 @@ export function visibleSlots(w: World, a: Runner, rttMs: number, walls: (Solid |
 }
 
 
-export function prioritise(a: Runner, list: Projectile[]) {
-  if (list.length > 32) list.sort((p, q) =>
-    Number(q.owner === a.slot) - Number(p.owner === a.slot) || distance2(p, a) - distance2(q, a))
+export function prioritise(a: Runner, list: Projectile[], eyes: readonly Runner[] = [a]) {
+  const far = (p: Projectile) => eyes.reduce((least, e) => Math.min(least, distance2(p, e)), Infinity)
+  if (list.length > 32) list.sort((p, q) => Number(q.owner === a.slot) - Number(p.owner === a.slot) || far(p) - far(q))
   return list
 }
 
@@ -135,7 +135,8 @@ export class Interest {
     const mask = s.visible = visibleSlots(w, a, s.rtt, this.runnerWalls, this.eyes)
     for (const r of w.runners) {
       const i = r.slot, swim = r.water >= 2
-      if ((mask & (1 << i)) || !r.alive || r.sliding || !(swim || r.grounded) || !this.near(r, 28)) {
+      const ears = (mask & (1 << i)) || !r.alive || r.sliding || !(swim || r.grounded) ? undefined : this.near(r, 28)
+      if (!ears) {
         this.stride[i] = 0
         continue
       }
@@ -143,7 +144,7 @@ export class Interest {
       this.stride[i] = speed > .6 ? this.stride[i] + speed * 2 / TICK : 0
       if (this.stride[i] >= step) {
         this.stride[i] %= step
-        this.tell(cue(w.tick, swim ? 'swim' : r.water ? 'wade' : 'step.concrete', a, r))
+        this.hear(w, a, swim ? 'swim' : r.water ? 'wade' : 'step.concrete', ears, r)
       }
     }
     for (let i = 0; i < w.items.length; i++) {
@@ -163,21 +164,29 @@ export class Interest {
         }
         local.tick = w.tick
         s.projectiles.push({ ...p, id: local.id })
-      } else if (p.stuck === -1 && p.index === 0 && this.near(p, 18) &&
-          (this.lastFlight[key] !== p.id || w.tick >= this.flightAt[key])) {
+        continue
+      }
+      const ears = p.stuck === -1 && p.index === 0 && (this.lastFlight[key] !== p.id || w.tick >= this.flightAt[key]) ? this.near(p, 18) : undefined
+      if (ears) {
         this.lastFlight[key] = p.id
         this.flightAt[key] = w.tick + 36
-        this.tell(cue(w.tick, 'fly.' + p.kind, a, p))
+        this.hear(w, a, 'fly.' + p.kind, ears, p)
       }
     }
     for (const [id, local] of this.flightIds) if (local.tick !== w.tick) this.flightIds.delete(id)
-    prioritise(a, s.projectiles)
+    prioritise(a, s.projectiles, this.eyes)
   }
 
   private sees(w: World, a: Runner, p: Vec, h: number, walls: (Solid | null)[], key: number) {
     return this.eyes.some(e => clear(w, walls, hints(a, e) + key, e.x, e.y + eyeHeight(e), e.z, p.x, p.y + h, p.z))
   }
-  private near(p: Vec, metres: number) { return this.eyes.some(e => distance2(e, p) < metres * metres) }
+  /** Who of them is nearest to a place, if anybody is within reach. A hidden sound is told from there. */
+  private near(p: Vec, metres: number): Runner | undefined {
+    let best: Runner | undefined, least = metres * metres
+    for (const e of this.eyes) { const d = distance2(e, p); if (d < least) { least = d; best = e } }
+    return best
+  }
+  private hear(w: World, a: Runner, id: string, from: Runner, at: Vec, tick = w.tick) { this.tell(cue(tick, id, from, at, from === a ? -1 : from.slot)) }
 
   private event(w: World, a: Runner, s: Snapshot, e: GameEvent) {
     const visible = (s.visible & (1 << e.slot)) !== 0
@@ -204,8 +213,7 @@ export class Interest {
       at = w.runners[e.slot]
     }
     const radius = reach(e)
-    if (!radius || !at || !this.near(at, radius)) return
-    const id = sound(e)
-    if (id) this.tell(cue(e.tick, id, a, at))
+    const ears = radius && at ? this.near(at, radius) : undefined, id = ears && sound(e)
+    if (id) this.hear(w, a, id, ears, at, e.tick)
   }
 }
