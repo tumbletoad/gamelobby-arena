@@ -1,11 +1,14 @@
 // Writes dist/: the core package, one package per map, the authority for the host and the lobby artwork.
 import { build } from 'esbuild'
+import { beginGameBuild } from 'gamelobby-sdk/build'
 import { existsSync } from 'node:fs'
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { basisFiles, readBasis } from './basis.mjs'
 import { bundle, collect, copy, packMap, report, root, weigh } from './maps.mjs'
 
+// Before the first bundle, because the lobby checks that the game was built with its present SDK.
+const finish = await beginGameBuild()
 const maps = collect(), dist = join(root, 'dist')
 const notices = await Promise.all(['LICENSE', 'node_modules/three/LICENSE'].map(path => readFile(join(root, path), 'utf8')))
 const banner = { js: '/*\n' + notices.join('\n') + '\n*/' }
@@ -31,3 +34,4 @@ for (const { id, image } of maps) {
   await cp(existsSync(own) ? own : picture, join(dist, 'art', image))
 }
 await writeFile(join(dist, 'index.html'), (await readFile(join(root, 'src/index.html'), 'utf8')).replaceAll('\r\n', '\n'))
+await finish(dist)
