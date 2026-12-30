@@ -91,7 +91,7 @@ Weathered engineering in honest daylight. Large simple shapes first, then the jo
 - **Effects explain.** A blast shows its radius. Smoke clears within a second. Nothing covers the crosshair.
 - **Shape before colour.** Every tool and every state must be recognisable in greyscale and by players with colour vision deficiency.
 
-Sluice is overcast, wet, teal-grey and rust. Heliostat is late sun, pale stone, dark steel and a deep sky. They must feel like the work of the same builders.
+Sluice is a cold, clear coast: low side light, raw concrete, green iron and rust. Heliostat is late sun, pale stone, dark steel and a deep sky. They must feel like the work of the same builders.
 
 ## Sound
 

@@ -84,6 +84,9 @@ node tools/stage/covers.mjs --sheet .audit/covers/tries.jpg .audit/covers/tries/
 
 `measured.gpu` runs from the first pass of a frame to the last, with the gaps between them. `measured.parts` times every pass alone, so their sum is what the card really worked. On WebGL 2 the parts are the better number, because the browser puts other work in the gaps.
 
+A card that waits for the next picture lowers its clock. Times taken at 60 pictures a second came out about twice too high on Sluice, and `low` looked as slow as `high`.
+So keep it busy: `node tools/stage/fight.mjs --crowd --quiet --map <id>` is the measure for every map, and a page of your own asks for the next picture through a `MessageChannel`, never `requestAnimationFrame`.
+
 ## Start
 
 ```sh
