@@ -5,7 +5,7 @@ import type { Solid } from '../../sim/solids.ts'
 import type { Assets } from '../assets.ts'
 import type { Light } from '../light/rig.ts'
 import { merge } from '../merge.ts'
-import type { Vec3, Vec4 } from '../tsl.ts'
+import type { Scalar, Vec3, Vec4 } from '../tsl.ts'
 import { greyboxMaterial, greyboxMesh } from './greybox.ts'
 import { GlassMaterial, type GlassLook } from './glass.ts'
 import { DECALS, LitMaterial, overlay } from './lit.ts'
@@ -21,6 +21,9 @@ export class Materials {
   private readonly surfaces: Surfaces
   private readonly lamps = new Map<Material, Material>()
   private box: LitMaterial | null = null
+  // Nodes that several materials use, so that they share a shader.
+  private corner: Scalar | null = null
+  private readonly baked = new Map<Texture, Map<number, Vec3>>()
 
   constructor(rig: Light, assets: Assets) {
     this.rig = rig
@@ -126,7 +129,7 @@ export class Materials {
           lit.name = material.name
           if (marks && lit.vertexColors) {
             lit.vertexColors = false
-            lit.cornerNode = (attribute('color', 'vec4') as unknown as Vec4).w
+            lit.cornerNode = this.corner ??= (attribute('color', 'vec4') as unknown as Vec4).w
           }
           if (material.transparent && /^decal/i.test(material.name)) this.decal(lit)
         }
@@ -141,7 +144,8 @@ export class Materials {
   greybox(solids: readonly Solid[]): Mesh { return greyboxMesh(solids, this.box ??= greyboxMaterial(this.rig)) }
 
   private bake(root: Object3D, map: Texture, scale: number): void {
-    const baked = (vec3((texture(map, uv(1)) as any).rgb).mul(scale)) as unknown as Vec3
+    const scales = this.baked.get(map) ?? new Map<number, Vec3>(), baked = scales.get(scale) ?? (vec3((texture(map, uv(1)) as any).rgb).mul(scale)) as unknown as Vec3
+    this.baked.set(map, scales.set(scale, baked))
     const known = new Map<LitMaterial, LitMaterial>()
     root.traverse(object => {
       if (!(object instanceof Mesh) || !(object.material instanceof LitMaterial) || !object.geometry.getAttribute('uv1')) return

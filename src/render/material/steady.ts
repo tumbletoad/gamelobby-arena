@@ -3,6 +3,7 @@
 import { RenderObjectRefreshType, type Object3D } from 'three/webgpu'
 import { modelNormalMatrix, sharedUniformGroup } from 'three/tsl'
 import { lively, motion, previousModel } from '../frame/motion.ts'
+import { isOwn } from './own.ts'
 
 /** Numbers that are the same for every object of a material. They are compared and uploaded once per material. */
 const once = sharedUniformGroup('look', 0.5, 'render')
@@ -41,7 +42,9 @@ export function watch(observer: any): any {
   const look = (part: any): void => {
     if (!pictures) {
       const state = part.getNodeBuilderState(), bindings = state.bindings.flatMap((group: any) => group.bindings)
-      pictures = [...new Set(bindings.filter((binding: any) => binding.isSampledTexture).map((binding: any) => binding.textureNode))].map(node => ({ node, value: null, version: -1, width: 0 }))
+      // Materials that share the shader bring their own pictures, which the observer of three.js knows about or which never change.
+      const brought = new Set(state.updateNodes.filter((node: any) => node.updateType === 'object').map((node: any) => node.node ?? node).filter((node: any) => node.isTextureNode).map((node: any) => node.getBase()))
+      pictures = [...new Set(bindings.filter((binding: any) => binding.isSampledTexture).map((binding: any) => binding.textureNode))].filter((node: any) => !brought.has(node.getBase())).map(node => ({ node, value: null, version: -1, width: 0 }))
       plain = onlyKnown(state, bindings)
     }
     for (const picture of pictures) {
@@ -77,6 +80,7 @@ function onlyKnown(state: any, bindings: any[]): boolean {
   const from = new Set<any>([modelNormalMatrix, lively, previousModel])
   for (const node of state.updateNodes) {
     if (node.updateType !== 'object') continue
+    if (isOwn(node)) from.add(node)
     if (node.isUniformNode) { if (!from.has(node) && !state.updateNodes.some((other: any) => other.node === node && other.property)) return false }
     else if (node.scope === 'worldMatrix') from.add(node.uniformNode)
     else if (node.property && node.node) from.add(node.node)

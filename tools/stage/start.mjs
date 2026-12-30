@@ -68,10 +68,12 @@ async function measure(webgl) {
   const profile = resolve(options.out, 'browser-' + name), launches = []
   rmSync(profile, { recursive: true, force: true })
   const salt = options.known ? 0 : 1000 + Math.random() * 8999
+  // A profile only sees the process of the lobby's page, so then the game has to live there as well.
+  const without = [...webgl ? ['WebGPU'] : [], ...options.profile ? ['IsolateSandboxedIframes'] : []]
   const browser = await chromium.launchPersistentContext(profile, {
     channel: 'chrome', headless: true, viewport: { width, height },
     args: ['--enable-unsafe-webgpu', '--mute-audio', '--hide-scrollbars', '--autoplay-policy=no-user-gesture-required',
-      '--disable-background-timer-throttling', '--disable-renderer-backgrounding', ...webgl ? ['--disable-features=WebGPU'] : []],
+      '--disable-background-timer-throttling', '--disable-renderer-backgrounding', ...without.length ? ['--disable-features=' + without] : []],
   })
   try {
     for (const [index, map] of maps.entries()) {

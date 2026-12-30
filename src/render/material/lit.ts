@@ -8,6 +8,7 @@ import { lively, stirred, travel } from '../frame/motion.ts'
 import { pack } from '../frame/packed.ts'
 import { ambientPart, glossPart, RigNode, SplitLightingModel, type Light } from '../light/rig.ts'
 import type { Scalar, Vec3, Vec4 } from '../tsl.ts'
+import type { Own } from './own.ts'
 import { gatherNumbers, watch } from './steady.ts'
 
 /** 0 to 1. A high value makes temporal smoothing follow quickly, for things a player aims at. Above zero it keeps no lines of the past. */
@@ -15,6 +16,8 @@ export const urgency = property('float', 'urgency') as unknown as Scalar
 
 /** The layer of three.js that holds decals, so the frame can draw them after the surfaces they lie on. */
 export const DECALS = 1
+
+const anyNode = float(0)
 
 export class LitMaterial extends MeshStandardNodeMaterial {
   /** Light map as irradiance / pi. */
@@ -27,11 +30,13 @@ export class LitMaterial extends MeshStandardNodeMaterial {
   /** What stands for it far away and lets light through. `dress` draws both. */
   beyond: LitMaterial | null = null
   private readonly rig: Light
+  /** Numbers and pictures that its shader reads from it, so that others can share the shader. */
+  own: Own | null = null
   /**
    * three.js looks for nodes among the properties of a material. Without one it takes a still object for unchanged and leaves its textures as they were,
-   * also when the light has replaced its shadows, probes or reflections.
+   * also when the light has replaced its shadows, probes or reflections. One for all, because materials with the same nodes share their shader.
    */
-  readonly lightNode = float(0)
+  readonly lightNode = anyNode
 
   constructor(rig: Light) {
     super()
