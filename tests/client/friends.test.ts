@@ -122,6 +122,8 @@ test('the sign of a goal wins over an arrowhead that it touches, and its name gi
   for (const [dx, dy] of [[2.2, -0.4], [0, 1.6], [0, -2.4], [1.5, 0.9]]) assert.deepEqual(at(dx, dy), [true, false], `${dx} ${dy}`)
   for (const [dx, dy] of [[0, -2.4], [3, -2]]) assert.deepEqual(at(dx, dy, 3), [true, true], `name ${dx} ${dy}`)
   for (const [dx, dy] of [[3.6, -2], [0, -3.4], [0, 1.6]]) assert.deepEqual(at(dx, dy, 3), [true, false], `beside the name ${dx} ${dy}`)
+  // The name on top of a sign gives way in the same manner, and an arrowhead below that sign takes nothing away.
+  for (const [dy, gone] of [[1.9, true], [-2.4, false]] as const) { const one = { ...sign(3), above: true }; assert.ok(clear([one], one.x, one.y + dy * em, em)); assert.equal(one.covers, gone, `on top ${dy}`) }
   // One that another sign hides takes no name away.
   const two = [sign(3), { ...sign(0), y: 0.1 - 2.4 * em }]
   assert.ok(!clear(two, 0.3, 0.1 - 2.4 * em, em) && !two[0].covers)

@@ -76,19 +76,25 @@ export function under(at: { x: number; y: number }, side: number, low: number): 
 /** Whether somebody `far` away in metres stands so close that the thing itself says enough. `was` is the answer before. A sign is there or gone, and does not blink for whoever stands on the border. */
 export const beside = (far: number, was: boolean) => far < (was ? 8 : 7)
 
-/** Where a sign lies on the picture, and half the width of its name below it, or 0. All in half screen heights. `covers` turns true when the name has to give way. */
-export interface Lying { x: number; y: number; name: number; covers: boolean }
-/** Seconds a name stays away after the last arrowhead below it, so that it does not flicker while friends run past. */
+/** From the top of somebody up to the middle of their sign: half the sign and a small gap, in the font size of the screen, and some air in metres, which counts close by and through a glass. */
+export const lift = 1.35, air = 0.07
+
+/** Where a sign lies on the picture, and half the width of its name, or 0. All in half screen heights. The name is below the sign, or `above` it. `covers` turns true when the name has to give way. */
+export interface Lying { x: number; y: number; name: number; above?: boolean; covers: boolean }
+/** Seconds a name stays away after the last arrowhead behind it, so that it does not flicker while friends run past. */
 const hold = 0.3
 
 /**
- * Whether there is room for the arrowhead whose tip is at a point. A sign wins over it. The name below a sign gives way, because the sign says enough
+ * Whether there is room for the arrowhead whose tip is at a point. A sign wins over it. The name of a sign gives way, because the sign says enough
  * and nothing else tells a friend from an enemy without the colours. `em` is the font size of the screen in half screen heights.
  */
 export function clear(signs: Lying[], x: number, y: number, em: number): boolean {
   const middle = y + 0.4 * em, half = 0.4 * em
   if (signs.some(sign => Math.abs(x - sign.x) + Math.abs(middle - sign.y) < 1.1 * em + half * 1.4)) return false
-  for (const sign of signs) if (sign.name > 0 && Math.abs(x - sign.x) < sign.name + half && middle < sign.y && middle > sign.y - 2.3 * em - half) sign.covers = true
+  for (const sign of signs) {
+    const away = sign.above ? middle - sign.y : sign.y - middle
+    if (sign.name > 0 && Math.abs(x - sign.x) < sign.name + half && away > 0 && away < 2.3 * em + half) sign.covers = true
+  }
   return true
 }
 
@@ -105,7 +111,7 @@ export function createSigns(parent: HTMLElement, panel: HTMLElement, corners: re
   // The signs of the goals lie over these.
   const heads = Array.from({ length: friends }, () => { const node = element(box, 'friend'); node.innerHTML = arrowhead; return { node, x: NaN, y: NaN, on: false } })
   const lying: (Lying & { mark: ReturnType<typeof make> })[] = [], spot: Spot = { x: 0, y: 0, far: 0, out: false, side: 0 }
-  const shown: { node: HTMLElement; color: string; x: number; y: number; light: number; spot: Spot; way: (v: Way) => void; word: (v: string, icon?: string) => void; full: (v: boolean) => void; theirs: (v: boolean) => void; named: (v: boolean) => void; back: number; beside: boolean }[] = []
+  const shown: { node: HTMLElement; color: string; x: number; y: number; light: number; spot: Spot; way: (v: Way) => void; word: (v: string, icon?: string) => void; full: (v: boolean) => void; theirs: (v: boolean) => void; above: (v: boolean) => void; named: (v: boolean) => void; back: number; beside: boolean }[] = []
   const left: number[] = [], right: number[] = [], inside: { x: number; y: number }[] = []
   let half = innerHeight / 2, wide = innerWidth / 2, em = 0.031, side = 0, low = 1, floor = -room.y
   // Read where the browser has the numbers anyway, never in a picture.
@@ -124,7 +130,7 @@ export function createSigns(parent: HTMLElement, panel: HTMLElement, corners: re
     head.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24"><path/></svg>')
     const path = head.querySelector('path')!
     const word = (value: string, icon = '') => { name(value); letter(icon ? '' : value.slice(0, 1)); if (icon !== drawn) path.setAttribute('d', drawn = icon) }
-    return { node, color: '', x: NaN, y: NaN, light: 1, spot: { x: 0, y: 0, far: 0, out: false, side: 0 }, way, word, full: toggle(node, 'full'), theirs: toggle(node, 'theirs'), named: toggle(node, 'named'), back: 0, beside: false }
+    return { node, color: '', x: NaN, y: NaN, light: 1, spot: { x: 0, y: 0, far: 0, out: false, side: 0 }, way, word, full: toggle(node, 'full'), theirs: toggle(node, 'theirs'), above: toggle(node, 'above'), named: toggle(node, 'named'), back: 0, beside: false }
   }
 
   // The browser builds shaders at the first look of each kind of sign, and a picture waits for them. This one goes through all of them during the countdown, too faint to see.
@@ -153,8 +159,10 @@ export function createSigns(parent: HTMLElement, panel: HTMLElement, corners: re
       const sign = signs[i]
       let light = 0
       if (sign && on && !sign.hidden) {
-        const spot = project(sign, view, edgeX, room.y, mark.spot)
-        if (!spot.out || !spot.side) under(spot, side, low)
+        const spot = project(sign, view, edgeX, room.y, mark.spot), above = !!sign.above && !spot.out
+        if (above) spot.y += lift * em + air / (Math.tan(view.fov / 2) * 9 / 16 / view.zoom * spot.far)
+        // A name on top needs its own room below the panel.
+        if (!spot.out || !spot.side) under(spot, side, above ? low - 0.4 * em : low)
         const free = spot.out || part(inside, spot), { x, y: height, far, out, side: turn } = spot
         const y = out && turn ? place(turn < 0 ? left : right, height, floor) : height
         mark.way(!out ? '' : turn < 0 ? 'left' : turn ? 'right' : y < 0 ? 'down' : 'up')
@@ -163,8 +171,8 @@ export function createSigns(parent: HTMLElement, panel: HTMLElement, corners: re
         light = mark.beside && !close && !sign.close ? 0 : out ? 1 : middle < 0.1 ? 0.22 : middle < 0.2 ? 0.22 + (middle - 0.1) * 6 : 0.82
         move(mark, x, y)
         if (sign.color !== mark.color) mark.node.style.color = mark.color = sign.color
-        mark.word(sign.text, sign.icon); mark.full(sign.full); mark.theirs(!!sign.theirs)
-        if (light) lying.push({ x, y, name: !out && free && middle < 0.55 ? (0.24 * sign.text.length + 0.4) * em : 0, covers: false, mark })
+        mark.word(sign.text, sign.icon); mark.full(sign.full); mark.theirs(!!sign.theirs); mark.above(above)
+        if (light) lying.push({ x, y, name: !out && free && middle < 0.55 ? (0.24 * sign.text.length + 0.4) * em : 0, above, covers: false, mark })
       } else mark.beside = false
       if (Math.abs(light - mark.light) > 0.015 || (light === 0) !== (mark.light === 0)) mark.node.style.opacity = String(mark.light = light)
     })

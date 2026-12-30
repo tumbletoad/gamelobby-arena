@@ -44,6 +44,8 @@ export interface Sign {
   icon?: string
   /** It also stays when one is close, for a place that one has to stand on. Otherwise it fades within ten metres. */
   close?: boolean
+  /** Its point is the top of somebody. The sign stands above it with its name on top, so it covers nobody at any distance. */
+  above?: boolean
   hidden?: boolean
 }
 
@@ -62,7 +64,7 @@ export interface ViewFrame {
   points: readonly number[]
   teamPoints: readonly number[]
   self: Runner
-  runners: readonly Pick<Runner, 'slot' | 'team' | 'alive' | 'x' | 'y' | 'z' | 'vx' | 'vy' | 'vz'>[]
+  runners: readonly Pick<Runner, 'slot' | 'team' | 'alive' | 'x' | 'y' | 'z' | 'vx' | 'vy' | 'vz' | 'eye'>[]
 }
 
 export interface MapView {

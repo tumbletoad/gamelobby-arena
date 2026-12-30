@@ -9,12 +9,14 @@ import { CONTESTED, NOBODY, answers, clock, landing, lightAt, worth, type Light 
 // The ring around the sun is the way to the next point of the holder and wears their colour, also while somebody else in the light pauses them, because they stay worth five.
 // Two signs in the picture show the same two stations: a full one where the light is, an empty one where it goes next.
 // Before the first light of a round lands there is only the empty one.
-// The first one rides above the holder while they are in sight, and says who that is. It wears a target then, because a letter always stands for a place.
+// The first one rides on the head of the holder while they are in sight, and says who that is. It wears a target then, because a letter always stands for a place.
 // A third one marks a wheel that can call the light.
 
 const sun = '#fff1d2', quiet = '#c9d0d0', around = 2 * Math.PI * 15
 const target = 'M3 12a9 9 0 1 1 18 0a9 9 0 1 1-18 0zM5.7 12a6.3 6.3 0 1 0 12.6 0a6.3 6.3 0 1 0-12.6 0zM9.1 12a2.9 2.9 0 1 1 5.8 0a2.9 2.9 0 1 1-5.8 0z'
 const names = stationNames.map(name => name[0].toUpperCase() + name.slice(1))
+/** Metres from the eyes to the top of the helmet, and seconds in which a sign goes from the light to a runner or back. */
+const helmet = 0.18, swap = 0.15
 const readable = (color: string) => `color-mix(in oklab, ${color} 72%, white)`
 
 const style = `
@@ -59,6 +61,8 @@ export function createPanel({ panel, newsLine, slot, names: runners, colors }: P
   const first = line('.where'), second = line('.who')
   const light: Light = { x: 0, y: 0, z: 0, above: 0, moving: false }
   const here: Sign = { x: 0, y: 0, z: 0, color: sun, full: true, text: '' }, there: Sign = { ...here, full: false, hidden: true }, mark = createMark(slot)
+  /** Whom the first sign rides on, or -1 for the light, since when, and how far it was from there at that moment. */
+  let rides = -1, since = -Infinity, offX = 0, offY = 0, offZ = 0
   let holder = -9, owner = -9, ring = -1, soon = '', own = 0, early = false
 
   return {
@@ -70,12 +74,16 @@ export function createPanel({ panel, newsLine, slot, names: runners, colors }: P
     },
     update(frame: ViewFrame) {
       mark.update(frame)
-      const { state, tick, dt, points, runners: seen } = frame
+      const { state, tick, time, points, runners: seen } = frame
       const gone = state.next >= 0 && tick >= state.go, at = gone ? state.next : state.to, falls = landing(state, tick), coming = falls ? state.to : gone ? -1 : state.next
       lightAt(state, tick, light)
       const body = state.who >= 0 && state.who !== slot ? seen.find(r => r.slot === state.who && r.alive) : undefined
-      const { x, y, z } = body ?? light, near = Math.hypot(x - here.x, y - here.y, z - here.z) < 12 ? 1 - Math.exp(-14 * dt) : 1
-      here.x += (x - here.x) * near; here.y += (y + 2.6 - here.y) * near; here.z += (z - here.z) * near
+      const { x, z } = body ?? light, y = body ? body.y + body.eye + helmet : light.y + 2.6, on = body ? state.who : -1
+      // Only the change from one to the other takes a moment. After that the sign sits exactly on its place, also on a runner at full speed.
+      if (on !== rides) { rides = on; since = time; offX = here.x - x; offY = here.y - y; offZ = here.z - z }
+      const rest = Math.hypot(offX, offY, offZ) < 12 ? Math.max(0, 1 - (time - since) / swap) ** 2 : 0
+      here.x = x + offX * rest; here.y = y + offY * rest; here.z = z + offZ * rest
+      here.above = !!body
       here.text = body ? runners[state.who] : names[at]
       here.icon = body ? target : ''
       // Among several in the light only one is worth five, so their sign stays on also from close by.

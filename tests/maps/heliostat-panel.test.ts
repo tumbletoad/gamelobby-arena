@@ -75,6 +75,28 @@ test('The sign over the light names the holder while they are in sight, also fro
   assert.deepEqual(after(CONTESTED, 1), ['Dish', false])
 })
 
+test('The sign sits exactly on the head of a running holder, and only the change from the light to them takes a moment', () => {
+  for (const fps of [30, 60, 144]) {
+    const { panel, state, self, rival } = play(), [here] = panel.signs
+    let time = 100
+    const picture = () => { time += 1 / fps; rival.x += 8.1 / fps; panel.update({ time, dt: 1 / fps, tick: time * TICK, phase: 'live', state, targets: [], points: [0, 0], teamPoints: [], self, runners: [self, rival] } as unknown as ViewFrame) }
+    const off = () => Math.hypot(here.x - rival.x, here.y - (rival.y + rival.eye + 0.18), here.z - rival.z)
+    Object.assign(state, { go: 200 * TICK, holder: NOBODY, who: NOBODY })
+    picture()
+    const light = { ...here }
+    assert.ok(!light.above)
+    Object.assign(rival, { x: light.x - 3, y: light.y - 2.6, z: light.z + 1, eye: 1.62 }); Object.assign(state, { holder: 1, who: 1 })
+    let before = Infinity
+    for (let i = 0; i < Math.ceil(0.15 * fps) + 1; i++) { picture(); assert.ok(here.above && off() <= before, 'it only comes nearer'); if (!i) assert.ok(off() > 2, 'it does not jump'); before = off() }
+    // A run, a slide and a jump. No lag, not even in the first picture.
+    for (let i = 0; i < fps; i++) { rival.eye = i < fps / 2 ? 1.62 : 0.82; rival.y += i % 9 / 40; picture(); assert.equal(off(), 0, `${fps} pictures a second`) }
+    // Back to the light when they fall.
+    rival.alive = false; Object.assign(state, { holder: NOBODY, who: NOBODY })
+    for (let i = 0; i < Math.ceil(0.15 * fps) + 1; i++) picture()
+    assert.deepEqual([here.x, here.y, here.z, here.above], [light.x, light.y, light.z, false])
+  }
+})
+
 test('Letters in the signs stand for places, never for a person', () => {
   const { panel, run, rival } = play(), [here, there] = panel.signs, lettered = () => [here, there].filter(sign => !sign.hidden && !sign.icon).map(sign => sign.text)
   run(0, { next: id('throat'), go: 45 * TICK })

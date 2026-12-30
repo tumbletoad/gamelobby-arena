@@ -26,6 +26,7 @@ export const style = `
 .hud .sign svg { position: absolute; left: .05em; top: -.03em; width: 1.1em; height: 1.1em; fill: currentColor }
 .hud .sign.full b { color: #10161a }
 .hud .sign span { position: absolute; top: 1.15em; left: 0; transform: translateX(-50%); padding: .05em .4em .1em; font-size: .92em; white-space: nowrap; color: transparent; text-shadow: none; transition: color .15s, background .15s }
+.hud .sign.above span { top: auto; bottom: 1.15em }
 .hud .sign.named span { color: #f6f2ea; background: var(--plate) }
 .hud .sign[data-way] i { rotate: none; background: var(--back); border: 0 solid var(--back) }
 .hud .sign[data-way] i::before { background: none }
