@@ -12,6 +12,8 @@ export function createCard({ broken = (_text: string, _again: boolean): boolean 
     most: 0, stops: 0,
     /** How often the page looked whether the card is done. */
     looks: 0,
+    /** Fences without any work for the card before them. The driver of a real one lets the page wait a second for each. */
+    idle: 0,
     canvas: null as unknown as HTMLCanvasElement,
     texts: [] as string[],
     lost: false, losses: 0,
@@ -21,7 +23,7 @@ export function createCard({ broken = (_text: string, _again: boolean): boolean 
   }
   const asked = (program: Program) => { if (program.sent > card.done) { card.stops++; card.done = card.sent } }
   // Firefox stops the page when it has sent something 70 times and the card has not answered yet.
-  let unanswered = 0
+  let unanswered = 0, work = false
   const send = () => { unanswered = card.sent > card.done ? unanswered + 1 : 0; if (unanswered > 70) { card.stops++; card.done = card.sent; unanswered = 0 } }
   const known: Record<string, (...what: any[]) => unknown> = {
     getExtension: name => /color_buffer|float_linear|clip_control/.test(name) ? new Proxy({}, { get: (_, key) => /^[A-Z0-9_]+$/.test(String(key)) ? number(String(key)) : () => null }) : null,
@@ -32,7 +34,8 @@ export function createCard({ broken = (_text: string, _again: boolean): boolean 
     getProgramParameter: program => { if (card.lost) return null; asked(program); return !broken(program.text, program.again) },
     getUniformBlockIndex: program => { asked(program); return 0 }, getUniformLocation: program => { asked(program); return {} },
     getProgramInfoLog: () => '', getShaderInfoLog: () => '', getShaderSource: shader => shader.text, getActiveUniforms: () => [],
-    fenceSync: () => { const bad = faulty-- > 0; return bad && silent ? null : { bad, after: card.sent, losses: card.losses } }, clientWaitSync: (sync, flags) => { card.looks++; if (flags) send(); return number(sync.bad || card.lost || sync.losses < card.losses ? 'WAIT_FAILED' : sync.after > card.done ? 'TIMEOUT_EXPIRED' : 'ALREADY_SIGNALED') }, flush: () => send(), getSyncParameter: () => number('SIGNALED'),
+    copyBufferSubData: () => { work = true },
+    fenceSync: () => { if (!work) card.idle++; work = false; const bad = faulty-- > 0; return bad && silent ? null : { bad, after: card.sent, losses: card.losses } }, clientWaitSync: (sync, flags) => { card.looks++; if (flags) send(); return number(sync.bad || card.lost || sync.losses < card.losses ? 'WAIT_FAILED' : sync.after > card.done ? 'TIMEOUT_EXPIRED' : 'ALREADY_SIGNALED') }, flush: () => send(), getSyncParameter: () => number('SIGNALED'),
     checkFramebufferStatus: () => number('FRAMEBUFFER_COMPLETE'), getSupportedExtensions: () => [], getContextAttributes: () => ({}), isContextLost: () => card.lost, getError: () => 0, getAttribLocation: () => 0,
     getShaderPrecisionFormat: () => ({ precision: 23, rangeMin: 127, rangeMax: 127 }),
   }

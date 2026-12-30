@@ -75,8 +75,23 @@ export function patient(renderer: WebGPURenderer): void {
   if (!gl || backend.parallel) return
   const { createRenderPipeline: create, _completeCompile: complete } = backend, waiting: { send(): void; take(): void }[] = []
   const pause = (time: number) => new Promise(next => setTimeout(next, time))
+  // Direct3D leaves a fence lying for more than a second when nothing before it is work for the card. Building programs and filling buffers is none, a copy is.
+  const [from, to] = [0, 1].map(() => {
+    const buffer = gl.createBuffer()
+    gl.bindBuffer(gl.COPY_WRITE_BUFFER, buffer)
+    gl.bufferData(gl.COPY_WRITE_BUFFER, 4, gl.STATIC_COPY)
+    return buffer
+  })
+  const wake = () => {
+    gl.bindBuffer(gl.COPY_READ_BUFFER, from!)
+    gl.bindBuffer(gl.COPY_WRITE_BUFFER, to!)
+    gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, 0, 0, 4)
+    gl.bindBuffer(gl.COPY_READ_BUFFER, null)
+    gl.bindBuffer(gl.COPY_WRITE_BUFFER, null)
+  }
   /** False when the context was lost. */
   const done = async (): Promise<boolean> => {
+    wake()
     const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
     if (fence) {
       // Sent once, and then only looked at. After 70 sendings without an answer Firefox holds the page until the card has caught up, and a look can send too.

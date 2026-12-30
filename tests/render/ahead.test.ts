@@ -54,6 +54,7 @@ test('programs go off in groups, and the page never waits for one', async t => {
   assert.ok(engine.ready)
   assert.ok(card.sent > THINGS && card.done === card.sent)
   assert.equal(card.stops, 0, 'the page asked for a program before it was done')
+  assert.equal(card.idle, 0, 'a fence without work before it')
   assert.ok(card.most > 5 && card.most <= 10, `${card.most} at a time`)
   assert.deepEqual(told, [])
   assert.ok(steps.length > THINGS)
