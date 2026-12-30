@@ -4,8 +4,9 @@
 // --quiet waits until nothing else runs and keeps it that way. Use it for timing, for a minute at most.
 // Whoever asks first goes first. A quiet job passes only those who came in the last four minutes. Jobs start only while enough memory is free, and run below normal priority.
 // A heavy job beside another one needs twice as much free, because the other one still grows. After three minutes it has done most of that.
+// The graphics card either bakes or draws: Blender and a browser never run at the same time. Whoever came first goes first here as well.
 import { spawn, spawnSync } from 'node:child_process'
-import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createConnection, createServer } from 'node:net'
 import { constants, freemem, setPriority, tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
@@ -55,6 +56,27 @@ const ask = place => new Promise(done => {
   const socket = createConnection(address(place)).on('error', () => done('')).on('close', () => done(''))
   socket.on('data', text => { socket.destroy(); done(String(text)) })
 })
+
+/** Whether two jobs of this kind share the card: bakes with bakes, pictures with pictures. Empty for a job that does not need it. */
+const card = /blender/i.test(command) ? 'bake' : args.some(arg => /browser|chrome|capture/i.test(arg) || /\.m?[jt]s$/.test(arg) && existsSync(arg) && /playwright/.test(readFileSync(arg, 'utf8'))) ? 'draw' : ''
+/** Waits until everybody of the other kind who came earlier is done. The file stays until this process ends. */
+async function takeCard() {
+  const line = join(tmpdir(), 'arena-card'), ticket = `${Date.now()}-${process.pid}-${card}`
+  mkdirSync(line, { recursive: true })
+  writeFileSync(join(line, ticket), '')
+  process.once('exit', () => rmSync(join(line, ticket), { force: true }))
+  const runs = pid => { try { return process.kill(pid, 0) } catch (error) { return error.code === 'EPERM' } }
+  const earlier = () => readdirSync(line).some(name => {
+    const [, pid, use] = name.split('-')
+    if (runs(Number(pid))) return use !== card && name < ticket
+    rmSync(join(line, name), { force: true })
+    return false
+  })
+  // Two who come at the same moment see each other's file.
+  await sleep(300)
+  while (earlier()) { note(`Waiting for the card: ${card === 'draw' ? 'a bake' : 'pictures'} came first`); await sleep(1000) }
+}
+if (card) await takeCard()
 
 /** Takes one place of a lane, or all of them. Everybody who waits keeps a file fresh. Its name is the time of arrival, and an old file belongs to a process that is gone. */
 async function enter(lane, all) {
