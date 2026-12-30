@@ -81,7 +81,7 @@ node tools/forge/blender.mjs tools/forge/surfaces/look.py .audit/forge/look --vi
 | `tile` | Metres of one repeat. `size` gives width and height where they differ. |
 | `shares` | Maps taken from another surface with the same relief. |
 | `macro` | Strength of the slow world-space variation that hides the repeat. |
-| `alpha`, `decal` | The colour map has alpha. A decal lies on another surface. |
+| `alpha`, `decal` | The colour map has alpha. A decal lies on another surface. A recipe's own copy, named after its surface like `decal_marks_ember`, is baked as that surface. |
 | `look` | What the engine should add as `SurfaceLook`: `wear` and `dirt` for the marks in the vertex colours, `detail` for close views, `tint` for paint. |
 | `plain` | One colour without images. It travels in the model and is not in the shipped list. |
 | `pack` | Options of pack.mjs per map. |

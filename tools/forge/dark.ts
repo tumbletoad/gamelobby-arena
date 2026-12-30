@@ -20,6 +20,8 @@ type Vec = [number, number, number]
 interface Grid { low: Vec; size: Vec; first: Int32Array; items: Int32Array }
 interface Task { id: string; from: number; every: number; spots: Float32Array; eyes: Float32Array; corners: Float32Array; grid: Grid; seen: Int32Array; open: Float32Array }
 const STEP = 0.25, FAR = 32, EYE = 1.62, DARK = 0.02, THREADS = 8, ROOM = 12, REACH = 2, OPEN = 0.25
+// A dial half a millimetre before a plate already hides it. Two skins closer than this fight for the pixel, so both count as seen.
+const SKIN = 0.0002
 // 32 directions over half a sphere, more of them near its middle, as light counts there.
 const WAYS = Array.from({ length: 32 }, (_, i): Vec => { const r = Math.sqrt((i + 0.5) / 32), a = i * 2.39996; return [r * Math.cos(a), r * Math.sin(a), Math.sqrt(1 - r * r)] })
 const shared = <T extends Float32Array | Int32Array>(kind: { new (b: SharedArrayBuffer): T; BYTES_PER_ELEMENT: number }, count: number) => new kind(new SharedArrayBuffer(count * kind.BYTES_PER_ELEMENT))
@@ -50,7 +52,7 @@ async function look({ id, from, every, spots, eyes, corners, grid, seen, open }:
         const qx = sy * az - sz * ay, qy = sz * ax - sx * az, qz = sx * ay - sy * ax, v = (d[0] * qx + d[1] * qy + d[2] * qz) / det
         if (v < 0 || u + v > 1) continue
         const at = (bx * qx + by * qy + bz * qz) / det
-        if (at > 0.001 && at < far) return true
+        if (at > 0 && at < far) return true
       }
     }
     return false
@@ -67,12 +69,12 @@ async function look({ id, from, every, spots, eyes, corners, grid, seen, open }:
     for (let k = 0, step = Math.max(1, count / 60); k < count; k += step) {
       const e = before[Math.floor(k)], dx = eyes[e] - x, dy = eyes[e + 1] - y, dz = eyes[e + 2] - z, far = Math.hypot(dx, dy, dz)
       world.space.ray(trace, eyes[e], eyes[e + 1], eyes[e + 2], x + a * 0.05, y + b * 0.05, z + c * 0.05, 1)
-      if (trace.t === 1 && !covered([x + a * 0.002, y + b * 0.002, z + c * 0.002], [dx / far, dy / far, dz / far], far - 0.3)) { seen[i] = e / 3 + 1; break }
+      if (trace.t === 1 && !covered([x + a * SKIN, y + b * SKIN, z + c * SKIN], [dx / far, dy / far, dz / far], far - 0.3)) { seen[i] = e / 3 + 1; break }
     }
     if (seen[i]) for (const [u, v, w] of WAYS) {
       const [p, q] = Math.abs(b) > 0.9 ? [[1, 0, 0], [0, 0, 1]] : [[-c, 0, a].map(k => k / Math.hypot(a, c)), [0, 1, 0]]
       const d = [0, 1, 2].map(k => p[k] * u + q[k] * v + [a, b, c][k] * w), long = Math.hypot(...d)
-      if (!covered([x + a * 0.002, y + b * 0.002, z + c * 0.002], d.map(k => k / long) as Vec, REACH)) open[i] += 1 / WAYS.length
+      if (!covered([x + a * SKIN, y + b * SKIN, z + c * SKIN], d.map(k => k / long) as Vec, REACH)) open[i] += 1 / WAYS.length
     }
   }
   parentPort!.postMessage('done')

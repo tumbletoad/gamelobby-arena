@@ -194,6 +194,11 @@ def _pack(blocks, width):
 
 # Materials and rays
 
+def _spec(specs, name):
+    """What the index says about a surface. A recipe's own copy of one, like decal_marks_ember, counts as that surface."""
+    return specs.get(name) or specs.get(max((n for n in specs if name.startswith(n + '_')), key=len, default=''), {})
+
+
 class _White:
     """Every receiving surface is white where it is baked and itself where light bounces. what='inside' counts back faces instead."""
 
@@ -213,7 +218,7 @@ class _White:
             white.inputs['Color'].default_value = (1, 1, 1, 1)
             made = [path, white, mix]
             other = old
-            if self.specs.get(m.name, {}).get('alpha' if self.what == 'inside' else 'decal'):    # a decal shades nothing, least of all its own wall
+            if _spec(self.specs, m.name).get('alpha' if self.what == 'inside' else 'decal'):    # a decal shades nothing, least of all its own wall
                 other = t.nodes.new('ShaderNodeBsdfTransparent').outputs[0]
                 made.append(other.node)
             elif self.what == 'inside':
@@ -404,7 +409,7 @@ def bake(out, environment, preview=False, density=16, samples=None, bounces=8, s
         shape = shapes.get(key) or shapes.setdefault(key, Shape(ob.data))
         matrix = np.array(inst.matrix_world, np.float64)
         size = np.linalg.norm(matrix[:3, :3], axis=0)
-        mats = [specs.get(m, {}) for m in shape.materials]
+        mats = [_spec(specs, m) for m in shape.materials]
         texels = float(source.get('texels', density)) * (0.5 if preview and 'texels' in source else 1)
         if way is None:
             clear = any(m.get('alpha') and not m.get('decal') for m in mats)
@@ -699,14 +704,22 @@ def _lost(color, raw, good, free, part, page):
     if not len(xs):
         return []
     px = part[5].reshape(-1, 3, 2) * (page[0], -page[1]) + (0, page[1])
-    low, high, middle = px.min(1), px.max(1), part[0].reshape(-1, 3, 3).mean(1)
+    low, high, corners = px.min(1), px.max(1), part[0].reshape(-1, 3, 3)
     places = {}
     for x, y in zip(xs, ys):
         if any(abs(x - u) < 8 and abs(y - v) < 8 for u, v in places) or len(places) >= 200:
             continue
         hit = np.flatnonzero((low[:, 0] <= x + 1) & (high[:, 0] >= x) & (low[:, 1] <= y + 1) & (high[:, 1] >= y))
         if len(hit):
-            at = middle[hit[0]]
+            # The triangle that the texel lies in, or nearest to, and the place on it.
+            a, b, c = px[hit].transpose(1, 0, 2)
+            size = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0])
+            size = np.where(np.abs(size) < 1e-9, 1e-9, size)
+            s = ((x + 0.5 - a[:, 0]) * (c[:, 1] - a[:, 1]) - (y + 0.5 - a[:, 1]) * (c[:, 0] - a[:, 0])) / size
+            t = ((b[:, 0] - a[:, 0]) * (y + 0.5 - a[:, 1]) - (b[:, 1] - a[:, 1]) * (x + 0.5 - a[:, 0])) / size
+            share = np.stack([1 - s - t, s, t], 1)
+            best = share.min(1).argmax()
+            at = np.clip(share[best], 0, 1) @ corners[hit[best]]
             places[x, y] = (float(at[0]), float(at[2]), float(-at[1]))
     return list(places.values())
 
