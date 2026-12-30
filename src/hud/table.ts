@@ -4,7 +4,7 @@ import { element, type HudOptions } from './index.ts'
 /** The score table, held open by the player and shown after the round. */
 export function createTable(parent: HTMLElement, { slots, self, colors, teamNames }: HudOptions) {
   const box = element(parent, 'table hidden')
-  let shown = false, written = ''
+  let shown = false, written = '', at = 0
 
   function cell(row: HTMLElement, value: string | number, tag = 'td') {
     const node = element(row, '', tag)
@@ -26,8 +26,9 @@ export function createTable(parent: HTMLElement, { slots, self, colors, teamName
       slots[a].team - slots[b].team || frame.points[b] - frame.points[a] || frame.tally[b].kills - frame.tally[a].kills)
     const [left, right] = title(frame)
     const key = JSON.stringify([left, order, frame.points, frame.teamPoints, frame.tally.map(t => [t.kills, t.deaths, Math.round(t.damage)]), frame.runners.map(r => r.alive)])
-    if (key === written) return
-    written = key
+    // Damage moves all the time. Twice a second is enough for a table.
+    if (key === written || (shown && Math.abs(frame.time - at) < 0.5)) return
+    written = key; at = frame.time
     box.replaceChildren()
     const head = element(box, '', 'h2')
     cell(head, left, 'span'); cell(head, right, 'span')

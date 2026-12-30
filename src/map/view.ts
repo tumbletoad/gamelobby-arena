@@ -20,6 +20,20 @@ export interface ViewKit {
   names: readonly string[]
   /** Colour per slot as `#rrggbb`, the same one the runner wears. */
   colors: readonly string[]
+  /** Draws the bare solids, moving parts and water, so a map has its rules and signs before it has art. */
+  plain(): Promise<MapView>
+}
+
+/** A mark that the core draws over the picture, so everybody finds a place. It fades when it is near or in the way of the aim. */
+export interface Sign {
+  x: number; y: number; z: number
+  /** `#rrggbb`. */
+  color: string
+  /** An empty sign stands for something that nobody has. */
+  full: boolean
+  /** One short word. Its first letter stands in the sign, all of it shows to those who look its way. */
+  text: string
+  hidden?: boolean
 }
 
 /** One drawn moment. Reused between frames, so read it and do not keep it. */
@@ -45,6 +59,8 @@ export interface MapView {
   readonly goal?: string
   /** What a Ram would do to a target right now, for example "Open the pump". Shown with the key when the runner faces it. */
   prompt?(target: number, frame: ViewFrame): string | null
+  /** At most six. Keep the same objects and change them in `update`. */
+  readonly signs?: readonly Sign[]
   update(frame: ViewFrame): void
   event?(event: GameEvent, frame: ViewFrame): void
   dispose(): void

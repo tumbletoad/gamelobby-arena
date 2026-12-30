@@ -13,14 +13,16 @@ export function createScore(parent: HTMLElement, { slots, self, colors, teamName
     const label = element(node, '', 'span'), number = element(node, '', 'b'), bar = element(node, 'bar')
     return { node, label, name: text(label), number: text(number), fill: scale(element(bar, '', 'i')), bar, pips: [] as ((on: boolean) => void)[] }
   }
-  const own = side('own'), clock = element(box, 'clock'), other = side('other')
-  const time = text(clock), hurry = toggle(clock, 'hurry')
+  // A small arrow marks the own team.
+  const own = side(teams ? 'own team' : 'own'), clock = element(box, 'clock'), other = side('other')
+  const time = text(element(clock, '', 'span')), first = text(element(clock, '', 'small')), hurry = toggle(clock, 'hurry')
   const hide = [toggle(own.node, 'hidden'), toggle(other.node, 'hidden')]
-  let goal = -1
+  let goal = -1, unit = ''
 
   /** Few points are drawn one by one, many as a bar. */
   function scaleTo(points: number) {
     goal = points
+    first(points > 0 ? `First to ${points}${unit && ' ' + unit}` : '')
     for (const part of [own, other]) {
       part.pips = []
       part.bar.querySelectorAll('u').forEach(node => node.remove())
@@ -39,7 +41,7 @@ export function createScore(parent: HTMLElement, { slots, self, colors, teamName
 
   return {
     update({ score, points, teamPoints, state, tick, phase, practice, overAt }: Frame) {
-      if ((score?.goal ?? 0) !== goal) scaleTo(score?.goal ?? 0)
+      if ((score?.goal ?? 0) !== goal) { unit = score?.unit ?? ''; scaleTo(score?.goal ?? 0) }
       const ends = score?.ends ? state[score.ends] : 0
       const left = ends ? Math.max(0, Math.ceil((ends - (overAt || tick)) / TICK)) : 0
       time(!ends ? '' : phase === 'live' && !left ? 'Overtime' : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`)

@@ -16,6 +16,12 @@ const PUMPS = 3
 const flows: Record<string, number> = { slow: 3, normal: 4, fast: 6 }
 /** The pumps speed up during a flood, for both sides alike, so that a balanced one still finds its end. */
 export const gears = [{ from: 0, speed: 2 }, { from: 60, speed: 3 }, { from: 120, speed: 5 }, { from: 180, speed: 8 }, { from: 240, speed: 12 }]
+/** The gear at a step of a flood that began at step `begun`. */
+export function gearAt(tick: number, begun: number): number {
+  let gear = 0
+  while (gear + 1 < gears.length && tick - begun >= gears[gear + 1].from * TICK) gear++
+  return gear
+}
 /** All pumps at normal flow in first gear bring a chamber from equal to the red line in this many seconds. */
 const CLEAN = 90
 export const full = CLEAN * TICK * PUMPS * flows.normal * gears[0].speed
@@ -54,11 +60,6 @@ function rules({ settings, slots }: RulesOptions): Rules {
   const warned = [0, 0]
 
   const open = (team: number) => owners.reduce((sum, key) => sum + (state[key] === team ? 1 : 0), 0)
-  const gearAt = (tick: number) => {
-    let gear = 0
-    while (gear + 1 < gears.length && tick - state.begun >= gears[gear + 1].from * TICK) gear++
-    return gear
-  }
   const balance = (tick: number) => {
     if (state.over) {
       const part = Math.min(1, Math.max(0, tick - state.over) / (clock.look + clock.wait))
@@ -67,7 +68,7 @@ function rules({ settings, slots }: RulesOptions): Rules {
     const push = (open(0) - open(1)) * flow
     let sum = state.balance, now = state.since
     while (push && now < tick) {
-      const gear = gearAt(now), next = gears[gear + 1]
+      const gear = gearAt(now, state.begun), next = gears[gear + 1]
       const until = next ? Math.min(tick, state.begun + next.from * TICK) : tick
       sum += push * gears[gear].speed * (until - now)
       now = until
@@ -95,7 +96,7 @@ function rules({ settings, slots }: RulesOptions): Rules {
     points: Array(slots).fill(0),
     work: Array(slots).fill(0),
     teamPoints: [0, 0],
-    score: { goal, ends: 'ends' },
+    score: { goal, unit: goal > 1 ? 'floods' : 'flood', ends: 'ends' },
     targets: pumps.map(([x, y, z], id) => ({ id, x, y: y + wheel.height, z, radius: wheel.radius })),
 
     machine(tick: number, out: Machine) {
@@ -150,7 +151,7 @@ function rules({ settings, slots }: RulesOptions): Rules {
         if (teamPoints[1 - team] < goal) { state.balance = now; state.over = tick }
         return
       }
-      if (gearAt(tick) > gearAt(tick - 1)) world.announce('surge', gearAt(tick), 0, high, 0)
+      if (gearAt(tick, state.begun) > gearAt(tick - 1, state.begun)) world.announce('surge', gearAt(tick, state.begun), 0, high, 0)
       if (tick >= state.ends && teamPoints[0] === teamPoints[1] && dryness(tick) === 50 && !state.overtime) {
         state.overtime = 1
         state.ends = tick + clock.overtime

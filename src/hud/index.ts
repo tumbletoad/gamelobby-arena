@@ -4,10 +4,13 @@ import { TICK, tools, vitals } from '../sim/tuning.ts'
 import { ramReady } from '../sim/runner.ts'
 import { Tool, toolNames, type Cause, type Feat, type GameEvent } from '../sim/types.ts'
 import type { ItemKind } from '../map/contract.ts'
+import type { Sign } from '../map/view.ts'
+import type { View } from '../render/engine.ts'
 import type { Mouse } from '../client/input.ts'
 import type { Preferences } from '../client/preferences.ts'
 import { crosshair } from './crosshair.ts'
 import { createScore } from './score.ts'
+import { createSigns } from './signs.ts'
 import { createTable } from './table.ts'
 import { style } from './style.ts'
 
@@ -71,6 +74,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   const { slots, self, colors } = options
   element(root, '', 'style').textContent = style
   const rim = element(root, 'rim'), hud = element(root, 'hud')
+  const drawSigns = createSigns(hud)
   const aim = crosshair(hud)
   aim.configure(options.preferences)
   const hurt = element(hud, 'hurt')
@@ -95,6 +99,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   const ammoLine = element(carry, 'ammo')
   const ammo = text(element(ammoLine, '', 'span'))
   const chargeBox = element(ammoLine, 'charges', 'span')
+  const chargeKey = text(element(chargeBox, '', 'kbd'))
   const chargePips = Array.from({ length: tools.charge.most }, () => toggle(element(chargeBox, '', 'i'), 'on'))
   const rack = element(carry, 'rack')
   const rackSlots = toolNames.map((_, i) => {
@@ -124,6 +129,11 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   const table = createTable(hud, options)
 
   let preferences = options.preferences
+  /** Who the own shots hit last, to tell when they broke the shield. */
+  /** Who hit each slot last, so a shield counts for the one who broke it. */
+  const struck = slots.map(() => -1)
+  const killer: Sign = { x: 0, y: 0, z: 0, color: '#fff', full: true, text: '' }
+  let killerSlot = -1
   let respawnTotal: number = vitals.respawn, goal = ''
   let readoutAt = 0
   let troubleSince = 0
@@ -150,16 +160,20 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   function event(e: GameEvent, frame: Frame) {
     switch (e.type) {
       case 'hit':
-        if (e.attacker === self && e.slot !== self) aim.hit(e.amount, e.head, false)
+        struck[e.slot] = e.attacker
+        if (e.attacker === self && e.slot !== self) aim.hit(e.amount, e.head)
         if (e.slot === self && e.attacker >= 0 && e.attacker !== self) point(e, frame)
         if (e.slot === self) {
           rim.classList.toggle('held', e.shield)
           rim.animate([{ opacity: Math.min(0.9, 0.2 + e.amount / 110) * (e.shield ? 0.6 : 1) }, { opacity: 0 }], { duration: 320, easing: 'ease-out' })
-          if (!e.shield) health.box.animate([{ transform: 'translateX(.5em)' }, { transform: 'translateX(-.3em)' }, { transform: 'none' }], 160)
+          if (!e.shield && preferences.motion) health.box.animate([{ transform: 'translateX(.5em)' }, { transform: 'translateX(-.3em)' }, { transform: 'none' }], 160)
         }
         break
       case 'shield-break':
-        if (e.slot === self) shield.box.animate([{ filter: 'brightness(3)', transform: 'scale(1.12)' }, { filter: 'none', transform: 'none' }], { duration: 380, easing: 'ease-out' })
+        if (e.slot !== self && struck[e.slot] === self) aim.broke()
+        if (e.slot === self) shield.box.animate(preferences.motion
+          ? [{ filter: 'brightness(3)', transform: 'scale(1.12)' }, { filter: 'none', transform: 'none' }]
+          : [{ opacity: 0.6 }, { opacity: 1 }], { duration: 380, easing: 'ease-out' })
         break
       case 'death': {
         const line = element(feed, e.slot === self || e.attacker === self ? 'own' : '')
@@ -170,28 +184,36 @@ export function createHud(root: HTMLElement, options: HudOptions) {
         while (feed.children.length > 5) feed.firstElementChild!.remove()
         line.animate(fade, { duration: 5500 }).onfinish = () => line.remove()
         if (e.attacker === self && e.slot !== self) {
-          aim.hit(100, false, true)
+          aim.kill()
           const run = runs[e.run], feat = e.feat ? feats[e.feat] : ''
           const praise = run && feat ? `${run}, ${feat[0].toLowerCase()}${feat.slice(1)}` : run || feat
-          say('You took out ' + name(e.slot), praise ? 2200 : 1500, praise)
+          if (praise) say('', 2200, praise)
         }
         if (e.slot === self) {
           respawnTotal = Math.max(1, frame.self.respawnLeft)
           const by = e.attacker >= 0 && e.attacker !== self
           deathWho.textContent = by ? 'Taken out by' : ''
           deathName.textContent = by ? name(e.attacker) : e.cause === 'fall' ? 'You fell' : e.cause === 'machine' ? 'Caught by the machine' : 'Your own ' + causes[e.cause]
+          killerSlot = by ? e.attacker : -1
+          if (by) { killer.text = name(e.attacker); killer.color = readable(colors[e.attacker]) }
           deathName.style.color = by ? readable(colors[e.attacker]) : ''
           deathHow.textContent = by ? causes[e.cause] : ''
         }
         break
       }
       case 'pickup':
-        if (e.slot !== self) break
+        // A tool shows itself in the hands and in the rack.
+        if (e.slot !== self || toolNames.includes(e.kind as typeof toolNames[number])) break
         taken.textContent = labels[e.kind]
         taken.animate([{ opacity: 0, transform: 'translate(-50%, .5em)' }, { opacity: 1, transform: 'translate(-50%, 0)', offset: 0.1 }, { opacity: 1, transform: 'translate(-50%, 0)', offset: 0.7 }, { opacity: 0, transform: 'translate(-50%, 0)' }], { duration: 1300 })
         break
+      case 'dry':
+        if (e.slot !== self) break
+        if (e.tool === Tool.arc && frame.self.ammo[Tool.arc] > 0) { aim.miss(); break }
+        ammoLine.classList.remove('dry'); void ammoLine.offsetWidth; ammoLine.classList.add('dry')
+        break
       case 'spawn':
-        if (e.slot === self) { hurt.replaceChildren(); aim.clear() }
+        if (e.slot === self) { killerSlot = -1; hurt.replaceChildren(); aim.clear() }
     }
   }
 
@@ -209,11 +231,19 @@ export function createHud(root: HTMLElement, options: HudOptions) {
 
   /** What the Ram does to the thing in front. `ready` says that it would reach. */
   function prompt(message: string | null, ready: boolean) {
-    showPrompt(message === null)
+    const off = message === null || hands === 'free' || hands === 'refused'
+    showPrompt(off)
+    if (off) return
     promptReady(ready)
-    if (message === null) return
     promptText(message)
     promptKey(keyName(preferences, 'ram'))
+  }
+
+  /** The places of the map, or, after a death, who did it. */
+  function signs(places: readonly Sign[] | undefined, view: View, frame: Frame, scores: boolean) {
+    const by = frame.self.alive || killerSlot < 0 || watched >= 0 ? undefined : frame.runners.find(r => r.slot === killerSlot && r.alive)
+    if (by) { killer.x = by.x; killer.y = by.y + 2.3; killer.z = by.z }
+    drawSigns(by ? [killer] : places, view, (frame.self.alive || !!by) && !scores && frame.phase !== 'over', !!by)
   }
 
   let hands: Mouse = 'free'
@@ -253,6 +283,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
 
     toolName(toolLabels[r.tool])
     ammo(r.tool === Tool.riveter ? '∞' : r.ammo[r.tool])
+    chargeKey(keyName(preferences, 'charge'))
     chargePips.forEach((pip, i) => pip(i < r.charges))
     rackSlots.forEach((slot, i) => {
       slot.none((r.owned & (1 << i)) === 0 || (i > 0 && r.ammo[i] === 0))
@@ -289,7 +320,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   }
 
   return {
-    panel, event, update, say, watch, prompt, mouse,
+    panel, event, update, say, watch, prompt, mouse, signs,
     /** The sentence below the countdown. */
     set goal(value: string) { goal = value },
     configure(next: Preferences) { preferences = next; aim.configure(next) },

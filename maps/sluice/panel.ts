@@ -1,0 +1,89 @@
+import type { Sign, ViewFrame, ViewKit } from '../../src/map/view.ts'
+import type { GameEvent } from '../../src/sim/types.ts'
+import { high, redLine, water } from './plan.ts'
+
+// Says how the lock stands: two tanks with the red line, and a pipe between them for every pump. The own side is
+// on the left, like the score above it. Each pipe carries the letter of the sign over its pump, and an arrow shows
+// which way that pump sends the water.
+
+const colors = ['#ff8a6f', '#6fb8ff'], closed = '#c9d0d0'
+const names = ['Low', 'North', 'South']
+/** As they lie for a runner who comes from the own side: the pump on the left hand first. */
+const rows = [[1, 0, 2], [2, 0, 1]]
+const dry = water.middle - water.swing, stay = 2.8
+
+const style = `
+.lock { display: flex; flex-direction: column; align-items: center }
+.lock svg { width: 14.6em; height: 3.94em; overflow: visible; filter: drop-shadow(0 0 .12em rgba(8,12,14,.9)) }
+.lock .tank { fill: rgba(12,16,18,.62); stroke-width: 2 }
+.lock .wet { fill: #a8d9de; transform-box: fill-box; transform-origin: 50% 100% }
+.lock .line { stroke: #ff4a30; stroke-width: 2.4 }
+.lock .late .wet { fill: #ff8a6f }
+.lock .late .tank { animation: late .9s ease-in-out infinite alternate }
+@keyframes late { to { stroke: #ff4a30; stroke-width: 4 } }
+.lock .pipe { stroke: rgba(12,16,18,.72); stroke-width: 12 }
+.lock .way { fill: none; stroke: currentColor; stroke-width: 3 }
+.lock text { fill: currentColor; font: 700 13.5px inherit; font-family: inherit; text-anchor: middle }
+.lock .shut .way { visibility: hidden }
+.lock .back .way { transform: scaleX(-1); transform-box: fill-box; transform-origin: 50% 50% }
+.lock p { margin: .5em 0 0; padding: .2em .7em .25em; background: var(--plate); text-shadow: none; font-size: 1.12em; white-space: nowrap; opacity: 0 }
+`
+
+export function createPanel({ panel, team, level }: Pick<ViewKit, 'panel' | 'team' | 'level'>) {
+  const own = Math.max(0, team), sides = [own, 1 - own], order = rows[own]
+  const tank = (x: number, side: number) => `<g><rect class="tank" x="${x}" y="1" width="42" height="52" stroke="${colors[side]}"/><rect class="wet" x="${x + 1.5}" y="8" width="39" height="43.5"/><path class="line" d="M${x - 3} 8h48"/></g>`
+  const pipe = (i: number, row: number) => { const y = 9 + row * 18; return `<g><path class="pipe" d="M46 ${y}h108"/><path class="way" d="M54 ${y}h34m24 0h31m-8-4.800 8 4.800-8 4.800"/><text x="100" y="${y + 4.8}">${names[i][0]}</text></g>` }
+  panel.innerHTML = `<style>${style}</style><div class="lock"><svg viewBox="0 0 200 54">${order.map(pipe).join('')}${tank(2, sides[0])}${tank(156, sides[1])}</svg><p></p></div>`
+  const groups = [...panel.querySelectorAll('g')], tanks = groups.slice(3), wet = [...panel.querySelectorAll<SVGElement>('.wet')], word = panel.querySelector('p')!
+  const pools = sides.map(side => level.water.findIndex(w => w.id === ['ember', 'tide'][side] + '/chamber'))
+  const drawn = [-1, -1], holders = [-2, -2, -2]
+  // Clear of the lamps on the pumps.
+  const signs: Sign[] = names.map((text, i) => {
+    const [x, y, z] = level.marks['pump/' + i].at
+    return { x, y: y + (y >= high ? 4.4 : 2.5), z, color: closed, full: false, text }
+  })
+  const key = (i: number) => `pump${i}`
+  let fades: Animation | undefined
+
+  function say(message: string, color = '') {
+    word.textContent = message
+    word.style.color = color
+    fades?.cancel()
+    fades = word.animate([{ opacity: 0 }, { opacity: 1, offset: 0.06 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }], stay * 1000)
+  }
+
+  return {
+    goal: 'Ram the pumps open and flood their chamber to the red line',
+    signs,
+    prompt(target: number, { state }: ViewFrame) {
+      const holder = state[key(target)]
+      return holder === own ? null : holder === -1 ? 'Open the pump' : 'Close their pump'
+    },
+    update({ state, machine }: ViewFrame) {
+      sides.forEach((_, i) => {
+        const part = Math.min(1, Math.max(0.02, (machine.water[pools[i]] - dry) / (redLine - dry)))
+        if (Math.abs(part - drawn[i]) < 0.003) return
+        wet[i].style.transform = `scaleY(${(drawn[i] = part).toFixed(3)})`
+        tanks[i].classList.toggle('late', part >= 0.8)
+      })
+      for (let i = 0; i < 3; i++) {
+        const holder = state[key(i)]
+        if (holder === holders[i]) continue
+        const group = groups[order.indexOf(i)], first = holders[i] === -2
+        holders[i] = holder
+        group.setAttribute('class', holder === -1 ? 'shut' : holder === own ? 'open' : 'open back')
+        group.style.color = signs[i].color = holder === -1 ? closed : colors[holder]
+        signs[i].full = holder !== -1
+        if (!first) group.animate([{ filter: 'brightness(2.4)' }, { filter: 'none' }], { duration: 500, easing: 'ease-out' })
+      }
+    },
+    event(e: GameEvent) {
+      if (e.type !== 'map') return
+      const ours = Math.sign(level.marks[['ember', 'tide'][own] + '/chamber'].at[0]) === Math.sign(e.x)
+      if (e.name === 'flood' && e.value >= 75) say(`${ours ? 'Our' : 'Their'} chamber is ${e.value >= 90 ? 'about to flood' : 'filling up'}`, ours ? colors[0] : '')
+      else if (e.name === 'horn') say(e.value === own ? 'Their chamber is flooded' : 'Our chamber is flooded', colors[e.value])
+      else if (e.name === 'surge') say('All pumps run faster')
+      else if (e.name === 'overtime') say('Overtime. The next pump decides')
+    },
+  }
+}

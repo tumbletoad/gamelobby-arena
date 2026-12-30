@@ -7,6 +7,7 @@ import type { MapPackage, ViewKit } from '../map/view.ts'
 import { createClient, type Frame } from '../net/client.ts'
 import { teamIds } from '../net/slots.ts'
 import { createEngine } from '../render/engine.ts'
+import { clock, timed, times } from '../render/trace.ts'
 import { has } from '../sim/hands.ts'
 import { ramReady } from '../sim/runner.ts'
 import { Blocks, createTrace } from '../sim/solids.ts'
@@ -23,6 +24,7 @@ const teamNames = teamIds.map(id => id[0].toUpperCase() + id.slice(1))
 
 /** Loads one round, tells the lobby when its first picture is complete, and plays until the lobby closes it. */
 export async function play(session: GameSession, map: MapPackage): Promise<void> {
+  const started = clock('start')
   const canvas = document.getElementById('world') as HTMLCanvasElement
   const screen = document.getElementById('screen')!
   let preferences = readPreferences(session.localSettings)
@@ -39,9 +41,9 @@ export async function play(session: GameSession, map: MapPackage): Promise<void>
     mapLoad: path => session.asset('map', path), volume: preferences.volume, headphones: preferences.headphones,
     trace: (a, b) => frame !== null && frame.space.ray(line, a.x, a.y, a.z, b.x, b.y, b.z, Blocks.sight).t < 1,
   })
-  const engine = await createEngine(canvas, {
+  const engine = await timed('engine', createEngine(canvas, {
     load: path => session.asset('core', path), quality: preferences.quality, onlost: () => session.failed(),
-  })
+  }))
   const resize = () => engine.resize(innerWidth, innerHeight, devicePixelRatio)
   resize()
   addEventListener('resize', resize)
@@ -49,12 +51,12 @@ export async function play(session: GameSession, map: MapPackage): Promise<void>
   const hud = createHud(screen, { slots, self: slot, colors, teamNames: sim.teams ? teamNames : [], preferences })
   const kit: ViewKit = {
     THREE, TSL, engine, audio, level: sim.level, file: path => session.asset('map', path),
-    panel: hud.panel, team, slot, names: slots.map(s => s.name), colors,
+    panel: hud.panel, team, slot, names: slots.map(s => s.name), colors, plain: () => plainView(kit),
   }
   const [place, cast] = await Promise.all([
-    map.view ? map.view(kit) : plainView(kit),
-    createCast(engine, { slots, self: slot, colors, level: sim.level }),
-    audio.ready,
+    timed('map', map.view ? map.view(kit) : kit.plain()),
+    timed('cast', createCast(engine, { slots, self: slot, colors, level: sim.level })),
+    timed('sound', audio.ready),
   ])
   hud.goal = place.goal ?? ''
   const hearing = createHearing(audio), camera = createCamera(slot)
@@ -66,7 +68,7 @@ export async function play(session: GameSession, map: MapPackage): Promise<void>
     void engine.setQuality(preferences.quality)
   })
 
-  await engine.compile()
+  await timed('compile', engine.compile())
   // The waiting picture looks at the place from a first spawn.
   const start = sim.level.spawns.find(s => s.team === team) ?? sim.level.spawns[0]
   Object.assign(camera.view, { x: start.at[0], y: start.at[1] + 1.62, z: start.at[2], yaw: start.yaw * Math.PI / 180, fov: preferences.fov * Math.PI / 180 })
@@ -88,7 +90,8 @@ export async function play(session: GameSession, map: MapPackage): Promise<void>
     input.carry(self)
     input.zoomed = self.tool === Tool.plumbline && self.alive && (self.held & Button.alt) !== 0
 
-    ears.runners = frame.runners; ears.items = frame.items; ears.projectiles = frame.projectiles
+    ears.body = self; ears.runners = frame.runners; ears.items = frame.items; ears.projectiles = frame.projectiles
+    for (const cue of frame.cues) hearing.cue(cue)
     for (const event of frame.events) {
       hearing.hear(event, ears)
       camera.event(event, preferences.motion)
@@ -117,7 +120,9 @@ export async function play(session: GameSession, map: MapPackage): Promise<void>
     body.shieldReturning = self.shieldWait === 0 && self.shield < 100; body.ramReady = ramReady(self) === 1
     audio.state(body)
     hearing.frame(ears, dt)
+    hud.signs(place.signs, view, frame, input.scores)
     hud.update(frame, input.aim().yaw, input.scores, { fps, gpu: engine.stats.gpu ?? 0, backend: engine.stats.backend })
+    engine.calm = frame.phase !== 'live' || !self.alive
     engine.render(view, dt)
   }
 
@@ -134,7 +139,7 @@ export async function play(session: GameSession, map: MapPackage): Promise<void>
         if (message) break
       }
     }
-    hud.prompt(message, near)
+    hud.prompt(input.scores ? null : message, near)
   }
 
   function announce(frame: Frame) {
@@ -153,6 +158,9 @@ export async function play(session: GameSession, map: MapPackage): Promise<void>
     }
   }
 
-  listen(canvas, input, () => {})
-  requestAnimationFrame(now => { picture(now); session.ready() })
+  listen(canvas, input, hud.mouse)
+  requestAnimationFrame(now => {
+    picture(now); session.ready(); started()
+    if (preferences.frameRate) console.log(times())
+  })
 }

@@ -55,8 +55,8 @@ export interface Rules {
   announcements?: readonly string[]
   points: number[]
   teamPoints: number[]
-  /** What the core writes at the top of the screen: the points that win, and which number in `state` holds the last step of the match. */
-  score?: { goal?: number; ends?: string }
+  /** What the core writes at the top of the screen: the points that win, their name when they are few, and which number in `state` holds the last step of the match. */
+  score?: { goal?: number; unit?: string; ends?: string }
   /** How much each slot did for the machine, for example pumps turned or seconds in the light. Shown after the round. */
   work?: number[]
   targets: Target[]
