@@ -1,6 +1,7 @@
 import type { AuthorityFactory, Match } from 'gamelobby-sdk'
 import { ArenaAuthority } from './net/authority.ts'
 import { scriptedClient } from './net/headless.ts'
+import { motionProbe } from './net/probe.ts'
 import { createBots } from './bots/index.ts'
 import { maps } from './maps.ts'
 
@@ -20,5 +21,8 @@ export function createHeadlessClient(match: Match, selfId: string, send: (payloa
 }
 
 /** For test drivers, so they read the messages of exactly this build. */
+export function createMotionProbe(match: Match, selfId: string) {
+  return motionProbe({ map: simulation(match).sim, match, selfId })
+}
 export { unpackInput } from './net/commands.ts'
 export { Button } from './sim/types.ts'
