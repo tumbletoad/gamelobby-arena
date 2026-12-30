@@ -410,7 +410,7 @@ test('the panel says where the decks really go, with the winch in either hand', 
 test('a round does not start without anybody on one side, waits for them, and in the end the match belongs to those who stayed', () => {
   for (const back of [true, false]) {
     const world = begin([0, 1, 0, 1]), { rules } = world, { state } = rules
-    for (const slot of [1, 3]) { drop(world, slot, 0); world.setActive(slot, false) }
+    for (const slot of [1, 3]) { drop(world, slot, 0); world.leave(slot) }
     until(world, 'round')
     assert.deepEqual(rules.teamPoints, [1, 0])
     run(world, clock.look + 2)
@@ -422,7 +422,7 @@ test('a round does not start without anybody on one side, waits for them, and in
     run(world, 10 * TICK)
     assert.equal(world.outcome, null)
     if (back) {
-      world.setActive(3, true); run(world, 3)
+      world.join(3); run(world, 3)
       assert.ok(!state.away && state.gone < 0 && !world.live && world.runners[3].alive, 'one of them is enough')
       run(world, clock.wait)
       assert.ok(world.live && state.begun)
@@ -433,6 +433,21 @@ test('a round does not start without anybody on one side, waits for them, and in
       assert.deepEqual(rules.teamPoints, [1, 0])
     }
   }
+})
+
+test('a body whose player left starts no round, whether they left with the round won or during the wait', () => {
+  const world = begin([0, 1]), { rules } = world, { state } = rules
+  drop(world, 1, 0)
+  until(world, 'round')
+  world.leave(0)
+  run(world, clock.look + 2)
+  assert.ok(state.away && state.gone === 0 && !world.runners[0].alive && world.runners[1].alive, 'the winner left')
+  run(world, 10 * TICK)
+  world.leave(1); world.join(0); run(world, 3)
+  assert.deepEqual([state.gone, world.runners[0].alive], [1, true], 'one came back when the other had left')
+  assert.ok(state.away - world.tick > clock.away - 5, 'and waits as long as anybody')
+  world.join(1); run(world, 3)
+  assert.ok(!state.away && world.runners.every(r => r.alive))
 })
 
 test('everybody who just walks from a start comes through the door', () => {

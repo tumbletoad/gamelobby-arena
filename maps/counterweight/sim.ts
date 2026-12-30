@@ -115,9 +115,9 @@ function rules({ settings, slots }: RulesOptions): Rules {
     told = 0
     adrift.fill(false)
   }
-  const count = (world: World) => {
+  const count = (world: World, played = false) => {
     let ember = 0, tide = 0
-    for (const r of world.runners) if (r.alive) { if (r.team === 0) ember++; else tide++ }
+    for (const r of world.runners) if (r.alive && (!played || world.played(r.slot))) { if (r.team === 0) ember++; else tide++ }
     return [ember, tide]
   }
   /** Where the decks belong with these living, and with the winch as it stands. */
@@ -239,11 +239,12 @@ function rules({ settings, slots }: RulesOptions): Rules {
   function missing(world: World) {
     // The core brings back who may return, and that is nobody without a player.
     for (const r of world.runners) if (!r.alive) r.respawnLeft = 0
-    const [ember, tide] = count(world), crews = [ember, tide]
+    // A body whose player has left does not start a round either.
+    const [ember, tide] = count(world, true), crews = [ember, tide]
     Object.assign(state, { ember, tide })
     if (ember && tide) return again(world)
     if (world.tick >= state.away) left = { winner: ember ? 0 : tide ? 1 : null }
-    else if (crews[state.gone] && !crews[1 - state.gone]) state.gone = 1 - state.gone
+    else if (crews[state.gone] && !crews[1 - state.gone]) { state.gone = 1 - state.gone; state.away = world.tick + clock.away }
     state.ends = countdown(state.away, world.tick)
   }
 

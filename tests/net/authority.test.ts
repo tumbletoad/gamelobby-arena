@@ -328,4 +328,10 @@ test('somebody who leaves while dead is out of the next round, and back in the o
   assert.ok(!runner.alive)
   until(910)
   assert.ok(runner.alive)
+  // Whoever leaves alive stays in danger until the round is over.
+  game.disconnect('p0')
+  until(1190)
+  assert.ok(runner.alive && !w.played(0))
+  until(1210)
+  assert.ok(!runner.alive && w.runners[1].alive)
 })

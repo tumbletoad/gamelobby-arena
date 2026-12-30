@@ -150,7 +150,7 @@ export class ArenaAuthority implements Authority {
     p.pending.clear()
     // Drop controls immediately. The body stays vulnerable until death so that a
     // reconnect cannot dodge a hit, reset equipment or buy spawn protection.
-    // Nobody dead stays in the match without a player: rules with rounds would bring them back in each one.
+    this.world.leave(p.slot.slot)
   }
 
   reconnect(id: string) {
@@ -158,7 +158,7 @@ export class ArenaAuthority implements Authority {
     if (!p) return
     p.connected = true
     p.reset(this.world.tick)
-    this.world.setActive(p.slot.slot, true)
+    this.world.join(p.slot.slot)
   }
 
   tick(tick: number) {
@@ -168,8 +168,6 @@ export class ArenaAuthority implements Authority {
       if (s.bot) this.commands[s.slot] = this.bots?.command(s.slot) ?? null
       else {
         const p = this.peers.get(s.id)!
-        const r = w.runners[s.slot]
-        if (!p.connected && !r.alive) w.setActive(s.slot, false)
         this.commands[s.slot] = p.connected ? p.advance(tick) : null
       }
     }

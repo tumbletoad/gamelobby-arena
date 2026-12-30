@@ -52,6 +52,7 @@ export class World implements Outside {
   private readonly past: Past[][]
   private lastRemembered = 0
   private readonly active: boolean[]
+  private readonly left: boolean[]
   private readonly lastSpawn: number[]
   private nextId = 1
   private seq: number | undefined
@@ -72,6 +73,7 @@ export class World implements Outside {
     this.space = new Space(map.level)
     this.runners = options.teams.map((team, slot) => createRunner(slot, team))
     this.active = options.active ?? options.teams.map(() => true)
+    this.left = options.teams.map(() => false)
     this.tally = options.teams.map(() => ({ kills: 0, deaths: 0, damage: 0, shots: 0, hits: 0, streak: 0, best: 0 }))
     this.items = map.level.items.map(spot => ({ kind: spot.kind, x: spot.at[0], y: spot.at[1], z: spot.at[2], wait: 0 }))
     this.past = this.runners.map(() => [])
@@ -87,10 +89,11 @@ export class World implements Outside {
   get live(): boolean { return this.tick > this.liveFrom && !this.overAt }
   get finished(): boolean { return this.overAt > 0 && this.tick >= this.overAt + outro }
 
-  setActive(slot: number, active: boolean): void {
-    this.active[slot] = active
-    if (!active) this.runners[slot].alive = false
-  }
+  /** Somebody lost their line. The body stays in danger until it dies, so that leaving saves nobody. No other life and no round follows without them. */
+  leave(slot: number): void { this.left[slot] = true }
+  join(slot: number): void { this.left[slot] = false }
+  /** Whether somebody plays this slot now. */
+  played(slot: number): boolean { return this.active[slot] && !this.left[slot] }
 
   /** One step. A missing command leaves that runner without input. */
   step(commands: (Command | null | undefined)[]): void {
@@ -100,7 +103,7 @@ export class World implements Outside {
     this.rules.machine(this.tick, this.space.machine)
     // Ties that have to be broken, for example two hands on one valve, go to another slot each step.
     const count = this.runners.length
-    const order = this.runners.map((_, i) => this.runners[(i + this.tick) % count]).filter(r => this.active[r.slot])
+    const order = this.runners.map((_, i) => this.runners[(i + this.tick) % count]).filter(r => this.active[r.slot] && (r.alive || !this.left[r.slot]))
     const orders = this.runners.map(r => commands[r.slot] ?? idle(-1, r.yaw, r.pitch, this.tick))
     const held = this.runners.map(r => r.held)
     const acting = order.filter(r => {
@@ -176,11 +179,10 @@ export class World implements Outside {
     this.liveFrom = this.tick + wait
     this.projectiles = []
     for (const item of this.items) item.wait = 0
-    const present = this.runners.filter(r => this.active[r.slot])
-    for (const r of present) r.alive = false
+    for (const r of this.runners) if (this.active[r.slot]) r.alive = false
     this.lastSpawn.fill(-100000)
     for (const run of this.runs) run.count = 0
-    for (const r of present) this.spawn(r)
+    for (const r of this.runners) if (this.played(r.slot)) this.spawn(r)
   }
 
   spawn(r: Runner): void {
