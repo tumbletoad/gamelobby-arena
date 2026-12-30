@@ -3,6 +3,9 @@ import type { Engine } from '../render/engine.ts'
 import type { GameEvent, Runner } from '../sim/types.ts'
 import type { Level, Machine, MapSim, Target } from './contract.ts'
 
+/** Says one short sentence or two beside the panel: left of it what concerns `own` or everybody, right of it what is about another one. `about` counts in the colours, and -1 is nobody. Only what is about nobody takes `tint`. */
+export type Say = (message: string, about?: number, tint?: string) => void
+
 /** What the core lends to the visible half of a map package. A map imports only types from the core. */
 export interface ViewKit {
   THREE: typeof import('three/webgpu')
@@ -14,6 +17,8 @@ export interface ViewKit {
   file(path: string): Promise<ArrayBuffer>
   /** An empty layer of the screen for the state of the machine. Style it from code. */
   panel: HTMLElement
+  /** The line of news beside the panel. Call it once, after the panel has its content. `colors` has one for each team, or for each runner where everybody is alone, and `own` counts in it. */
+  newsLine(own: number, colors: readonly string[]): Say
   /** Own team, or -1. */
   team: number
   slot: number
@@ -31,6 +36,8 @@ export interface Sign {
   color: string
   /** An empty sign stands for something that nobody has. */
   full: boolean
+  /** The other team has it. Such a sign has eight sides, so nobody needs the colours to tell it from an own one. */
+  theirs?: boolean
   /** One short word. Its first letter stands in the sign, all of it shows to those who look its way. */
   text: string
   /** Drawn in the sign instead of the letter: the filled shape of an SVG path in a box of 24 by 24. */

@@ -13,23 +13,39 @@ export const style = `
 .hud .under { stroke: rgba(8,11,13,.8); stroke-width: 5.6 }
 .hud .ramming.wait { opacity: 1 }
 .hud .signs { left: 50%; top: 50%; width: 0; height: 0 }
-.hud .sign { position: absolute; will-change: transform; transition: opacity .15s }
+.hud .sign { --back: #171b1d; position: absolute; will-change: transform; transition: opacity .15s }
 .hud .sign i { position: absolute; left: -.78em; top: -.78em; width: 1.56em; height: 1.56em; rotate: 45deg; background: rgba(8,12,14,.6) }
-.hud .sign i::before { content: ''; position: absolute; inset: .1em; padding: .13em; background: linear-gradient(#171b1d, #171b1d) content-box, linear-gradient(currentColor, currentColor) }
+.hud .sign i::before { content: ''; position: absolute; inset: .1em; padding: .13em; background: linear-gradient(var(--back), var(--back)) content-box, linear-gradient(currentColor, currentColor) }
 .hud .sign b { position: absolute; left: -.6em; width: 1.2em; top: -.52em; text-align: center; font-weight: 700; line-height: 1.1; text-shadow: none }
 .hud .sign em { font-style: normal }
 .hud .sign svg { position: absolute; left: .05em; top: -.03em; width: 1.1em; height: 1.1em; fill: currentColor }
 .hud .sign.full b { color: #10161a }
 .hud .sign span { position: absolute; top: 1.15em; left: 0; transform: translateX(-50%); padding: .05em .4em .1em; font-size: .92em; white-space: nowrap; color: transparent; text-shadow: none; transition: color .15s, background .15s }
 .hud .sign.named span { color: #f6f2ea; background: var(--plate) }
-.hud .sign:is([data-way=left], [data-way=right], [data-way=up], [data-way=down]) i { rotate: none }
-.hud .sign:is([data-way=left], [data-way=right], [data-way=up], [data-way=down]) i::before { background: none }
+.hud .sign[data-way] i { rotate: none; background: var(--back); border: 0 solid var(--back) }
+.hud .sign[data-way] i::before { background: none }
+.hud .sign[data-way] :is(i, .eight), .hud .sign[data-way]:not(.full) b { color: color-mix(in oklab, currentColor 80%, var(--back)) }
 .hud .sign.full i::before { background: currentColor !important }
+.hud .sign .eight { left: -1em; top: -1em; width: 2em; height: 2em; opacity: 0 }
+.hud .sign.theirs .eight { opacity: 1 }
+.hud .sign.theirs:not([data-way]) i, .hud .sign.theirs i::before { background: none !important }
+.hud .eight path { fill: rgba(8,12,14,.6) }
+.hud .eight path + path { fill: currentColor }
+.hud .eight path + path + path { fill: var(--back) }
+.hud .sign.full .eight path:last-child { fill: none }
 .hud .sign i::after { content: ''; position: absolute; left: .5em; top: .5em; width: .56em; height: .56em; box-sizing: border-box; border: solid currentColor; border-width: .17em .17em 0 0; opacity: 0 }
-.hud .sign[data-way=left] i::after { opacity: 1; transform: translateX(-1.12em) rotate(-135deg) }
-.hud .sign[data-way=right] i::after { opacity: 1; transform: translateX(1.12em) rotate(45deg) }
-.hud .sign[data-way=up] i::after { opacity: 1; transform: translateY(-1.12em) rotate(-45deg) }
-.hud .sign[data-way=down] i::after { opacity: 1; transform: translateY(1.12em) rotate(135deg) }
+.hud .sign[data-way] i::after { opacity: 1 }
+.hud .sign[data-way=left] i { left: -1.6em; border-left-width: .82em }
+.hud .sign[data-way=right] i { border-right-width: .82em }
+.hud .sign[data-way=up] i { top: -1.6em; border-top-width: .82em }
+.hud .sign[data-way=down] i { border-bottom-width: .82em }
+.hud .sign[data-way=left] i::after { transform: translateX(-1em) rotate(-135deg) }
+.hud .sign[data-way=right] i::after { transform: translateX(1em) rotate(45deg) }
+.hud .sign[data-way=up] i::after { transform: translateY(-1em) rotate(-45deg) }
+.hud .sign[data-way=down] i::after { transform: translateY(1em) rotate(135deg) }
+.hud .friend { position: absolute; font-size: max(1em, 14.6px); will-change: transform; opacity: 0 }
+.hud .friend svg { position: absolute }
+.hud .feed svg { font-size: max(1em, 14.6px); margin: 0 .2em -.02em -.08em }
 .hud .hurt { left: 50%; top: 50%; width: 0; height: 0 }
 .hud .hurt svg { position: absolute; left: -11em; top: -11em; width: 22em; height: 22em; fill: #ff5038 }
 .hud .hurt path + path { fill: #ff8466 }

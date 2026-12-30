@@ -8,10 +8,9 @@ import { createGuide } from './ways.ts'
 // A small section through the shaft: two decks on one chain, at their real height, with the living on top of them, and the
 // tower with its winch between them. The own side is on the left, like the score above it. The winch
 // has the colour of the crew that turned it last. The ring around it fills until the others can turn it back.
-// A line under it says what the clock at the top counts to.
+// A line on the own side of it says what the clock at the top counts to. News of the own side stands below that line.
 
 const teams = ['Ember', 'Tide'], colors = ['#ff8a6f', '#6fb8ff'], yellow = '#ffd23f', cold = '#c9d0d0'
-const stay = 2.8
 /** Seconds before the last stand from which the way up is a way to the bridge. */
 const early = 5
 /** Drawn in the signs, because a letter looks like a key: the wheel of the winch as in the section, the way up, and the bridge with the water below it. */
@@ -45,9 +44,10 @@ const style = `
 .hoist .spokes { stroke: currentColor; stroke-width: 1.8 }
 .hoist .soon .chain { animation: hoist-soon .5s ease-in-out infinite alternate }
 @keyframes hoist-soon { to { stroke: #ff4a30 } }
-.hoist b { margin: .35em 0 0; padding: .1em .6em .15em; background: var(--plate); text-shadow: none; font-weight: 600; font-size: 1.05em; white-space: nowrap }
+.hoist b { position: absolute; top: 0; right: calc(100% + .63em); padding: .1em .6em .15em; background: var(--plate); text-shadow: none; font-weight: 600; font-size: 1.05em; text-align: right; white-space: pre }
+.hoist b.them { right: auto; left: calc(100% + .63em); text-align: left }
 .hoist b:empty { visibility: hidden }
-.hoist p { margin: .4em 0 0; padding: .2em .7em .25em; background: var(--plate); text-shadow: none; font-size: 1.12em; white-space: nowrap; opacity: 0 }
+.hoist ~ .news.us { top: 1.7em }
 `
 
 /**
@@ -61,14 +61,32 @@ export function news(own: number, loss: number, now: readonly number[], crew: nu
   return loss === own ? `Our deck rises${end}. Shields return sooner` : `Our deck sinks${end}. Theirs rises`
 }
 
-export function createPanel({ panel, team, names, level: { marks } }: Pick<ViewKit, 'panel' | 'team' | 'names' | 'level'>) {
+/** What a runner of the side `own` reads about an event, which side it is about, and the colour of what concerns everybody. */
+export function lineOf(e: { name: string; value: number }, own: number, { ember, tide, crew, lift, fall }: ViewFrame['state']): [message: string, about?: number, tint?: string] | null {
+  const loss = ['weight.ember', 'weight.tide'].indexOf(e.name)
+  if (loss >= 0) {
+    if (e.value <= 0) return null
+    const now = [ember, tide]
+    now[loss] = e.value
+    if (now[0] === 1 && now[1] === 1) return ['One against one']
+    if (fall) return null
+    const message = news(own, loss, now, crew, lift)
+    return [message, message.startsWith('Our') ? own : 1 - own]
+  }
+  if (e.name === 'brake') return [e.value === own ? 'We lift our deck' : 'They lift their deck. Turn the wheel back', e.value]
+  if (e.name === 'creak') return ['Flood soon. Climb the tower', -1, yellow]
+  if (e.name === 'round') return [e.value < 0 ? 'Nobody is left. Play it again' : e.value === own ? 'The round is ours' : 'The round is theirs', e.value]
+  return null
+}
+
+export function createPanel({ panel, newsLine, team, names, level: { marks } }: Pick<ViewKit, 'panel' | 'newsLine' | 'team' | 'names' | 'level'>) {
   const own = Math.max(0, team), sides = [own, 1 - own], at = [32, 168]
   const people = (x: number) => [0, 1, 2, 3].map(i => `<path class="one" d="M${x - 17.3 + i * 11.4} -14.2a2.5 2.5 0 0 1 1.5 4.5c1.6 .5 2.3 1.7 2.3 3.2v4.2h-7.6v-4.2c0-1.5 .7-2.7 2.3-3.2a2.5 2.5 0 0 1 1.5-4.5z"/>`).join('')
   const block = (i: number) => `<g class="deck" style="color:${colors[sides[i]]}"><rect class="block" x="${at[i] - 27}" y="0" width="54" height="80"/><path class="top" stroke="currentColor" d="M${at[i] - 27} 0h54"/><path class="shield" d="M${at[i]} 4.5l5.5 2v4.5c0 3.4-2.6 5.4-5.5 6.600c-2.9-1.2-5.5-3.2-5.5-6.600v-4.5z"/>${people(at[i])}</g>`
-  panel.innerHTML = `<style>${style}</style><div class="hoist"><svg viewBox="0 0 200 65"><clipPath id="hoist-pit"><rect x="0" y="-9" width="200" height="${floor + 9}"/></clipPath><g clip-path="url(#hoist-pit)"><path class="chain"/><path class="tower" d="M72 ${up(head)}h56v${floor - up(head)}h-56z"/>${block(0)}${block(1)}<rect class="sea" x="0" y="0" width="200" height="80"/></g><g class="winch" transform="translate(100 ${axle}) rotate(-90)"><circle class="rim" r="7.5"/><circle class="left" r="7.5" stroke-dasharray="${ring}"/><path class="spokes" d="M-5 0h10M0-5v10"/></g></svg><b></b><p></p></div>`
+  panel.innerHTML = `<style>${style}</style><div class="hoist"><svg viewBox="0 0 200 65"><clipPath id="hoist-pit"><rect x="0" y="-9" width="200" height="${floor + 9}"/></clipPath><g clip-path="url(#hoist-pit)"><path class="chain"/><path class="tower" d="M72 ${up(head)}h56v${floor - up(head)}h-56z"/>${block(0)}${block(1)}<rect class="sea" x="0" y="0" width="200" height="80"/></g><g class="winch" transform="translate(100 ${axle}) rotate(-90)"><circle class="rim" r="7.5"/><circle class="left" r="7.5" stroke-dasharray="${ring}"/><path class="spokes" d="M-5 0h10M0-5v10"/></g></svg><b></b></div>`
   const svg = panel.querySelector('svg')!, chain = panel.querySelector('.chain')!, sea = panel.querySelector('.sea')!
   const blocks = [...panel.querySelectorAll<SVGElement>('.deck')], living = blocks.map(g => [...g.querySelectorAll('.one')])
-  const mark = panel.querySelector<SVGElement>('.winch')!, left = panel.querySelector<SVGElement>('.left')!, word = panel.querySelector('p')!, phase = panel.querySelector('b')!
+  const mark = panel.querySelector<SVGElement>('.winch')!, left = panel.querySelector<SVGElement>('.left')!, phase = panel.querySelector('b')!, say = newsLine(own, colors)
 
   const [x, y, z] = marks.winch.at
   const wheelSign: Sign = { x, y: y + wheel.height, z, color: yellow, full: true, text: 'Winch', icon: icons.wheel }
@@ -84,14 +102,7 @@ export function createPanel({ panel, team, names, level: { marks } }: Pick<ViewK
   /** The step up counts for Ember as 1 and for Tide as -1. */
   const mine = own ? -1 : 1
   const ready = (state: ViewFrame['state'], tick: number) => state.begun > 0 && state.lift !== mine && !state.fall && !state.over && tick >= state.rest && tick < state.drop
-  let fades: Animation | undefined, counts = [0, 0]
-
-  function say(message: string, color = '') {
-    word.textContent = message
-    word.style.color = color
-    fades?.cancel()
-    fades = word.animate([{ opacity: 0 }, { opacity: 1, offset: 0.06 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }], stay * 1000)
-  }
+  let counts = [0, 0]
 
   return {
     goal: 'Be the last team standing. Every loss lifts your deck',
@@ -125,6 +136,7 @@ export function createPanel({ panel, team, names, level: { marks } }: Pick<ViewK
       set('winch', color, () => { mark.style.color = color })
       wheelSign.color = can ? yellow : color
       wheelSign.full = can
+      wheelSign.theirs = !can && lift === -mine
       // From the warning on the way up is what matters, and the winch no longer.
       const climb = !!state.fall || state.begun > 0 && !state.over && tick >= state.drop - clock.notice
       const need = climb ? 'bridge' : 'winch', next = state.over ? null : guide.next(self, need)
@@ -134,6 +146,7 @@ export function createPanel({ panel, team, names, level: { marks } }: Pick<ViewK
         step.text = climb ? 'Climb' : 'Winch'
         step.color = climb ? yellow : wheelSign.color
         step.full = climb || can
+        step.theirs = !climb && wheelSign.theirs
       }
       wheelSign.hidden = climb || !!state.away || !!next
       const holder = state.hold > 0 ? 0 : 1, rest = Math.max(1, Math.ceil((state.ends - tick) / TICK))
@@ -141,7 +154,10 @@ export function createPanel({ panel, team, names, level: { marks } }: Pick<ViewK
       const close = !!state.last || !!state.fall && rest <= early
       high.text = close ? 'Bridge' : 'Climb'
       high.icon = close ? icons.bridge : icons.up
-      high.color = state.last && state.hold ? colors[holder] : yellow
+      // Whose the bridge is, while somebody alone holds it.
+      const held = state.last && state.hold ? holder : -1
+      high.color = held < 0 ? yellow : colors[held]
+      high.theirs = held === 1 - own
       // Somebody beside the bridge needs the sign as well. Whoever stands on the dry part has what it points to.
       high.close = close
       const there = Math.abs(self.x) <= dry && Math.abs(self.z) <= bridge.wide + 0.3 && self.y > crown - 0.2
@@ -150,28 +166,22 @@ export function createPanel({ panel, team, names, level: { marks } }: Pick<ViewK
       if (self.water >= 2) deepAt = tick
       adrift = self.alive && !!state.fall && (self.water >= 2 || adrift && (self.airborne > 2 * move.coyote || tick - deepAt < 3 * move.coyote))
       const wading = self.alive && !!state.fall && !state.over && (adrift || !state.last && self.water > 0)
-      if (adrift && toldDeep !== state.begun) { toldDeep = state.begun; say('Deep water takes your life', yellow) }
-      if (next && !climb && state.begun && self.grounded && self.y < sump + 1 && toldRamp !== state.begun) { toldRamp = state.begun; say('A ramp leads up to the winch', yellow) }
+      if (adrift && toldDeep !== state.begun) { toldDeep = state.begun; say('Deep water takes your life', -1, yellow) }
+      if (next && !climb && state.begun && self.grounded && self.y < sump + 1 && toldRamp !== state.begun) { toldRamp = state.begun; say('A ramp leads up to the winch', -1, yellow) }
       const [line, tint] = state.away ? [`Waiting for ${teams[state.gone]}. ${rest} s`, '']
         : !state.begun || state.over ? ['', '']
         // What to do next, and never as if one were out already.
         : wading ? [state.last || !next ? adrift ? 'Swim to the bridge' : 'Onto the bridge' : adrift ? 'Swim to a green ramp' : 'Follow the green line up', yellow]
-        : state.last ? state.hold ? holder === own ? ['We hold the bridge', colors[own]] : [`${teams[holder]} holds the bridge. Take it back`, colors[holder]] : [there ? 'Hold the bridge alone or drown' : 'Onto the bridge', yellow]
+        : held >= 0 ? [held === own ? 'We hold the bridge' : 'They hold the bridge.\nTake it back', colors[held]]
+        : state.last ? [there ? 'Hold the bridge alone or drown' : 'Onto the bridge', yellow]
         : [close ? rest > 1 ? `Get on the bridge. ${rest} s` : 'The water comes' : state.fall ? `Tower under water in ${rest} s` : rest > 1 ? `Flood in ${rest} s` : 'The wheel lets go', state.fall || rest <= clock.notice / TICK ? yellow : '']
       set('phase', line, () => { phase.textContent = line })
       set('tint', tint, () => { phase.style.color = tint })
+      set('side', held === 1 - own && !wading ? 'them' : '', () => { phase.className = String(drawn.side) })
     },
     event(e: GameEvent, { state }: ViewFrame) {
-      if (e.type !== 'map') return
-      const loss = ['weight.ember', 'weight.tide'].indexOf(e.name)
-      if (loss >= 0 && e.value > 0) {
-        const now = [state.ember, state.tide]
-        now[loss] = e.value
-        if (now[0] === 1 && now[1] === 1) say('One against one')
-        else if (!state.fall) say(news(own, loss, now, state.crew, state.lift), colors[loss])
-      } else if (e.name === 'brake') say(e.value === own ? 'We lift our deck' : 'They lift their deck. Turn the wheel back', colors[e.value])
-      else if (e.name === 'creak') say('Flood soon. Climb the tower', yellow)
-      else if (e.name === 'round') say(e.value < 0 ? 'Nobody is left. Play it again' : e.value === own ? 'The round is ours' : 'The round is theirs', colors[e.value] ?? '')
+      const line = e.type === 'map' && lineOf(e, own, state)
+      if (line) say(...line)
     },
   }
 }

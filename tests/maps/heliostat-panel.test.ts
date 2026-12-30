@@ -14,7 +14,7 @@ const id = (name: StationName) => stationNames.indexOf(name)
 
 /** The light rests in the Dish, and the player stands `away` metres from a wheel and looks at it. */
 function play() {
-  const box = new Page(), panel = createPanel({ panel: box as never, slot: 0, names: ['Me', 'Flint'], colors: ['#888', '#c33'] })
+  const box = new Page(), panel = createPanel({ panel: box as never, newsLine: () => () => {}, slot: 0, names: ['Me', 'Flint'], colors: ['#888', '#c33'] })
   const state: Record<string, number> = { from: id('lip'), to: id('dish'), left: 0, next: -1, go: 100 * TICK, end: 0, called: 0, holder: NOBODY, who: NOBODY, beat: 0 }
   stationNames.forEach((_, i) => { state['wheel' + i] = 0; state['shut' + i] = 0; state['turn' + i] = 0 })
   const self = Object.assign(createRunner(0, -1), { alive: true, x: 0, y: 40, z: 0, eye: 1.62 }), rival = Object.assign(createRunner(1, -1), { alive: true })

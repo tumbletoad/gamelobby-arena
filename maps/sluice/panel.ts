@@ -1,17 +1,19 @@
 import type { Sign, ViewFrame, ViewKit } from '../../src/map/view.ts'
 import type { GameEvent } from '../../src/sim/types.ts'
+import { TICK } from '../../src/sim/tuning.ts'
 import { high, redLine, water } from './plan.ts'
 import { createGuide, overRaft } from './ways.ts'
 
 // Says how the lock stands: two tanks with the red line, and a pipe between them for every pump. The own side is
 // on the left, like the score above it. Each pipe carries the name of its pump, as the sign over the pump does, and
-// an arrow shows which way it sends the water.
+// a small head shows which way it pushes. Pumps of both sides undo each other, so the one long arrow below shows where
+// the water really goes, or a word says that it stands still.
 
 const colors = ['#ff8a6f', '#6fb8ff'], closed = '#c9d0d0'
 const names = ['Middle', 'North', 'South']
 /** As they lie for a runner who comes from the own side: the pump on the left hand first. */
 const rows = [[1, 0, 2], [2, 0, 1]]
-const dry = water.middle - water.swing, stay = 2.8
+const dry = water.middle - water.swing
 
 const style = `
 .lock { display: flex; flex-direction: column; align-items: center }
@@ -19,28 +21,52 @@ const style = `
 .lock .tank { fill: rgba(12,16,18,.62); stroke-width: 2 }
 .lock .wet { fill: #a8d9de; transform-box: fill-box; transform-origin: 50% 100% }
 .lock .line { stroke: #ff4a30; stroke-width: 2.4 }
-.lock .late .wet { fill: #ff8a6f }
+.lock .late .wet { fill: #ffd23f }
 .lock .late .tank { animation: late .9s ease-in-out infinite alternate }
-@keyframes late { to { stroke: #ff4a30; stroke-width: 4 } }
+@keyframes late { to { stroke: #ffd23f; stroke-width: 4 } }
 .lock .pipe { stroke: rgba(12,16,18,.72); stroke-width: 12 }
-.lock .way { fill: none; stroke: currentColor; stroke-width: 3 }
+.lock .way { fill: currentColor }
 .lock text { fill: currentColor; font-size: 13.5px; font-weight: 700; text-anchor: middle }
 .lock .whose { font-size: 12.5px }
 .lock .plate { fill: rgba(12,16,18,.72) }
 .lock .shut .way { visibility: hidden }
-.lock .back .way { transform: scaleX(-1); transform-box: fill-box; transform-origin: 50% 50% }
-.lock p { margin: .5em 0 0; padding: .2em .7em .25em; background: var(--plate); text-shadow: none; font-size: 1.12em; white-space: nowrap; opacity: 0 }
+.lock .back .way { transform: translateX(-124px) scaleX(-1); transform-box: fill-box; transform-origin: 50% 50% }
+.lock .net path { fill: currentColor; transform-box: view-box; transform-origin: 50% 50% }
+.lock .net.back path { transform: scaleX(-1) }
 `
+
+/** What a runner in `slot` of the side `own` reads about an event, and which side it is about. Nothing about a side concerns both. */
+export function lineOf(e: { name: string; value: number; slot: number }, own: number, slot: number, drowns: number): [message: string, about?: number] | null {
+  const [what, which] = e.name.split('.'), pump = names[Number(which)]
+  if (what === 'flood') return e.value >= 75 ? [`${drowns === own ? 'Our' : 'Their'} chamber is ${e.value >= 90 ? 'about to flood' : 'nearly full'}`, drowns] : drowns === own ? ['Our chamber is filling. The stair reaches the balcony', own] : null
+  if (what === 'horn') return [`${e.value === own ? 'Their' : 'Our'} chamber is flooded`, 1 - e.value]
+  if (what === 'valve') return e.slot !== slot ? null : [e.value === own ? `${pump} now fills their chamber` : `${pump} is shut. Once more opens it for us`, own]
+  if (what === 'tie') return e.slot === slot || e.value === slot ? [`Both struck ${pump} at once. Nobody got it`] : null
+  if (what === 'surge') return ['All pumps run faster']
+  return what === 'overtime' ? ['Overtime. The next pump decides'] : null
+}
+
+/** Seconds before the end of the time from which the drier side is named. */
+const closing = 30
+/** How much drier the own side is, in the steps in which the rules compare. */
+export const drier = (own: number, theirs: number) => Math.round(50 * (theirs - own) / (2 * water.swing))
+/** What the water decides if nothing happens until the time is up. Floods count first, so this is for as many on both sides. */
+export function verdict(ahead: number, own: number): [message: string, about?: number] {
+  return ahead > 0 ? ['We are drier. That wins on time', own] : ahead < 0 ? ['They are drier. That wins on time', 1 - own] : ['The water is equal. Overtime comes next']
+}
+
+/** The arrow of the net flow. The more pumps a side is ahead, the thicker. */
+const stream = (ahead: number) => { const half = [0, 2, 3.4, 4.8][ahead]; return `M54 ${61.5 - half}H168V55L184 61.5L168 68V${61.5 + half}H54Z` }
 
 /** An arrow up, for a way instead of a place. */
 const rise = 'M12 2.5l9 9.5h-5.5v9.5h-7v-9.5h-5.5z'
 
-export function createPanel({ panel, slot, team, level }: Pick<ViewKit, 'panel' | 'slot' | 'team' | 'level'>) {
+export function createPanel({ panel, newsLine, slot, team, level }: Pick<ViewKit, 'panel' | 'newsLine' | 'slot' | 'team' | 'level'>) {
   const own = Math.max(0, team), sides = [own, 1 - own], order = rows[own]
   const tank = (x: number, side: number) => `<g><rect class="tank" x="${x}" y="1" width="42" height="52" stroke="${colors[side]}"/><rect class="wet" x="${x + 1.5}" y="8" width="39" height="43.5"/><path class="line" d="M${x - 3} 8h48"/><rect class="plate" x="${x - 1}" y="54" width="44" height="15"/><text class="whose" x="${x + 21}" y="65.5" style="color:${colors[side]}">${side === own ? 'Ours' : 'Theirs'}</text></g>`
-  const pipe = (i: number, row: number) => { const y = 9 + row * 18; return `<g><path class="pipe" d="M46 ${y}h144"/><path class="way" d="M54 ${y}h32m64 0h31m-8-4.800 8 4.800-8 4.800"/><text x="118" y="${y + 4.8}">${names[i]}</text></g>` }
-  panel.innerHTML = `<style>${style}</style><div class="lock"><svg viewBox="0 0 236 69">${order.map(pipe).join('')}${tank(2, sides[0])}${tank(192, sides[1])}</svg><p></p></div>`
-  const groups = [...panel.querySelectorAll('g')], tanks = groups.slice(3), wet = [...panel.querySelectorAll<SVGElement>('.wet')], word = panel.querySelector('p')!
+  const pipe = (i: number, row: number) => { const y = 9 + row * 18; return `<g><path class="pipe" d="M46 ${y}h144"/><path class="way" d="M176 ${y - 4.8}l8 4.8l-8 4.8z"/><text x="118" y="${y + 4.8}">${names[i]}</text></g>` }
+  panel.innerHTML = `<style>${style}</style><div class="lock"><svg viewBox="0 0 236 69">${order.map(pipe).join('')}${tank(2, sides[0])}${tank(192, sides[1])}<g class="net"><rect class="plate" x="46" y="54" width="144" height="15"/><path d=""/><text x="118" y="65.8"></text></g></svg></div>`
+  const groups = [...panel.querySelectorAll('g')], tanks = groups.slice(3, 5), net = groups[5], arrow = net.querySelector('path')!, calm = net.querySelector('text')!, wet = [...panel.querySelectorAll<SVGElement>('.wet')], say = newsLine(own, colors)
   const pools = sides.map(side => level.water.findIndex(w => w.id === ['ember', 'tide'][side] + '/chamber'))
   const drawn = [-1, -1], holders = [-2, -2, -2]
   // Clear of the lamps on the pumps.
@@ -56,15 +82,19 @@ export function createPanel({ panel, slot, team, level }: Pick<ViewKit, 'panel' 
   /** Equal water fills half of the drawing. Half way from there to the red line a normal jump reaches the balcony. */
   const reaches = (of: number) => drawn[sides.indexOf(of)] >= 0.72
   const key = (i: number) => `pump${i}`
-  let fades: Animation | undefined
   /** Since when the own side holds no pump, in seconds of the match, and when it was last told so. */
   let bare = 0, told = -Infinity
-
-  function say(message: string, color = '') {
-    word.textContent = message
-    word.style.color = color
-    fades?.cancel()
-    fades = word.animate([{ opacity: 0 }, { opacity: 1, offset: 0.06 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }], stay * 1000)
+  /** What the last seconds said about the water, and when. */
+  let ahead = NaN, named = -Infinity
+  /** How many pumps the own side is ahead, and the word for water that stands still. */
+  let lead = NaN, word = ''
+  function drawFlow(next: number, still: string) {
+    if (next === lead && still === word) return
+    lead = next
+    calm.textContent = word = still
+    arrow.setAttribute('d', next ? stream(Math.abs(next)) : '')
+    net.setAttribute('class', next < 0 ? 'net back' : 'net')
+    net.style.color = next ? colors[next > 0 ? own : 1 - own] : ''
   }
 
   return {
@@ -74,7 +104,7 @@ export function createPanel({ panel, slot, team, level }: Pick<ViewKit, 'panel' 
       const holder = state[key(target)]
       return holder === own ? null : holder === -1 ? 'Open the pump' : 'Close their pump'
     },
-    update({ state, machine, phase, time, self }: ViewFrame) {
+    update({ state, machine, phase, time, tick, teamPoints, self }: ViewFrame) {
       sides.forEach((_, i) => {
         const part = Math.min(1, Math.max(0.02, (machine.water[pools[i]] - dry) / (redLine - dry)))
         if (Math.abs(part - drawn[i]) < 0.003) return
@@ -92,31 +122,31 @@ export function createPanel({ panel, slot, team, level }: Pick<ViewKit, 'panel' 
         if (way.name === 'raft') hint.y = overRaft(machine.poses[rafts[way.side]].y)
       }
       if (phase !== 'live' || names.some((_, i) => state[key(i)] === own)) bare = time
-      else if (time - bare > 4 && time - told > 20) { told = time; say('No pump works for us. Ram a yellow wheel') }
+      else if (time - bare > 4 && time - told > 20) { told = time; say('No pump works for us. Ram a yellow wheel', own) }
+      const held = names.map((_, i) => state[key(i)]), count = (side: number) => held.filter(holder => holder === side).length
+      // After a flood the water runs back by itself.
+      const more = state.over ? 0 : count(own) - count(1 - own)
+      drawFlow(more, more || state.over ? '' : count(-1) < 3 ? 'Flow tied' : 'No flow')
+      const left = state.ends - tick
+      if (phase === 'live' && state.ends && !state.over && left > 0 && left < closing * TICK && teamPoints[0] === teamPoints[1]) {
+        const now = Math.sign(drier(machine.water[pools[0]], machine.water[pools[1]]))
+        if (now !== ahead && time - named > 3) { ahead = now; named = time; say(...verdict(now, own)) }
+      }
       for (let i = 0; i < 3; i++) {
-        const holder = state[key(i)]
+        const holder = held[i]
         if (holder === holders[i]) continue
         const group = groups[order.indexOf(i)], first = holders[i] === -2
         holders[i] = holder
         group.setAttribute('class', holder === -1 ? 'shut' : holder === own ? 'open' : 'open back')
         group.style.color = signs[i].color = holder === -1 ? closed : colors[holder]
         signs[i].full = holder !== -1
+        signs[i].theirs = holder === 1 - own
         if (!first) group.animate({ color: ['#fff', getComputedStyle(group).color] }, { duration: 500, easing: 'ease-out' })
       }
     },
     event(e: GameEvent) {
-      if (e.type !== 'map') return
-      const ours = Math.sign(level.marks[['ember', 'tide'][own] + '/chamber'].at[0]) === Math.sign(e.x)
-      if (e.name === 'flood' && e.value < 75) { if (ours) say('Our chamber is filling. The stair now reaches the balcony', colors[0]) }
-      else if (e.name === 'flood') say(`${ours ? 'Our' : 'Their'} chamber is ${e.value >= 90 ? 'about to flood' : 'nearly full'}`, ours ? colors[0] : '')
-      else if (e.name === 'horn') say(e.value === own ? 'Their chamber is flooded' : 'Our chamber is flooded', colors[e.value])
-      else if (e.name.startsWith('valve.') && e.slot === slot) {
-        const pump = names[Number(e.name.split('.')[1])]
-        say(e.value === own ? `${pump} now fills their chamber` : `${pump} is shut. Once more opens it for us`, colors[own])
-      }
-      else if (e.name.startsWith('tie.') && (e.slot === slot || e.value === slot)) say(`Both struck ${names[Number(e.name.split('.')[1])]} at once. Nobody got it`)
-      else if (e.name === 'surge') say('All pumps run faster')
-      else if (e.name === 'overtime') say('Overtime. The next pump decides')
+      const line = e.type === 'map' && lineOf(e, own, slot, ['ember', 'tide'].findIndex(side => Math.sign(level.marks[side + '/chamber'].at[0]) === Math.sign(e.x)))
+      if (line) say(...line)
     },
   }
 }

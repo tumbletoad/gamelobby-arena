@@ -94,7 +94,7 @@ async function open({ map, light: more, own: eyes }: Cover, { width, height, rat
     ...rest, sun: { ...sun, ...more?.sun }, sky: { ...sky, ...more?.sky }, air: { ...air, ...more?.air }, picture: { ...picture, ...more?.picture },
   })
   const kit: ViewKit = {
-    THREE, TSL, engine, audio: silent, level: pack.sim.level, file: own, panel: document.createElement('div'), team: 0, slot: 0,
+    THREE, TSL, engine, audio: silent, level: pack.sim.level, file: own, panel: document.createElement('div'), newsLine: () => () => {}, team: 0, slot: 0,
     names: colors.map(() => ''), colors, plain: () => plainView(kit),
   }
   const slots = colors.map((_, i) => ({ id: String(i), name: '', bot: false, team: -1, color: '' }))

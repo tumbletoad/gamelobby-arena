@@ -29,23 +29,24 @@ const style = `
 .sun .next { margin-left: .4em; padding-left: .8em; border-left: 2px solid rgba(255,255,255,.22); color: ${sun} }
 .sun .next.none { visibility: hidden }
 .sun .next span { display: block; line-height: 1.15 }
-.sunword { margin: .5em auto 0; width: max-content; padding: .2em .7em .25em; background: var(--plate); text-shadow: none; font-size: 1.12em; white-space: nowrap; opacity: 0 }
 `
 
-export function createPanel({ panel, slot, names: runners, colors }: Pick<ViewKit, 'panel' | 'slot' | 'names' | 'colors'>) {
-  panel.innerHTML = `<style>${style}</style><div class="sun"><svg viewBox="0 0 40 40"><circle class="rest" cx="20" cy="20" r="15"/><circle class="beat" cx="20" cy="20" r="15"/><circle class="disc" cx="20" cy="20" r="8"/></svg><div><span class="where"></span><span class="who"></span></div><div class="next none"><span>Next</span><b></b></div></div><p class="sunword"></p>`
+/** What the runner in `slot` reads about an event, and which runner it is about. */
+export function lineOf(e: { name: string; value: number; slot: number }, slot: number, runners: readonly string[]): [message: string, about?: number] | null {
+  const mine = e.slot === slot, who = mine ? 'You' : runners[e.slot]
+  if (e.name === 'call') return [`${who} ${mine ? 'call' : 'calls'} the light to the ${names[e.value]}`, e.slot]
+  if (e.name === 'down') return mine ? [`Holder down, +${e.value}`, slot] : null
+  if (e.name === 'last') return e.slot < 0 ? null : [`${who} ${mine ? 'need' : 'needs'} ${e.value} more`, e.slot]
+  return e.name === 'overtime' ? ['Overtime. The next point wins'] : null
+}
+
+export function createPanel({ panel, newsLine, slot, names: runners, colors }: Pick<ViewKit, 'panel' | 'newsLine' | 'slot' | 'names' | 'colors'>) {
+  panel.innerHTML = `<style>${style}</style><div class="sun"><svg viewBox="0 0 40 40"><circle class="rest" cx="20" cy="20" r="15"/><circle class="beat" cx="20" cy="20" r="15"/><circle class="disc" cx="20" cy="20" r="8"/></svg><div><span class="where"></span><span class="who"></span></div><div class="next none"><span>Next</span><b></b></div></div>`
   const part = <T extends Element = HTMLElement>(name: string) => panel.querySelector<T>(name)!
-  const box = part('.sun'), face = part<SVGElement>('svg'), beat = part<SVGElement>('.beat'), disc = part<SVGElement>('.disc'), where = part('.where'), who = part('.who'), next = part('.next'), to = part('.next b'), word = part('.sunword')
+  const box = part('.sun'), face = part<SVGElement>('svg'), beat = part<SVGElement>('.beat'), disc = part<SVGElement>('.disc'), where = part('.where'), who = part('.who'), next = part('.next'), to = part('.next b'), say = newsLine(slot, colors.map(readable))
   const light: Light = { x: 0, y: 0, z: 0, above: 0, moving: false }
   const here: Sign = { x: 0, y: 0, z: 0, color: sun, full: true, text: '' }, there: Sign = { ...here, full: false, hidden: true }, mark = createMark(slot)
-  let fades: Animation | undefined, holder = -9, owner = -9, place = '', ring = -1, soon = '', own = 0, early = false
-
-  function say(message: string, color = '') {
-    word.textContent = message
-    word.style.color = color
-    fades?.cancel()
-    fades = word.animate([{ opacity: 0 }, { opacity: 1, offset: 0.06 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }], 2600)
-  }
+  let holder = -9, owner = -9, place = '', ring = -1, soon = '', own = 0, early = false
 
   return {
     goal: `Stand alone in the light to score, or bring its holder down for ${worth.holder} points`,
@@ -105,11 +106,8 @@ export function createPanel({ panel, slot, names: runners, colors }: Pick<ViewKi
     },
     event(e: GameEvent) {
       mark.event(e)
-      if (e.type !== 'map') return
-      if (e.name === 'call') say(e.slot === slot ? `You call the light to the ${names[e.value]}` : `${runners[e.slot]} calls the light to the ${names[e.value]}`, readable(colors[e.slot]))
-      else if (e.name === 'down' && e.slot === slot) say(`Holder down, +${e.value}`, readable(colors[slot]))
-      else if (e.name === 'last' && e.slot >= 0) say(`${e.slot === slot ? 'You need' : runners[e.slot] + ' needs'} ${e.value} more`, readable(colors[e.slot]))
-      else if (e.name === 'overtime') say('Overtime. The next point wins')
+      const line = e.type === 'map' && lineOf(e, slot, runners)
+      if (line) say(...line)
     },
   }
 }

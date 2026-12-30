@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { PerspectiveCamera, Vector3 } from 'three'
-import { lowest, part, place, project, under } from '../../src/hud/signs.ts'
+import { beside, lowest, part, place, project, under } from '../../src/hud/signs.ts'
 
 const spot = () => ({ x: 0, y: 0, far: 0, out: false, side: 0 })
 const view = (more = {}) => ({ x: 3, y: 1.6, z: -4, yaw: 0, pitch: 0, fov: 1.75, zoom: 1, ...more })
@@ -77,4 +77,12 @@ test('a place behind the panel stands right below it, and any other stays', () =
     under(at, side, 0.039)
     assert.ok(Math.hypot(at.x, at.y) >= 0.12)
   }
+})
+
+test('near by a sign is gone, further off it is there, and at the border it does not blink', () => {
+  let now = false
+  const walk = (...way: number[]) => way.map(far => now = beside(far, now))
+  assert.deepEqual(walk(12, 8.1, 7.6, 7, 6.9), [false, false, false, false, true])
+  assert.deepEqual(walk(7.1, 7.9, 7.2, 7.9), [true, true, true, true], 'gone until 8 m')
+  assert.deepEqual(walk(8, 7.1, 7.9, 7.1), [false, false, false, false], 'there until 7 m')
 })

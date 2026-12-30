@@ -44,7 +44,7 @@ export async function play(pack: MapPackage, { canvas, nav, read, playing }: Sta
   engine.resize(1280, 720, 1)
   const colors = wear(slots)
   const kit: ViewKit = {
-    THREE, TSL, engine, audio: silent, level: sim.level, file: path => read('map', path), panel: document.createElement('div'), team: slots[slot]!.team, slot, names: slots.map(s => s.name), colors,
+    THREE, TSL, engine, audio: silent, level: sim.level, file: path => read('map', path), panel: document.createElement('div'), newsLine: () => () => {}, team: slots[slot]!.team, slot, names: slots.map(s => s.name), colors,
     plain: () => plainView(kit),
   }
   const [place, cast] = await Promise.all([pack.view ? pack.view(kit) : kit.plain(), createCast(engine, { slots, self: slot, colors, level: sim.level })])

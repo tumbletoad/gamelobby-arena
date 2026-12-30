@@ -13,6 +13,7 @@ import { World } from '../../src/sim/world.ts'
 import { body, TICK } from '../../src/sim/tuning.ts'
 import { createRunner } from '../../src/sim/runner.ts'
 import { clock, full, gears, sim, tie, worth } from '../../maps/sluice/sim.ts'
+import { drier, verdict } from '../../maps/sluice/panel.ts'
 import { dropAt, drowned, followGate, gate, type GateCue } from '../../maps/sluice/gate.ts'
 import { build } from '../../maps/sluice/layout.ts'
 import { deep, high, piston, redLine, water } from '../../maps/sluice/plan.ts'
@@ -334,11 +335,25 @@ test('at the time limit more floods win, then the drier side', () => {
   while (!ahead.overAt && ahead.tick < limit + 10 * 120) { ahead.step([]); if (ahead.overAt) assert.equal(ahead.rules.state.over, 0) }
   assert.deepEqual(ahead.outcome, { winner: 0 })
   assert.deepEqual(ahead.rules.teamPoints, [1, 0])
-  const drier = begin({ minutes: 1 })
-  ramPump(drier, 1, 0)
-  run(drier, 60 * 120 + 2)
-  assert.deepEqual(drier.outcome, { winner: 1 })
-  assert.deepEqual(drier.rules.teamPoints, [0, 0])
+  const dry = begin({ minutes: 1 })
+  ramPump(dry, 1, 0)
+  run(dry, 60 * 120 + 2)
+  assert.deepEqual(dry.outcome, { winner: 1 })
+  assert.deepEqual(dry.rules.teamPoints, [0, 0])
+})
+
+test('what the panel says about the end of the time is what the rules then do, also just beside equal water', () => {
+  for (const part of [0, 0.004, -0.004, 0.0101, -0.0101, 0.3, -0.3]) for (const own of [0, 1]) {
+    const world = begin({ minutes: 1 }), { state } = world.rules
+    state.balance = Math.round(full * part); state.since = world.tick
+    run(world, 60 * 120 - 1)
+    const [ours, theirs] = [own, 1 - own].map(team => waterOf(world, ['ember', 'tide'][team] + '/chamber')), [line, about = -1] = verdict(drier(ours, theirs), own)
+    assert.ok(!world.overAt)
+    run(world, 3)
+    assert.equal(about, world.outcome ? world.outcome.winner : -1, `${part}: ${line}`)
+    assert.equal(about < 0, state.overtime === 1)
+    assert.match(line, about < 0 ? /^The water is equal/ : about === own ? /^We are drier/ : /^They are drier/)
+  }
 })
 
 test('equal in everything at the time limit means overtime, which the next change decides', () => {
