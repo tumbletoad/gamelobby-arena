@@ -1,8 +1,17 @@
 import type { GameSession } from 'gamelobby-sdk'
 
+/** Says that the round has failed. `keep` takes what has to be closed before the lobby hears of that. */
+export interface Failure { (): void; keep(part: { dispose(): void }): void }
+
 /** Plays a round. The lobby hears at most once that it failed, whether the start breaks off, the picture is gone for good, or one follows from the other. */
-export async function round(session: Pick<GameSession, 'failed'>, play: (fail: () => void) => Promise<void>): Promise<void> {
+export async function round(session: Pick<GameSession, 'failed'>, play: (fail: Failure) => Promise<void>): Promise<void> {
+  const parts: { dispose(): void }[] = []
   let told = false
-  const fail = () => { if (!told) { told = true; session.failed() } }
+  const fail = Object.assign(() => {
+    if (told) return
+    told = true
+    for (const part of parts) try { part.dispose() } catch (error) { console.error(error) }
+    session.failed()
+  }, { keep(part: { dispose(): void }) { if (told) part.dispose(); else parts.push(part) } })
   try { await play(fail) } catch (error) { console.error(error); fail() }
 }

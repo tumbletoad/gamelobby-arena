@@ -403,3 +403,63 @@ test('a loss after a start that failed for another reason brings nothing back', 
   await pause(50)
   assert.deepEqual([made, lost], [1, 0])
 })
+
+test('a start that breaks off for another reason closes the engine before the lobby hears of it, and a later loss brings nothing back', async t => {
+  let all!: Awaited<ReturnType<typeof match>>, before = 0
+  const told: boolean[] = []
+  await round({ failed() { told.push((all.engine as any).over) } }, async fail => {
+    all = await match(t)
+    fail.keep(all.engine)
+    before = all.asked()
+    await Promise.all([all.engine.compile(), Promise.reject(new Error('no sound'))])
+  })
+  const { calls } = all.card
+  await blink(all.card)
+  await pause(50)
+  assert.deepEqual([told, all.asked(), all.card.calls, all.engine.ready, ...all.fates], [[true], before, calls, false])
+})
+
+test('the lobby hears of a failure also when something cannot be closed, and what comes later is closed at once', async () => {
+  const seen: string[] = []
+  let later!: { keep(part: { dispose(): void }): void }
+  await round({ failed() { seen.push('failed') } }, async fail => {
+    later = fail
+    fail.keep({ dispose() { throw new Error('stuck') } })
+    fail.keep({ dispose() { seen.push('first') } })
+    throw new Error('no map')
+  })
+  later.keep({ dispose() { seen.push('late') } })
+  assert.deepEqual(seen, ['first', 'failed', 'late'])
+})
+
+for (const wait of ['programs', 'whole picture', 'light']) test(`the end while the picture is made anew and waits for the ${wait} draws nothing more`, async t => {
+  const all = await match(t), { card, look } = all, engine = all.engine as any
+  let release: (() => void) | undefined, draws = 0
+  const held = () => new Promise<void>(done => { release = done }), { draw } = engine.graph
+  await pause(20)
+  if (wait === 'programs') engine.rehearse = held
+  else if (wait === 'whole picture') engine.drained = held
+  else engine.prepare = held
+  await blink(card)
+  await soon(() => release !== undefined)
+  engine.graph.draw = function (...what: unknown[]) { draws++; return draw.apply(this, what) }
+  engine.dispose()
+  const { calls } = card
+  release!()
+  look()
+  await pause(60)
+  assert.deepEqual([draws, card.calls, engine.ready, ...all.fates], [0, calls, false])
+  await assert.rejects(engine.settled())
+})
+
+test('the end in the middle of a start stops its programs, and the start says so', async t => {
+  const { card, engine, compiled, stopAt, told } = await start(t, createCard({ parallel }))
+  stopAt(12)
+  await soon(() => card.done === 12)
+  engine.dispose()
+  const { calls } = card
+  stopAt(Infinity)
+  assert.match(await compiled, /no picture any more/)
+  await pause(100)
+  assert.deepEqual([card.calls, engine.ready, told], [calls, false, []])
+})

@@ -20,12 +20,13 @@ import { Input, listen } from './input.ts'
 import { teamColors, wear } from './palette.ts'
 import { plainView } from './plain.ts'
 import { readPreferences } from './preferences.ts'
+import type { Failure } from './round.ts'
 import { createSteady } from './steady.ts'
 
 const teamNames = teamIds.map(id => id[0].toUpperCase() + id.slice(1))
 
 /** Loads one round, tells the lobby when its first picture is complete, and plays until the lobby closes it. `fail` hears when there will be no picture any more. */
-export async function play(session: GameSession, map: MapPackage, fail: () => void): Promise<void> {
+export async function play(session: GameSession, map: MapPackage, fail: Failure): Promise<void> {
   const started = clock('start')
   const canvas = document.getElementById('world') as HTMLCanvasElement
   const screen = document.getElementById('screen')!
@@ -52,6 +53,8 @@ export async function play(session: GameSession, map: MapPackage, fail: () => vo
     ongone: () => { input.blind = true },
     onprogress: fraction => session.progress(fraction),
   }))
+  // A start that breaks off for any other reason may not leave an engine behind that brings its picture back.
+  fail.keep(engine)
   const resize = () => engine.resize(innerWidth, innerHeight, devicePixelRatio)
   resize()
   addEventListener('resize', resize)

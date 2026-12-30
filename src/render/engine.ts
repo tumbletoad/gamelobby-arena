@@ -315,9 +315,10 @@ class Renderer implements Engine {
       await this.choose(quality)
     }
     // During the start nothing may wait for the screen. In a match the work leaves room for the pictures of play.
-    const job = this.alone(() => this.played ? change() : awake(() => Promise.race([change(), this.gone])))
-    return job.catch(error => { if (!this.over) throw error })
+    return this.unless(this.alone(() => this.played ? change() : awake(() => Promise.race([change(), this.gone]))))
   }
+  /** For jobs that nobody misses when there is no picture any more. */
+  private unless(job: Promise<void>): Promise<void> { return job.catch(error => { if (!this.over) throw error }) }
   private plan(quality: Quality): { level: QualityLevel; scale: number } {
     if (quality !== 'auto') return { level: quality, scale: qualityLevels[quality].scale }
     const { width, height, ratio } = this.size, { level, scale } = guess(this.card ??= cardOf(this.renderer), width * height * ratio * ratio)
@@ -414,12 +415,16 @@ class Renderer implements Engine {
     this.aim(this.view ?? somewhere(this.light.standpoints[0]))
   }
   private async build(): Promise<void> {
-    const { renderer, graph, gone, course } = this
+    const { renderer, graph, gone, lost, course } = this
+    // Nothing is drawn after a loss or the end, whatever was waited for.
+    const go = () => { if (this.over || lost !== this.lost) throw new Error(ENDED) }
     // Still objects keep their place, so their matrices are made once.
     this.still.traverse(object => { object.updateMatrix(); object.matrixAutoUpdate = false; steady.add(object) })
     await this.pose()
+    go()
     graph.look(this.still)
     await timed('pipelines', Promise.race([this.rehearse(this.settings, (done, all) => course.reach('programs', done, all)), gone]))
+    go()
     // One real frame with everything in it uploads what is still missing. Nobody sees it.
     this.revealed(() => {
       this.light.flashes.update(0, this.camera.position)
@@ -428,9 +433,11 @@ class Renderer implements Engine {
     })
     graph.forget()
     await timed('whole picture', this.drained())
+    go()
     note(`${renderer.info.memory.programs} programs`)
     course.reach('picture')
     await timed('light', this.prepare())
+    go()
     this.assets.rest()
     const missing = holes(renderer)
     if (missing.length) console.error(`The picture has holes. ${missing.length} programs could not be built: ${missing.join(', ')}`)
@@ -467,7 +474,7 @@ class Renderer implements Engine {
     if (this.over || !this.ready || this.jobs && !this.beside) return false
     this.played = true
     const advice = !this.jobs && this.calm && this.judge?.advise(this.stats.quality, this.scale)
-    if (advice) void this.alone(() => this.use(advice.level, advice.scale))
+    if (advice) void this.unless(this.alone(() => this.use(advice.level, advice.scale)))
     else try { this.draw(from, dt); return true } catch (error) {
       // WebGL answers with nothing between the loss of the device and the word of it.
       if (!((this.renderer.backend as any).gl as WebGL2RenderingContext | undefined)?.isContextLost()) throw error
@@ -565,13 +572,8 @@ class Renderer implements Engine {
     this.course.stop()
     this.ready = false
     this.measuring = false
-    // Whatever still works with the lost device ends the next time it waits, and three.js before the next thing of a row.
-    const { gone, lose } = this
-    this.end()
-    Object.assign(this.renderer, { onDeviceLost() {}, render() {}, compileAsync: () => gone, _beginPreCompile() { throw reason } })
-    // The canvas, the ticks and every material would keep all of it in memory. A tick of `awake` cannot be called off, so the next one leads nowhere.
-    ;(this.renderer as any)._animation?.setContext({ requestAnimationFrame() {}, cancelAnimationFrame() {} })
-    this.renderer.dispose().catch(() => {})
+    const { lose } = this
+    this.close(reason)
     this.light.show()
     this.jobs = 0
     this.beside = false
@@ -602,6 +604,15 @@ class Renderer implements Engine {
     lose(reason)
     if (this.over) this.options.onlost?.(reason)
   }
+  /** Lets go of the renderer. Whatever still works with it ends the next time it waits, and three.js before the next thing of a row. */
+  private close(reason: Error): void {
+    const { gone } = this
+    this.end()
+    Object.assign(this.renderer, { onDeviceLost() {}, render() {}, compileAsync: () => gone, _beginPreCompile() { throw reason } })
+    // The canvas, the ticks and every material would keep all of it in memory. A tick of `awake` cannot be called off, so the next one leads nowhere.
+    ;(this.renderer as any)._animation?.setContext({ requestAnimationFrame() {}, cancelAnimationFrame() {} })
+    this.renderer.dispose().catch(() => {})
+  }
   /** Whether nobody asks the card again after this loss. */
   private final(info: Loss): boolean { return this.lost > 0 || HANG.test(`${info.reason} ${info.message}`) }
   /** A wait for a device. After that time, or when somebody calls `halt`, it fails, and nobody wants the device any more. */
@@ -620,12 +631,15 @@ class Renderer implements Engine {
   }
 
   dispose(): void {
+    const reason = new Error(ENDED)
     this.over = true
+    this.ready = false
     this.halt()
+    this.close(reason)
+    this.lose(reason)
     this.graph.dispose()
     this.light.dispose()
     this.assets.dispose()
-    void this.renderer.dispose()
   }
 }
 
