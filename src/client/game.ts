@@ -62,11 +62,14 @@ export async function play(session: GameSession, map: MapPackage): Promise<void>
   const hearing = createHearing(audio), camera = createCamera(slot)
   const ears: HearingView = { self: slot, runners: [] }
 
-  session.onLocalSettings(next => {
+  const settle = (next: typeof session.localSettings) => {
     preferences = readPreferences(next)
     input.configure(preferences); hud.configure(preferences); audio.settings(preferences)
     void engine.setQuality(preferences.quality)
-  })
+  }
+  session.onLocalSettings(settle)
+  // Somebody may have changed them in the lobby while the map was loading.
+  settle(session.localSettings)
 
   await timed('compile', engine.compile())
   // The waiting picture looks at the place from a first spawn.
