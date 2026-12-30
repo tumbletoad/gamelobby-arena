@@ -127,6 +127,7 @@ The bake writes `world.glb` with light maps on the second UV set, `props.glb` wi
 
 - Light maps hold irradiance / pi of sky, bounces and lamps. Direct sunlight is left out, because the engine draws its own sun with shadows. `sun_mask=True` adds the share of the sun as an extra picture.
 - Large flat things get a light map. Dense and small ones become instances. The property `light` on an object overrules this: `map`, `probe`, or `shade` for something that only blocks light.
+- Glass blocks in a floor let light through and sight not. The property `passes` on their material says how much of the light behind them shows on their face, for red, green and blue. The bake adds it, the sun with it. To the game they stay a closed surface, so nobody reads a shadow in them.
 - `texels` on an object sets its own density. Leave out faces that nobody can see. They cost room.
 - Walls must be closed volumes. Probes and texels that see the back of a face count as buried and take their light from outside.
 - A final bake ends with an error when places lose their light on the way into the map. Its files are written, but must not ship.

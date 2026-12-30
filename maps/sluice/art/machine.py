@@ -71,12 +71,12 @@ def worn(ob):
 def low_pump():
     p = Part('pump_low')
     p.lathe([(1.42, 0.0), (1.42, 0.012), (1.33, 0.02)], None, 'steel_dark', 48)
-    p.lathe([(1.325, 0.0), (1.325, 0.09), (1.29, 0.12), (1.27, 0.14), (1.27, 0.56), (1.30, 0.60), (1.30, 0.67), (1.22, 0.70), (1.08, 0.70), (1.05, 0.66), (0.50, 0.66), (0.47, 0.70), (0.36, 0.71), (0.33, 0.74), (0.0, 0.74)], None, 'iron_green', 64)
+    p.lathe([(1.325, 0.0), (1.325, 0.09), (1.29, 0.12), (1.27, 0.14), (1.27, 0.56), (1.30, 0.60), (1.30, 0.67), (1.22, 0.70), (1.10, 0.70), (1.09, 0.71), (1.09, 0.858), (1.08, 0.868), (0.40, 0.868), (0.39, 0.858), (0.39, 0.74), (0.0, 0.74)], None, 'iron_green', 64)
     for i in range(16):
         q = turn('Z', 22.5 * i)
         p.slab([(1.24, 0.10), (1.318, 0.10), (1.318, 0.16), (1.29, 0.58), (1.24, 0.58)], 0.05, q @ turn('X', 90), 'iron_green', 0.006)
         p.bolt((1.305 * math.cos(math.radians(22.5 * i + 11.25)), 1.305 * math.sin(math.radians(22.5 * i + 11.25)), 0.10), Z, 0.03, washer=False)
-        p.bolt((1.12 * math.cos(math.radians(22.5 * i + 11.25)), 1.12 * math.sin(math.radians(22.5 * i + 11.25)), 0.70), Z, 0.028, washer=False)
+        p.bolt((1.0 * math.cos(math.radians(22.5 * i + 11.25)), 1.0 * math.sin(math.radians(22.5 * i + 11.25)), 0.868), Z, 0.028, washer=False)
     for k in (0, 180):
         # The pipes of the engine leave through the floor.
         q = turn('Z', k)
@@ -117,14 +117,14 @@ def side_pumps():
         # Below the gallery its foot carries it to the floor.
         foot = [(1.34, 0), (1.34, 0.10), (1.27, 0.14), (1.27, 1.19), (1.31, 1.20), (1.31, 1.32), (1.27, 1.33), (1.27, 2.69), (1.31, 2.70), (1.31, 2.82), (1.27, 2.83), (1.27, 3.93), (1.31, 3.94), (1.31, 4.1)]
         p.lathe(foot, m, 'iron_green', 48)
-        base = [(1.52, HIGH), (1.52, HIGH + 0.08), (1.47, HIGH + 0.12), (1.47, HIGH + 0.42), (1.50, HIGH + 0.46), (1.50, HIGH + 0.53), (1.42, HIGH + 0.56), (1.16, HIGH + 0.56), (1.12, HIGH + 0.52), (0.52, HIGH + 0.52), (0.48, HIGH + 0.57), (0.36, HIGH + 0.58), (0.33, HIGH + 0.61), (0.0, HIGH + 0.61)]
+        base = [(1.52, HIGH), (1.52, HIGH + 0.08), (1.47, HIGH + 0.12), (1.47, HIGH + 0.42), (1.50, HIGH + 0.46), (1.50, HIGH + 0.53), (1.42, HIGH + 0.56), (1.285, HIGH + 0.56), (1.275, HIGH + 0.57), (1.275, HIGH + 0.655), (1.265, HIGH + 0.665), (0.40, HIGH + 0.665), (0.39, HIGH + 0.655), (0.39, HIGH + 0.61), (0.0, HIGH + 0.61)]
         p.lathe(base, m, 'iron_green', 64)
         for k in range(24):
             a = 2 * math.pi * k / 24
             p.slab([(1.44, HIGH + 0.10), (1.512, HIGH + 0.10), (1.512, HIGH + 0.14), (1.49, HIGH + 0.44), (1.44, HIGH + 0.44)], 0.05, m @ turn('Z', 15 * k) @ turn('X', 90), 'iron_green', 0.006)
         for k in range(12):
             a = 2 * math.pi * k / 12
-            p.bolt(m @ Vector((1.29 * math.cos(a), 1.29 * math.sin(a), HIGH + 0.56)), Z, 0.034, washer=False)
+            p.bolt(m @ Vector((1.18 * math.cos(a), 1.18 * math.sin(a), HIGH + 0.665)), Z, 0.03, washer=False)
         p.lathe([(0.20, HIGH + 0.61), (0.20, HIGH + 0.635), (0.17, HIGH + 0.645), (0.0, HIGH + 0.645)], m, 'steel_dark', 32)
         # The pipe ends in a bell with a gland of brass, where the spindle goes in.
         shaft = [(0.30, mouth + 0.16), (0.55, mouth + 0.12), (0.82, mouth + 0.04), (0.90, mouth), (1.02, mouth), (1.03, mouth + 0.02), (1.03, mouth + 0.10), (1.0, mouth + 0.13), (0.965, mouth + 0.14), (0.965, 8.6)]
@@ -260,7 +260,7 @@ def gauges():
             p.lathe([(1.02, z - 0.03), (1.062, z - 0.028), (1.062, z + 0.028), (1.02, z + 0.03), (1.02, z - 0.03)], m, 'brass_brushed', 48)
         p.object()
         p = Part(f'{h.name}_level')
-        p.lathe([(0.90, FOOT), (0.90, HEAD)], None, f'gauge_{h.name}', 48)
+        p.lathe([(0.93, FOOT), (0.93, HEAD)], None, f'gauge_{h.name}', 48)
         # Its marks are in scenery.ts, a ring of iron for each would be four thousand triangles.
         ob = p.object()
         ob.matrix_world = h.m @ m

@@ -124,7 +124,7 @@ function side(b: LevelBuilder, team: Team) {
 
   box('hall/gallery-left', 'iron', [0, 14], [4.1, high], [-18, -12])
   box('hall/gallery-right', 'iron', [0, 14], [4.1, high], [12, 18])
-  box('hall/catwalk', 'grate', [11, 14], [4.1, high], [-12, 12], Blocks.runners | Blocks.shots)
+  box('hall/catwalk', 'iron', [11, 14], [4.1, high], [-12, 12])
   box('hall/bastion-left', 'iron', [0, 4], [4.1, high], [-12, -8.5])
   box('hall/bastion-right', 'iron', [0, 4], [4.1, high], [8.5, 12])
   slope('hall/stair/upper', 'iron', [8, 2.25, 10.5], [4, high, 10.5], 3)
@@ -139,7 +139,7 @@ function side(b: LevelBuilder, team: Team) {
   column('hall/engine/cylinder', 'iron', 4.3, 0, 1.3, [0, piston.low - 0.1], 16)
 
   // ---------------------------------------------------------------- front of the hall, outside
-  box('balcony', 'grate', [14, 19.5], [4.1, high], [1.5, 8.5], Blocks.runners | Blocks.shots)
+  box('balcony', 'iron', [14, 19.5], [4.1, high], [1.5, 8.5])
 
   // The stair in the wind, up the outer wall to the pump of the enemy.
   box('sea-stair/foot', 'stone', [15.2, 19], [earth, 0], [-23, -21.5])
@@ -254,7 +254,7 @@ export function build(): Level {
   const look = (name: string, surface: Surface, blocks: number = Blocks.all): Look => ({ name, surface, blocks })
 
   // The hall between the teams.
-  b.box([-1.6, 4.1, -8.5], [1.6, high, 8.5], look('hall/bridge', 'grate', Blocks.runners | Blocks.shots))
+  b.box([-1.6, 4.1, -8.5], [1.6, high, 8.5], look('hall/bridge', 'iron'))
   b.cylinder(0, 0, 1.3, 0, 1, 16, look('pump/0/base', 'iron'))
   // Each side pump stands a little nearer to the team whose machine gallery ends there.
   for (const [i, x, z] of [[1, 2.5, -13.2], [2, -2.5, 13.2]]) {

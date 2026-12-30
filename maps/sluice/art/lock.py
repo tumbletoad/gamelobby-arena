@@ -200,6 +200,20 @@ def facade():
 def quays():
     # What a runner sees of a wall tells him where he stands: limestone below the base, one long pour with water runs under the gallery, dark stained boards along the breakwater, limewash inside.
     walls = boxes('breakwater', 'sea-quay/hut', 'sea-quay/end', 'gallery/inner', 'gallery/outer', 'base/front', 'base/left', 'base/rear', 'gallery/roof', 'base/roof', 'base/upper')
+    # The parapet runs through the foot of the wall that ends the quay. It keeps its own face there.
+    ends = [w for w in walls if 'sea-quay/end' in w[0]]
+    walls = [w for w in walls if w not in ends]
+    for name, (lo, hi) in ends:
+        low = hi[1] < 0
+        for y0, y1, z0 in ((-21, hi[1], lo[2]), (lo[1], -21, 1.0)) if low else ((lo[1], 21, lo[2]), (21, hi[1], 1.0)):
+            walls.append((name, (type(lo)((lo[0], y0, z0)), type(hi)((hi[0], y1, hi[2])))))
+    # Below the stair of the base nobody sees the wall behind it. In that closed hollow light would only find cracks. Its outer side stays whole.
+    for name, (lo, hi) in [w for w in walls if 'base/rear' in w[0]]:
+        walls.remove((name, (lo, hi)))
+        s = 1 if hi[0] > 0 else -1
+        for x0, x1, y0, y1, z0 in ((46.3, 46.6, -14, 18, 0), (46, 46.3, -14, -2.6, 0), (46, 46.3, -2.6, -1.4, 0.3), (46, 46.3, -1.4, 0, 0.95), (46, 46.3, 0, 1.5, 1.7),
+                                   (46, 46.3, 1.5, 3, 2.5), (46, 46.3, 3, 5, 3.3), (46, 46.3, 5, 18, 0)):
+            walls.append((name, (type(lo)((min(s * x0, s * x1), min(s * y0, s * y1), z0)), type(hi)((max(s * x0, s * x1), max(s * y0, s * y1), hi[2])))))
 
     def mat(n, at):
         if n.z < -0.5 and at.z < 0.01:
@@ -506,5 +520,6 @@ def build():
             a, b, c = h.at(*at), h.at(*lo), h.at(*hi)
             light.spot(a, [min(b[i], c[i]) for i in range(3)], [max(b[i], c[i]) for i in range(3)])
         spot((27, 0, 1.2), (15, -12, -4.1), (40, 12.5, 18))
-        spot((9, -4, -1.6), (4.5, -6.5, -4.1), (19, -1.5, 0.5))
+        # Behind the shield of the lamps over the ramp, or the steel in the whole culvert mirrors their tubes.
+        spot((15.2, -4, -1.8), (4.5, -6.5, -4.1), (19, -1.5, 0.5))
         spot((27, -17, 1.8), (15, -40, -2), (46, -13.5, 14))

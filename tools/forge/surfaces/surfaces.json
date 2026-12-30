@@ -14,6 +14,7 @@
  "steel_galvanised": {"recipe": "steel", "tile": 2, "look": {"dirt": {"color": "#94897a"}}, "pack": {"normal": {"size": 1024}}},
  "steel_dark": {"recipe": "steel", "tile": 2, "look": {"wear": {"color": "#8d8b86", "roughness": 0.38, "metalness": 0.9}, "dirt": {"color": "#8f7a66"}}, "pack": {"normal": {"size": 1024}}},
  "steel_tread": {"recipe": "steel", "tile": 1, "look": {"wear": {"color": "#8d8b86", "roughness": 0.38, "metalness": 0.9}, "dirt": {"color": "#8f7a66"}}, "pack": {"normal": {"size": 1024}, "base": {"size": 1024}}},
+ "vault_light": {"recipe": "vault", "tile": 1, "macro": 0.03, "look": {"dirt": {"color": "#8f8a70"}}, "pack": {"normal": {"size": 512}, "base": {"size": 1024}}},
  "brass_brushed": {"recipe": "brass", "tile": 1, "macro": 0.04, "look": {"dirt": {"color": "#7d5f42"}}, "pack": {"normal": {"size": 1024}}},
  "brass_polished": {"recipe": "brass", "tile": 1, "macro": 0.04, "look": {"dirt": {"color": "#7d5f42"}}, "pack": {"normal": {"size": 1024}}},
  "rubber_stud": {"recipe": "rubber", "tile": 1, "pack": {"normal": {"size": 1024}}},

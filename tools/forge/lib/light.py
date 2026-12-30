@@ -200,7 +200,8 @@ def _spec(specs, name):
 
 
 class _White:
-    """Every receiving surface is white where it is baked and itself where light bounces. what='inside' counts back faces instead."""
+    """Every receiving surface is white where it is baked and itself where light bounces. what='inside' counts back faces instead.
+    what='behind' asks only for the light that comes through glass blocks from their other side. Their material property `passes` says how much of each colour does."""
 
     def __init__(self, what='light'):
         self.what, self.undo, self.specs = what, [], surface.index()
@@ -217,6 +218,10 @@ class _White:
             path, white, mix = (t.nodes.new('ShaderNode' + k) for k in ('LightPath', 'BsdfDiffuse', 'MixShader'))
             white.inputs['Color'].default_value = (1, 1, 1, 1)
             made = [path, white, mix]
+            if self.what == 'behind':                                    # everything else is black there and costs next to nothing
+                white = t.nodes.new('ShaderNodeBsdfTranslucent' if m.get('passes') else 'ShaderNodeEmission')
+                white.inputs['Color'].default_value = (*m.get('passes', (0, 0, 0)), 1)
+                made.append(white)
             other = old
             if _spec(self.specs, m.name).get('alpha' if self.what == 'inside' else 'decal'):    # a decal shades nothing, least of all its own wall
                 other = t.nodes.new('ShaderNodeBsdfTransparent').outputs[0]
@@ -242,7 +247,7 @@ class _White:
                 t.links.new(old, out.inputs['Surface'])
 
 
-def _bake(ob, size, samples, bounces):
+def _bake(ob, size, samples, bounces, tinted=False):
     """Light that reaches the surface, over the UV set 'Light'. Returns RGBA with alpha as coverage, row 0 on top."""
     s = bpy.context.scene
     s.render.engine = 'CYCLES'
@@ -266,7 +271,7 @@ def _bake(ob, size, samples, bounces):
     ob.hide_render = False
     ob.hide_set(False)
     scene.select([ob], ob)
-    bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}, margin=0, use_clear=False, uv_layer='Light', target='IMAGE_TEXTURES')
+    bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT', *(['COLOR'] if tinted else [])}, margin=0, use_clear=False, uv_layer='Light', target='IMAGE_TEXTURES')
     px = image.from_blender(img)
     for t, n in nodes:
         t.nodes.remove(n)
@@ -521,9 +526,20 @@ def bake(out, environment, preview=False, density=16, samples=None, bounces=8, s
         ob.hide_render = False
     lap('inside test')
 
+    # What shines through glass blocks counts whole, the sun with it: nothing adds it later.
+    glass = [any(slot.material.get('passes') for slot in ob.material_slots) for ob in baked]
+    if any(glass):
+        heaven.light(environment)
+        with _White('behind'):
+            behind = [_bake(ob, page, samples, bounces, True)[..., :3] if some else 0 for ob, page, some in zip(baked, pages, glass)]
+        lap('light through glass blocks')
+
     heaven.light(environment, bounce_only=True)
     with _White():
         raw = [_bake(ob, page, samples, bounces) for ob, page in zip(baked, pages)]
+        if any(glass):
+            for px, more in zip(raw, behind):
+                px[..., :3] += more
         lap(f'light, {samples} rays per texel')
         six = _bake(probes, size, max(samples, 256), bounces)[..., :3]
         lap(f'{len(grid)} probes')

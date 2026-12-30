@@ -231,6 +231,20 @@
    "orm": "steel_tread_orm.ktx2"
   }
  },
+ "vault_light": {
+  "tile": 1,
+  "macro": 0.03,
+  "look": {
+   "dirt": {
+    "color": "#8f8a70"
+   }
+  },
+  "maps": {
+   "base": "vault_light_base.ktx2",
+   "normal": "vault_light_normal.ktx2",
+   "orm": "vault_light_orm.ktx2"
+  }
+ },
  "brass_brushed": {
   "tile": 1,
   "macro": 0.04,

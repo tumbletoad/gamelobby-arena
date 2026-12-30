@@ -16,6 +16,8 @@ ROSE = (0.0, 14.2, 2.9)                                                 # y, z, 
 DRAINS = ((0, 1.5, 0.25, 8.75), (0, -8.75, 0.25, -1.5), (0, 8.75, 14, 9.0), (0, -9.0, 14, -8.75))
 WAYS = (((14, 5), (8, 4.4), (1.8, 2.6), (0, 2.4)), ((14, 5), (13, 10.5)), ((14, 5), (13, -3), (12.8, -9), (7, -9.6), (2.6, -3.4), (0, -2.4)),
         ((14, -15), (7, -14.6), (0, -14)), ((14, 15.5), (7, 15.4), (0, 15.6)), ((3.4, 6), (3, 10.6)))
+UNDER = HIGH - 0.4 + 0.08                                               # the pale plates below a floor, just above the lower flanges, where the marks of shots lie
+RAMP_LIGHT = 163                                                        # watts, for each side
 PUDDLES = ((4.4, 12.2, 1.5), (1.1, 11.6, 1.2), (8.5, -11.6, 1.5), (5.8, 11.3, 1.0), (11.5, 0.6, 1.4), (0.6, -6.6, 1.3), (11.0, -17.0, 1.4))
 
 
@@ -45,14 +47,14 @@ def floors():
             paving(p, band, (2.0, 0.5), 0, mat='tile_sea', bevel=0.004)
         for x0, y0, x1, y1 in DRAINS:
             w, l, x, y = x1 - x0, y1 - y0, (x0 + x1) / 2, (y0 + y1) / 2
-            p.box((w, l, 0.02), (x, y, -0.23), 'steel_dark', 0, skip='-z -x +x -y +y')
+            p.box((w, l, 0.02), (x, y, -0.13), 'steel_dark', 0, skip='-z -x +x -y +y')
             # The one in the middle belongs to both halves, so it has a wall on one side only.
             for s in (-1, 1):
                 if w > l:
-                    p.box((w, 0.02, 0.25), (x, y + s * (l / 2 + 0.01), -0.125), 'steel_dark', 0, skip='-z +z -x +x ' + ('+y' if s > 0 else '-y'))
+                    p.box((w, 0.02, 0.15), (x, y + s * (l / 2 + 0.01), -0.075), 'steel_dark', 0, skip='-z +z -x +x ' + ('+y' if s > 0 else '-y'))
                     p.box((w, 0.03, 0.02), (x, y + s * (l / 2 - 0.015), -0.0085), 'steel_dark', 0.003, skip='-z')
                 elif s > 0:
-                    p.box((0.02, l, 0.25), (x1 + 0.01, y, -0.125), 'steel_dark', 0, skip='-z +z -y +y +x')
+                    p.box((0.02, l, 0.15), (x1 + 0.01, y, -0.075), 'steel_dark', 0, skip='-z +z -y +y +x')
                     p.box((0.03, l, 0.02), (x1 - 0.015, y, -0.0085), 'steel_dark', 0.003, skip='-z')
         # The edge of the slot is one course of long stones with an iron nose.
         for a, b, c, d in ((3.9, -7.0, 12.0, -6.5), (3.9, -1.5, 12.0, -1.0)):
@@ -107,6 +109,24 @@ def slot():
             algae(h, (10.0, y, 0), (19, y, 0), -3.0, n)
         for x in (13.2, 17.4):
             h.put('lamp_bulkhead', (x, -6.5, -2.2), 0, lod=2)
+        # Lamps behind the lintel shine on the lower half of the ramp. From the chamber nobody sees them, only bright stone at the end of a dark
+        # way. Whoever stands in the mouth stands dark before it, also through twenty metres of water. Their shield keeps the culvert as it is.
+        p = h.part('ramp_lamps')
+        p.box((0.012, 4.7, 0.25), (11.488, -4, -1.065), 'iron_green', 0.003, skip='+x')
+        p.box((0.17, 4.7, 0.012), (11.409, -4, -0.946), 'iron_green', 0.003)
+        p.box((0.012, 4.7, 0.06), (11.330, -4, -0.970), 'iron_green', 0.003)
+        for y in (-6.344, -4.78, -3.22, -1.656):
+            p.box((0.16, 0.012, 0.24), (11.408, y, -1.066), 'iron_green', 0.003)
+        p.object()
+        # The tubes only glow. What they would light, the lamp above them does, and it reaches no farther than the foot of the ramp.
+        p = h.part('ramp_tubes')
+        for y in (-5.562, -4, -2.438):
+            p.tube([(11.445, y - 0.70, -1.02), (11.445, y + 0.70, -1.02)], 0.022, 'ramp_glow', 10)
+            for s in (-1, 1):
+                p.box((0.05, 0.05, 0.05), (11.445, y + s * 0.735, -1.02), 'steel_dark', 0.004)
+        ob = p.object()
+        ob.visible_diffuse = ob.visible_shadow = False
+        fill((0, 0, 0), (0.04, 4.5), RAMP_LIGHT, m=h.m @ move(11.455, -4, -0.985) @ turn('Y', 30), bounces=0)
         m = on_wall(h, (11.499, -4, -0.6), -X)
         for i in range(8):
             sign(h, 'hazard', on_wall(h, (11.499, -6.15 + 0.6 * i, -0.62), -X), 0.6)
@@ -337,15 +357,15 @@ def galleries():
                 plates = [q for plate in plates for q in _minus(plate, rim)]
             for a, b, c, d in plates:
                 p.box((c - a - 0.008, d - b - 0.008, 0.03), ((a + c) / 2, s * (b + d) / 2, HIGH - 0.015), 'steel_tread', 0.003, skip='-z')
-            p.box((14, 6, 0.02), (7, s * 15, HIGH - 0.05), 'soffit', 0, skip='+z -x +x -y +y')
+            p.box((14, 5.87, 0.02), (7, s * 15.065, UNDER + 0.01), 'soffit', 0, skip='+z -x +x -y +y')
             for i in range(8):
                 x = min(max(2 * i, 0.09), 13.91)
                 # Under the landing they go on to its edge.
-                edge = 8.76 if x < 3.7 else 12.2
-                p.box((0.014, 18 - edge, 0.30), (x, s * (18 + edge) / 2, HIGH - 0.21), 'iron_green', 0.002, skip='-y +y')
-                p.box((0.15, 18 - edge, 0.02), (x, s * (18 + edge) / 2, HIGH - 0.37), 'iron_green', 0.004, skip='-y +y')
+                edge = 8.70 if x < 3.7 else 12.2
+                p.box((0.03, 18 - edge, UNDER - 4.12), (x, s * (18 + edge) / 2, (UNDER + 4.12) / 2), 'iron_green', 0, skip='-y +y -z +z')
+                p.box((0.15, 18 - edge, 0.02), (x, s * (18 + edge) / 2, 4.112), 'iron_green', 0.004, skip='-y +y')
         for s in (-1, 1):
-            p.box((4, 3.5, 0.02), (2, s * 10.25, HIGH - 0.05), 'soffit', 0, skip='+z -x +x -y +y')
+            p.box((3.87, 3.5, 0.02), (1.935, s * 10.38, UNDER + 0.01), 'soffit', 0, skip='+z -x +x -y +y')
         p.object()
         # Edges. Girders stand with their outer flange exactly on the collision.
         for x, y, length, a in ((9, -12.13, 10, 0), (9, 12.13, 10, 0), (2, -8.63, 4, 0), (2, 8.63, 4, 0), (3.87, -10.25, 3.5, 90), (3.87, 10.25, 3.5, 90)):
@@ -360,37 +380,28 @@ def galleries():
             for s in (-1, 1):
                 if i % 2:
                     h.put('bracket_arch_1m', (min(2 * i, 13.9), s * 18, 4.12), -90 * s, lod=2)
-    grates()
+    decks()
 
 
-def grates():
-    """Floors that let the light through."""
-    fields = [(Matrix.Identity(4), -1.6, -8.5, 1.6, 8.5, HIGH)]
-    for h in HALVES:
-        # A catwalk, the balcony, and the drains of the chamber and the hall.
-        fields += [(h.m, 11, -12, 14, 12, HIGH), (h.m, 14, 1.5, 19.5, 8.5, HIGH), (h.m, 19, -0.9, 35, 0.9, DEEP)]
-        fields += [(h.m, *rect, -0.003) for rect in DRAINS]
-    corners = [[(x0, y0), (x1, y0), (x1, y1), (x0, y1)] for _, x0, y0, x1, y1, _ in fields]
-    sheet('grates', [[m @ Vector((*c, f[-1])) for c in row] for (m, *f), row in zip(fields, corners)], 'grating', corners)
-    p = Part('bridge')
+def decks():
+    """The floors that stand free in the hall. They stop every shot, so nobody sees through them: tread plates above, pale plates below. A path
+    of glass blocks runs down their middle. Daylight goes through it to the floor of the hall, sight and shots do not."""
+    p, light_ = Part('bridge'), []
     for s in (-1, 1):
         q = Part(f'bridge_side_{s}')
         q.frame = move(s * 1.47, 0, HIGH) @ turn('Z', 90)
         plate_girder(q, 17, 0.4)
         q.object()
-    for i in range(18):
-        y = -8.5 + i
-        p.box((2.7, 0.08, 0.16), (0, min(max(y, -8.46), 8.46), HIGH - 0.125), 'iron_green', 0.006, skip='-x +x')
-    p.box((0.08, 17, 0.12), (0, 0, HIGH - 0.10), 'iron_green', 0.006, skip='-y +y')
+    _path(p, (-1.34, -8.5, 1.34, 8.5), (-0.5, -8.5, 0.5, 8.5), (-1.463, -8.63, 1.463, 8.63), [i + 0.5 for i in range(-8, 8)])
+    light_.append((p.frame, -0.5, -8.5, 0.5, 8.5))
     p.object()
     for h in HALVES:
         p = h.part('catwalk')
-        for i in range(25):
-            p.box((2.7, 0.08, 0.16), (12.5, min(max(-12 + i, -11.96), 11.96), HIGH - 0.125), 'iron_green', 0.006, skip='-x +x')
-        p.box((0.08, 24, 0.12), (12.5, 0, HIGH - 0.10), 'iron_green', 0.006, skip='-y +y')
-        for i in range(8):
-            p.box((5.3, 0.08, 0.2), (16.75, min(max(1.5 + i, 1.56), 8.44), HIGH - 0.145), 'iron_green', 0.006, skip='-x +x')
+        _path(p, (11.26, -12, 13.74, 12), (12, -12, 13, 12), (11.137, -12.13, 13.863, 12.13), range(-11, 12))
+        # The balcony begins at the stone sill of the portal.
+        _path(p, (15.024, 1.76, 19.24, 8.24), (15.12, 4, 19.12, 6), (15, 1.637, 19.363, 8.363), (16.12, 17.12, 18.12), 0)
         p.object()
+        light_ += [(h.m, 12, -12, 13, 12), (h.m, 15.12, 4, 19.12, 6)]
         for x, y, length, a in ((11.13, 0, 24, 90), (13.87, 0, 24, 90), (19.37, 5, 7, 90), (17.25, 1.63, 4.5, 0), (17.25, 8.37, 4.5, 0)):
             q = h.part(f'edge_{x}_{y}')
             q.frame = h.m @ move(x, y, HIGH) @ turn('Z', a)
@@ -405,6 +416,42 @@ def grates():
             for x in (15.2, 15.55, 15.9):
                 p.bolt((x, girder, 4.078), -Z, 0.024, washer=False)
         p.object()
+    # Blocks of glass above and below. One picture is four by four of them.
+    quads, uv = [], []
+    for m, x0, y0, x1, y1 in light_:
+        flat = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+        for z, ring in ((HIGH - 0.005, flat), (UNDER + 0.004, flat[::-1])):
+            quads.append([m @ Vector((*c, z)) for c in ring])
+            uv.append([(x - x0, y - y0) for x, y in ring])
+    sheet('floor_lights', quads, 'vault_light', uv, light='map')
+    # The drains of the chamber and the hall are gratings.
+    fields = [(h.m, 19, -0.9, 35, 0.9, DEEP) for h in HALVES] + [(h.m, *rect, -0.003) for h in HALVES for rect in DRAINS]
+    corners = [[(x0, y0), (x1, y0), (x1, y1), (x0, y1)] for _, x0, y0, x1, y1, _ in fields]
+    sheet('grates', [[m @ Vector((*c, f[-1])) for c in row] for (m, *f), row in zip(fields, corners)], 'grating', corners)
+
+
+def _path(p, top, glass, under, ribs, way=1):
+    """One floor with its path of glass along x (way 0) or y. `top` ends at the rims of the girders, `under` at their webs. The ribs stand across it, in line with the frames of the glass."""
+    k = way
+    rim = (glass[0] - 0.05, top[1], glass[2] + 0.05, top[3]) if k else (top[0], glass[1] - 0.05, top[2], glass[3] + 0.05)
+    cut = lambda r: _minus(r, rim)
+    n = round((top[k + 2] - top[k]) / 2)
+    step = (top[k + 2] - top[k]) / n
+    for i in range(n):
+        cell = list(top)
+        cell[k], cell[k + 2] = top[k] + step * i, top[k] + step * (i + 1)
+        for a, b, c, d in cut(tuple(cell)):
+            p.box((c - a - 0.008, d - b - 0.008, 0.03), ((a + c) / 2, (b + d) / 2, HIGH - 0.015), 'steel_tread', 0.003, skip='-z')
+    for a, b, c, d in cut(under):
+        p.box((c - a, d - b, 0.02), ((a + c) / 2, (b + d) / 2, UNDER + 0.01), 'soffit', 0, skip='+z -x +x -y +y')
+    # Flat iron holds the glass on both sides.
+    for a, b, c, d in _minus(rim, glass):
+        for z, side in ((HIGH - 0.012, '-z'), (UNDER, '+z')):
+            p.box((c - a, d - b, 0.02), ((a + c) / 2, (b + d) / 2, z), 'iron_green', 0.002, skip=side)
+    for i in ribs:
+        size, at = [under[2] - under[0], under[3] - under[1], UNDER - 4.121], [(under[0] + under[2]) / 2, (under[1] + under[3]) / 2, (UNDER + 4.121) / 2]
+        size[k], at[k] = 0.08, i
+        p.box(size, at, 'iron_green', 0.004, skip='+z ' + ('-x +x' if k else '-y +y'))
 
 
 def stairs():
@@ -416,6 +463,8 @@ def stairs():
             x, z = 12 - (i + 0.5) * going, (i + 1) * rise
             p.box((going + 0.03, 2.86, 0.03), (x, 10.5, z - 0.055), 'steel_tread', 0.003)
             p.box((0.05, 2.868, 0.034), (x + going / 2, 10.5, z - 0.054), 'steel_dark', 0.006)
+            # A riser below every nose closes it.
+            p.box((0.012, 2.90, rise - 0.03), (x + going / 2 - 0.004, 10.5, z - 0.055 - rise / 2), 'iron_green', 0, skip='-y +y -z +z')
         slope, length = math.degrees(math.atan2(HIGH, 8)), math.hypot(HIGH, 8)
         # Its cheeks are cut plumb and level where they meet the floor and the landing, and stand there on bolted shoes.
         half = 0.2 / math.cos(math.radians(slope))
@@ -440,6 +489,11 @@ def stairs():
             p.box((0.15, 0.014, 0.36), (4.10, y - inner * 0.0195, HIGH - 0.21), 'iron_green', 0.004)
             for z in (0.10, 0.21, 0.32):
                 p.bolt((4.10, y - inner * 0.0265, HIGH - z), (0, -inner, 0), 0.03, washer=False)
+        # The upper half has a pale underside between the cheeks, just inside the solid one.
+        under = lambda x: (12 - x) * HIGH / 8 - 0.4 + 0.06
+        p.slab([(8.0, under(8.0)), (3.9, under(3.9)), (3.9, under(3.9) + 0.02), (8.0, under(8.0) + 0.02)], 2.90, move(0, 10.5, 0) @ turn('X', 90), 'soffit', 0)
+        for x in (4.7, 5.8, 6.9):
+            p.box((0.08, 2.86, 0.05), (x, 10.5, under(x) - 0.02), 'iron_green', 0.004, skip='-y +y')
         # Closed below, as far as nobody fits under it: a block of its own, with a foot and a bearing stone under the iron.
         p.slab([(8.02, 0), (12, 0), (8.02, 2.05)], 2.8, move(0, 10.5, 0) @ turn('X', 90), 'concrete_board', 0.01)
         p.box((0.06, 2.88, 0.24), (8.0, 10.5, 0.12), 'concrete_precast', 0.014, skip='-z')
@@ -572,9 +626,8 @@ def furniture():
             p.box((2.98, 0.36, 0.008), (0, -0.35, 0.022), 'enamel_black', 0.003, m, skip='-z')
             for i in range(4):
                 q = m @ move(-1.15 + 0.77 * i, 0.42, 0.02)
-                p.lathe([(0.27, 0), (0.27, 0.012), (0.25, 0.018), (0.235, 0.018), (0.235, 0.006), (0, 0.006)], q, 'brass_brushed', 32)
-                p.lathe([(0.232, 0.0065), (0, 0.0066)], q, 'enamel_white', 32)
-                p.box((0.02, 0.2, 0.004), (0.03, 0.05, 0.012), 'enamel_black', 0.001, q @ turn('Z', 50 - 34 * i))
+                p.lathe([(0.27, 0), (0.27, 0.015), (0.25, 0.021), (0.235, 0.021), (0.235, 0.004)], q, 'brass_brushed', 32)
+                dial(p, q @ move(0, 0, 0.005), 0.234, (128, 96, 142, 110)[i if side < 0 else 3 - i])
             for i in range(9):
                 p.box((0.05, 0.22, 0.016), (-1.28 + 0.32 * i, -0.35, 0.03), 'brass_polished', 0.006, m)
         p.object()

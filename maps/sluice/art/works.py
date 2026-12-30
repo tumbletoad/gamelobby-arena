@@ -282,6 +282,8 @@ def sheet(name, quads, mat, uv=None, m=None, **props):
 def paving(p, area, size, top, holes=(), mat='concrete_precast', thick=0.06, bond=False, bevel=0.011):
     """Slabs on x, y = (x0, y0, x1, y1), cut around the holes. Their bevels cross in the joint, and at the border and the holes they run on below the walls, so nobody sees through the floor."""
     x0, y0, x1, y1 = area
+    # Where two kinds of stone meet, their borders overlap. One lies a little lower, so they never claim the same pixels.
+    low = {'limestone': 0.0016, 'tile_sea': 0.0032}.get(mat, 0)
     row, y = 0, y0
     while y < y1 - 1e-6:
         x = x0 - (size[0] / 2 if bond and row % 2 else 0)
@@ -293,7 +295,7 @@ def paving(p, area, size, top, holes=(), mat='concrete_precast', thick=0.06, bon
                 if min(c - a, d - b) > 0.05:
                     ends = [any(abs(v - e) < 1e-6 for e in (edge, *[h[k] for h in holes])) for v, edge, k in ((a, x0, 2), (b, y0, 3), (c, x1, 0), (d, y1, 1))]
                     a, b, c, d = (v + out * (0.012 if end else 0.0015) for v, out, end in zip((a, b, c, d), (-1, -1, 1, 1), ends))
-                    p.paver((c - a, d - b, thick), ((a + c) / 2, (b + d) / 2, top - thick / 2 - rng.uniform(0, 0.001)), mat, bevel, [s for s, end in zip(('-x', '-y', '+x', '+y'), ends) if end])
+                    p.paver((c - a, d - b, thick), ((a + c) / 2, (b + d) / 2, top - low - thick / 2 - rng.uniform(0, 0.001)), mat, bevel, [s for s, end in zip(('-x', '-y', '+x', '+y'), ends) if end])
             x += size[0]
         y += size[1]
         row += 1
@@ -421,11 +423,14 @@ def pours(ob, rows, width, only=None, tones=(0, 0.05, 0.12, 0.2, 0.3)):
             layer.data[li].color = (old[0], min(1, old[1] + t), old[2], old[3])
 
 
-def fill(at, size, power, color=(1, 0.97, 0.93)):
-    """Soft light from a ceiling, only in the bake. It stands for what lamps and pale walls scatter, so that nobody disappears in the shade."""
+def fill(at, size, power, color=(1, 0.97, 0.93), m=None, bounces=None):
+    """Soft light from a ceiling, only in the bake. It stands for what lamps and pale walls scatter, so that nobody disappears in the shade.
+    It shines down, or as m turns it. With bounces=0 it lights only what it shines on, and nothing comes back from there."""
     lamp = bpy.data.lights.new('fill', 'AREA')
     lamp.shape, lamp.size, lamp.size_y, lamp.energy, lamp.color = 'RECTANGLE', *size, power, color
-    scene.link(bpy.data.objects.new('fill', lamp)).location = at
+    if bounces is not None:
+        lamp.cycles.max_bounces = bounces
+    scene.link(bpy.data.objects.new('fill', lamp)).matrix_world = (m or Matrix.Identity(4)) @ Matrix.Translation(at)
 
 
 SIGNS = {'hazard': (0, 0), 'chevron': (1, 0), 'double': (2, 0), 'arrow': (3, 0), 'bar': (0, 1), 'upright': (1, 1), 'ring': (2, 1), 'dot': (3, 1),
@@ -463,6 +468,20 @@ def frieze(half, a, b, normal, size):
 def flat(p, points, m, mat):
     """One flat face of any outline, counter-clockwise in the local XY plane."""
     p._face([p.bm.verts.new(p.frame @ m @ Vector((x, y, 0))) for x, y in points], points, p._slot(mat))
+
+
+def dial(p, m, r, angle):
+    """The face of an instrument and its needle, without the rim. The marks are those of the tide clock: from the lower left over the top to the lower right,
+    every fourth stroke long, and a red arc at the dangerous end. angle is where the needle points, in degrees from the right."""
+    p.lathe([(r + 0.002, 0), (0, 0)], m, 'dial', 32)
+    for i in range(17):
+        size, wide = (0.213 * r, 0.023 * r) if i % 4 == 0 else (0.111 * r, 0.014 * r)
+        flat(p, [(0.917 * r - size, -wide), (0.917 * r, -wide), (0.917 * r, wide), (0.917 * r - size, wide)], m @ turn('Z', 225 - 270 * i / 16) @ move(0, 0, 0.002), 'enamel_black')
+    arc = [math.radians(-45 + 67.5 * k / 12) for k in range(13)]
+    flat(p, [(0.722 * r * math.cos(a), 0.722 * r * math.sin(a)) for a in arc] + [(0.648 * r * math.cos(a), 0.648 * r * math.sin(a)) for a in arc[::-1]], m @ move(0, 0, 0.002), 'red_line')
+    p.slab([(x * r, y * r) for x, y in ((-0.255, -0.042), (0.093, -0.037), (0.764, -0.012), (0.796, 0), (0.764, 0.012), (0.093, 0.037), (-0.255, 0.042))],
+           0.002, m @ turn('Z', angle) @ move(0, 0, 0.0065), 'enamel_black', 0, back=False)
+    p.lathe([(0.093 * r, 0.002), (0.093 * r, 0.010), (0.07 * r, 0.012), (0, 0.012)], m, 'enamel_black', 16)
 
 
 def teeth(half, p, m, length, size, mat='enamel_white'):
@@ -540,10 +559,29 @@ def materials():
     plain('soffit', '#c6c8bb', 0.72)
     plain('red_line', '#c8371f', 0.36)
     plain('copper', '#b8673f', 0.34, 1.0)
-    plain('dial', '#ece8d8', 0.35, 0, 0.35)
+    plain('dial', '#dccfae', 0.35, 0, 0.35)                              # ivory that has seen some years, on every dial and the clock
+    plain('ramp_glow', '#ffe7c4', 0.4, 0, 7)                                 # half of what a lamp of the kit glows, because a runner looks straight into these
     # scenery.ts has the same factors, so light that bounces has the colour one sees.
     for name, factor in (('iron_green', 2.4), ('iron_red', 1.4), ('steel_tread', 1.8), ('steel_dark', 1.3)):
         brighter(name, factor)
+    # Glass blocks in a floor. The upper ones let daylight in, the lower ones spread most of it over the floor below. To the eye both are closed.
+    m = surface.material('vault_light')
+    t = m.node_tree
+    out = next(n for n in t.nodes if n.type == 'OUTPUT_MATERIAL')
+    shell, path, geo, height = (t.nodes.new('ShaderNode' + k) for k in ('MixShader', 'LightPath', 'NewGeometry', 'SeparateXYZ'))
+    upper, clear, glow, seen, spread = (t.nodes.new('ShaderNode' + k) for k in ('Math', 'BsdfTransparent', 'BsdfTranslucent', 'AddShader', 'MixShader'))
+    clear.inputs[0].default_value = (0.55, 0.62, 0.57, 1)               # what glass and frame let through
+    m['passes'] = [0.90, 0.95, 0.90]                                    # of the light behind it, in its own colour, as the game shows it
+    tint = t.nodes.new('ShaderNodeVectorMath')
+    tint.operation, tint.inputs[1].default_value = 'MULTIPLY', m['passes']
+    t.links.new(t.nodes['Principled BSDF'].inputs['Base Color'].links[0].from_socket, tint.inputs[0]); t.links.new(tint.outputs[0], glow.inputs[0])
+    upper.operation, upper.inputs[1].default_value = 'GREATER_THAN', HIGH - 0.1
+    t.links.new(geo.outputs['Position'], height.inputs[0]); t.links.new(height.outputs[2], upper.inputs[0])
+    solid = t.nodes['Principled BSDF'].outputs[0]
+    t.links.new(solid, seen.inputs[0]); t.links.new(glow.outputs[0], seen.inputs[1])
+    t.links.new(upper.outputs[0], spread.inputs[0]); t.links.new(seen.outputs[0], spread.inputs[1]); t.links.new(clear.outputs[0], spread.inputs[2])
+    t.links.new(path.outputs['Is Camera Ray'], shell.inputs[0]); t.links.new(spread.outputs[0], shell.inputs[1]); t.links.new(seen.outputs[0], shell.inputs[2])
+    t.links.new(shell.outputs[0], out.inputs['Surface'])
     # A lighter enamel for doors and panels that a runner stands before. The game leaves its rust as dark as on the other iron.
     pale = surface.material('iron_green').copy()
     pale.name, pale.use_fake_user = 'iron_pale', True

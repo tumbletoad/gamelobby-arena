@@ -143,9 +143,8 @@ def instruments(h, at, normal, dials=4, width=3.0):
         p.box((0.05, 0.9, 0.024), (s * width / 2, 0, 0.012), 'brass_brushed', 0.005, m, skip='-z')
     for i in range(dials):
         q = m @ move((i - (dials - 1) / 2) * width / dials, 0.10, 0.014)
-        p.lathe([(0.25, 0), (0.25, 0.010), (0.23, 0.014), (0.215, 0.014), (0.215, 0.004)], q, 'brass_brushed', 22)
-        p.lathe([(0.216, 0.004), (0, 0.004)], q, 'dial', 22)
-        p.box((0.018, 0.2, 0.003), (0.025, 0.05, 0.007), 'enamel_black', 0, q @ turn('Z', 60 - 47 * i))
+        p.lathe([(0.25, 0), (0.25, 0.014), (0.23, 0.019), (0.215, 0.019), (0.215, 0.003)], q, 'brass_brushed', 32)
+        dial(p, q @ move(0, 0, 0.004), 0.214, (150, 118, 135, 82, 128, 104)[i])
         for k in range(3):
             p.box((0.03, 0.14, 0.014), ((k - 1) * 0.16, -0.38, 0.007), 'brass_brushed', 0.004, q)
     p.object()
@@ -167,6 +166,8 @@ def switchboard(h):
                 p.box((long / 4 - 0.34, 0.035, 0.022), (c, 0.44 + 0.10 * k, 0.012), 'steel_dark', 0.004, m, skip='-z')
         for a in range(5):
             for b in (0.25, 1.15, 2.05, 2.8):
+                if n == X and b == 2.05 and abs(a - 2) < 2:
+                    continue                                                # the board with the dials is there
                 p.bolt(m @ Vector(((a - 2) * long / 4 * 0.985, b, 0.0)), n, 0.03, washer=False)
     stripe(h, p, (x0, y - long / 2 + 0.06, HIGH + 2.62), (x0, y + long / 2 - 0.06, HIGH + 2.62), -X, 0.3)
     p.object()
