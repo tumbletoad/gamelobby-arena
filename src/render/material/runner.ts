@@ -43,7 +43,7 @@ export interface RunnerMaps {
   normalMap?: Texture | null
   /** Occlusion, roughness, metalness. */
   orm?: Texture | null
-  /** Red takes the colour of the runner, green glows with it. Without a mask the whole surface keeps the colours of `map`. */
+  /** Red takes the colour of the runner, green glows with it, blue is dust that lies on the paint. Without a mask the whole surface keeps the colours of `map`. */
   mask?: Texture | null
 }
 const nobody = runnerState(new Color('#8a8f92'))
@@ -53,17 +53,37 @@ function stateOf(object: Object3D | null): RunnerState {
 }
 const perRunner = <T>(start: T, read: (state: RunnerState, self: any) => void) => (uniform(start as any) as any).onObjectUpdate(({ object }: any, self: any) => read(stateOf(object), self)) as any
 
+/**
+ * What a coat is made of, by the colour of the player, which panels, marks and lamps keep.
+ *
+ * pigment: deeper than the colour where the coat would go flat in the sun. There the lit side of a plate reaches the end of what a picture shows, and its shaded side
+ * catches up, most of all inside a light like that of Heliostat. As deep as the other coats allow: deeper still, ivory and mint would look the same to an eye with
+ * red-green weakness.
+ *
+ * dust: how strongly dust shows on it, from 0 to 1. Dust is warm. In the sun the same dust stands out more than twice as far from blue as from ember, and looks like
+ * camouflage there. Each coat gets as much as looks the same as on ember: the same distance between dust and paint, as the mean of sun, beam, shade and hall.
+ * Ember, the first, sets how dusty all of them are. With much more, the broad patches look like grime in the shade.
+ */
+export const coats = new Map(([
+  ['#ff5a36', 0.72], ['#2f9bff', 0.43], ['#ff9a3c', 0.72], ['#ff5f8f', 0.36, '#c23868'], ['#a678ff', 0.54], ['#3fe0b0', 0.50, '#34bfae'], ['#4fb4ff', 0.54], ['#f2ead8', 0.58, '#d5cec6'], ['#a8e04a', 0.50], ['#e0603a', 0.65],
+] as [string, number, string?][]).map(([color, dust, pigment]) => [new Color(color).getHex(), { dust, pigment: new Color(pigment ?? color) }]))
+const pigment = (color: Color) => coats.get(color.getHex())?.pigment ?? color
+/** A colour nobody measured gets little dust. */
+export const dusty = (color: Color) => coats.get(color.getHex())?.dust ?? 0.43
 /** The colour of a team as its paint shows it: red a little duller and further from orange at the same brightness, blue a little lighter, because it fades first against machinery. */
-export function paint({ r, g, b }: Color, to: Color): Color {
-  const high = Math.max(r, g, b, 1e-6), warm = Math.max(0, r - b) / high, cold = Math.max(0, b - r) / high
+export function paint(color: Color, to: Color): Color {
+  const { r, g, b } = pigment(color), high = Math.max(r, g, b, 1e-6), warm = Math.max(0, r - b) / high, cold = Math.max(0, b - r) / high
   const light = (r: number, g: number, b: number) => r * 0.2126 + g * 0.7152 + b * 0.0722, gray = light(r, g, b), keep = 1 - 0.08 * warm
   const x = gray + (r - gray) * keep, y = (gray + (g - gray) * keep) * (1 - 0.10 * warm), z = gray + (b - gray) * keep, k = gray / (light(x, y, z) || 1) * (1 + 0.05 * cold)
   return to.setRGB(x * k, y * k, z * k)
 }
+/** The colour of dry dust, as in the recipe of the art. */
+const DUST = new Color('#72695d')
 const color = rgb(perRunner(new Color(), (state, self) => { self.value.copy(state.color) }))
 const coat = rgb(perRunner(new Color(), (state, self) => { paint(state.color, self.value) }))
 /** The hue of the paint alone, at full strength. */
 const pure = rgb(perRunner(new Color(), (state, self) => { const { r, g, b } = paint(state.color, self.value); self.value.multiplyScalar(1 / Math.max(r, g, b, 1e-6)) }))
+const dust = perRunner(1, (state, self) => { self.value = dusty(state.color) }) as Scalar
 const edge = perRunner(1, (state, self) => { self.value = state.edge }) as Scalar
 const lift = perRunner(1, (state, self) => { self.value = state.lift }) as Scalar
 const shield = perRunner(1, (state, self) => { self.value = state.shield }) as Scalar
@@ -128,9 +148,10 @@ export class RunnerMaterial extends LitMaterial {
     this.roughness = orm ? 1 : 0.6
     this.metalness = orm ? 1 : 0
     const parts = mask ? texture(mask, uv()) : vec3(0, 0, 0)
-    this.painted = (parts as any).x
-    const base = map ? (texture(map, uv()) as any).rgb as Vec3 : vec3(0.32)
-    this.colorNode = mix(base, base.mul(coat).mul(2), (parts as any).x) as any
+    const lies = ((parts as any).z as Scalar).mul(dust)
+    this.painted = ((parts as any).x as Scalar).mul(lies.mul(-0.7).add(1))
+    const base = mix(map ? (texture(map, uv()) as any).rgb as Vec3 : vec3(0.32), vec3(DUST.r, DUST.g, DUST.b), lies)
+    this.colorNode = mix(base, base.mul(coat).mul(2), this.painted) as any
 
     // The edge light is brightest from above and never on the side that faces the eye. It lifts a runner off any background.
     // Joints and the inside of a collar stay dark, or the armour would look lit from within.

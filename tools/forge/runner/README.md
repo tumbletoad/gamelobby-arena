@@ -43,6 +43,7 @@ The stages can also run one by one, with the same result. All of them work on th
 - `tests/runner` plays every clip, falls and moments of play on the files that ship, at every level of detail: nothing tears, no plate floats, no hip plate goes into the thigh plate, nothing comes through the face, feet stand still, the helmet stays where shots look for it.
 - The volumes that shots hit stand in `src/sim/shapes.ts`. The body follows them and not the other way round.
 - Four steps of brightness keep a runner readable in shade: suit, trunk, forearms with the tool, paint. `maps.py` sets them, and the soft light in `src/render/material/runner.ts` keeps them apart where a place is dark.
+- Loose dust has a channel of its own, the blue of the mask. The game lays it on the coat, and `coats` in `src/render/material/runner.ts` holds how strongly each colour takes it, next to its pigment. Grime stays in the base colour.
 - Paint wears on edges that touch something. No wear in grooves, no rows of bolts, no pale trims.
 - The soft shadow between the plates is measured over the moments of play in `MOMENTS` of `build.py`, because a bent joint lays open what the rest pose hides. No texel at a seam stays unbaked, or it shows as a pale crack.
 - Every plate shades as one curve. `facet` and `hull` round the turns of a cross-section by `curve`, and only a bevel or the end of a plate is a hard edge.

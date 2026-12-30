@@ -328,7 +328,7 @@ def maps(only=''):
         image.write(os.path.join(OUT, f'{name}_base.png'), image.to_srgb(base))
         image.write(os.path.join(OUT, f'{name}_normal.png'), normal * 0.5 + 0.5, bits=16)
         image.write(os.path.join(OUT, f'{name}_orm.png'), orm)
-        image.write(os.path.join(OUT, f'{name}_mask.png'), np.concatenate([mask, 0 * mask[..., :1]], 2))
+        image.write(os.path.join(OUT, f'{name}_mask.png'), mask)
         print('>> wrote', name, round(time.time() - t, 1), 's')
 
 

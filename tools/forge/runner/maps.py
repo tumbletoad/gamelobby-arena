@@ -89,6 +89,9 @@ GRIME = lin('#171718')
 # What lies behind the paint of the face is one dark family, so the slot, the gap and the inlet read as one cut.
 FACE = ('helmet', 'sightplate', 'jaw')
 ARM = ('biceps', 'pauldron3', 'forearmplate', 'elbow', 'handplate', 'knuckle')
+# How much lighter each painted plate is than the middle. Neighbours lie apart, as plates do that were coated and replaced at different times.
+VALUE = {'brow': 0.09, 'cheeks': -0.11, 'collar': 0.07, 'plastron': -0.07, 'blades': -0.08, 'pauldron1': 0.10, 'pauldron2': -0.15, 'gauntletR': 0.05, 'gauntletL': -0.06, 'ramcover': 0.06,
+         'tasset': -0.12, 'rump': 0.06, 'cuisse': 0.08, 'greave': -0.07}
 # How much each part rubs against something. Everything else keeps its paint.
 CONTACT = {'toecap': 1.0, 'heel': 0.8, 'knee': 1.0, 'elbow': 1.0, 'ramhead': 1.0, 'ramhouse': 0.5, 'ramcover': 0.52, 'handplate': 0.8, 'knuckle': 0.8, 'gauntlet': 0.56, 'wristring': 0.7,
            'pauldron1': 0.70, 'lock': 0.9, 'pauldron2': 0.80, 'pauldron3': 0.45, 'tasset': 0.72, 'cuisse': 0.40, 'greave': 0.62, 'belt': 0.45, 'buckle': 0.75, 'carriers': 0.6, 'collar': 0.36, 'brow': 0.26, 'instep': 0.4, 'key': 0.4,
@@ -134,15 +137,15 @@ def contact(name):
     return max((v for k, v in CONTACT.items() if name.startswith(k)), default=0.0)
 
 
-def paint(part, p, local, up, curv, wide, ao, glow, zone, inside, body=None):
-    """Colour, roughness, metalness, team mask and height for the texels of one part.
+def paint(part, p, local, up, curv, wide, ao, glow, zone, inside, body=None, near=None):
+    """Colour, roughness, metalness, team mask, height, glow and loose dust for the texels of one part.
 
     up is 1 where a face looks at the sky, curv is the sharpness of small edges (positive on ridges), wide the same over a larger reach.
     inside is 1 on the back of a plate, which wears bare graphite.
     """
     m, name = part.mat, part.name
     c = np.zeros((3, p.shape[1]), F)
-    rough, metal, team, height = (np.zeros(p.shape[1], F) for _ in range(4))
+    rough, metal, team, height, loose = (np.zeros(p.shape[1], F) for _ in range(5))
     seed = sum(map(ord, name.rstrip('LR'))) + (500 if name.endswith('L') else 0)
     big = noise(p, 0.11, 3, seed)
     mid = noise(p, 0.028, 3, seed + 3)
@@ -156,21 +159,39 @@ def paint(part, p, local, up, curv, wide, ao, glow, zone, inside, body=None):
         lining = next(q for q in body.parts if q.name == 'lining')
         touch = 1 - step(0.004, 0.018, lining.shape(body.frame('chest').local(p)))
         rub = 0.08 + 0.50 * np.maximum(step(0.050, 0.060, local[2]) * step(0.03, 0.05, local[1]), touch)
+    # nook is 1 in an inner corner and fades over a centimetre, lip is 1 on an edge and fades over four millimetres.
+    nook, lip = near if near else (np.zeros(p.shape[1], F),) * 2
     # Paint wears on the outer edges of a plate. The lips of a groove lie too low to touch anything.
     edge = np.clip(curv, 0, 1) * step(0.08, 0.42, wide)
     if m in (TEAM, SLATE):
         # Painted alloy: a tough, dry coat that no two plates took the same way. The colour of the team is multiplied in by the game.
         # The dark plates are fired ceramic: denser, smoother and even, without any metal under it.
         fired = m == SLATE
+        coat = not fired
         tone = 0.085 * np.sin(seed * 12.9898)
+        if coat:
+            tone = max((v for k, v in VALUE.items() if name.startswith(k)), key=abs, default=0.0) + 0.02 * np.sin(seed * 12.9898)
         dark = np.ones(p.shape[1], F) if m == SLATE else zone if zone is not None else np.zeros(p.shape[1], F)
         dark = np.maximum(dark, inside)
         base = mix(lin('#8b8372'), lin(('#5a6066' if name.startswith(ARM) else '#282c2f' if name in FACE else '#42474c') if fired else '#2c3033' if name in ('brow', 'cheeks') else '#474b4f'), dark) * (1 + tone + (0.04 if fired else 0.12) * big + (0.02 if fired else 0.075) * mid)
-        team = 0.86 * (1 - dark)
+        # Where the coat is clean it has more pigment than the mean, because dust and wear take some away elsewhere.
+        team = 0.94 * (1 - dark)
         # Broad patches where hands, rain and heat have left the coat duller or tighter.
         wash = noise(p, 0.19, 2, seed + 71, (1, 1, 1.7))
-        rough = 0.45 + 0.07 * big + 0.05 * mid if fired else 0.68 + tone + 0.20 * wash + 0.10 * big + 0.09 * mid + 0.04 * fine
+        rough = 0.45 + 0.07 * big + 0.05 * mid
         base = base * (1 + (0.10 if fired else 0.26) * wash)
+        # Wear has torn borders 3 to 12 mm wide. So they are plain at arm's length and melt into the mean colour by 8 m.
+        torn = 0.60 * mid + 0.40 * fine
+        if coat:
+            rough = 0.68 + tone * 0.4 + 0.05 * big + 0.05 * mid + 0.03 * fine
+            # The sun has bleached what looks up: paler, and with less of its colour.
+            sunned = step(-0.10, 0.95, up) * np.clip(0.75 + 0.8 * wash, 0, 1) * (1 - inside)
+            base = base * (1 + 0.06 * sunned)
+            team = team * (1.045 - 0.13 * sunned)
+            # Grain of the sprayed coat. Two texels wide, so the smaller levels of the texture lose it by 3 m.
+            spray = noise(p, 0.0042, 2, seed + 33)
+            base = base * (1.028 + 0.10 * spray)
+            rough = rough + 0.05 * spray
         if name in FACE:
             rough = rough + 0.13
         if name == 'cheeks':
@@ -185,11 +206,17 @@ def paint(part, p, local, up, curv, wide, ao, glow, zone, inside, body=None):
         lie = p[2] if part.bone is None or part.bone in ('head', 'chest', 'pelvis', 'spine1', 'spine2') else -local[2] if part.bone[:-1] in ('thigh', 'shin', 'upperarm', 'forearm') else p[2]
         ends = np.percentile(lie, (4, 96))
         down = step(ends[0], ends[1], lie)
-        base = base * mix(F(0.84), F(1.05), down)
+        base = base * (mix(F(0.75), F(1.10), down) if coat else mix(F(0.84), F(1.05), down))
         # Water has run down from the upper edge for years and left slow, dull stains.
         stain = step(0.05, 0.75, noise(p, 0.016, 2, seed + 81, (1, 1, 11)) + 0.35 * big) * step(0.12, 0.85, down) * (1 - inside)
         base = base * (1 - (0.07 if fired else 0.15) * stain)
         rough = rough + (0.05 if fired else 0.09) * stain
+        run = np.zeros(p.shape[1], F)
+        if coat:
+            # Dirt that rain has carried down from an edge: narrow and wide runs in a few loose groups, strongest right below it. Between the groups the coat stays clean.
+            group = step(0.02, 0.42, noise(p, 0.075, 2, seed + 85, (1, 1, 2.2)))
+            run = np.maximum(step(0.26, 0.62, noise(p, 0.0050, 1, seed + 83, (1, 1, 30)) + 0.20 * fine), 0.65 * step(0.22, 0.66, noise(p, 0.0120, 1, seed + 84, (1, 1, 13)) + 0.35 * torn))
+            run = run * group * step(0.10, 0.90, down) * np.clip(1.2 - np.abs(up), 0, 1) * (1 - inside)
         # Large plates are pressed from two pieces. The joint is filled and painted over, and only just shows.
         line = next((f for k, f in LINES.items() if name.startswith(k)), None)
         piece = line or next((f for k, f in PIECES.items() if name.startswith(k)), None)
@@ -226,6 +253,15 @@ def paint(part, p, local, up, curv, wide, ao, glow, zone, inside, body=None):
             spot = step(0.02, 0.42, noise(p, 0.060, 2, seed + 91) + 0.30 * (rub - 0.5) + 0.25 * np.clip(wide, 0, 1))
             k = (edge * 1.10 - inside + wide * 0.30 + fine * 0.38 + mid * 0.42 + big * 0.30 - (1 - rub) * 0.40) * (0.35 + 0.65 * spot)
             bare, ring = step(0.92, 1.02, k), step(0.72, 0.80, k)
+            # First the coat gets thin and pale, then the primer shows in flakes, and metal only at the very edge.
+            touch = 1.25 * lip + 0.40 * edge + 0.62 * noise(p, 0.021, 3, seed + 121) + 0.35 * fine - (1 - max(float(np.max(rub)), 0.50)) * 0.26 - inside
+            thin = step(0.26, 0.56, touch)
+            team = team * (1 - 0.42 * thin)
+            rough = rough - 0.08 * thin
+            flake = step(0.60, 0.67, touch) * step(-0.05, 0.22, noise(p, 0.070, 2, seed + 123) + 0.5 * (rub - 0.45))
+            flake = flake * (1 - 0.8 * dark)
+            ring = np.maximum(ring, flake)
+            bare = np.maximum(bare, step(0.98, 1.06, touch) * flake)
             base = mix(mix(base, PRIMER, ring), STEEL * 0.72, bare)
             rough = mix(mix(rough, 0.68, ring), 0.38 + 0.08 * fine, bare)
             metal = bare.copy()
@@ -237,10 +273,30 @@ def paint(part, p, local, up, curv, wide, ao, glow, zone, inside, body=None):
         shin = np.clip(1 - p[2] / F(0.52), 0, 1)
         dust = dust + shin * (0.05 + 0.24 * step(-0.10, 0.55, 0.7 * big + 0.45 * mid + 0.25 * fine) + 0.14 * stain)
         dirt = np.clip(hollow * (0.42 + 0.35 * mid) + dust * (1 - inside), 0, 0.75)
-        base = mix(base, mix(GRIME, DUST, np.clip(low * 0.9 + 0.08, 0, 1)), dirt)
+        tint = np.clip(low * 0.9 + 0.08, 0, 1)
+        if coat:
+            # Grime sits in every inner corner and under the edge of the next plate, and thins out over a finger's width.
+            corner = step(0.00, 0.50, nook + 0.22 * torn * (1 - dark)) * 0.62 + (1 - step(0.30, 0.90, ao + 0.30 * torn)) * 0.30
+            # Dry dust lies in patches on what looks up, hangs along the lower end of a plate, and splashes up from the ground.
+            lies = step(0.20, 0.85, up) * step(-0.05, 0.20, big + 0.85 * torn) * 0.34
+            hangs = (1 - step(0.02, 0.34, down + 0.35 * torn + 0.10 * big)) * (0.15 if name.startswith(('gauntlet', 'ramcover')) else 0.24)
+            near_ground = np.clip(1.02 - p[2] / F(0.90), 0, 1) * (1 - 0.7 * dark) * name.startswith(('tasset', 'cuisse', 'greave'))
+            splash = step(0.72, 0.86, noise(p, 0.0100, 2, seed + 111) + 0.45 * near_ground + 0.30 * mid + 0.12 * fine) * near_ground ** 0.7 * 0.62
+            film = np.maximum(np.maximum(lies, hangs), splash) * (1 - inside)
+            more = np.clip(corner + run * 0.34, 0, 0.75) * (1 - inside)
+            tint = np.clip((tint * dirt + film + more * 0.16) / np.maximum(dirt + film + more, 1e-4), 0, 1)
+            dirt = np.clip(dirt + np.maximum(more, film) * (1 - dirt), 0, 0.85)
         rough = mix(rough, 0.82, dirt)
         metal = metal * (1 - dirt)
         team = team * (1 - dirt * 0.7)
+        # Dust is warm and stands out far more on a blue coat than on a red one. So the game lays it on the coat itself, as strongly as the colour can take.
+        # Grime, and the dust on dark places, look the same on everybody and stay in the colour. At full strength both together give the same picture as one layer.
+        if coat:
+            loose = dirt * tint * (1 - dark)
+            team = team / (1 - loose * 0.7)
+            tint = tint * dirt * dark / np.maximum(dirt - loose, 1e-4)
+            dirt = (dirt - loose) / (1 - loose)
+        base = mix(base, mix(GRIME, DUST, tint), dirt)
     elif m == LAMP:
         c = lin('#2a2c2c') * np.ones_like(c)
         rough[:] = 0.30
@@ -335,7 +391,7 @@ def paint(part, p, local, up, curv, wide, ao, glow, zone, inside, body=None):
             metal = mix(metal, 0.85, face)
     if glow is None:
         glow = np.zeros(p.shape[1], F)
-    return np.clip(base, 0, 1), np.clip(rough, 0.05, 1), np.clip(metal, 0, 1), np.clip(team, 0, 1), height, glow
+    return np.clip(base, 0, 1), np.clip(rough, 0.05, 1), np.clip(metal, 0, 1), np.clip(team, 0, 1), height, glow, loose
 
 
 def bake(parts, body, size, ao, fine=2):
@@ -370,7 +426,7 @@ def sample(parts, body, size, ao, fine):
     normal = np.zeros((size, size, 3), F)
     normal[..., 2] = 1
     orm = np.zeros((size, size, 3), F)
-    mask = np.zeros((size, size, 2), F)
+    mask = np.zeros((size, size, 3), F)
     filled = np.zeros((size, size), bool)
     for q in parts:
         part = q['part']
@@ -414,7 +470,10 @@ def sample(parts, body, size, ao, fine):
         lit = part.glow(y) if part.glow else None
         zone = part.zone(P.T.astype(F)) if getattr(part, 'zone', None) else None
         shade = ao[ys // fine, xs // fine]
-        c, rough, metal, team, height, glow = paint(part, P.T.astype(F), y, world[:, 2].astype(F), bends[0], bends[1], shade, lit, zone, backs(part, y, hi), body)
+        near = None
+        if part.mat == TEAM:
+            near = [np.where(bad, 0, np.clip(v, 0, 1)).astype(F) for v in (1 - evaluate(part.shape, y + hi * F(0.010)) / F(0.010), 1 + evaluate(part.shape, y - hi * F(0.004)) / F(0.004))]
+        c, rough, metal, team, height, glow, loose = paint(part, P.T.astype(F), y, world[:, 2].astype(F), bends[0], bends[1], shade, lit, zone, backs(part, y, hi), body, near)
         # The fine height becomes a normal through its slope along the texture axes.
         H = np.zeros((size, size), F)
         H[ys, xs] = height
@@ -439,6 +498,6 @@ def sample(parts, body, size, ao, fine):
         ts /= np.linalg.norm(ts, axis=1)[:, None]
         base[ys, xs], normal[ys, xs] = c.T, ts
         orm[ys, xs] = np.stack([shade, rough, metal], 1)
-        mask[ys, xs] = np.stack([team, glow], 1)
+        mask[ys, xs] = np.stack([team, glow, loose], 1)
         filled[ys, xs] = True
     return base, normal, orm, mask, filled
