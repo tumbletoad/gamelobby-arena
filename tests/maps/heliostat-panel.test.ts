@@ -34,22 +34,34 @@ function play() {
     return !mark.hidden
   }
   const call = (slot: number) => panel.event({ tick: 0, slot, type: 'map', name: 'call', value: id('kiln'), x: 0, y: 0, z: 0 })
-  return { panel, state, self, mark, at, run, call, rival, says: () => box.querySelector('.who b').textContent + box.querySelector('.who i').textContent, color: () => box.querySelector('.who').style.color }
+  return { panel, state, self, mark, at, run, call, rival, says: () => ['.where', '.who'].map(at => ['i', 'b', '.after'].map(name => box.querySelector(at + ' ' + name).textContent).join('')), next: () => box.querySelector('.next b').textContent, color: () => box.querySelector('.who').style.color }
 }
 
-test('The panel says who holds the light, and what a paused holder is worth', () => {
+test('The panel says who scores, and what taking the holder down brings', () => {
   const { run, says, color } = play(), after = (holder: number, who: number) => { run(0, { holder, who }); return says() }
-  assert.equal(after(NOBODY, NOBODY), 'Empty')
-  assert.equal(after(0, 0), 'You hold it')
-  assert.equal(after(1, 1), 'Flint')
-  assert.equal(after(CONTESTED, 0), 'Paused, you are worth 5')
-  assert.equal(after(1, 1), 'Flint')
+  assert.deepEqual(after(NOBODY, NOBODY), ['Dish', 'Empty'])
+  assert.deepEqual(after(0, 0), ['You score', 'Stay alone in the light'])
+  assert.deepEqual(after(CONTESTED, 0), ['Contested, nobody scores', '+5 for taking you down'])
+  assert.deepEqual(after(NOBODY, 0), ['Dish', '+5 for taking you down'])
+  assert.deepEqual(after(1, 1), ['Flint scores', '+5 for taking them down'])
   const theirs = color()
-  assert.equal(after(CONTESTED, 1), 'Flint, paused, worth 5')
-  assert.equal(color(), theirs, 'a pause keeps the colour of the holder')
-  assert.equal(after(CONTESTED, NOBODY), 'Paused')
-  assert.equal(after(NOBODY, 1), 'Flint, still worth 5')
-  assert.equal(after(NOBODY, 0), 'Still worth 5')
+  assert.deepEqual(after(CONTESTED, 1), ['Contested, nobody scores', '+5 for taking Flint down'])
+  assert.equal(color(), theirs, 'the line keeps the colour of the holder')
+  assert.deepEqual(after(NOBODY, 1), ['Dish', '+5 for taking Flint down'])
+  assert.deepEqual(after(CONTESTED, NOBODY), ['Contested, nobody scores', 'Be alone in the light'])
+})
+
+test('The panel says where the light goes, and that nobody scores before the first one has landed', () => {
+  const { run, says, next, state } = play()
+  run(0, { next: id('crown'), go: 43 * TICK })
+  assert.equal(next(), 'Crown, 3 s')
+  // The light has just left. Whoever is alone in it scores on the way too.
+  run(0, { go: 40 * TICK - 1 })
+  assert.deepEqual(says(), ['To Crown', 'Empty'])
+  run(0, { holder: 1, who: 1 })
+  assert.deepEqual(says(), ['Flint scores', '+5 for taking them down'])
+  run(0, { from: state.to, left: 40 * TICK, next: -1, go: 100 * TICK, holder: NOBODY, who: NOBODY })
+  assert.deepEqual(says(), ['On its way', 'No harm yet'])
 })
 
 test('The sign over the light names the holder while they are in sight, also from close by when others stand in it', () => {
@@ -61,6 +73,20 @@ test('The sign over the light names the holder while they are in sight, also fro
   assert.deepEqual(after(CONTESTED, 0), ['Dish', false], 'nobody needs a sign over themselves')
   rival.alive = false
   assert.deepEqual(after(CONTESTED, 1), ['Dish', false])
+})
+
+test('Letters in the signs stand for places, never for a person', () => {
+  const { panel, run, rival } = play(), [here, there] = panel.signs, lettered = () => [here, there].filter(sign => !sign.hidden && !sign.icon).map(sign => sign.text)
+  run(0, { next: id('throat'), go: 45 * TICK })
+  assert.deepEqual(lettered(), ['Dish', 'Throat'])
+  for (const holder of [1, CONTESTED, NOBODY]) {
+    run(0, { holder, who: 1 })
+    assert.equal(here.text, 'Flint')
+    assert.deepEqual(lettered(), ['Throat'])
+  }
+  rival.alive = false
+  run(0)
+  assert.deepEqual(lettered(), ['Dish', 'Throat'], 'the letter is back with the place')
 })
 
 test('A wheel in front wears the mark, for a moment, once per life', () => {

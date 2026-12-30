@@ -5,13 +5,15 @@ import { createMark } from './mark.ts'
 import { stationNames } from './plan.ts'
 import { CONTESTED, NOBODY, answers, clock, landing, lightAt, worth, type Light } from './sim.ts'
 
-// Says where the light is, who holds it and where it goes next. The ring around the sun is the way to the next
-// point of the holder and wears their colour, also while somebody else in the light pauses them, because they stay worth five.
+// Says who scores, what one can do about it and where the light goes next. The place stands there only while nobody holds the light.
+// The ring around the sun is the way to the next point of the holder and wears their colour, also while somebody else in the light pauses them, because they stay worth five.
 // Two signs in the picture show the same two stations: a full one where the light is, an empty one where it goes next.
 // Before the first light of a round lands there is only the empty one.
-// The first one rides above the holder while they are in sight, and says who that is. A third one marks a wheel that can call the light.
+// The first one rides above the holder while they are in sight, and says who that is. It wears a target then, because a letter always stands for a place.
+// A third one marks a wheel that can call the light.
 
 const sun = '#fff1d2', quiet = '#c9d0d0', around = 2 * Math.PI * 15
+const target = 'M3 12a9 9 0 1 1 18 0a9 9 0 1 1-18 0zM5.7 12a6.3 6.3 0 1 0 12.6 0a6.3 6.3 0 1 0-12.6 0zM9.1 12a2.9 2.9 0 1 1 5.8 0a2.9 2.9 0 1 1-5.8 0z'
 const names = stationNames.map(name => name[0].toUpperCase() + name.slice(1))
 const readable = (color: string) => `color-mix(in oklab, ${color} 72%, white)`
 
@@ -24,11 +26,11 @@ const style = `
 .sun.split .disc { fill: ${quiet} }
 .sun .rest { stroke: rgba(255,255,255,.2) }
 .sun .beat { stroke: currentColor; stroke-dasharray: ${around}; transform: rotate(-90deg); transform-origin: 50% 50% }
-.sun .where, .sun .who { display: block; line-height: 1.15 }
+.sun .where, .sun .who { display: flex; max-width: 17em; line-height: 1.15; white-space: pre }
 .sun .where { font-size: 1.12em; font-weight: 700; color: ${sun} }
-.sun .who { display: flex; min-width: 6.2em; max-width: 17em }
-.sun .who b { font-weight: inherit; overflow: hidden; text-overflow: ellipsis }
-.sun .who i { flex: none; font-style: normal }
+.sun .who { min-width: 6.2em }
+.sun i { flex: none; font-style: normal }
+.sun i + b { font-weight: inherit; overflow: hidden; text-overflow: ellipsis }
 .sun .next { margin-left: .4em; padding-left: .8em; border-left: 2px solid rgba(255,255,255,.22); color: ${sun} }
 .sun .next.none { visibility: hidden }
 .sun .next span { display: block; line-height: 1.15 }
@@ -45,12 +47,19 @@ export function lineOf(e: { name: string; value: number; slot: number }, slot: n
 }
 
 export function createPanel({ panel, newsLine, slot, names: runners, colors }: Pick<ViewKit, 'panel' | 'newsLine' | 'slot' | 'names' | 'colors'>) {
-  panel.innerHTML = `<style>${style}</style><div class="sun plate"><div class="now fades"><svg viewBox="0 0 40 40"><circle class="rest" cx="20" cy="20" r="15"/><circle class="beat" cx="20" cy="20" r="15"/><circle class="disc" cx="20" cy="20" r="8"/></svg><div><span class="where"></span><span class="who"><b></b><i></i></span></div></div><div class="next none"><span>Next</span><b></b></div></div>`
+  panel.innerHTML = `<style>${style}</style><div class="sun plate"><div class="now fades"><svg viewBox="0 0 40 40"><circle class="rest" cx="20" cy="20" r="15"/><circle class="beat" cx="20" cy="20" r="15"/><circle class="disc" cx="20" cy="20" r="8"/></svg><div>${['where', 'who'].map(name => `<span class="${name}"><i></i><b></b><i class="after"></i></span>`).join('')}</div></div><div class="next none"><span>Next light</span><b></b></div></div>`
   const part = <T extends Element = HTMLElement>(name: string) => panel.querySelector<T>(name)!
-  const box = part('.sun'), face = part<SVGElement>('svg'), beat = part<SVGElement>('.beat'), disc = part<SVGElement>('.disc'), where = part('.where'), who = part('.who'), name = part('.who b'), stand = part('.who i'), next = part('.next'), to = part('.next b'), say = newsLine()
+  const box = part('.sun'), face = part<SVGElement>('svg'), beat = part<SVGElement>('.beat'), disc = part<SVGElement>('.disc'), who = part('.who'), next = part('.next'), to = part('.next b'), say = newsLine()
+  /** A line that may have the name of a runner in it. A name that is too long gives way to what is said about it. */
+  function line(at: string) {
+    const nodes = [part(at + ' i'), part(at + ' b'), part(at + ' .after')]
+    let shown = ''
+    return (...words: string[]) => { if (shown !== (shown = words.join('\n'))) nodes.forEach((node, i) => { node.textContent = words[i] ?? '' }) }
+  }
+  const first = line('.where'), second = line('.who')
   const light: Light = { x: 0, y: 0, z: 0, above: 0, moving: false }
   const here: Sign = { x: 0, y: 0, z: 0, color: sun, full: true, text: '' }, there: Sign = { ...here, full: false, hidden: true }, mark = createMark(slot)
-  let holder = -9, owner = -9, place = '', ring = -1, soon = '', own = 0, early = false
+  let holder = -9, owner = -9, ring = -1, soon = '', own = 0, early = false
 
   return {
     goal: `Stand alone in the light to score, or bring its holder down for ${worth.holder} points`,
@@ -68,12 +77,11 @@ export function createPanel({ panel, newsLine, slot, names: runners, colors }: P
       const { x, y, z } = body ?? light, near = Math.hypot(x - here.x, y - here.y, z - here.z) < 12 ? 1 - Math.exp(-14 * dt) : 1
       here.x += (x - here.x) * near; here.y += (y + 2.6 - here.y) * near; here.z += (z - here.z) * near
       here.text = body ? runners[state.who] : names[at]
+      here.icon = body ? target : ''
       // Among several in the light only one is worth five, so their sign stays on also from close by.
       here.close = !!body && state.holder !== state.who
       here.hidden = falls > 0
 
-      const title = falls ? 'On its way' : light.moving ? 'To ' + names[at] : names[at]
-      if (title !== place) where.textContent = place = title
       if (falls > 0 !== early) {
         early = falls > 0
         if (!early) say('The light is down. Now shots count')
@@ -88,13 +96,16 @@ export function createPanel({ panel, newsLine, slot, names: runners, colors }: P
         face.style.color = color
         who.style.color = owner >= 0 ? color : quiet
         const mine = owner === slot
-        // A name that is too long gives way to what is said about it.
-        name.textContent = early || owner < 0 || mine ? '' : runners[owner]
-        stand.textContent = early ? 'No harm yet'
-          : owner < 0 ? split ? 'Paused' : 'Empty'
-          : mine ? split ? `Paused, you are worth ${worth.holder}` : left ? `Still worth ${worth.holder}` : 'You hold it'
-          : split ? `, paused, worth ${worth.holder}` : left ? `, still worth ${worth.holder}` : ''
+        if (early) second('No harm yet')
+        else if (owner < 0) second(split ? 'Be alone in the light' : 'Empty')
+        else if (split || left) second(`+${worth.holder} for taking `, mine ? 'you' : runners[owner], ' down')
+        else second(mine ? 'Stay alone in the light' : `+${worth.holder} for taking them down`)
       }
+      if (falls) first('On its way')
+      else if (holder === CONTESTED) first('Contested, nobody scores')
+      else if (holder === NOBODY) first(light.moving ? 'To ' + names[at] : names[at])
+      else if (holder === slot) first('You score')
+      else first('', runners[holder], ' scores')
       // The sun beats once for every own point.
       if (points[slot] > own) disc.animate([{ transform: 'scale(1.7)' }, { transform: 'none' }], { duration: 450, easing: 'ease-out' })
       own = points[slot]
@@ -107,7 +118,7 @@ export function createPanel({ panel, newsLine, slot, names: runners, colors }: P
         there.x = light.x; there.y = light.y + 2.6; there.z = light.z
         there.text = names[coming]
       }
-      const text = coming < 0 ? '' : `${names[coming]} ${Math.max(1, Math.ceil((falls || state.go - tick) / TICK))} s`
+      const text = coming < 0 ? '' : `${names[coming]}, ${Math.max(1, Math.ceil((falls || state.go - tick) / TICK))} s`
       if (text !== soon) {
         if (text) to.textContent = text
         next.classList.toggle('none', !(soon = text))
