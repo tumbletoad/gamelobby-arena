@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Arena</title>
+  <style>
+    body { margin: 0; overflow: hidden; background: #12222e; color: #fff; font: 16px system-ui }
+    canvas { position: absolute; inset: 0; width: 100%; height: 100% }
+    #overlay { pointer-events: none }
+    #status { position: absolute; inset: 45% 5% auto; text-align: center; text-shadow: 0 1px 5px #000 }
+  </style>
+</head>
+<body>
+  <canvas id="game" tabindex="0" aria-label="Arena, click to capture the mouse"></canvas>
+  <canvas id="overlay" aria-hidden="true"></canvas>
+  <div id="status" role="status">Loading Arena…</div>
+  <script src="./game.js"></script>
+</body>
+</html>
