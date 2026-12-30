@@ -1,0 +1,52 @@
+import type { ArenaAudio } from '../audio/index.ts'
+import type { Engine } from '../render/engine.ts'
+import type { GameEvent, Runner } from '../sim/types.ts'
+import type { Level, Machine, MapSim } from './contract.ts'
+
+/** What the core lends to the visible half of a map package. A map imports only types from the core. */
+export interface ViewKit {
+  THREE: typeof import('three/webgpu')
+  TSL: typeof import('three/tsl')
+  engine: Engine
+  audio: ArenaAudio
+  level: Level
+  /** Reads a file of this map package, for example 'scene.glb'. */
+  file(path: string): Promise<ArrayBuffer>
+  /** An empty layer of the screen for the state of the machine. Style it from code. */
+  panel: HTMLElement
+  /** Own team, or -1. */
+  team: number
+  slot: number
+  names: readonly string[]
+  /** Colour per slot as `#rrggbb`, the same one the runner wears. */
+  colors: readonly string[]
+}
+
+/** One drawn moment. Reused between frames, so read it and do not keep it. */
+export interface ViewFrame {
+  /** Seconds since the round was loaded, and since the previous frame. */
+  time: number
+  dt: number
+  /** Simulation step of the picture, with a fraction. */
+  tick: number
+  phase: 'countdown' | 'live' | 'over'
+  /** Interpolated between steps. */
+  machine: Machine
+  state: Readonly<Record<string, number>>
+  points: readonly number[]
+  teamPoints: readonly number[]
+  self: Runner
+  runners: readonly Pick<Runner, 'slot' | 'team' | 'alive' | 'x' | 'y' | 'z' | 'vx' | 'vy' | 'vz'>[]
+}
+
+export interface MapView {
+  update(frame: ViewFrame): void
+  event?(event: GameEvent, frame: ViewFrame): void
+  dispose(): void
+}
+
+export interface MapPackage {
+  sim: MapSim
+  /** Resolves when everything is loaded and ready to be drawn without a hitch. */
+  view(kit: ViewKit): Promise<MapView>
+}

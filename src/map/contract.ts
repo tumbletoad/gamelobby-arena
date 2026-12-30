@@ -53,6 +53,8 @@ export interface Rules {
   fields: Record<string, number>
   points: number[]
   teamPoints: number[]
+  /** How much each slot did for the machine, for example pumps turned or seconds in the light. Shown after the round. */
+  work?: number[]
   targets: Target[]
   /** Sets the machine from `state` and `tick` only. Runs in the authority and in the browser. */
   machine(tick: number, out: Machine): void
