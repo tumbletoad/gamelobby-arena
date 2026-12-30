@@ -1,0 +1,203 @@
+import type { Goal, Level, Machine, MapSim, Outcome, Rules, RulesOptions } from '../../src/map/contract.ts'
+import type { Runner } from '../../src/sim/types.ts'
+import type { World } from '../../src/sim/world.ts'
+import { TICK } from '../../src/sim/tuning.ts'
+import { TURN, cos, snap } from '../../src/sim/math.ts'
+import data from './generated/level.json' with { type: 'json' }
+import { deep, high, piston, raftAt, sea, stair, water, wheel } from './plan.ts'
+
+// A match is a series of floods on the same map. A flood starts with equal water and ends when one chamber
+// reaches the red line. The amount of water is constant and counted in whole units. `full` units separate
+// equal levels from the red line. Positive means that team 0 is drier.
+
+export const level = data as unknown as Level
+
+const PUMPS = 3
+const flows: Record<string, number> = { slow: 3, normal: 4, fast: 6 }
+/** The pumps speed up during a flood, for both sides alike, so that a balanced one still finds its end. */
+export const gears = [{ from: 0, speed: 2 }, { from: 60, speed: 3 }, { from: 120, speed: 5 }, { from: 180, speed: 8 }, { from: 240, speed: 12 }]
+/** All pumps at normal flow in first gear bring a chamber from equal to the red line in this many seconds. */
+const CLEAN = 90
+export const full = CLEAN * TICK * PUMPS * flows.normal * gears[0].speed
+
+export const clock = {
+  /** After a flood the gates open: a moment to see it, then everybody starts again and waits. The water runs back. */
+  look: 2 * TICK, wait: 3 * TICK,
+  /** Equal in everything at the time limit: this much longer, and the first side that gets drier wins. */
+  overtime: 90 * TICK,
+}
+/** Points of one runner. The teams play for floods alone. */
+export const worth = { wheel: 2, kill: 1 }
+
+/** Part of the way to the red line at which everybody is warned. */
+const warnings = [0.5, 0.75, 0.9]
+const states = ['idle', 'ember', 'tide'] as const
+const owners = ['pump0', 'pump1', 'pump2'] as const
+const teamNames = ['ember', 'tide'] as const
+
+const mark = (name: string) => level.marks[name].at
+const pumps = owners.map((_, i) => mark('pump/' + i))
+const stairs = teamNames.map(team => ({ at: mark(team + '/stair'), index: level.movers.findIndex(m => m.id === team + '/stair') }))
+const pistons = ['piston/west', 'piston/east'].map(id => ({ at: mark(id), index: level.movers.findIndex(m => m.id === id) }))
+const pools = level.water.map(w => w.id.endsWith('/sea') ? 2 : w.id.startsWith('ember/') ? 0 : 1)
+
+/** Height of the surface in a chamber when the balance stands at `balance` units. */
+const levelOf = (team: number, balance: number) => water.middle + (team === 0 ? -1 : 1) * water.swing * balance / full
+
+function rules({ settings, slots }: RulesOptions): Rules {
+  const flow = flows[String(settings.flow)] ?? flows.normal
+  const limit = Math.round((Number(settings.minutes) || 15) * 60 * TICK)
+  const goal = Math.max(1, Math.min(3, Math.round(Number(settings.floods) || 2)))
+  // `balance` holds at step `since` and changes only with a pump, so a snapshot predicts the water exactly.
+  // `begun` is the first step of this flood, `over` the step at which it ended, or 0.
+  const state: Record<string, number> = { balance: 0, since: 0, pump0: -1, pump1: -1, pump2: -1, beat: 0, begun: 0, over: 0, ends: 0, overtime: 0 }
+  const warned = [0, 0]
+
+  const open = (team: number) => owners.reduce((sum, key) => sum + (state[key] === team ? 1 : 0), 0)
+  const gearAt = (tick: number) => {
+    let gear = 0
+    while (gear + 1 < gears.length && tick - state.begun >= gears[gear + 1].from * TICK) gear++
+    return gear
+  }
+  const balance = (tick: number) => {
+    if (state.over) {
+      const part = Math.min(1, Math.max(0, tick - state.over) / (clock.look + clock.wait))
+      return Math.round(state.balance * (1 - part * part * (3 - 2 * part)))
+    }
+    const push = (open(0) - open(1)) * flow
+    let sum = state.balance, now = state.since
+    while (push && now < tick) {
+      const gear = gearAt(now), next = gears[gear + 1]
+      const until = next ? Math.min(tick, state.begun + next.from * TICK) : tick
+      sum += push * gears[gear].speed * (until - now)
+      now = until
+    }
+    return Math.max(-full, Math.min(full, sum))
+  }
+  /** Steps the pistons have run, within one stroke up and down. They stop where the pump is closed. */
+  const beat = (tick: number) => {
+    const until = state.over ? Math.min(tick, state.over + clock.look) : tick
+    return state.pump0 === -1 ? state.beat : (state.beat + Math.max(0, until - state.since)) % piston.beat
+  }
+  /** What everybody reads on the screen. Equal there is equal in the result. */
+  const dryness = (tick: number) => Math.round(50 + 50 * balance(tick) / full)
+  /** Closes all pumps. */
+  const stop = (tick: number) => {
+    state.beat = beat(tick)
+    state.since = tick
+    for (const key of owners) state[key] = -1
+  }
+
+  const self: Rules = {
+    state,
+    fields: { balance: 1, since: 1, pump0: 1, pump1: 1, pump2: 1, beat: 1, begun: 1, over: 1, ends: 1, overtime: 1 },
+    points: Array(slots).fill(0),
+    work: Array(slots).fill(0),
+    teamPoints: [0, 0],
+    score: { goal, ends: 'ends' },
+    targets: pumps.map(([x, y, z], id) => ({ id, x, y: y + wheel.height, z, radius: wheel.radius })),
+
+    machine(tick: number, out: Machine) {
+      const now = balance(tick)
+      pools.forEach((team, i) => { out.water[i] = team === 2 ? sea : levelOf(team, now) })
+      stairs.forEach(({ at, index }, team) => {
+        const pose = out.poses[index]
+        pose.x = at[0]; pose.z = at[2]; pose.yaw = 0
+        // On the grid of the runners who stand on it.
+        pose.y = snap(raftAt(levelOf(team, now)))
+      })
+      const rise = (1 - cos(TURN * beat(tick) / piston.beat)) / 2
+      for (const { at, index } of pistons) {
+        const pose = out.poses[index]
+        pose.x = at[0]; pose.z = at[2]; pose.yaw = 0
+        pose.y = snap(piston.low + (piston.high - piston.low) * rise)
+      }
+    },
+
+    affect(r: Runner, _command, tick) {
+      // The water that a sinking raft displaces carries a diver out from under it.
+      const now = balance(tick)
+      for (let team = 0; team < 2; team++) {
+        const { at } = stairs[team], bottom = raftAt(levelOf(team, now)) - stair.hull
+        const dx = r.x - at[0], dz = r.z - at[2]
+        if (bottom - deep > 2.3 || r.y > bottom || Math.abs(dx) > 7.5 || Math.abs(dz) > 2.95) continue
+        const out = dz < 0 ? -4 : 4
+        if (out < 0 ? r.vz > out : r.vz < out) r.vz = out
+      }
+    },
+
+    step(world: World) {
+      const { tick } = world, { teamPoints } = self
+      if (!state.ends) { state.ends = tick + limit; state.begun = state.since = tick }
+      if (state.over) {
+        if (tick < state.over + clock.look) return
+        if (tick < state.over + clock.look + clock.wait) { stop(tick); world.restart(clock.wait); return }
+        // Play goes on with this step.
+        state.over = state.balance = 0
+        state.begun = state.since = tick
+        warned.fill(0)
+      }
+      const now = balance(tick)
+      for (let team = 0; team < 2; team++) {
+        const part = (team === 0 ? -now : now) / full
+        const [x, , z] = mark(teamNames[team] + '/chamber')
+        while (warned[team] < warnings.length && part >= warnings[warned[team]]) world.announce('flood', Math.round(warnings[warned[team]++] * 100), x, 0, z)
+        while (warned[team] && part < warnings[warned[team] - 1] - 0.15) warned[team]--
+        if (part < 1) continue
+        teamPoints[1 - team]++
+        world.announce('horn', 1 - team, x, 0, z)
+        if (teamPoints[1 - team] < goal) { state.balance = now; state.over = tick }
+        return
+      }
+      if (gearAt(tick) > gearAt(tick - 1)) world.announce('surge', gearAt(tick), 0, high, 0)
+      if (tick >= state.ends && teamPoints[0] === teamPoints[1] && dryness(tick) === 50 && !state.overtime) {
+        state.overtime = 1
+        state.ends = tick + clock.overtime
+        world.announce('overtime', clock.overtime / TICK, 0, high, 0)
+      }
+    },
+
+    rammed(target: number, r: Runner, world: World) {
+      const [x, y, z] = pumps[target], key = owners[target]
+      if (state[key] === r.team || state.over || world.overAt) return
+      const next = state[key] === -1 ? r.team : -1
+      state.balance = balance(world.tick)
+      state.beat = beat(world.tick)
+      state.since = world.tick
+      state[key] = next
+      self.points[r.slot] += worth.wheel
+      self.work![r.slot]++
+      world.announce(`valve.${target}.${states[next + 1]}`, next, x, y + wheel.height, z, r.slot)
+    },
+
+    died(_victim: Runner, killer: Runner | null) {
+      if (killer) self.points[killer.slot] += worth.kill
+    },
+
+    outcome(world: World): Outcome | null {
+      const [a, b] = self.teamPoints
+      if (a >= goal || b >= goal) return { winner: a > b ? 0 : 1 }
+      if (state.over || (world.tick < state.ends && !state.overtime)) return null
+      const ahead = a - b || dryness(world.tick) - 50
+      if (ahead) return { winner: ahead > 0 ? 0 : 1 }
+      return world.tick >= state.ends ? { winner: null } : null
+    },
+
+    goals(world: World, r: Runner): Goal[] {
+      return pumps.map(([x, y, z], i) => {
+        const owner = state[owners[i]]
+        const mine = away(r, x, y, z)
+        // One runner less for every friend who is nearer.
+        let nearer = 0
+        for (const other of world.runners) if (other !== r && other.alive && other.team === r.team && away(other, x, y, z) < mine) nearer++
+        if (owner === r.team) return { x, y, z, radius: 5, value: Math.max(0.3, 1.4 - nearer), act: 'hold' as const }
+        return { x, y, z, radius: 2.4, value: Math.max(0.5, (owner === -1 ? 4 : 3.6) - nearer * 1.3), act: 'ram' as const }
+      })
+    },
+  }
+  return self
+}
+
+const away = (r: Runner, x: number, y: number, z: number) => Math.sqrt((r.x - x) * (r.x - x) + (r.y - y) * (r.y - y) * 4 + (r.z - z) * (r.z - z))
+
+export const sim: MapSim = { id: 'sluice', teams: 2, level, rules }

@@ -1,0 +1,342 @@
+import assert from 'node:assert/strict'
+import { describe, test } from 'node:test'
+import type { Point } from '../../src/map/contract.ts'
+import { Button, type Command, type Runner } from '../../src/sim/types.ts'
+import { ANGLE_STEPS } from '../../src/sim/math.ts'
+import { createRandom } from '../../src/sim/random.ts'
+import { createTrace } from '../../src/sim/solids.ts'
+import { eyeHeight, fits } from '../../src/sim/move.ts'
+import { World } from '../../src/sim/world.ts'
+import { clock, full, gears, sim, worth } from '../../maps/sluice/sim.ts'
+import { build } from '../../maps/sluice/layout.ts'
+import { deep, high, piston, redLine, water } from '../../maps/sluice/plan.ts'
+import { degrees, press, put } from '../sim/yard.ts'
+import { home, spaceOf, walk } from './walk.ts'
+
+const { level } = sim
+const begin = (settings: Record<string, string | number> = {}, teams = [0, 1]) => {
+  const world = new World(sim, { teams, settings, random: createRandom(3), countdown: 0 })
+  world.step([])
+  return world
+}
+const run = (world: World, steps: number) => { for (let i = 0; i < steps; i++) world.step([]) }
+const waterOf = (world: World, id: string) => world.space.machine.water[level.water.findIndex(w => w.id === id)]
+const names = (world: World) => world.events.flatMap(e => e.type === 'map' ? [e.name] : [])
+
+/** Stands beside a wheel, looks at it and uses the Ram. */
+function ramPump(world: World, slot: number, pump: number) {
+  const [x, y, z] = level.marks['pump/' + pump].at
+  const r = put(world, slot, x, y, z + 2.2, { ramWait: 0, grounded: true })
+  const down = Math.round(-0.4 / (Math.PI * 2) * ANGLE_STEPS)
+  const commands: Command[] = []
+  commands[slot] = press({ yaw: 0, pitch: down, buttons: Button.ram })
+  world.step(commands)
+  const heard = names(world)
+  commands[slot] = press()
+  world.step(commands)
+  return { r, heard }
+}
+
+test('the generated level is the one that layout.ts describes', () => {
+  const fresh = build()
+  assert.equal(level.solids.length, fresh.solids.length)
+  fresh.solids.forEach((s, i) => {
+    assert.equal(level.solids[i].name, s.name)
+    s.planes.forEach((v, k) => assert.ok(Math.abs(v - level.solids[i].planes[k]) < 1e-8, s.name))
+  })
+  assert.deepEqual(level.items, fresh.items)
+  assert.deepEqual(level.spawns, fresh.spawns)
+})
+
+test('both teams get the same map after half a turn', () => {
+  const print = (planes: number[], blocks: number, surface: string, half: boolean) => {
+    const rows: string[] = []
+    const k = half ? -1 : 1
+    for (let i = 0; i < planes.length; i += 4) rows.push([planes[i] * k, planes[i + 1], planes[i + 2] * k, planes[i + 3]].map(v => (Math.round(v * 1e5) / 1e5 + 0).toFixed(5)).join(' '))
+    return blocks + surface + rows.sort().join('|')
+  }
+  const same = (a: string[], b: string[], what: string) => assert.deepEqual(a.sort(), b.sort(), what)
+  same(level.solids.map(s => print(s.planes, s.blocks, s.surface, false)), level.solids.map(s => print(s.planes, s.blocks, s.surface, true)), 'solids')
+  const [ember, tide] = ['ember', 'tide'].map(t => level.movers.find(m => m.id === t + '/stair')!)
+  same(ember.solids.map(s => print(s.planes, s.blocks, s.surface, false)), tide.solids.map(s => print(s.planes, s.blocks, s.surface, true)), 'stairs')
+  const place = ([x, y, z]: Point, k: number) => [x * k + 0, y, z * k + 0].join()
+  same(level.items.map(i => i.kind + place(i.at, 1)), level.items.map(i => i.kind + place(i.at, -1)), 'items')
+  same(level.spawns.map(s => s.team + place(s.at, 1) + s.yaw % 360), level.spawns.map(s => 1 - s.team + place(s.at, -1) + (s.yaw + 180) % 360), 'spawns')
+  same(Object.values(level.marks).map(m => place(m.at, 1)), Object.values(level.marks).map(m => place(m.at, -1)), 'marks')
+  const pools = (k: number) => level.water.map(w => [Math.min(w.min[0] * k, w.max[0] * k), Math.min(w.min[2] * k, w.max[2] * k), w.min[1], w.max[1]].map(v => v + 0).join())
+  same(pools(1), pools(-1), 'water')
+})
+
+test('a Ram opens a closed pump, closes one of the enemy and leaves the own one alone', () => {
+  const world = begin()
+  assert.deepEqual(ramPump(world, 0, 0).heard, ['valve.0.ember'])
+  assert.equal(world.rules.state.pump0, 0)
+  assert.deepEqual(ramPump(world, 0, 0).heard, [])
+  assert.deepEqual(ramPump(world, 1, 0).heard, ['valve.0.idle'])
+  assert.equal(world.rules.state.pump0, -1)
+  assert.deepEqual(ramPump(world, 1, 0).heard, ['valve.0.tide'])
+  assert.deepEqual(world.rules.work, [1, 2])
+  assert.deepEqual(world.rules.points, [worth.wheel, 2 * worth.wheel])
+})
+
+/** Uses the Ram from here, looking straight at the wheel. */
+function reaches(world: World, pump: number, x: number, y: number, z: number): boolean {
+  const { targets, state } = world.rules, t = targets[pump]
+  state['pump' + pump] = -1
+  const r = put(world, 0, x, y + 0.02, z, { ramWait: 0 })
+  const dx = t.x - x, dz = t.z - z, dy = t.y - r.y - eyeHeight(r)
+  const angle = (v: number) => (Math.round(v / (Math.PI * 2) * ANGLE_STEPS) + ANGLE_STEPS) % ANGLE_STEPS
+  world.step([press({ yaw: angle(Math.atan2(-dx, -dz)), pitch: Math.round(Math.max(-89, Math.min(89, Math.atan2(dy, Math.hypot(dx, dz)) * 180 / Math.PI)) / 360 * ANGLE_STEPS), buttons: Button.ram })])
+  const done = state['pump' + pump] === 0
+  state['pump' + pump] = -1
+  world.step([press()])
+  return done
+}
+
+test('a wheel answers from every side at its own floor, and not through the floor', () => {
+  const world = begin()
+  for (const pump of [0, 1, 2]) {
+    const [x, y, z] = level.marks['pump/' + pump].at
+    let stood = 0
+    for (let i = 0; i < 24; i++) for (const far of [2.3, 3, 3.6]) {
+      const a = i / 24 * Math.PI * 2, px = x + Math.sin(a) * far, pz = z + Math.cos(a) * far
+      if (!fits(world.space, world.runners[0], px, y + 0.02, pz, true)) continue
+      stood++
+      assert.ok(reaches(world, pump, px, y, pz), `pump ${pump} from ${far} m at ${Math.round(a / Math.PI * 180)} degrees`)
+    }
+    assert.ok(stood > 50, `free places around pump ${pump}: ${stood}`)
+    if (pump) for (const far of [2.3, 3, 3.6]) assert.ok(!reaches(world, pump, x, 1.1, z - Math.sign(z) * far))
+  }
+})
+
+test('the low wheel answers from both pistons in the lower part of the stroke', () => {
+  const world = begin()
+  for (const name of ['piston/west', 'piston/east']) {
+    const [x, , z] = level.marks[name].at, in_ = x < 0 ? 0.9 : -0.9
+    for (const y of [piston.low, piston.low + 0.8]) assert.ok(reaches(world, 0, x + in_, y, z), `${name} at ${y}`)
+  }
+})
+
+test('what leaves one chamber enters the other, whatever the pumps do', () => {
+  const world = begin({ flow: 'fast' }), random = createRandom(11)
+  const sum = () => waterOf(world, 'ember/chamber') + waterOf(world, 'tide/chamber')
+  for (let i = 0; i < 40; i++) {
+    ramPump(world, random() < 0.5 ? 0 : 1, Math.floor(random() * 3))
+    run(world, 200)
+    assert.ok(Math.abs(sum() - 2 * water.middle) < 1e-9)
+    assert.equal(waterOf(world, 'ember/slot'), waterOf(world, 'ember/chamber'))
+  }
+})
+
+/** Opens all pumps for one team and waits for the horn. Returns the seconds it took and what was heard. */
+function flood(world: World, slot: number) {
+  const heard: string[] = [], from = world.tick
+  for (const pump of [0, 1, 2]) while (world.rules.state['pump' + pump] !== world.runners[slot].team) heard.push(...ramPump(world, slot, pump).heard)
+  while (!heard.includes('horn') && world.tick < from + 200 * 120) { world.step([]); heard.push(...names(world)) }
+  return { seconds: (world.tick - from) / 120, heard: heard.filter(name => !name.startsWith('valve')) }
+}
+const pause = clock.look + clock.wait
+
+test('three pumps held flood the enemy in 80 seconds, with warnings on the way', () => {
+  const world = begin(), { seconds, heard } = flood(world, 0)
+  assert.ok(Math.abs(seconds - 80) < 1.5, 'seconds: ' + seconds)
+  assert.deepEqual(heard, ['flood', 'surge', 'flood', 'flood', 'horn'])
+  assert.deepEqual(world.rules.teamPoints, [1, 0])
+  assert.equal(world.outcome, null)
+  assert.ok(Math.abs(waterOf(world, 'tide/chamber') - redLine) < 0.01)
+})
+
+test('after a flood the gates open, everybody starts again and the water is equal', () => {
+  const world = begin(), { state } = world.rules
+  flood(world, 1)
+  const wet = waterOf(world, 'ember/chamber')
+  // A moment to see it. The wheels do nothing.
+  assert.deepEqual(ramPump(world, 0, 0).heard, [])
+  world.items[0].wait = 500
+  run(world, clock.look - 2)
+  assert.ok(waterOf(world, 'ember/chamber') < wet - 0.5)
+  assert.deepEqual([state.pump0, state.pump1, state.pump2], [-1, -1, -1])
+  assert.equal(world.live, false)
+  assert.equal(world.items[0].wait, 0)
+  for (const x of world.runners) assert.ok(x.alive && level.spawns.some(s => s.team === x.team && Math.hypot(s.at[0] - x.x, s.at[2] - x.z) < 0.1))
+  run(world, clock.wait + 1)
+  assert.equal(world.live, true)
+  for (const id of ['ember/chamber', 'tide/chamber']) assert.equal(waterOf(world, id), water.middle)
+  assert.deepEqual(world.rules.teamPoints, [0, 1])
+  assert.deepEqual(ramPump(world, 0, 0).heard, ['valve.0.ember'])
+})
+
+test('the first side with enough floods wins the match', () => {
+  for (const floods of [1, 2, 3]) {
+    const world = begin({ floods, minutes: 20 })
+    // The other side takes one less.
+    for (let i = 0; i < 2 * floods - 1; i++) {
+      assert.equal(world.outcome, null)
+      flood(world, i % 2)
+      if (i < 2 * floods - 2) run(world, pause + 1)
+    }
+    assert.deepEqual(world.outcome, { winner: 0 })
+    assert.deepEqual(world.rules.teamPoints, [floods, floods - 1])
+  }
+})
+
+test('the pumps speed up for both sides at the same moments of every flood', () => {
+  const world = begin({ minutes: 20 }), { state } = world.rules
+  for (const round of [0, 1]) {
+    const from = state.begun, heard: [number, number][] = [], moved: number[] = []
+    while (world.tick < from + 250 * 120) {
+      // Equal again every second, with one pump open for one side and then the other.
+      if ((world.tick - from) % 120 === 0) { state.balance = 0; state.since = world.tick; state.pump0 = state.pump0 === 0 ? 1 : 0 }
+      world.step([])
+      if ((world.tick - from) % 120 === 119) moved.push(Math.abs(waterOf(world, 'ember/chamber') - water.middle))
+      for (const e of world.events) if (e.type === 'map' && e.name === 'surge') heard.push([e.value, (world.tick - from) / 120])
+    }
+    assert.deepEqual(heard, gears.slice(1).map((g, i) => [i + 1, g.from]))
+    for (const { from: at, speed } of gears) for (const second of [at + 5, at + 6]) assert.ok(Math.abs(moved[second] / moved[5] - speed / gears[0].speed) < 1e-6, `${second} s in flood ${round}`)
+    state.balance = 0; state.since = world.tick
+    flood(world, 0); world.rules.teamPoints[0] = 0
+    run(world, pause + 1)
+  }
+})
+
+test('the water stands equally high whether it is counted in one go or in many parts', () => {
+  const random = createRandom(17), names = ['pump0', 'pump1', 'pump2']
+  const machine = () => ({ poses: level.movers.map(() => ({ x: 0, y: 0, z: 0, yaw: 0 })), water: level.water.map(() => 0) })
+  for (let i = 0; i < 60; i++) {
+    const [whole, parts] = [0, 1].map(() => sim.rules({ settings: { flow: 'fast' }, slots: 2, level, random: () => 0 }))
+    whole.state.balance = Math.round((random() * 2 - 1) * full)
+    for (const pump of names) whole.state[pump] = Math.floor(random() * 3) - 1
+    Object.assign(parts.state, whole.state)
+    const pump = names.findIndex(name => whole.state[name] >= 0), owner = whole.state[names[pump]]
+    for (let tick = 0; tick < 24000; tick += 1 + Math.floor(random() * 900)) {
+      // Closed and opened again in the same step, which only writes the balance down.
+      for (const team of [1 - owner, owner]) if (pump >= 0) parts.rammed!(pump, { team, slot: team } as Runner, { tick, overAt: 0, announce() {} } as unknown as World)
+      const a = machine(), b = machine()
+      whole.machine(tick + 300, a); parts.machine(tick + 300, b)
+      assert.deepEqual(a.water, b.water)
+    }
+  }
+})
+
+test('the setting for the flow changes the speed', () => {
+  const [slow, normal, fast] = ['slow', 'normal', 'fast'].map(flow => flood(begin({ flow }), 1).seconds)
+  assert.ok(slow > normal * 1.2 && fast < normal * 0.8, `${slow}, ${normal} and ${fast}`)
+})
+
+test('at the time limit more floods win, then the drier side', () => {
+  const ahead = begin()
+  flood(ahead, 0)
+  // The limit passes while the water runs back. The result waits for it.
+  const limit = ahead.rules.state.ends = ahead.tick + 60
+  while (!ahead.overAt && ahead.tick < limit + 10 * 120) { ahead.step([]); if (ahead.overAt) assert.equal(ahead.rules.state.over, 0) }
+  assert.deepEqual(ahead.outcome, { winner: 0 })
+  assert.deepEqual(ahead.rules.teamPoints, [1, 0])
+  const drier = begin({ minutes: 1 })
+  ramPump(drier, 1, 0)
+  run(drier, 60 * 120 + 2)
+  assert.deepEqual(drier.outcome, { winner: 1 })
+  assert.deepEqual(drier.rules.teamPoints, [0, 0])
+})
+
+test('equal in everything at the time limit means overtime, which the next change decides', () => {
+  const world = begin({ minutes: 1 }), heard: string[] = []
+  for (let i = 0; i < 70 * 120; i++) { world.step([]); heard.push(...names(world)) }
+  assert.deepEqual(heard, ['surge', 'overtime'])
+  assert.equal(world.outcome, null)
+  ramPump(world, 0, 1)
+  while (!world.overAt && world.tick < 75 * 120) world.step([])
+  assert.deepEqual(world.outcome, { winner: 0 })
+})
+
+test('overtime in which nothing changes ends as a draw after 90 seconds', () => {
+  const world = begin({ minutes: 1 })
+  run(world, 149 * 120)
+  assert.equal(world.outcome, null)
+  run(world, 2 * 120)
+  assert.deepEqual(world.outcome, { winner: null })
+})
+
+test('a snapshot of the state is enough to predict the machine, also while the water runs back', () => {
+  const world = begin({ flow: 'fast', minutes: 20, floods: 3 }), random = createRandom(5), { rules } = world
+  let after = 0
+  for (let i = 0; i < 160; i++) {
+    if (world.live && !rules.state.over) ramPump(world, random() < 0.8 ? 0 : 1, Math.floor(random() * 3))
+    run(world, Math.floor(random() * 500))
+    rules.teamPoints.fill(0)
+    const copy = sim.rules({ settings: { flow: 'fast' }, slots: 2, level, random: () => 0 })
+    for (const [name, step] of Object.entries(rules.fields)) copy.state[name] = Math.round(rules.state[name] / step) * step
+    assert.deepEqual(copy.state, rules.state)
+    const machine = { poses: level.movers.map(() => ({ x: 0, y: 0, z: 0, yaw: 0 })), water: level.water.map(() => 0) }
+    // Out of order, as a correction does it.
+    for (const ahead of [90, 1, 40, 0]) copy.machine(world.tick + ahead, machine)
+    assert.deepEqual(machine, world.space.machine)
+    if (rules.state.over) after++
+    for (let n = 0; n < 90; n++) {
+      world.step([])
+      if (names(world).includes('horn')) break
+      copy.machine(world.tick, machine)
+      assert.deepEqual(machine, world.space.machine)
+    }
+  }
+  assert.ok(after > 3, 'looked at the way back ' + after + ' times')
+})
+
+test('every spawn looks at a way out, and holding forward leads somewhere', () => {
+  for (const part of [-0.8, 0, 0.8]) for (const spawn of level.spawns) {
+    const world = begin({}, [spawn.team])
+    world.rules.state.balance = Math.round(part * full)
+    const r = put(world, 0, spawn.at[0], spawn.at[1], spawn.at[2]), yaw = degrees(spawn.yaw)
+    const eye = r.y + eyeHeight(r), a = spawn.yaw / 180 * Math.PI, hit = createTrace()
+    world.space.ray(hit, r.x, eye, r.z, r.x - Math.sin(a) * 60, eye, r.z - Math.cos(a) * 60, 4)
+    assert.ok(hit.t * 60 > 12, `view of ${spawn.at}: ${(hit.t * 60).toFixed(1)} m`)
+    for (let i = 0; i < 240; i++) world.step([press({ yaw, forward: 1 })])
+    const far = Math.hypot(r.x - spawn.at[0], r.z - spawn.at[2])
+    assert.ok(far > 13, `two seconds from ${spawn.at}: ${far.toFixed(1)} m`)
+  }
+})
+
+test('the machine never crushes or traps anybody', () => {
+  // Eight runners stumble around while the water rises and runs back as fast as it can, flood after flood.
+  const world = begin({ flow: 'fast', minutes: 20 }, [0, 1, 0, 1, 0, 1, 0, 1]), random = createRandom(21)
+  const { state } = world.rules, stair = level.marks['ember/stair'].at
+  const commands = world.runners.map(() => press({ forward: 1 }))
+  let floods = 0
+  for (let i = 0; i < 50000 && floods < 6; i++) {
+    if (world.live && !state.over && state.pump0 === -1) { state.since = world.tick; state.pump0 = state.pump1 = state.pump2 = floods % 2 }
+    // Some of them start around the raft, where it is tight, and again when it begins to sink.
+    if ((world.live && i % 900 === 0) || (state.over && world.tick === state.over + 1)) for (const slot of [0, 2, 4, 6]) {
+      put(world, slot, stair[0] + (random() - 0.5) * 15, deep + 0.6, (random() < 0.5 ? -1 : 1) * (2.5 + random() * 0.9) + stair[2])
+    }
+    commands.forEach((c, slot) => {
+      if (random() < 0.02) Object.assign(c, { yaw: Math.floor(random() * ANGLE_STEPS), pitch: degrees(-40 + random() * 70), forward: random() < 0.9 ? 1 : 0, buttons: random() < 0.3 ? Button.jump : random() < 0.3 ? Button.slide : 0 })
+      if (slot === 0) c.forward = 0
+    })
+    world.step(commands)
+    for (const e of world.events) {
+      if (e.type === 'map' && e.name === 'horn') { floods++; world.rules.teamPoints.fill(0) }
+      if (e.type === 'death') assert.fail(`slot ${e.slot} died at ${[world.runners[e.slot].x, world.runners[e.slot].y, world.runners[e.slot].z]} by ${e.cause}, step ${i}`)
+    }
+  }
+  assert.equal(floods, 6)
+})
+
+const areas = [...Object.entries(level.marks).filter(([name]) => !name.startsWith('piston') && !name.endsWith('/stair')).map(([name, m]) => [name, m.at] as const), ...level.items.map(i => ['item ' + i.kind, i.at] as const)]
+// Each of these explores the whole map in its own threads.
+describe('routes', { concurrency: true }, () => {
+  for (const [name, part] of [['flooded', -0.8], ['equal', 0], ['drained', 0.8]] as const) {
+    test(`with the chamber of Ember ${name}, everything can be reached and left again`, async () => {
+      const state = { balance: Math.round(part * full) }
+      const graph = await walk(new URL('../../maps/sluice/sim.ts', import.meta.url).href, level, state)
+      const space = spaceOf(sim, state)
+      for (const [area, [x, y, z]] of areas) {
+        const swim = space.water(x, y, z) - y > 1
+        const near = graph.spots.some(p => (p[0] - x) ** 2 + (p[2] - z) ** 2 < 2.6 ** 2 && Math.abs(p[1] - y) < (swim ? 4.2 : 1.3))
+        assert.ok(near, area + ' cannot be reached')
+      }
+      assert.ok(graph.spots.some(p => p[1] > high - 0.1), 'gallery')
+      const back = home(graph, level.spawns.length)
+      const lost = graph.spots.filter((_, i) => !back[i]).map(p => p.map(v => v.toFixed(1)).join(' '))
+      assert.deepEqual(lost, [])
+    })
+  }
+})
