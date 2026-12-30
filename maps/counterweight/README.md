@@ -11,7 +11,7 @@ A hoist in a deep shaft. Two crews of up to four stand on two iron decks with a 
 - A deck starts 0.4 s after the loss and needs 1.9 s for one step and 2.9 s for two. It stays under 4 m/s.
 - Shields run on the height of the deck. They return half a second after the last hit at the top, 4 s when level and 9 s at the bottom. That wait goes with the deck while it moves, also for whoever was hit before. All the way up they charge to 150.
 - A Ram on the yellow wheel turns the winch. The own deck goes up one step, the other one down one step, on top of the weight. It stays that way until the others turn it back, 3 s later at the earliest. No deck goes past its ends.
-- The great wheel lets go 18, 22, 26 or 28 s after the start, with one to four a side. Every loss brings that 8 s closer, but never closer than the 8 s in which it creaks before. Both decks and both counterweights sink, and after 3 s the water rises. Whoever runs at the creak or even at the drop gets to the head dry.
+- The great wheel lets go 22 s after the start, in a duel after 18 s. Every loss brings that 8 s closer, but never closer than the 8 s in which it creaks before. Both decks and both counterweights sink, and after 3 s the water rises. Whoever runs at the creak or even at the drop gets to the head dry.
 - Deep water takes a whole runner in exactly 9 s, at every height of the deck, also one who hops at its surface. It takes first what a high deck charged on top of a full shield. Nobody gets a shield back while adrift, and whoever stands again waits 4 s for it.
 - 28 s after the wheel the water reaches the head and stays knee-deep over it. Only the bridge in the middle stays dry, a low hump 0.15 m above the last water, 9 m long and 3.4 m wide. The last stand begins: everybody loses life, 4 every half second and a little more each time, wherever they are and whatever they do. A whole runner has 11 s. Only a crew that has the dry part of the bridge for itself loses nothing. While both stand on it, both lose. The phase line and the sign say "Get on the bridge" from 5 s before.
 - A round needs somebody on both sides. If a crew has left, the next one waits up to 30 s for its return. Then the match belongs to those who stayed.
@@ -162,7 +162,7 @@ Seconds from the starts of a team, fastest and mean, by the height of its own de
 
 ## What the earlier flood costs
 
-The wheel once let go after 32 s in every match. Whoever fell first with four a side then watched for up to 59 s. Now it depends on the size of the crews, and every loss brings it 8 s closer. 100 matches between bots for each row, before and after:
+The wheel once let go after 32 s in every match. Whoever fell first with four a side then watched for up to 59 s. The first cure was 22, 26 or 28 s for two, three and four a side, and 8 s less for every loss. 100 matches between bots for each row, before and after:
 
 | | First to fall waits, median | Longest wait | Round, median | One down still wins | Winch turns in a round |
 |---|---|---|---|---|---|
@@ -174,6 +174,17 @@ The wheel once let go after 32 s in every match. Whoever fell first with four a 
 | 4 a side, hard | 36 to 27 s | 59 to 47 s | 41 to 33 s | 32 to 31% | |
 
 The waits include the 5.5 s between two rounds. The price is fewer comebacks with two a side and about 30% fewer turns of the winch in a round, because a round is shorter. In a duel the two still meet after about 8 to 10 s. Starts at the front edge of the deck would bring that forward by a second only.
+
+Since then the time is 22 s for three and four a side as well, one rule for everybody but a duel. Before and after, with 40 matches a cell for three a side and 140 for four:
+
+| | First to fall waits, median | Longest wait | Round, median | One down still wins | Winch turns in a round | Somebody new among bots watches, in 10 min |
+|---|---|---|---|---|---|---|
+| 3 a side, regular | 23 to 22 s | 44 to 44 s | 40 to 36 s | 20 to 24% | 2.2 to 1.9 | 110 to 98 s |
+| 3 a side, hard | 23 to 21 s | 46 to 41 s | 32 to 30 s | 25 to 24% | 2.1 to 1.9 | 186 to 151 s |
+| 4 a side, regular | 28 to 25 s | 50 to 44 s | 40 to 36 s | 25 to 25% | 2.4 to 2.0 | 133 to 118 s |
+| 4 a side, hard | 25 to 23 s | 45 to 42 s | 31 to 30 s | 29 to 29% | 2.3 to 1.8 | 191 to 168 s |
+
+The last column comes from 50 matches a cell, give or take 9 s. A warning of 5 s instead of 8 s won nothing clear. Water that rises 30% faster won no more than the 22 s do.
 
 ## Tried and dropped
 

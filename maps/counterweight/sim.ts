@@ -9,7 +9,7 @@ import { berth, bridge, crown, winch, deck, dry, head, shaft, sump, water, weigh
 // Two crews stand on two decks that hang from one wheel. Whoever loses somebody gets lighter and goes up, the
 // others go down by as much. One number holds both: the height of the deck of team 0. Nobody returns before
 // the next round. High up the shields of a crew return sooner, far down later. Whoever rams the winch in the middle of the
-// tower lifts the own deck one more step, until the others do the same. After 32 seconds the great wheel lets go. Everything that hangs sinks, and
+// tower lifts the own deck one more step, until the others do the same. After 22 seconds the great wheel lets go. Everything that hangs sinks, and
 // the water rises over the head of the tower. From then on everybody loses life, wherever they are, except a crew that holds the bridge alone.
 
 export const level = data as unknown as Level
@@ -26,8 +26,8 @@ export const clock = {
   lag: steps(0.4),
   /** The winch pulls this long after the hit. The others can turn it back after `rest`. */
   bite: steps(0.25), rest: steps(3),
-  /** The great wheel lets go after this much of a round with one, two, three or four a side, and says so before. */
-  drop: [18, 22, 26, 28].map(steps), notice: steps(8),
+  /** The great wheel lets go after this much of a round, earlier in a duel, and says so before. */
+  drop: steps(22), duel: steps(18), notice: steps(8),
   /** Every loss brings that closer by so much, but never closer than the notice. So whoever falls first does not watch for long. */
   loss: steps(8),
   flood: steps(flood),
@@ -41,7 +41,7 @@ export const clock = {
   look: steps(2.5), wait: steps(3),
 }
 /** Steps from the start of a round until the great wheel lets go, with `crew` in the larger team. */
-export const wheelTime = (crew: number) => clock.drop[Math.max(1, Math.min(clock.drop.length, crew)) - 1]!
+export const wheelTime = (crew: number) => crew > 1 ? clock.drop : clock.duel
 /** From the warning on everybody climbs. The winch still turns, but nobody is sent there any more, neither a player nor a bot. */
 export const climbing = (state: State, tick: number) => state.begun > 0 && !state.over && (state.fall > 0 || tick >= state.drop - clock.notice)
 /** Steps for a move of `d` metres: slow start, slow end, in time for the next fight. */
@@ -110,7 +110,7 @@ function rules({ settings, slots }: RulesOptions): Rules {
   // `ember` and `tide` count the living, `crew` is the larger team at the start of the round.
   // `last` is the step at which the last stand began. `hold` is 1 while Ember has the bridge alone and -1 while Tide has it.
   // `away` is the step at which a crew without anybody in the match has lost it, and `gone` is that team.
-  const state: State = { from: 0, to: 0, left: 0, lift: 0, rest: 0, drop: wheelTime(clock.drop.length), fall: 0, last: 0, hold: 0, over: 0, winner: -1, begun: 0, ends: 0, round: 0, crew: 0, ember: 0, tide: 0, away: 0, gone: -1 }
+  const state: State = { from: 0, to: 0, left: 0, lift: 0, rest: 0, drop: clock.drop, fall: 0, last: 0, hold: 0, over: 0, winner: -1, begun: 0, ends: 0, round: 0, crew: 0, ember: 0, tide: 0, away: 0, gone: -1 }
   let warned = false, met = false
   /** Who has the bridge, as everybody heard it last. */
   let told = 0
@@ -122,8 +122,8 @@ function rules({ settings, slots }: RulesOptions): Rules {
   const soaked = Array<number>(slots).fill(0)
   let left: Outcome | null = null
 
-  const reset = (from: number, crew = clock.drop.length) => {
-    Object.assign(state, { from: 0, to: 0, left: from, lift: 0, rest: 0, fall: 0, last: 0, hold: 0, over: 0, winner: -1, begun: 0, ends: 0, drop: from + wheelTime(crew), away: 0, gone: -1 })
+  const reset = (from: number, drop = clock.drop) => {
+    Object.assign(state, { from: 0, to: 0, left: from, lift: 0, rest: 0, fall: 0, last: 0, hold: 0, over: 0, winner: -1, begun: 0, ends: 0, drop: from + drop, away: 0, gone: -1 })
     warned = false
     told = 0
     adrift.fill(false)
@@ -197,7 +197,7 @@ function rules({ settings, slots }: RulesOptions): Rules {
       if (!state.fall) for (const e of world.events) if (e.type === 'hit') world.runners[e.slot].shieldWait = patience(heightOf(state, world.runners[e.slot].team, tick))
       if (!state.begun) {
         state.crew = Math.max(ember, tide)
-        reset(tick, state.crew)
+        reset(tick, wheelTime(state.crew))
         state.begun = tick
         met = ember > 0 && tide > 0
       } else {

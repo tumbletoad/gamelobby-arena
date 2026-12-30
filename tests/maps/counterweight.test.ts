@@ -682,12 +682,12 @@ test('the sign for the way up is there only for whoever stands a floor too low, 
   assert.equal(ways.length, 10)
 })
 
-test('a small round has less time, and every loss brings the wheel closer, never closer than its notice', () => {
+test('a duel has less time, and every loss brings the wheel closer, never closer than its notice', () => {
   for (const crew of [1, 2, 3, 4]) {
     const world = begin(four.slice(0, 2 * crew))
     assert.ok(Math.abs(until(world, 'drop') - wheelTime(crew) / TICK) < 0.05, `${crew} a side`)
   }
-  assert.ok([2, 3, 4].every(crew => wheelTime(crew) > wheelTime(crew - 1)))
+  assert.ok(wheelTime(1) < wheelTime(2) && wheelTime(2) === wheelTime(3) && wheelTime(3) === wheelTime(4))
   const world = begin(four.slice(0, 6)), { state } = world.rules, left = () => state.drop - world.tick, before = left()
   run(world, 2 * TICK); drop(world, 0); world.step([])
   assert.ok(Math.abs(left() - (before - 2 * TICK - clock.loss)) <= 1, 'one loss')
