@@ -105,8 +105,9 @@ export const style = `
 .hud .prompt { left: 50%; top: 59%; transform: translateX(-50%); display: flex; align-items: center; gap: .6em; padding: .3em .8em .35em .4em; background: var(--plate); text-shadow: none; white-space: nowrap; font-size: 1.15em; transition: opacity .12s }
 .hud .prompt.hidden { opacity: 0 }
 .hud .prompt kbd, .hud .count kbd { display: inline-block; font: inherit; font-weight: 600; min-width: 1.7em; padding: .12em .45em .06em; text-align: center; color: #15181a; background: #ffd02e }
-.hud .prompt kbd { opacity: .45; transition: opacity .12s }
-.hud .prompt.ready kbd { opacity: 1 }
+.hud .prompt kbd { position: relative; background: #6b5c24 }
+.hud .prompt i { position: absolute; inset: 0; background: #ffd02e; transform-origin: 0 }
+.hud .prompt b { position: relative; font-weight: 600 }
 .hud .grab { left: 50%; top: 63%; transform: translateX(-50%); padding: .7em 1.4em .75em; text-align: center; background: var(--plate); text-shadow: none }
 .hud .grab b { display: block; font-size: 1.25em; font-weight: 600 }
 .hud .grab span { display: block; margin-top: .25em }

@@ -68,6 +68,14 @@ export class Space {
     return hit.t === 1 && !hit.inside
   }
 
+  /** True when a shot from the first point comes within `short` metres of the second. */
+  open(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, short: number): boolean {
+    const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0, far = Math.sqrt(dx * dx + dy * dy + dz * dz)
+    if (far <= short) return true
+    const k = (far - short) / far
+    return this.ray(this.probe, x0, y0, z0, x0 + dx * k, y0 + dy * k, z0 + dz * k, Blocks.shots).t === 1
+  }
+
   /** True when somebody who stands at one place sees any part of a body that stands at the other. */
   shows(a: Place, b: Place): boolean {
     for (const [x, z] of outline) for (const up of [0.1, 0.9, body.eye, body.tall]) if (this.sees(a.x, a.y + body.eye, a.z, b.x + x, b.y + up, b.z + z)) return true

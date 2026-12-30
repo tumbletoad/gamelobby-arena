@@ -4,7 +4,7 @@ import { Space } from './space.ts'
 import { snap } from './math.ts'
 import { bounce, flight, fly } from './projectiles.ts'
 import { eyeHeight, free, moveRunner, settle } from './move.ts'
-import { take, useHands, type Outside } from './hands.ts'
+import { ramFaces, ramWorks, take, useHands, type Outside } from './hands.ts'
 import { createRunner, equip, idle } from './runner.ts'
 import { gap, meetRunner, type Meeting } from './shapes.ts'
 import { body, countdown, credit, items, outro, push, ram, returns, rewind, tools, vitals } from './tuning.ts'
@@ -347,27 +347,15 @@ export class World implements Outside {
 
   steers(r: Runner): boolean { return this.projectiles.some(p => p.kind === 'slug' && p.owner === r.slot) }
 
-  /** Nothing solid between two places, up to `short` metres before the second. */
-  private open(x: number, y: number, z: number, tx: number, ty: number, tz: number, short: number): boolean {
-    const dx = tx - x, dy = ty - y, dz = tz - z, far = Math.sqrt(dx * dx + dy * dy + dz * dz)
-    if (far <= short) return true
-    const k = (far - short) / far
-    return this.space.ray(this.wall, x, y, z, x + dx * k, y + dy * k, z + dz * k, Blocks.shots).t === 1
-  }
-
   shove(r: Runner, cmd: Command, x: number, y: number, z: number): 'runner' | 'projectile' | 'target' | null {
     const ex = r.x, ey = r.y + eyeHeight(r), ez = r.z
     let met: 'runner' | 'projectile' | 'target' | null = null
-    const facing = (px: number, py: number, pz: number, reach: number) => {
-      const dx = px - ex, dy = py - ey, dz = pz - ez
-      const far = Math.sqrt(dx * dx + dy * dy + dz * dz)
-      return far <= reach && (far < 0.5 || (dx * x + dy * y + dz * z) / far >= ram.cone)
-    }
+    const facing = (px: number, py: number, pz: number, reach: number) => ramFaces(px - ex, py - ey, pz - ez, x, y, z, reach)
     for (const target of this.rules.targets) {
-      if (facing(target.x, target.y, target.z, ram.grip + target.radius) && this.open(ex, ey, ez, target.x, target.y, target.z, target.radius)) { this.rules.rammed?.(target.id, r, this); met = 'target' }
+      if (ramWorks(this.space, target, ex, ey, ez, x, y, z)) { this.rules.rammed?.(target.id, r, this); met = 'target' }
     }
     for (const p of this.projectiles) {
-      if (p.kind === 'fragment' || !facing(p.x, p.y, p.z, ram.grip) || (p.owner === r.slot && p.age < 12) || !this.open(ex, ey, ez, p.x, p.y, p.z, 0.15)) continue
+      if (p.kind === 'fragment' || !facing(p.x, p.y, p.z, ram.grip) || (p.owner === r.slot && p.age < 12) || !this.space.open(ex, ey, ez, p.x, p.y, p.z, 0.15)) continue
       const speed = Math.max(18, Math.sqrt(p.vx * p.vx + p.vy * p.vy + p.vz * p.vz)) * ram.returnSpeed
       p.vx = x * speed; p.vy = y * speed; p.vz = z * speed
       p.owner = r.slot
@@ -381,7 +369,7 @@ export class World implements Outside {
       if (other === r || !this.contact(other)) continue
       const was = this.at(other.slot, cmd.view)
       if (!was.alive || !facing(was.x, was.y + (was.low ? 0.5 : 0.95), was.z, ram.reach + 0.35)) continue
-      if (!this.open(ex, ey, ez, other.x, other.y + 0.8, other.z, 0)) continue
+      if (!this.space.open(ex, ey, ez, other.x, other.y + 0.8, other.z, 0)) continue
       const lift = ram.lift + Math.max(0, y) * 5
       if (this.enemies(r, other)) this.hurt(other, ram.damage, r, 'ram', x * ram.shove, y * ram.shove * 0.6 + lift, z * ram.shove, 1, other.x, other.y + 1, other.z)
       else this.throwBack(other, x * ram.shove, y * ram.shove * 0.6 + lift, z * ram.shove)

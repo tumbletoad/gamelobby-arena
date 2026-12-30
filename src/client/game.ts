@@ -8,10 +8,10 @@ import { createClient, type Frame } from '../net/client.ts'
 import { teamIds } from '../net/slots.ts'
 import { createEngine } from '../render/engine.ts'
 import { clock, timed, times } from '../render/trace.ts'
-import { has } from '../sim/hands.ts'
+import { has, ramWorks } from '../sim/hands.ts'
 import { ramReady } from '../sim/runner.ts'
 import { Blocks, createTrace } from '../sim/solids.ts'
-import { TICK, ram } from '../sim/tuning.ts'
+import { TICK } from '../sim/tuning.ts'
 import { Button, Tool, toolNames } from '../sim/types.ts'
 import { createCamera } from './camera.ts'
 import { createCast } from './cast.ts'
@@ -126,20 +126,17 @@ export async function play(session: GameSession, map: MapPackage): Promise<void>
     engine.render(view, dt)
   }
 
-  /** Names what the Ram would do to the machine part in front. */
+  /** Names what the Ram does to the machine part in front, only where a press now or a moment later really works it. */
   function offer(frame: Frame) {
-    const { self, targets } = frame, { yaw, pitch } = camera.view
-    let message: string | null = null, near = false
+    const { self, targets, space } = frame, { yaw, pitch } = camera.view
+    let message: string | null = null
     if (self.alive && frame.phase === 'live' && place.prompt) {
       const flat = Math.cos(pitch), x = -Math.sin(yaw) * flat, y = Math.sin(pitch), z = -Math.cos(yaw) * flat
       for (const t of targets) {
-        const dx = t.x - self.x, dy = t.y - self.y - self.eye, dz = t.z - self.z, far = Math.hypot(dx, dy, dz), reach = ram.grip + t.radius
-        if (far > reach + 3 || (dx * x + dy * y + dz * z) / far < ram.cone) continue
-        message = place.prompt(t.id, frame); near = far <= reach && ramReady(self) === 1
-        if (message) break
+        if (ramWorks(space, t, self.x, self.y + self.eye, self.z, x, y, z) && (message = place.prompt(t.id, frame))) break
       }
     }
-    hud.prompt(input.scores ? null : message, near)
+    hud.prompt(input.scores ? null : message, ramReady(self))
   }
 
   function announce(frame: Frame) {

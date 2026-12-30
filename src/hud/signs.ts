@@ -3,7 +3,7 @@ import type { View } from '../render/engine.ts'
 import { element, text, toggle } from './index.ts'
 
 /** Part of half the screen that signs stay within. The corners and the score stay free. */
-const room = { x: 0.92, y: 0.64, gap: 0.062 }
+const room = { x: 0.92, y: 0.64, gap: 0.062, apart: 0.085 }
 
 /** `side` is where the arrow of a place out of view points: -1 left, 1 right, 0 up or down. */
 export interface Spot { x: number; y: number; far: number; out: boolean; side: number }
@@ -43,13 +43,28 @@ function place(taken: number[], y: number): number {
   return y
 }
 
+/** Two places in one direction stand beside each other. The later one gives way. Returns whether there is room for its name. */
+export function part(taken: { x: number; y: number }[], at: { x: number; y: number }): boolean {
+  let free = true
+  for (const other of taken) {
+    const dx = at.x - other.x, dy = at.y - other.y, far = Math.hypot(dx, dy)
+    if (far < room.apart) {
+      const side = dx < 0 ? -1 : 1, more = Math.sqrt(room.apart * room.apart - dy * dy) - Math.abs(dx)
+      at.x += side * more
+    }
+    if (Math.abs(at.x - other.x) < 0.2 && Math.abs(dy) < 0.12) free = false
+  }
+  taken.push({ x: at.x, y: at.y })
+  return free
+}
+
 type Way = '' | 'left' | 'right' | 'up' | 'down'
 
 /** The places of a map that matter, drawn over the picture. What is out of view is a tag at the edge with an arrow, so that nobody takes it for something in front. */
 export function createSigns(parent: HTMLElement) {
   const box = element(parent, 'signs')
   const shown: { node: HTMLElement; color: string; x: number; y: number; light: number; spot: Spot; way: (v: Way) => void; word: (v: string, icon?: string) => void; full: (v: boolean) => void; named: (v: boolean) => void }[] = []
-  const left: number[] = [], right: number[] = []
+  const left: number[] = [], right: number[] = [], inside: { x: number; y: number }[] = []
   let half = innerHeight / 2, wide = innerWidth / 2
   addEventListener('resize', () => { half = innerHeight / 2; wide = innerWidth / 2 })
 
@@ -79,12 +94,12 @@ export function createSigns(parent: HTMLElement) {
     if (trial) rehearse(trial)
     // Very wide screens keep the signs where the eye can reach them.
     const edgeX = Math.min(wide / half, 1.9) * room.x
-    left.length = right.length = 0
+    left.length = right.length = inside.length = 0
     shown.forEach((mark, i) => {
       const sign = signs[i]
       let light = 0
       if (sign && on && !sign.hidden) {
-        const { x, y: height, far, out, side } = project(sign, view, edgeX, room.y, mark.spot)
+        const spot = project(sign, view, edgeX, room.y, mark.spot), clear = spot.out || part(inside, spot), { x, y: height, far, out, side } = spot
         const y = out && side ? place(side < 0 ? left : right, height) : height
         mark.way(!out ? '' : side < 0 ? 'left' : side ? 'right' : y < 0 ? 'down' : 'up')
         const middle = Math.hypot(x, y)
@@ -94,7 +109,7 @@ export function createSigns(parent: HTMLElement) {
         const grid = devicePixelRatio, px = Math.round((wide + x * half) * grid) / grid - wide, py = Math.round((half - y * half) * grid) / grid - half
         if (px !== mark.x || py !== mark.y) mark.node.style.transform = `translate(${mark.x = px}px,${mark.y = py}px)`
         if (sign.color !== mark.color) mark.node.style.color = mark.color = sign.color
-        mark.word(sign.text, sign.icon); mark.full(sign.full); mark.named(!out && middle < 0.55)
+        mark.word(sign.text, sign.icon); mark.full(sign.full); mark.named(!out && clear && middle < 0.55)
       }
       if (Math.abs(light - mark.light) > 0.015 || (light === 0) !== (mark.light === 0)) mark.node.style.opacity = String(mark.light = light)
     })

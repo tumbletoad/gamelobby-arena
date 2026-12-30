@@ -1,3 +1,4 @@
+import type { Target } from '../map/contract.ts'
 import type { Space } from './space.ts'
 import { Blocks, createTrace } from './solids.ts'
 import { aim, snap } from './math.ts'
@@ -148,6 +149,16 @@ function second(r: Runner, cmd: Command, press: boolean, ex: number, ey: number,
       out.emit(r, { type: 'tether', on: true, x: r.tetherX, y: r.tetherY, z: r.tetherZ })
     }
   }
+}
+
+/** Whether something at an offset from the eye is in front of a Ram that looks along x, y, z. */
+export function ramFaces(dx: number, dy: number, dz: number, x: number, y: number, z: number, reach: number): boolean {
+  const far = Math.sqrt(dx * dx + dy * dy + dz * dz)
+  return far <= reach && (far < 0.5 || (dx * x + dy * y + dz * z) / far >= ram.cone)
+}
+/** Whether a Ram from this eye works a part of the machine. The screen offers exactly that. */
+export function ramWorks(space: Space, target: Target, ex: number, ey: number, ez: number, x: number, y: number, z: number): boolean {
+  return ramFaces(target.x - ex, target.y - ey, target.z - ez, x, y, z, ram.grip + target.radius) && space.open(ex, ey, ez, target.x, target.y, target.z, target.radius)
 }
 
 function useRam(r: Runner, cmd: Command, ex: number, ey: number, ez: number, out: Outside) {

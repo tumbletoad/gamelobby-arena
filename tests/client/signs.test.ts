@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { PerspectiveCamera, Vector3 } from 'three'
-import { project } from '../../src/hud/signs.ts'
+import { part, project } from '../../src/hud/signs.ts'
 
 const spot = () => ({ x: 0, y: 0, far: 0, out: false, side: 0 })
 const view = (more = {}) => ({ x: 3, y: 1.6, z: -4, yaw: 0, pitch: 0, fov: 1.75, zoom: 1, ...more })
@@ -42,4 +42,15 @@ test('a place straight behind does not jump from one edge to the other while one
   for (let i = 0; i < 300; i++) assert.equal(project({ x: 3 + Math.sin(i) * 1.5, y: 1, z: 6 }, view({ yaw: 0.05 * Math.sin(i * 0.3) }), 1.5, 0.64, to).side, project({ x: 3, y: 1, z: 6 }, view(), 1.5, 0.64, { ...to }).side)
   assert.equal(project({ x: -20, y: 1, z: 6 }, view(), 1.5, 0.64, to).side, -1)
   assert.equal(project({ x: 3.4, y: 1, z: 6 }, view(), 1.5, 0.64, to).side, -1)
+})
+
+test('signs in one direction stand beside each other, and only the first keeps its name', () => {
+  for (const [dx, dy] of [[0, 0], [0.03, 0.02], [-0.04, 0.05], [0.01, -0.08]]) {
+    const taken: { x: number; y: number }[] = [], first = { x: 0.3, y: 0.1 }, second = { x: 0.3 + dx, y: 0.1 + dy }
+    assert.ok(part(taken, first))
+    assert.ok(!part(taken, second))
+    assert.deepEqual(first, { x: 0.3, y: 0.1 })
+    assert.ok(Math.hypot(second.x - first.x, second.y - first.y) > 0.0849 && second.y === 0.1 + dy)
+  }
+  assert.ok(part([{ x: 0, y: 0 }], { x: 0.4, y: 0 }))
 })

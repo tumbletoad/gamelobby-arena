@@ -116,8 +116,8 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   const countBox = element(hud, 'count hidden')
   const count = text(element(countBox, '', 'span')), countNote = element(countBox, '', 'small')
   const showCount = toggle(countBox, 'hidden'), started = toggle(countNote, 'gone')
-  const promptBox = element(hud, 'prompt hidden'), promptKey = text(element(promptBox, '', 'kbd')), promptText = text(element(promptBox, '', 'span'))
-  const showPrompt = toggle(promptBox, 'hidden'), promptReady = toggle(promptBox, 'ready')
+  const promptBox = element(hud, 'prompt hidden'), promptCap = element(promptBox, '', 'kbd'), promptWait = element(promptCap, '', 'i'), promptKey = text(element(promptCap, '', 'b')), promptText = text(element(promptBox, '', 'span'))
+  const showPrompt = toggle(promptBox, 'hidden')
   const grab = element(hud, 'grab'), grabText = text(element(grab, '', 'b')), grabMore = text(element(grab, '', 'span'))
   if (!options.sound) element(grab, '', 'small').textContent = 'This browser plays no sound'
   const showGrab = toggle(grab, 'hidden')
@@ -235,12 +235,13 @@ export function createHud(root: HTMLElement, options: HudOptions) {
     wound.node.animate([{ opacity: Math.min(1, 0.55 + e.amount / 100) }, { opacity: 0 }], { duration: 900, easing: 'cubic-bezier(.5,0,.9,.6)', fill: 'forwards' })
   }
 
-  /** What the Ram does to the thing in front. `ready` says that it would reach. */
-  function prompt(message: string | null, ready: boolean) {
+  /** What the Ram does to the thing in front. The key fills while the Ram returns, and is bright when a press works. */
+  let filled = -1
+  function prompt(message: string | null, ready: number) {
     const off = message === null || hands === 'free' || hands === 'refused'
     showPrompt(off)
     if (off) return
-    promptReady(ready)
+    if (ready !== filled) promptWait.style.transform = `scaleX(${(filled = ready).toFixed(3)})`
     promptText(message)
     promptKey(keyName(preferences, 'ram'))
   }
