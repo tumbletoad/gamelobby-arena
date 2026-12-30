@@ -35,7 +35,7 @@
     {
       "id": "bots",
       "label": "Fill with bots up to",
-      "description": "Bots also even out the teams, which can go above this number. At 0 there are no bots.",
+      "description": "In team games bots also even out the teams, which can go above this number. At 0 there are no bots.",
       "kind": "number",
       "default": 6,
       "min": 0,
