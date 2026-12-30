@@ -65,6 +65,8 @@ export interface Frame {
   /** Initial authority facing, once per local life. */
   spawn: { yaw: number; pitch: number } | null
   self: Runner
+  /** What the host last said, while `self.alive` may be a guess. */
+  authorityAlive: boolean
   runners: VisibleRunner[]
   projectiles: Projectile[]
   items: Item[]
@@ -269,7 +271,7 @@ export function createClient(options: ClientOptions): Client {
       if (target) { p.x = target.x + p.ox; p.y = target.y + p.oy; p.z = target.z + p.oz }
     }
     const result: Frame = {
-      ...picture, practice, runners, view, time: (now - start!) / 1000, dt: elapsed / 1000,
+      ...picture, authorityAlive: s.runners[slot].alive, practice, runners, view, time: (now - start!) / 1000, dt: elapsed / 1000,
       phase: s.overAt ? 'over' : tick > s.liveFrom ? 'live' : 'countdown',
       spawn, liveFrom: s.liveFrom, overAt: s.overAt, outcome: s.outcome, state: s.state, targets: world.rules.targets, score: world.rules.score,
       points: s.points, teamPoints: s.teamPoints, tally: s.tally, events, cues, net,

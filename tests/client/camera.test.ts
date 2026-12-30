@@ -3,9 +3,12 @@ import { test } from 'node:test'
 import { createCamera } from '../../src/client/camera.ts'
 import { readPreferences } from '../../src/client/preferences.ts'
 import type { Frame } from '../../src/net/client.ts'
+import type { View } from '../../src/render/engine.ts'
 import { Space } from '../../src/sim/space.ts'
 import { createRunner, equip } from '../../src/sim/runner.ts'
-import { ANGLE_STEPS } from '../../src/sim/math.ts'
+import { Blocks, createTrace } from '../../src/sim/solids.ts'
+import { ANGLE, ANGLE_STEPS } from '../../src/sim/math.ts'
+import type { Cause } from '../../src/sim/types.ts'
 import { yard } from '../sim/yard.ts'
 
 const preferences = (motion = true) => readPreferences({ sensitivity: 1, zoomSensitivity: 100, fov: 100, volume: 50, motion })
@@ -97,6 +100,206 @@ test('A fall off the map is watched from the edge', () => {
   assert.ok(view.pitch < -0.4 && Math.cos(view.yaw + Math.PI / 2) > 0.8, 'towards the fall')
 })
 
+/** Lets somebody die, and calls `each` after every picture. */
+function die({ self, frame, camera }: ReturnType<typeof setup>, cause: Cause, attacker: number, each: (view: View, i: number) => void, pictures = 240) {
+  self.alive = false; self.respawnLeft = 200
+  camera.event({ tick: 1, slot: 0, type: 'death', attacker, cause, vx: 0, vy: 0, vz: 0, feat: null, run: 0 }, true)
+  for (let i = 0; i < pictures; i++) each(camera.update(frame, ahead, preferences()), i)
+}
+
+test('Whoever is shot on the way down sees it from the edge too, and not out of the rock below', () => {
+  const all = setup(), { self, frame, camera } = all, other = Object.assign(createRunner(1, -1), { alive: true, x: 40, y: 0, z: 0 })
+  frame.runners.push(other)
+  Object.assign(self, { x: 59, grounded: true })
+  camera.update(frame, ahead, preferences())
+  Object.assign(self, { x: 62, y: -9, grounded: false })
+  camera.update(frame, ahead, preferences())
+  die(all, 'piledriver', 1, view => assert.ok(view.x < 59.5 && view.y > 1, `${view.x} ${view.y}`))
+  assert.ok(camera.view.pitch < -0.4 && Math.cos(camera.view.yaw + Math.PI / 2) > 0.8, 'towards the fall')
+  // One who jumps over the edge and is hit up there did not fall yet.
+  const jump = setup()
+  Object.assign(jump.self, { x: 59, grounded: true })
+  jump.camera.update(jump.frame, ahead, preferences())
+  Object.assign(jump.self, { x: 61, y: 0.8, grounded: false })
+  jump.camera.update(jump.frame, ahead, preferences())
+  die(jump, 'piledriver', -1, (view, i) => { if (!i) assert.ok(Math.abs(view.x - 61) < 0.1) })
+})
+
+test('After a death the picture goes softly along a straight line to a place with room around it', () => {
+  const hit = createTrace()
+  for (const [x, z] of [[0, -8], [19.5, 0], [-35, 5], [-59, -59], [0, 32]]) for (let turn = 0; turn < 12; turn++) {
+    const all = setup(), { self, frame, camera } = all, { space } = frame
+    Object.assign(self, { x, z, eye: x === -35 ? 1.1 : self.eye })
+    frame.runners.push(Object.assign(createRunner(1, -1), { alive: true, x: x + Math.sin(turn / 1.9) * 6, y: 0, z: z + Math.cos(turn / 1.9) * 6 }))
+    const last = { ...camera.update(frame, ahead, preferences()) }, first = { ...last }
+    let fast = 0
+    die(all, 'riveter', 1, view => {
+      fast = Math.max(fast, Math.hypot(view.x - last.x, view.y - last.y, view.z - last.z) * 120)
+      Object.assign(last, view)
+      assert.ok(!space.sweep(hit, view.x, view.y, view.z, view.x, view.y + 0.001, view.z, 0.15, 0.15, 0.15, Blocks.shots).inside, `${x} ${z} ${turn}: in a wall`)
+    })
+    assert.ok(fast < 8, `${x} ${z} ${turn}: ${fast} metres a second`)
+    assert.equal(space.sweep(hit, first.x, first.y, first.z, last.x, last.y, last.z, 0.15, 0.15, 0.15, Blocks.shots).t, 1, 'nothing in between')
+    if (x === 0 && z === -8) assert.ok(!space.sweep(hit, last.x, last.y, last.z, last.x, last.y + 0.001, last.z, 0.5, 0.5, 0.5, Blocks.shots).inside, 'room for what hangs on walls')
+  }
+})
+
+test('A part of the machine takes the picture along, and never takes it in', () => {
+  const hit = createTrace(), inside = (space: Space, view: View) => space.sweep(hit, view.x, view.y, view.z, view.x, view.y + 0.001, view.z, 0.05, 0.05, 0.05, Blocks.shots).inside
+  // Dead on a lift that goes up.
+  const up = setup(), [lift] = up.frame.space.machine.poses
+  Object.assign(lift, { x: 0, y: 3, z: -40 }); Object.assign(up.self, { x: 0, y: 3, z: -40, grounded: true })
+  up.camera.update(up.frame, ahead, preferences())
+  die(up, 'riveter', -1, () => { lift.y += 2 / 120 })
+  assert.ok(up.camera.view.y > lift.y + 0.5, 'above the floor that came along')
+  // Dead under one that comes down, and beside one that comes through.
+  for (const [dx, dy, x, y] of [[0, -3, 0, 6], [4, 0, -8, 1.2], [-4, 0, 8, 1.6]]) {
+    const all = setup(), [part] = all.frame.space.machine.poses
+    Object.assign(part, { x, y, z: -40 }); Object.assign(all.self, { x: 0, y: 0, z: -40, grounded: true })
+    all.camera.update(all.frame, ahead, preferences())
+    die(all, 'riveter', -1, (view, i) => { assert.ok(!inside(all.frame.space, view), `${dx} ${dy}: picture ${i}`); part.x += dx / 120; part.y = Math.max(0.1, part.y + dy / 120) })
+  }
+})
+
+/** The own computer guesses the death of somebody who runs at 8 m/s and turns, for so many pictures. Then the host says what is true. */
+function guess(all: ReturnType<typeof setup>, pictures: number, each: (view: View, eye: { x: number; y: number; z: number }, aim: typeof ahead) => void) {
+  const { self, frame, camera } = all, place = { x: 0, y: 0, z: 26 }, aim = { yaw: ahead.yaw, pitch: 0 }, eye = { x: 0, y: 0, z: 0 }
+  let run = 0
+  const step = (alive: boolean, authorityAlive: boolean) => {
+    run += 8 / 120; aim.yaw += ANGLE_STEPS / 360 * 150 / 120
+    // A dead runner stays where the guess took them. A living one ran on.
+    if (alive || !authorityAlive) place.x = run
+    Object.assign(self, { alive, grounded: true, vx: 8, ...place }); Object.assign(frame, { authorityAlive })
+    Object.assign(eye, { x: self.x, y: self.y + self.eye, z: self.z })
+    each(camera.update(frame, aim, preferences()), eye, aim)
+  }
+  for (let i = 0; i < 20; i++) step(true, true)
+  for (let i = 0; i < pictures; i++) step(false, true)
+  return step
+}
+const far = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
+
+test('Until the host confirms a death the picture waits in the eye, sinks a little and turns with the hand alone', () => {
+  for (const ms of [30, 60, 90]) for (const word of [true, false]) {
+    const all = setup(), { self, frame, camera } = all, friend = Object.assign(createRunner(2, 0), { alive: true, x: -20, y: 0, z: 26 }), n = Math.round(ms * 0.12)
+    self.team = 0; self.respawnLeft = 1200; frame.runners.push(friend)
+    let i = 0, last = { ...camera.view }
+    guess(all, n, (view, eye, aim) => {
+      if (i >= 20) {
+        assert.ok(far(view, eye) < 0.2 && view.y <= eye.y + 1e-9 && view.y > eye.y - 0.13, `${ms} ms: ${far(view, eye)} m from the eye`)
+        assert.ok(far(view, last) < 0.07, 'no jump')
+      }
+      assert.ok(Math.abs(view.yaw - aim.yaw * ANGLE) < 1e-9 && view.pitch === 0, 'only the hand turns it')
+      last = { ...view }; i++
+    })
+    assert.ok(camera.view.y < self.y + self.eye - (ms > 50 ? 0.04 : 0.02), 'sinks')
+    // Confirmed, with the word of it or without.
+    Object.assign(frame, { authorityAlive: false })
+    if (word) camera.event({ tick: 1, slot: 0, type: 'death', attacker: -1, cause: 'machine', vx: 0, vy: 0, vz: 0, feat: null, run: 0 }, true)
+    let fast = 0, away = 0, watching = 0
+    for (let k = 0; k < 400; k++) {
+      const view = camera.update(frame, ahead, preferences())
+      if (camera.watching >= 0) { watching = k / 120; break }
+      if (!k) assert.ok(far(view, last) < 0.05, `${ms} ms: starts with a jump of ${far(view, last)}`)
+      fast = Math.max(fast, far(view, last) * 120); last = { ...view }; away = far(view, { x: self.x, y: self.eye, z: self.z })
+    }
+    assert.ok(fast < 8.5, `${ms} ms: ${fast} metres a second`)
+    assert.ok(away > 2, 'steps back')
+    assert.ok(Math.abs(watching - 2.4) < 0.03, `${ms} ms: a friend after ${watching} s, counted from the confirmation`)
+  }
+})
+
+test('A death taken back leads to the living eye without a jump', () => {
+  for (const pictures of [2, 6, 10, 12, 14, 20]) {
+    const all = setup()
+    let i = 0, last = { ...all.camera.view }, off = 0
+    const step = guess(all, pictures, view => { last = { ...view }; i++ })
+    const see = all.camera.view
+    let jump = -1, most = 0, before = { ...last }
+    for (let k = 0; k < 30; k++) {
+      before = { ...see }
+      step(true, true)
+      if (!k) jump = far(see, before)
+      most = Math.max(most, far(see, before)); off = far(see, { x: all.self.x, y: all.self.eye, z: all.self.z })
+    }
+    assert.ok(jump < 0.05, `${pictures} pictures: a jump of ${jump} m`)
+    assert.ok(most < 0.2, `${pictures} pictures: ${most} m in one picture`)
+    assert.equal(off, 0, 'back in the eye')
+  }
+})
+
+test('A death without any word of it is not told as the one before', () => {
+  const all = setup(), { self, frame, camera } = all, other = Object.assign(createRunner(1, -1), { alive: true, x: 12, y: 0, z: 26 })
+  frame.runners.push(other)
+  Object.assign(self, { x: 0, z: 26, grounded: true }); Object.assign(frame, { authorityAlive: true })
+  camera.update(frame, ahead, preferences())
+  Object.assign(frame, { authorityAlive: false })
+  die(all, 'fall', 1, () => {})
+  Object.assign(self, { alive: true }); Object.assign(frame, { authorityAlive: true })
+  for (let i = 0; i < 30; i++) camera.update(frame, { yaw: 0, pitch: 0 }, preferences())
+  Object.assign(self, { alive: false }); Object.assign(frame, { authorityAlive: false })
+  for (let i = 0; i < 240; i++) camera.update(frame, { yaw: 0, pitch: 0 }, preferences())
+  assert.equal(camera.view.yaw, 0, 'does not turn to the killer of an earlier life')
+  assert.ok(Math.hypot(camera.view.x, camera.view.z - 26) > 2, 'and steps back as from any other death')
+})
+
+test('A new life knows nothing of the death before it, also when its spawn event is lost or the connection starts again', () => {
+  const all = setup(), { self, frame, camera } = all, tell = (alive: boolean, authorityAlive: boolean) => { self.alive = alive; Object.assign(frame, { authorityAlive }); return camera.update(frame, ahead, preferences()) }
+  /** Falls off the edge in the east, which the picture then looks at. */
+  const fall = () => {
+    Object.assign(self, { x: 59, y: 0, z: 0, grounded: true }); tell(true, true)
+    Object.assign(self, { x: 62, y: -30, grounded: false }); tell(true, true); tell(false, true)
+    camera.event({ tick: 1, slot: 0, type: 'death', attacker: 1, cause: 'fall', vx: 0, vy: 0, vz: 0, feat: null, run: 0 }, true)
+    for (let i = 0; i < 300; i++) tell(false, false)
+    assert.ok(camera.view.x < 59.5 && camera.view.y > 1)
+  }
+  const stays = (what: string) => {
+    for (let i = 0; i < 12; i++) {
+      const view = tell(false, true)
+      assert.ok(Math.hypot(view.x - self.x, view.y - self.y - self.eye, view.z - self.z) < 0.15, `${what}: ${view.x} ${view.y} ${view.z}`)
+      assert.ok(Math.abs(view.yaw - ahead.yaw * ANGLE) < 1e-9, what)
+    }
+  }
+  fall()
+  Object.assign(self, { x: -20, y: 0, z: 20, grounded: true })
+  const first = { ...tell(true, true) }
+  assert.deepEqual([first.x, first.y, first.z], [-20, self.eye, 20], 'the new life starts in its own eye')
+  stays('the own blast')
+  // Confirmed. The picture steps back from here, and not from the edge of the life before.
+  for (let i = 0; i < 200; i++) tell(false, false)
+  assert.ok(Math.hypot(camera.view.x + 20, camera.view.z - 20) < 4)
+  // The host starts again in the middle of a guess, with everybody somewhere else.
+  tell(true, true); fall(); Object.assign(self, { x: 0, y: 0, z: 26, grounded: true }); tell(true, true); stays('before a new start')
+  Object.assign(self, { x: -40, z: -20 }); Object.assign(frame, { tick: 1 })
+  const again = tell(true, true)
+  assert.deepEqual([again.x, again.y, again.z], [-40, self.eye, -20])
+  stays('after a new start')
+})
+
+test('A fall waits for the host too, then the picture cuts to the edge', () => {
+  const all = setup(), { self, frame, camera } = all
+  Object.assign(self, { x: 59, grounded: true }); Object.assign(frame, { authorityAlive: true })
+  camera.update(frame, ahead, preferences())
+  Object.assign(self, { x: 62, y: -30, grounded: false })
+  camera.update(frame, ahead, preferences())
+  self.alive = false
+  for (let i = 0; i < 8; i++) assert.ok(camera.update(frame, ahead, preferences()).y < -28)
+  Object.assign(frame, { authorityAlive: false })
+  // Not even without the word of it.
+  const view = camera.update(frame, ahead, preferences())
+  assert.ok(view.x < 59.5 && view.y > 1, `${view.x} ${view.y}`)
+})
+
+test('The look back does not follow an opponent whom the fallen one no longer sees', () => {
+  const all = setup(), { self, frame, camera } = all, other = Object.assign(createRunner(1, -1), { alive: true, x: 12, y: 0, z: 0 })
+  frame.runners.push(other)
+  Object.assign(self, { x: 5, z: 0 })
+  camera.update(frame, ahead, preferences())
+  // Over the wall in the east, and then along it.
+  die(all, 'riveter', 1, (_, i) => { if (i === 60) Object.assign(other, { x: 26, z: 0 }); if (i > 60) other.z -= 0.2 })
+  assert.ok(Math.abs(Math.atan2(-7, 0) - camera.view.yaw) % (Math.PI * 2) < 0.7, String(camera.view.yaw))
+})
+
 test('The picture through the eyes of a friend is calm on stairs and in fast turns', () => {
   const { self, frame, camera } = setup(), friend = Object.assign(createRunner(1, -1), { alive: true, x: 0, y: 0, z: -8 })
   frame.runners.push(friend)
@@ -156,4 +359,52 @@ test('Whoever waits for the next round watches friends, and can change to anothe
   camera.update(frame, ahead, preferences())
   assert.equal(camera.watching, -1)
   assert.deepEqual([view.x, view.z, view.yaw], [self.x, self.z, Math.PI / 2], 'the own eyes in the very first picture')
+})
+
+test('The look back leaves out whom the fallen one does not see, with everything on them', () => {
+  const all = setup(), { self, frame, camera } = all, [seen, unseen, friend] = [1, 2, 3].map(slot => Object.assign(createRunner(slot, 0), { alive: true, y: 0 }))
+  const slots = () => camera.seen(frame).runners.map(r => r.slot), picture = () => { camera.update(frame, ahead, preferences()); return slots() }
+  self.team = friend.team = 1
+  // Close to the south end of the wall in the east, which hides what stands behind it.
+  Object.assign(self, { x: 19.4, z: 26 })
+  Object.assign(seen, { x: 10, z: 26 }); Object.assign(unseen, { x: 24, z: 25 }); Object.assign(friend, { x: 25, z: 24 })
+  frame.runners.push(seen, unseen, friend)
+  Object.assign(frame, { authorityAlive: true, projectiles: [{ stuck: -1 }, { stuck: 1 }, { stuck: 2 }] })
+  camera.update(frame, ahead, preferences())
+  assert.equal(camera.seen(frame), frame, 'a living one gets the frame itself')
+  self.alive = false
+  camera.update(frame, ahead, preferences())
+  assert.equal(camera.seen(frame), frame, 'and so does a guess')
+  Object.assign(frame, { authorityAlive: false })
+  die(all, 'riveter', 1, () => assert.deepEqual(slots(), [0, 1, 3], 'neither the killer in the open nor a friend goes'), 200)
+  assert.deepEqual(camera.seen(frame).projectiles.map(p => p.stuck), [-1, 1], 'a rivet goes with its runner')
+  assert.deepEqual([frame.runners.length, frame.projectiles.length], [4, 3], 'the frame of the game stays whole')
+  // The one who did it walks behind the wall and is gone with the first picture.
+  Object.assign(seen, { x: 24, z: 24 })
+  assert.deepEqual(picture(), [0, 3])
+  // The new life sees everything again, with its first picture.
+  self.alive = true
+  camera.update(frame, ahead, preferences())
+  assert.equal(camera.seen(frame), frame)
+})
+
+test('Nobody steps out of the air in front of the look back', () => {
+  const all = setup(), { self, frame, camera } = all, other = Object.assign(createRunner(1, -1), { alive: true, x: 24, y: 0, z: 25 })
+  const shows = () => { camera.update(frame, ahead, preferences()); return camera.seen(frame).runners.includes(other) }
+  Object.assign(self, { x: 19.4, z: 26 }); Object.assign(frame, { projectiles: [] })
+  frame.runners.push(other)
+  die(all, 'riveter', -1, () => {}, 200)
+  assert.ok(!shows())
+  const { x, z, yaw } = camera.view, spot = (far: number) => ({ x: x - Math.sin(yaw) * far, z: z - Math.cos(yaw) * far })
+  // In the middle of the picture, where the place of the death sees them too.
+  Object.assign(other, spot(8))
+  assert.ok(!shows(), 'not all at once')
+  // Out of the picture, then back into it.
+  Object.assign(other, spot(-6))
+  assert.ok(shows())
+  Object.assign(other, spot(8))
+  assert.ok(shows(), 'walked in')
+  // Whom the host leaves out for a moment has to come in the same way.
+  frame.runners.pop(); shows(); frame.runners.push(other)
+  assert.ok(!shows())
 })

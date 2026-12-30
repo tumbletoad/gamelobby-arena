@@ -131,7 +131,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
 
   let preferences = options.preferences
   const killer: Sign = { x: 0, y: 0, z: 0, color: '#fff', full: true, text: '' }
-  let killerSlot = -1
+  let killerSlot = -1, told = true
   let respawnTotal: number = vitals.respawn, goal = ''
   let readoutAt = 0
   let troubleSince = 0, wetUntil = 0
@@ -188,7 +188,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
           if (praise) say('', 2200, praise)
         }
         if (e.slot === self) {
-          respawnTotal = Math.max(1, frame.self.respawnLeft)
+          respawnTotal = Math.max(1, frame.self.respawnLeft); told = true
           const by = e.attacker >= 0 && e.attacker !== self
           deathWho.textContent = by ? 'Taken out by' : ''
           deathName.textContent = by ? name(e.attacker) : e.cause === 'fall' ? 'You fell' : e.cause === 'machine' ? 'Caught by the machine' : e.cause === 'water' ? 'You drowned' : 'Your own ' + causes[e.cause]
@@ -211,7 +211,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
         ammoLine.classList.remove('dry'); void ammoLine.offsetWidth; ammoLine.classList.add('dry')
         break
       case 'spawn':
-        if (e.slot === self) { killerSlot = -1; hurt.replaceChildren(); aim.clear() }
+        if (e.slot === self) { hurt.replaceChildren(); aim.clear() }
     }
   }
 
@@ -274,6 +274,12 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   }
   mouse(hands)
 
+  /** The word of the own death can get lost. Then the notice names nobody, and not the one of an earlier life. */
+  function forget() {
+    told = false; killerSlot = -1
+    deathWho.textContent = ''; deathName.textContent = 'You went down'; deathName.style.color = ''; deathNote('')
+  }
+
   let watched = -1
   /** Names the runner on the picture while the own one waits for the next round. */
   function watch(slot: number, more: boolean) {
@@ -290,6 +296,8 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   function update(frame: Frame, yaw: number, scores: boolean, readout: Readout) {
     const r = frame.self
     const alive = r.alive
+    if (alive && told) forget()
+    else if (!alive && !told) { told = true; respawnTotal = Math.max(1, r.respawnLeft) }
     health.number(Math.ceil(r.health)); health.now(r.health / 100); health.late(r.health / 100)
     health.danger(alive && r.health <= 35)
     const base = Math.min(1, r.shield / 100)

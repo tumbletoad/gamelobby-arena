@@ -19,6 +19,7 @@ import { Input, listen } from './input.ts'
 import { wear } from './palette.ts'
 import { plainView } from './plain.ts'
 import { readPreferences } from './preferences.ts'
+import { createSteady } from './steady.ts'
 
 const teamNames = teamIds.map(id => id[0].toUpperCase() + id.slice(1))
 
@@ -61,7 +62,7 @@ export async function play(session: GameSession, map: MapPackage): Promise<void>
     timed('cast', createCast(engine, { slots, self: slot, colors, level: sim.level })),
   ])
   hud.goal = place.goal ?? ''
-  const hearing = createHearing(audio), camera = createCamera(slot)
+  const hearing = createHearing(audio), camera = createCamera(slot), steady = createSteady()
   const ears: HearingView = { self: slot, runners: [] }
 
   // Also calls at once when somebody changed them in the lobby while the map was loading.
@@ -88,19 +89,18 @@ export async function play(session: GameSession, map: MapPackage): Promise<void>
     if (dt > 0) fps += (1 / dt - fps) * Math.min(1, dt * 3)
     frame = client.frame(now, input)
     if (!frame) { engine.render(camera.view, dt); return }
-    const { self } = frame
+    // Only the camera knows of a death before it is certain.
+    const shown = steady(frame), { self } = shown
     if (frame.spawn) input.face(frame.spawn.yaw, frame.spawn.pitch)
     input.carry(self)
     input.zoomed = self.tool === Tool.plumbline && self.alive && (self.held & Button.alt) !== 0
 
-    ears.body = self; ears.runners = frame.runners; ears.items = frame.items; ears.projectiles = frame.projectiles
+    ears.body = self; ears.runners = shown.runners; ears.items = frame.items; ears.projectiles = frame.projectiles
     for (const cue of frame.cues) hearing.cue(cue)
     for (const event of frame.events) {
       hearing.hear(event, ears)
       camera.event(event, preferences.motion)
-      hud.event(event, frame)
-      cast.event(event, frame)
-      place.event?.(event, frame)
+      hud.event(event, shown)
       if (event.type === 'pickup' && event.slot === slot && preferences.autoSwitch) {
         const tool = toolNames.indexOf(event.kind as typeof toolNames[number])
         // A new tool comes up by itself, unless the hands are busy firing.
@@ -108,23 +108,27 @@ export async function play(session: GameSession, map: MapPackage): Promise<void>
       }
     }
     announce(frame)
-    offer(frame)
+    // A Ram does nothing before the guess is settled, so no new offer appears.
+    if (shown === frame) offer(frame)
 
     const firing = (self.held & Button.fire) !== 0
     if (camera.watching >= 0 && firing && !fired) camera.next(frame)
     fired = firing
     const view = camera.update(frame, input.aim(), preferences)
     hud.watch(camera.watching, camera.watching >= 0 && camera.choices(frame).length > 1)
-    place.update(frame)
-    cast.update(frame, view, preferences, camera.watching)
+    // After a death the picture shows only whom the fallen one sees.
+    const seen = camera.seen(shown)
+    for (const event of frame.events) { cast.event(event, seen); place.event?.(event, seen) }
+    place.update(seen)
+    cast.update(seen, view, preferences, camera.watching)
     speed.x = self.vx; speed.y = self.vy; speed.z = self.vz
     audio.listener(view, view.yaw, view.pitch, speed)
     body.health = self.alive ? self.health : 0; body.shield = self.shield; body.water = self.water
     body.shieldReturning = self.shieldWait === 0 && self.shield < 100; body.ramReady = ramReady(self) === 1
     audio.state(body)
     hearing.frame(ears, dt)
-    hud.signs(place.signs, view, frame, input.scores)
-    hud.update(frame, input.aim().yaw, input.scores, { fps, gpu: engine.stats.gpu ?? 0, backend: engine.stats.backend, picture: engine.ready })
+    hud.signs(place.signs, view, seen, input.scores)
+    hud.update(shown, input.aim().yaw, input.scores, { fps, gpu: engine.stats.gpu ?? 0, backend: engine.stats.backend, picture: engine.ready })
     engine.calm = frame.phase !== 'live' || !self.alive
     engine.render(view, dt)
   }
