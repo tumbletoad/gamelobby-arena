@@ -1,8 +1,10 @@
 // The renderer of the game. It draws one world and the tool in the player's hands, on WebGPU or WebGL 2.
 import { Color, ColorManagement, GPUTimer, Group, LOD, NoToneMapping, PerspectiveCamera, WebGPURenderer, type Object3D, type Scene } from 'three/webgpu'
+import { context } from 'three/tsl'
 import { rehearse } from './ahead.ts'
 import { awake } from './awake.ts'
 import { Assets, type Load } from './assets.ts'
+import type { Contacts } from './frame/contacts.ts'
 import { Frame } from './frame/frame.ts'
 import { FAR, NEAR, type Lens } from './frame/lens.ts'
 import { motion } from './frame/motion.ts'
@@ -24,6 +26,7 @@ export type { GlassLook } from './material/glass.ts'
 export type { LitMaterial } from './material/lit.ts'
 export { runnerState, type RunnerMaps, type RunnerState } from './material/runner.ts'
 export type { SurfaceLook } from './material/surface.ts'
+export type { Boxes, Contacts } from './frame/contacts.ts'
 export type { Lens } from './frame/lens.ts'
 export type { Quality, QualityLevel, QualitySettings } from './quality.ts'
 
@@ -80,6 +83,8 @@ export interface Engine {
   readonly marks: Group
   /** Short-lived light and smoke in linear HDR, drawn over the smoothed picture. No depth attachment, `frame.distance()` tells what lies behind. */
   readonly late: Group
+  /** Soft shadows under what moves, where the sun does not reach. `contacts.follow(object)` is enough for a solid thing. */
+  readonly contacts: Contacts
   /** Nodes that read the solid world behind a pixel. */
   readonly frame: Lens
   /** Horizontal angle of view of `first` on a 16:9 screen, in radians. */
@@ -167,6 +172,7 @@ class Renderer implements Engine {
   get scene(): Scene { return this.graph.scene }
   get marks(): Group { return this.graph.marks }
   get late(): Group { return this.graph.late }
+  get contacts(): Contacts { return this.graph.contacts }
   get frame(): Lens { return this.graph.lens }
   get motionBlur(): number { return this.graph.blur.value }
   set motionBlur(value: number) { this.graph.blur.value = value }
@@ -183,6 +189,8 @@ class Renderer implements Engine {
     renderer.shadowMap.enabled = false
     renderer.info.autoReset = false
     renderer.setClearColor(new Color(0, 0, 0), 1)
+    // A corner has to land on the same spot in every pass, bit by bit, or `Walls` would leave black dots.
+    renderer.contextNode = context({ invariant: true })
     renderer.onDeviceLost = (info: any) => this.recover(info)
     this.timer = new GPUTimer(renderer)
     this.stats.backend = 'isWebGPUBackend' in renderer.backend ? 'webgpu' : 'webgl2'
@@ -263,7 +271,7 @@ class Renderer implements Engine {
     // Still objects keep their place, so their matrices are made once.
     this.still.traverse(object => { object.updateMatrix(); object.matrixAutoUpdate = false })
     this.scene.updateMatrixWorld(true)
-    graph.look()
+    graph.look(this.still)
     // Hidden things and versions for far away need their pipelines and buffers too, or the first shot would wait for them.
     const changed: { object: Object3D; visible: boolean; culled: boolean }[] = [], switching: LOD[] = []
     for (const root of [this.scene, this.first, this.marks, this.late]) root.traverse(object => {
@@ -317,6 +325,7 @@ class Renderer implements Engine {
     this.graph.measure('shadow', () => light.shadow.draw(renderer, scene, this.still, 'moving'))
     this.aim(typeof from === 'function' ? from() : from)
     light.flashes.update(dt, this.camera.position)
+    this.graph.contacts.update(this.camera.position)
     this.graph.draw(renderer, this.settings, motion.frame, this.sharpen)
 
     stats.drawCalls = renderer.info.render.drawCalls

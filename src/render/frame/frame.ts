@@ -10,6 +10,7 @@ import type { QualitySettings } from '../quality.ts'
 import type { Scalar, Vec2, Vec4 } from '../tsl.ts'
 import { Bloom } from './bloom.ts'
 import { Composite } from './composite.ts'
+import { Contacts } from './contacts.ts'
 import { Corners } from './corners.ts'
 import { FIRST, Lens } from './lens.ts'
 import { Mirror } from './mirror.ts'
@@ -18,6 +19,7 @@ import { Output, type Curve } from './output.ts'
 import { Packed } from './packed.ts'
 import { Pass } from './pass.ts'
 import { Temporal } from './temporal.ts'
+import { Walls } from './walls.ts'
 
 /** One drawing of a scene. */
 interface Step {
@@ -28,10 +30,11 @@ interface Step {
   layers: MRTNode | null
   kind: 'solid' | 'clear'
   layer: number
-  /** Starts with an empty target. */
-  first?: boolean
   needed(): boolean
 }
+
+/** What of the target is emptied before something is drawn into it. */
+type Empty = 'all' | 'colour' | 'nothing'
 
 export class Frame {
   readonly scene = named(new Scene(), 'World')
@@ -39,6 +42,7 @@ export class Frame {
   readonly marks = named(new Group(), 'Marks')
   readonly late = named(new Group(), 'Late')
   readonly lens: Lens
+  readonly contacts: Contacts
   private readonly marksScene = named(new Scene(), 'Marks')
   private readonly lateScene = named(new Scene(), 'Late')
   /** Direct light, ambient light, and direction with movement. */
@@ -49,6 +53,8 @@ export class Frame {
    */
   private readonly picture = new RenderTarget(1, 1, { type: HalfFloatType, depthTexture: this.world.depthTexture!, minFilter: NearestFilter, magFilter: NearestFilter })
   private readonly finished = new RenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter })
+  /** Lays down the depth of large walls and floors before anything is shaded. */
+  private readonly walls = new Walls(this.world.depthTexture!)
   /** On WebGL 2 solid things are drawn here first. */
   private packed: Packed | null = null
   private readonly corners: Corners
@@ -88,6 +94,7 @@ export class Frame {
     this.copySource = texture(this.finished.texture)
     this.copy = new Pass('Copy', smear(this.lens, this.copySource, texture(velocity), this.blur as unknown as Scalar))
 
+    this.contacts = new Contacts(this.lens, this.marks, this.scene)
     this.marksScene.add(this.marks)
     this.lateScene.add(this.late)
     this.firstScene.add(first)
@@ -95,7 +102,7 @@ export class Frame {
     const { scene, firstScene, marksScene, lateScene, picture, finished } = this
     const held = () => first.visible && first.children.length > 0, always = () => true
     this.steps = {
-      world: { name: 'world', scene, camera, target: world, layers, kind: 'solid', layer: 0, first: true, needed: always },
+      world: { name: 'world', scene, camera, target: world, layers, kind: 'solid', layer: 0, needed: always },
       decals: { name: 'decals', scene, camera, target: world, layers: decalLayers, kind: 'clear', layer: DECALS, needed: () => this.has.decals },
       first: { name: 'first person', scene: firstScene, camera: firstCamera, target: world, layers, kind: 'solid', layer: 0, needed: held },
       marks: { name: 'marks', scene: marksScene, camera, target: world, layers: markLayers, kind: 'clear', layer: 0, needed: () => shown(this.marks) },
@@ -121,6 +128,7 @@ export class Frame {
     const { width, height } = drawn
     const sharing = [this.world, this.picture, ...this.packed ? [this.packed.target] : []]
     for (const target of sharing) target.setSize(width, height)
+    this.walls.resize(renderer, width, height)
     this.lens.resize(width, height)
     this.corners.resize(width, height)
     this.mirror.resize(width, height)
@@ -128,7 +136,7 @@ export class Frame {
     this.temporal.resize(full.width, full.height)
     this.bloom.resize(full.width, full.height)
     // Before its first use three.js clears the depth of a target. That has to happen before the world is drawn into it.
-    for (const target of sharing) {
+    for (const target of [...sharing, this.walls.target]) {
       renderer.setRenderTarget(target)
       renderer.clear()
     }
@@ -136,7 +144,8 @@ export class Frame {
   }
 
   /** Looks up what kinds of things there are. */
-  look(): void {
+  look(still: Object3D): void {
+    this.walls.build(still)
     const clear = (root: Object3D) => {
       const found: Object3D[] = []
       root.traverse(object => {
@@ -162,14 +171,17 @@ export class Frame {
     const detailed = settings.occlusion[0] > 0 || settings.shafts > 0
     light.shadow.turn.value = frame % 64 * 0.618034 % 1
     lens.align(true)
-    measure('world', () => {
-      this.run(renderer, steps.world)
-      this.run(renderer, steps.first)
+    // The nearest things come first, so that little is shaded that something else covers later.
+    let empty: Empty = 'all'
+    measure('walls', () => { if (this.walls.draw(renderer, this.camera)) empty = 'colour' })
+    if (steps.first.needed()) measure('hands', () => { this.run(renderer, steps.first, empty); empty = 'nothing' })
+    measure('world', () => this.run(renderer, steps.world, empty))
+    measure('decals', () => {
       this.packed?.spread(renderer, this.world)
       this.run(renderer, steps.decals)
       lens.measure(renderer)
-      this.run(renderer, steps.marks)
     })
+    if (steps.marks.needed()) measure('marks', () => this.run(renderer, steps.marks))
     if (detailed) {
       this.corners.set(settings.occlusion, settings.shafts)
       measure('corners', () => this.corners.draw(renderer, frame))
@@ -221,29 +233,30 @@ export class Frame {
     }
   }
 
-  private run(renderer: WebGPURenderer, step: Step): void {
+  private run(renderer: WebGPURenderer, step: Step, empty: Empty = 'nothing'): void {
     if (!step.needed()) return
-    this.enter(renderer, step)
+    this.enter(renderer, step, empty)
     renderer.render(step.scene, step.camera)
     this.leave(renderer)
   }
-  private enter(renderer: WebGPURenderer, step: Step): void {
+  private enter(renderer: WebGPURenderer, step: Step, empty: Empty): void {
     renderer.setRenderTarget(step.target)
     renderer.setMRT(step.layers)
     renderer.opaque = step.kind === 'solid'
     renderer.transparent = step.kind === 'clear'
-    renderer.autoClear = step.first ?? false
+    renderer.autoClear = empty !== 'nothing'
+    renderer.autoClearDepth = empty === 'all'
     step.camera.layers.set(step.layer)
     motion.use(step.camera === this.camera ? motion.world : motion.first)
   }
   private leave(renderer: WebGPURenderer): void {
     renderer.setMRT(null)
     renderer.setRenderTarget(null)
-    renderer.opaque = renderer.transparent = renderer.autoClear = true
+    renderer.opaque = renderer.transparent = renderer.autoClear = renderer.autoClearDepth = true
   }
 
   dispose(): void {
-    for (const part of [this.world, this.picture, ...this.packed ? [this.packed] : [], this.lens, this.finished, this.corners, this.mirror, this.composite, this.temporal, this.bloom, this.output, this.copy]) part.dispose()
+    for (const part of [this.world, this.picture, ...this.packed ? [this.packed] : [], this.walls, this.contacts, this.lens, this.finished, this.corners, this.mirror, this.composite, this.temporal, this.bloom, this.output, this.copy]) part.dispose()
   }
 }
 

@@ -11,6 +11,8 @@ import { Pass } from './pass.ts'
 
 /** Things that move by themselves are followed with at most this many frames. */
 const LIVELY = 7
+/** The alpha of the past holds two numbers: how many frames it has seen, below this, and times this how many frames in a row showed nothing of a line that it keeps. */
+const ROOM = 20
 
 export class Temporal {
   private readonly history = [target('History A'), target('History B')]
@@ -71,7 +73,9 @@ export class Temporal {
       const past = this.sharp(history, before).toConst()
       const color = pack(past.rgb.max(0)).toVar(), line = float(0).toVar()
       // How many frames the past holds. Below zero something moved there, and no line of it may stay.
-      const memory = (history.load(within(ivec2(before.mul(this.size.xy)), this.size.xy)) as any).a.toConst() as Scalar
+      const stored = (history.load(within(ivec2(before.mul(this.size.xy)), this.size.xy)) as any).a.toConst() as Scalar
+      const missed = stored.abs().div(ROOM).floor().toConst(), memory = stored.abs().sub(missed.mul(ROOM)).mul(stored.lessThan(0).select(float(-1), float(1)) as unknown as Scalar).toConst()
+      const missing = float(0).toVar(), gone = float(0).toVar()
       // Whether the thing itself moved, apart from the camera. The tool in the hands has a camera of its own.
       const seenAt = from.add(0.5).mul(lens.size.zw).toConst() as unknown as Vec2, here = seenAt.sub(lens.jitter.mul(lens.size.zw))
       const place = lens.local(seenAt, nearest).toConst()
@@ -90,7 +94,12 @@ export class Temporal {
         const clipped = middle.add(away.div(most)).toConst()
         If(memory.greaterThan(1.5).and(stirs.not()), () => {
           const kept = this.line(history, before, color, lower.x, upper.x).toConst()
-          line.assign(kept.w.mul(slide.smoothstep(0.4, 1).oneMinus()))
+          // Even the thinnest line shows up once while the shift goes round. One that stays away for longer is gone, and its trace has to go too.
+          const halfway = mean.x.add(color.x).mul(0.5), shows = color.x.greaterThan(middle.x).select(high.x.greaterThan(halfway), low.x.lessThan(halfway))
+          const round = this.size.x.div(lens.size.x).pow(2).mul(8).clamp(8, 25).toConst()
+          missing.assign(shows.select(float(0), missed.add(1).min(round.mul(2))))
+          gone.assign(missing.smoothstep(round.mul(1.5), round.mul(2)))
+          line.assign(kept.w.mul(slide.smoothstep(0.4, 1).oneMinus()).mul(gone.oneMinus()))
           color.assign(mix(clipped, kept.xyz, line))
         }).Else(() => { color.assign(clipped) })
       })
@@ -100,10 +109,10 @@ export class Temporal {
       const patience = mix(float(18), float(2), speed.div(4).min(1)).mul(urgent.mul(-0.75).add(1)).toConst()
       const limit = moves.select(patience.min(LIVELY), patience)
       // A past that had to be cut back counts for less, in motion and where something has moved away. At rest that would only flicker.
-      const doubt = line.oneMinus().mul(memory.lessThan(0).and(stirs.not()).select(float(1), speed.min(1)) as unknown as Scalar)
+      const doubt = line.oneMinus().mul(memory.lessThan(0).and(stirs.not()).select(float(1), speed.min(1).max(gone)) as unknown as Scalar)
       const seen = inside.select(memory.abs(), float(0)).mul(this.keep).min(limit).div(mix(float(1), most.max(1), doubt)).toConst()
       const share = confidence.div(seen.add(confidence)).toConst()
-      return vec4(unpack(mix(color, present, share)).max(0), seen.add(confidence).mul(stirs.select(float(-1), float(1)) as unknown as Scalar))
+      return vec4(unpack(mix(color, present, share)).max(0), seen.add(confidence).add(missing.floor().mul(ROOM)).mul(stirs.select(float(-1), float(1)) as unknown as Scalar))
     })() as unknown as Vec4
   }
 
