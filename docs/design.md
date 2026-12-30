@@ -72,15 +72,13 @@ A solar furnace on a high desert plateau. Hundreds of mirrors hold one shaft of 
 
 The light travels between stations on a visible course. A runner can ram a station's mirror to call the light there early. Vents under the plateau throw hot air upward, and mirror frames turn slowly with the sun as moving cover.
 
-### Counterweight, two teams, no returning (next)
+### Counterweight, two teams, no returning
 
 A hoist in a deep shaft. Two platforms hang from one great wheel, with a fixed tower between them. **Whoever falls is out until the next round. The last team standing takes the round**, and five rounds take the match.
 
-The living weigh the platforms down. While both teams are complete, the platforms hang level. When one runner falls, that side becomes lighter and rises, and the other sinks. So the smaller team gets the high ground, and the larger team has to climb the tower to finish it. Ramming a brake wheel in the tower holds the platforms where they are for eight seconds.
+The living weigh the platforms down. While both teams are complete, the platforms hang level. When one runner falls, that side becomes lighter and rises, and the other sinks. So the smaller team gets the high ground, where the shield also returns faster, and the larger team has to climb the tower to finish it. A Ram on the yellow winch in the tower lifts the own platform one step, until the others turn it back.
 
-After a minute the wheel lets go. Both platforms sink slowly into the water at the bottom and leave only the tower. Nobody can wait out a round.
-
-It asks for three things from the core: a map that decides who returns and when, a fresh start of every item and runner between rounds, and a camera that follows team mates after a fall.
+After half a minute the wheel lets go. Both platforms sink, and water rises until even the head of the tower is under. Nobody can wait out a round.
 
 ## Look
 
