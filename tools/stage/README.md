@@ -73,9 +73,10 @@ node tools/stage/covers.mjs --sheet .audit/covers/tries.jpg .audit/covers/tries/
 
 - With `own` a recipe looks through the eyes of a runner, with hands, tool and muzzle flash. That is no cover, but it shows any tool at any place of a real map.
 - `light` changes sun, sky, haze or picture for one cover. The baked light holds sky and bounced light only and does not follow the sun, so look at the shaded sides when you turn it.
+- `lead` lets the machine of a map run before anybody stands on it. On Counterweight it has to be 0, because a round without anybody ends at once.
 - Whoever starts inside a wall dies before the picture. Runners with their life at the end stand in the output of a try.
 - The lobby fills boxes between 283x320 and 300x119, centres the picture and cuts off what does not fit. The middle half of the width and the middle 70% of the height are always there, so whole heads belong inside them.
-- Every map has a main colour and one large shape. At 64x44 the colour does most of the work. The game is dark green and red, Sluice teal and sand, Heliostat late gold with teal, Counterweight cold morning light with dark red iron and oak. The game has a runner in front of the gear window, so no cover of a map shows that ring large.
+- Every map has a main colour and one large shape. At 64x44 the colour does most of the work. The game is dark green and red, Sluice teal and sand, Heliostat late gold with teal, Counterweight cold morning light with dark red iron and oak. The game has a runner in front of the gear window, so no cover of a map shows a whole ring large. The wheel of Counterweight is a thin arc over pale stone.
 - An edge that is nearly white or nearly black fades into the card of one of the themes.
 - A new map needs one entry in `covers.json`, with `out` set to `maps/<id>/lobby.webp`.
 

@@ -7,74 +7,16 @@
     "bare": true,
     "light": {
       "sun": { "azimuth": 182.3, "elevation": 30, "power": 14, "color": "#ffcf98" },
-      "picture": { "exposure": 0.8, "contrast": 1.08, "saturation": 1.08, "shadows": "#e2ebff", "highlights": "#fff4e2", "bloom": 0.07 },
-      "sky": { "brightness": 9, "haze": 4, "clouds": 0.2 }
-    },
-    "camera": { "eye": [9.35, 10.4, 2.5], "at": [13.364, 13.27, 1.142], "fov": 66, "roll": 10 },
-    "runners": [
-      {
-        "at": [12.424, 9.819, 1.015], "speed": [-3.4, 0, 2.2], "tool": "arc", "team": 0,
-        "does": [
-          { "from": -1, "aim": [-0.705, -1.0, 0.868], "aimed": true, "forward": 0 },
-          { "from": 0.0, "aim": [-0.705, -1.0, 0.868], "aimed": true, "forward": 0, "press": ["jump"] },
-          { "from": 0.08, "aim": [-0.705, -1.0, 0.868], "aimed": true, "forward": 0, "press": ["fire"] }
-        ]
-      },
-      {
-        "at": [13.76, 11.986, -0.99], "speed": [-1, 0, 1.5], "tool": "riveter", "team": 1,
-        "does": [
-          { "from": -1, "aim": [-0.12, 0.12, 0.95], "aimed": true, "forward": 0 },
-          { "from": 0.25, "aim": [-0.12, 0.12, 0.95], "aimed": true, "forward": 0, "press": ["fire"] }
-        ]
-      }
-    ],
-    "moment": 0.26
-  },
-  "sluice": {
-    "out": "maps/sluice/lobby.webp",
-    "map": "sluice",
-    "state": { "balance": -850000, "pump0": 1, "pump1": 1, "pump2": -1 },
-    "lead": 3,
-    "bare": true,
-    "light": {
-      "sun": { "azimuth": 157, "elevation": 41, "power": 7.2, "color": "#ffd9a8" },
-      "picture": { "exposure": 0.96, "contrast": 1.14, "saturation": 1.12 }
-    },
-    "camera": { "eye": [-32.2, 6.4, 9.6], "at": [-27.4, 4.25, 2.4], "fov": 84, "roll": -4 },
-    "runners": [
-      {
-        "at": [-31.2, 0.32, 5.2], "speed": [4.4, 0, 0], "tool": "riveter", "team": 1, "shield": 100,
-        "does": [
-          { "from": 0, "aim": [-26.0, 5.9, 4.6], "forward": 1 },
-          { "from": 0.6, "aim": [-26.0, 5.9, 4.6], "forward": 1, "press": ["fire"] }
-        ]
-      },
-      {
-        "at": [-21.7, 4.87, 4.6], "speed": [-6.6, 0, 0], "tool": "breaker", "team": 0, "shield": 100,
-        "does": [
-          { "from": 0, "aim": [-28.2, 2.2, 4.8], "forward": 1 },
-          { "from": 0.03, "aim": [-28.2, 2.2, 4.8], "forward": 1, "press": ["jump"] },
-          { "from": 0.66, "aim": [-28.2, 2.2, 4.8], "forward": 1, "press": ["fire"] }
-        ]
-      }
-    ],
-    "moment": 0.7
-  },
-  "arena-2": {
-    "out": ".audit/covers/arena-2.webp",
-    "map": "sluice",
-    "state": { "balance": -850000, "pump0": -1, "pump1": -1, "pump2": -1 },
-    "lead": 3,
-    "bare": true,
-    "light": {
-      "sun": { "azimuth": 182.3, "elevation": 30, "power": 14, "color": "#ffcf98" },
       "picture": { "exposure": 0.74, "contrast": 1.2, "saturation": 1.08, "shadows": "#e2ebff", "highlights": "#fff4e2", "bloom": 0.07 },
       "sky": { "brightness": 9, "haze": 4, "clouds": 0.2 }
     },
     "camera": { "eye": [10, 14.4, 0.25], "at": [14.5, 14.24, 0.16], "fov": 75, "roll": 12 },
     "runners": [
       {
-        "at": [13.55, 12.2, -0.45], "speed": [0, 0, 1.5], "tool": "arc", "team": 0,
+        "at": [13.55, 12.2, -0.45],
+        "speed": [0, 0, 1.5],
+        "tool": "arc",
+        "team": 0,
         "does": [
           { "from": -1, "aim": [-0.68, -0.08, 0.73], "aimed": true, "forward": 0 },
           { "from": 0.12, "aim": [-0.68, -0.08, 0.73], "aimed": true, "forward": 0, "press": ["jump"] },
@@ -83,14 +25,46 @@
         ]
       },
       {
-        "at": [13.3, 13, -2], "speed": [0, 2.6, 0.6], "tool": "riveter", "team": 1,
-        "does": [
-          { "from": -1, "aim": [-0.02, -0.12, 0.98], "aimed": true },
-          { "from": 0.443, "aim": [-0.02, -0.12, 0.98], "aimed": true, "press": ["fire"] }
-        ]
+        "at": [13.3, 13, -2],
+        "speed": [0, 2.6, 0.6],
+        "tool": "riveter",
+        "team": 1,
+        "does": [{ "from": -1, "aim": [-0.02, -0.12, 0.98], "aimed": true }, { "from": 0.443, "aim": [-0.02, -0.12, 0.98], "aimed": true, "press": ["fire"] }]
       }
     ],
     "moment": 0.46
+  },
+  "sluice": {
+    "out": "maps/sluice/lobby.webp",
+    "map": "sluice",
+    "state": { "balance": -850000, "pump0": 1, "pump1": 1, "pump2": -1 },
+    "lead": 3,
+    "bare": true,
+    "light": { "sun": { "azimuth": 157, "elevation": 41, "power": 7.2, "color": "#ffd9a8" }, "picture": { "exposure": 0.96, "contrast": 1.14, "saturation": 1.12 } },
+    "camera": { "eye": [-32.2, 6.4, 9.6], "at": [-27.4, 4.25, 2.4], "fov": 84, "roll": -4 },
+    "runners": [
+      {
+        "at": [-31.2, 0.32, 5.2],
+        "speed": [4.4, 0, 0],
+        "tool": "riveter",
+        "team": 1,
+        "shield": 100,
+        "does": [{ "from": 0, "aim": [-26, 5.9, 4.6], "forward": 1 }, { "from": 0.6, "aim": [-26, 5.9, 4.6], "forward": 1, "press": ["fire"] }]
+      },
+      {
+        "at": [-21.7, 4.87, 4.6],
+        "speed": [-6.6, 0, 0],
+        "tool": "breaker",
+        "team": 0,
+        "shield": 100,
+        "does": [
+          { "from": 0, "aim": [-28.2, 2.2, 4.8], "forward": 1 },
+          { "from": 0.03, "aim": [-28.2, 2.2, 4.8], "forward": 1, "press": ["jump"] },
+          { "from": 0.66, "aim": [-28.2, 2.2, 4.8], "forward": 1, "press": ["fire"] }
+        ]
+      }
+    ],
+    "moment": 0.7
   },
   "heliostat": {
     "out": "maps/heliostat/lobby.webp",
@@ -103,25 +77,58 @@
       "sky": { "brightness": 0.76 },
       "picture": { "exposure": 1.12, "contrast": 1.13, "saturation": 1.2, "highlights": "#ffeccb", "shadows": "#d8ebf0" }
     },
+    "moment": 0.5,
     "follow": 0,
     "camera": { "eye": [-0.694, 0.05, -1.626], "at": [3.188, 0.574, 12.863], "fov": 86, "roll": -8 },
     "runners": [
       {
-        "at": [-2.818, -1.99, -15.986], "speed": [3.834, 0, -7.474], "tool": "plumbline", "color": "#a678ff",
+        "at": [-2.818, -1.99, -15.986],
+        "speed": [3.834, 0, -7.474],
+        "tool": "plumbline",
+        "color": "#a678ff",
         "does": [
-          { "from": -1, "aim": [-0.963, 0.2, -0.311], "aimed": true, "forward": -0.161, "right": 0.987 },
-          { "from": 0.12, "aim": [-0.963, 0.2, -0.311], "aimed": true, "forward": -0.161, "right": 0.987, "press": ["slide"] },
-          { "from": 0.465, "aim": [-0.963, 0.2, -0.311], "aimed": true, "forward": -0.161, "right": 0.987, "press": ["slide", "fire"] },
-          { "from": 0.9, "aim": [-0.963, 0.2, -0.311], "aimed": true, "forward": -0.161, "right": 0.987 }
+          { "from": -1, "aim": [-1.018, 0.2, 0.066], "aimed": true, "forward": -0.513, "right": 0.859 },
+          { "from": 0.12, "aim": [-1.018, 0.2, 0.066], "aimed": true, "forward": -0.513, "right": 0.859, "press": ["slide"] },
+          { "from": 0.45, "aim": [-1.018, 0.2, 0.066], "aimed": true, "forward": -0.513, "right": 0.859, "press": ["slide", "fire"] },
+          { "from": 0.9, "aim": [-1.018, 0.2, 0.066], "aimed": true, "forward": -0.513, "right": 0.859 }
         ]
       },
       {
-        "at": [3.57, 0.877, -15.848], "speed": [-1, 3.2, -1], "tool": "breaker", "color": "#a8e04a",
+        "at": [3.57, 0.877, -15.848],
+        "speed": [-1, 3.2, -1],
+        "tool": "breaker",
+        "color": "#a8e04a",
+        "does": [{ "from": -1, "aim": [-1.095, -0.05, -0.224], "aimed": true }]
+      }
+    ]
+  },
+  "counterweight": {
+    "out": "maps/counterweight/lobby.webp",
+    "map": "counterweight",
+    "lead": 0,
+    "bare": true,
+    "light": { "picture": { "exposure": 0.98, "contrast": 1.14, "saturation": 1.14 }, "sun": { "azimuth": 340, "elevation": 38 } },
+    "moment": 0.34,
+    "runners": [
+      {
+        "at": [1.386, 4.5, -7.357],
+        "speed": [2.954, 0, -0.521],
+        "tool": "piledriver",
+        "team": 0,
         "does": [
-          { "from": -1, "aim": [-1.095, -0.05, -0.224], "aimed": true }
+          { "from": -1, "aim": [-0.979, 0.191, -0.068], "aimed": true, "forward": -0.97, "right": 0.242 },
+          { "from": 0.323, "aim": [-0.979, 0.191, -0.068], "aimed": true, "forward": -0.97, "right": 0.242, "press": ["fire"] },
+          { "from": 0.44, "aim": [-0.979, 0.191, -0.068], "aimed": true, "forward": -0.97, "right": 0.242 }
         ]
+      },
+      {
+        "at": [2.613, 5.848, -4.914],
+        "speed": [2, 3, 0],
+        "tool": "breaker",
+        "team": 1,
+        "does": [{ "from": -1, "aim": [0.491, -0.375, -0.786], "aimed": true }]
       }
     ],
-    "moment": 0.5
+    "camera": { "eye": [2.7, 5.2, -9.7], "at": [6.752, 8.04, -1.01], "fov": 82, "roll": 6 }
   }
 }
