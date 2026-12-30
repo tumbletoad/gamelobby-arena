@@ -11,6 +11,8 @@ const root = resolve(fileURLToPath(new URL('../..', import.meta.url)))
 // MATCH_SOURCE names another folder to compile, for example a copy that nobody is changing. The assets stay those of this folder.
 const source = resolve(process.env.MATCH_SOURCE ?? root)
 const trial = process.env.MATCH_ASSETS && resolve(process.env.MATCH_ASSETS)
+// MATCH_DIST names another folder with finished packages than dist/.
+const dist = process.env.MATCH_DIST ?? 'dist'
 
 async function files(folder) {
   const found = []
@@ -22,20 +24,20 @@ async function files(folder) {
 }
 
 /** `map` is the one to compile. `authority` can name another entry, for example one without bots. `built` plays what lies in dist/ instead of the source. */
-export async function startMatch({ map = 'sluice', port = 0, built = false, authority = built ? 'dist/authority.mjs' : 'src/authority.ts', entry } = {}) {
+export async function startMatch({ map = 'sluice', port = 0, built = false, authority = built ? dist + '/authority.mjs' : 'src/authority.ts', entry } = {}) {
   const options = { bundle: true, write: false, target: 'es2022', sourcemap: 'inline', logLevel: 'warning', absWorkingDir: source, define: { 'import.meta.url': '"https://arena.invalid/"' } }
   const plain = `import { sim } from './maps/${map}/sim.ts'\narena({ sim })`
   const own = entry ?? `maps/${map}/index.ts`
   const script = async input => (await build({ ...options, format: 'iife', ...input })).outputFiles[0].text
   const [core, mapScript, worker, host, puppet] = await Promise.all([
-    built ? readFile(join(root, 'dist/core.js'), 'utf8') : script({ entryPoints: ['src/core.ts'] }),
-    built ? readFile(join(root, `dist/maps/${map}.js`), 'utf8') : await stat(join(source, own)).then(() => script({ entryPoints: [own] }), () => script({ stdin: { contents: plain, resolveDir: source, loader: 'ts' } })),
+    built ? readFile(join(root, dist, 'core.js'), 'utf8') : script({ entryPoints: ['src/core.ts'] }),
+    built ? readFile(join(root, dist, `maps/${map}.js`), 'utf8') : await stat(join(source, own)).then(() => script({ entryPoints: [own] }), () => script({ stdin: { contents: plain, resolveDir: source, loader: 'ts' } })),
     script({ stdin: { contents: `import { createAuthority } from '${built ? join(root, authority).replaceAll(sep, '/') : './' + authority}'\nimport { serve } from './tools/match/worker.ts'\nimport nav from './maps/${map}/generated/nav.json'\nserve(createAuthority, nav)`, resolveDir: source, loader: 'ts' } }),
     script({ entryPoints: ['tools/match/host.ts'] }),
     script({ entryPoints: ['tools/match/puppet.ts'] }),
   ])
   const pack = async folder => Object.fromEntries((await files(folder)).map(f => [f, `${folder}/${f}`]))
-  const assets = built ? { core: await pack('dist/core'), map: await pack('dist/maps/' + map) } : {
+  const assets = built ? { core: await pack(dist + '/core'), map: await pack(`${dist}/maps/${map}`) } : {
     core: Object.fromEntries([...(await files('assets')).filter(f => !/^(surfaces|kit)\//.test(f)).map(f => [f, 'assets/' + f]), ...(trial ? await files(trial) : []).map(f => [f, 'assets/' + f]), ...basisFiles.map(f => ['basis/' + f, f])]),
     map: Object.fromEntries([...(await files(`maps/${map}/assets`)).map(f => [f, `maps/${map}/assets/${f}`]), ...(await files(`maps/${map}/sound`)).map(f => ['sound/' + f, `maps/${map}/sound/${f}`]),
       // The build gives a map only the surfaces it uses. From source it may have all of them.
