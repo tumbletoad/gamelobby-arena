@@ -157,10 +157,10 @@ for (const since = Date.now(); ;) {
   if (kind === 'heavy') for (const place of places.heavy) if (!taken.has(place)) need += await growth(place)
   // A bake in its first minutes still takes more.
   if (kind === 'light') for (const place of places.heavy) if (/for [0-2] minutes/.test(await ask(place))) need += 2
-  // Short jobs would eat the memory that a long one waits for, so they let it go first for two minutes.
-  if (kind === 'light' && Date.now() - since < 2 * 60_000) for (const place of places.heavy) if (/waiting for memory/.test(await ask(place))) need += 6.5
+  // Short jobs would eat the memory that a long one waits for, so they let it go first for two minutes. Time in the line counts, or each one behind another would wait them again.
+  if (kind === 'light' && Date.now() - arrived < 2 * 60_000) for (const place of places.heavy) if (/waiting for memory/.test(await ask(place))) need += 6.5
   // The whole line for the card stands still behind the one who has it.
-  if (kind === 'light' && card !== 'draw' && Date.now() - since < 3 * 60_000) for (const place of places.light) if (!taken.has(place) && /with the card/.test(await ask(place))) need += 3
+  if (kind === 'light' && card !== 'draw' && Date.now() - arrived < 3 * 60_000) for (const place of places.light) if (!taken.has(place) && /with the card/.test(await ask(place))) need += 3
   const free = freemem() / 2 ** 30
   if (free >= need) break
   note(`Waiting for memory: ${free.toFixed(1)} GB free, ${need} needed`)
