@@ -1,0 +1,90 @@
+import type { Command, GameEvent, Runner } from '../sim/types.ts'
+import type { Solid } from '../sim/solids.ts'
+import type { World } from '../sim/world.ts'
+
+/** What the level builder writes and both simulations read. */
+export interface Level {
+  solids: Solid[]
+  /** Parts the machine moves. Solids are in the part's own space, around its pivot. */
+  movers: { id: string; solids: Solid[] }[]
+  /** Boxes that can hold water. Rules set the height of the surface. */
+  water: { id: string; min: Point; max: Point }[]
+  spawns: Spawn[]
+  items: ItemSpot[]
+  /** Named places for rules, bots, sound and art. */
+  marks: Record<string, Mark>
+  min: Point
+  max: Point
+  /** Falling below this height ends a life. */
+  floor: number
+}
+export type Point = [number, number, number]
+export interface Mark { at: Point; size?: Point; yaw?: number }
+/** `yaw` in degrees. `team` is -1 for anybody. */
+export interface Spawn { at: Point; yaw: number; team: number }
+export interface ItemSpot { kind: ItemKind; at: Point }
+export type ItemKind = 'breaker' | 'arc' | 'piledriver' | 'plumbline' | 'health' | 'health-large' | 'plate' | 'charges'
+
+export interface Pose { x: number; y: number; z: number; /** Radians about Y. */ yaw: number }
+
+/** The changing part of a level at one simulation step. */
+export interface Machine {
+  /** One pose per mover, in level order. */
+  poses: Pose[]
+  /** Surface height per water box, in level order. */
+  water: number[]
+}
+
+/** Something a Ram can work. */
+export interface Target { id: number; x: number; y: number; z: number; radius: number }
+
+/** A place bots care about. A higher value matters more. */
+export interface Goal { x: number; y: number; z: number; radius: number; value: number; act: 'hold' | 'ram' | 'reach' }
+
+export interface Outcome { /** Slot number, team number, or null for a draw. */ winner: number | null }
+
+/**
+ * A complete way to play. Rules own the machine, the score and the end of a round.
+ * `state` holds plain numbers and is sent to every player. `fields` gives the rounding of each number.
+ * Score in `points` (per slot) and `teamPoints` is sent as well.
+ */
+export interface Rules {
+  state: Record<string, number>
+  fields: Record<string, number>
+  points: number[]
+  teamPoints: number[]
+  targets: Target[]
+  /** Sets the machine from `state` and `tick` only. Runs in the authority and in the browser. */
+  machine(tick: number, out: Machine): void
+  /** Extra forces and effects on one runner before it moves. Same rule: only `state`, `tick` and the runner. */
+  affect?(runner: Runner, command: Command, tick: number): void
+  /** Authority only, once per step after everybody moved. */
+  step(world: World): void
+  /** Authority only. A runner hit a target with the Ram. */
+  rammed?(target: number, runner: Runner, world: World): void
+  /** Authority only. `killer` is null after a fall or a machine. */
+  died?(victim: Runner, killer: Runner | null, world: World): void
+  /** Steps until a dead runner returns. */
+  respawn?(runner: Runner, world: World): number
+  /** Null while the round goes on. */
+  outcome(world: World): Outcome | null
+  goals(world: World, runner: Runner): Goal[]
+}
+
+export interface RulesOptions {
+  /** Settings of this map, validated by the lobby against game.json. */
+  settings: Record<string, string | number | boolean>
+  slots: number
+  level: Level
+  random(): number
+}
+
+/** The simulation half of a map package. The authority and the browser both load it. */
+export interface MapSim {
+  id: string
+  teams: number
+  level: Level
+  rules(options: RulesOptions): Rules
+}
+
+export type { GameEvent }

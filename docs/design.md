@@ -1,0 +1,94 @@
+# Arena design
+
+This is the working design for the second edition. [VISION.md](../VISION.md) says how it should feel. [architecture.md](architecture.md) says how the code is divided. Numbers here are starting values. Play decides the final ones, and `src/sim/tuning.ts` holds what the game uses.
+
+## The world
+
+Someone built enormous machines to move water, sunlight and weight, and then left. The machines still run. People come to compete inside them. Every map is one such work, and its machine is what makes the map play differently. No text, logos or lore are needed to understand it. You see what the machine does.
+
+Competitors are **runners**. They all wear the same pressure armour and carry tools that were made to maintain the works.
+
+## What makes it Arena
+
+1. **Equal start.** Every life begins with the same armour, the same Riveter, the same Ram. Everything else lies in the arena and can be contested.
+2. **Speed is earned.** Anyone can run and jump well in a minute. Turning, slides, wall kicks, ram jumps and tethers add up to routes that take months to learn. The game never takes speed away without a reason.
+3. **One button, many answers.** The Ram on your left arm shoves whatever is in front of it. The floor, so you fly. A wall, so you turn. A rocket, so it goes home. A person, so they fall. A valve, so it opens.
+4. **Every weapon asks a question about distance.** A stronger weapon is beaten by changing the range, the height or the timing.
+5. **The machine is the third player.** Each map has one large moving idea that everyone can see and hear, and that players can influence.
+6. **You always know what hit you.** Silhouette, sound and colour are decided before decoration.
+
+## Movement
+
+Units are metres and seconds. The simulation runs at 120 steps per second.
+
+| Action | Rule |
+|---|---|
+| Run | 8.1 m/s, quick to start and stop. No sprint button. |
+| Jump | 1.16 m high. Holding the button jumps again on the landing step, so no speed is lost and no timing is demanded. |
+| Air | Turning while holding forward bends your path. Turning with a strafe key gains speed, as skilled players expect. Soft limit near 17 m/s. |
+| Slide | Hold while moving. Low friction, a low profile and a small push at the start. Slopes speed it up. Jump out of it and keep the speed. |
+| Wall kick | Press jump beside a wall in the air. Up to three before landing, each weaker, never twice on the same wall. |
+| Ledges | A ledge just missed is climbed without a stop. |
+| Ram jump | Ram the floor. With a jump about 5 m high. |
+| Ramps | Jumping on an upward slope adds the climb to the jump. |
+| Water | Wading slows. Diving hides you. A slide enters water fast and loses speed gradually. |
+
+There is no fall damage.
+
+## Staying alive
+
+100 health and 100 shield. The shield starts to return four seconds after the last hit and is full 1.6 seconds later. Health only returns from pickups. A shield about to fail, a shield breaking and a shield returning each have their own sound. A head hit counts extra once the shield is down.
+
+A perfect Riveter kill takes about 1.5 seconds, a little less with head hits. The victim has time to turn, move or ram.
+
+## Tools
+
+| Tool | Main | Second | Question |
+|---|---|---|---|
+| **Riveter** (start) | Fast, exact single rivets. 18 damage, 7.5 per second. | A hot rivet that sticks to anything and goes off when shot, for 45 damage and a push. | Can you keep your aim on them? Can you set up the next shot? |
+| **Breaker** | Nine fragments of 12 damage in a fixed pattern. They bounce once. | One heavy puck that keeps its speed over three bounces. | Did you get close enough, or read the corner? |
+| **Arc** | A continuous beam, 14 m long, 160 damage per second. | Holds on to a surface and pulls you, for as long as you have charge. | Can you track them, and where will you swing? |
+| **Piledriver** | A slug that explodes on contact. 100 damage direct, 3.4 m blast, strong push. | Sets your slug off in the air. | Where will they land? |
+| **Plumbline** | A perfectly straight line. 85 damage, 1.5 seconds between shots, passes through people. | Magnifies. | Do they know you are here? |
+| **Ram** (everyone) | Pushes you off surfaces, people away, projectiles back and machines into action. 45 damage up close. Returns after 3.5 seconds. | | Which of its uses do you need most right now? |
+
+Runners carry two charges, thrown along an arc. They bounce and burst after 1.4 seconds or when shot.
+
+You carry every tool you pick up. Changing tools takes a quarter of a second. Nothing needs reloading.
+
+## Maps are rules
+
+One map is one complete way to play. It brings its place, its machine and its scoring. The core knows nothing about either map.
+
+### Sluice, two teams
+
+A tidal lock on a cold coast. Each team starts in its own chamber, with a pump hall between them. **The water level is the score.** Ram the wheel of a pump to close it. Ram it again to open it for your side. Every pump you hold moves water from your chamber into theirs. When a chamber is full to the red line, that team has lost. When time runs out, the drier side wins.
+
+The water changes the map. A drained chamber opens the culverts under the wall, a fast way into the enemy side. A flooded chamber lifts its pontoons level with the upper gallery, which gives the losing side the high route. Being behind changes how you play.
+
+### Heliostat, free for all
+
+A solar furnace on a high desert plateau. Hundreds of mirrors hold one shaft of sunlight on the arena. **Score by holding the light.** Alone in it, you gain a point each second. With somebody else in it, nobody gains. A kill in or into the light is worth three, any other kill one. In the light your Ram returns three times as fast, so its holder is hard to catch and impossible to miss.
+
+The light travels between stations on a visible course. A runner can ram a station's mirror to call the light there early. Vents under the plateau throw hot air upward, and mirror frames turn slowly with the sun as moving cover.
+
+## Look
+
+Weathered engineering in honest daylight. Large simple shapes first, then the joints, bolts and worn edges that make them believable up close.
+
+- **Quiet world, loud players.** Surfaces keep to low saturation and middle brightness. Runners carry the strongest colour and an edge light that separates them from anything behind them.
+- **Colour means something.** Team colours are ember `#FF5A36` and tide `#2F9BFF`. Yellow `#FFD02E` marks what a Ram can work. Nothing else in the world may use these at strength.
+- **Materials.** Board-marked concrete, glazed tile, painted cast iron, galvanised steel, brass at the places hands have touched, thick glass.
+- **Light tells you where to go.** Baked daylight and bounce light, one sharp sun, haze in the depth. Bright openings mark routes.
+- **Effects explain.** A blast shows its radius. Smoke clears within a second. Nothing covers the crosshair.
+- **Shape before colour.** Every tool and every state must be recognisable in greyscale and by players with colour vision deficiency.
+
+Sluice is overcast, wet, teal-grey and rust. Heliostat is late sun, pale stone, dark steel and a deep sky. They must feel like the work of the same builders.
+
+## Sound
+
+Sound is half of the awareness. Footsteps, slides, kicks and rams have a direction, a distance and a surface. Every tool is recognisable by its first 50 milliseconds. Your own hits have a sound that rises with damage. The machine of the map is audible everywhere and its state can be heard. Walls muffle. Halls ring.
+
+## The screen
+
+No menus, no lobby and no settings in the game. The screen shows health and shield, the current tool and its ammunition, the Ram, the state of the machine and who scored. The centre stays empty.

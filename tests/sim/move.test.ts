@@ -1,0 +1,190 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { Button } from '../../src/sim/types.ts'
+import { fits } from '../../src/sim/move.ts'
+import { createRandom } from '../../src/sim/random.ts'
+import { course, degrees, flat, pitchDegrees, press, put, start } from './yard.ts'
+
+const near = (actual: number, expected: number, slack: number, what: string) =>
+  assert.ok(Math.abs(actual - expected) <= slack, `${what}: ${actual.toFixed(3)}, expected ${expected} ± ${slack}`)
+
+test('running reaches full speed within a quarter second and stops quickly', () => {
+  const world = start()
+  const r = put(world, 0, 0, 0, 0)
+  for (let i = 0; i < 30; i++) world.step([press({ forward: 1 })])
+  assert.ok(flat(r) > 7.2, 'speed after 0.25 s: ' + flat(r))
+  for (let i = 0; i < 60; i++) world.step([press({ forward: 1 })])
+  near(flat(r), 8.1, 0.1, 'top speed')
+  const z = r.z
+  for (let i = 0; i < 60; i++) world.step([press()])
+  assert.equal(flat(r), 0)
+  assert.ok(z - r.z < 1.4, 'stopping distance ' + (z - r.z))
+})
+
+test('a jump clears a crate of 1.1 m and a held button jumps on every landing without losing speed', () => {
+  const world = start()
+  const r = put(world, 0, 0, 0, 10)
+  let top = 0, jumps = 0
+  for (let i = 0; i < 240; i++) {
+    world.step([press({ forward: 1, buttons: Button.jump })])
+    top = Math.max(top, r.y)
+    jumps += world.events.filter(e => e.type === 'jump').length
+  }
+  near(top, 1.16, 0.03, 'jump height')
+  assert.ok(jumps >= 3)
+  assert.ok(flat(r) >= 7.5, 'speed after hops ' + flat(r))
+})
+
+test('turning with a strafe key gains speed, standing still in the air does not', () => {
+  const world = start()
+  const r = put(world, 0, 0, 0, 40)
+  for (let i = 0; i < 60; i++) world.step([press({ forward: 1 })])
+  let yaw = 0
+  for (let i = 0; i < 360; i++) {
+    yaw += (Math.floor(i / 60) % 2 ? 1 : -1) * 0.7
+    world.step([press({ yaw: degrees(yaw), right: Math.floor(i / 60) % 2 ? -1 : 1, buttons: Button.jump })])
+  }
+  assert.ok(flat(r) > 10.5 && flat(r) <= 18.5, 'strafed speed ' + flat(r))
+})
+
+test('holding forward bends an air path towards the view without losing speed', () => {
+  const world = start()
+  const r = put(world, 0, 0, 3, 0, { vz: -12, vy: 6 })
+  for (let i = 0; i < 60; i++) world.step([press({ yaw: degrees(i * 0.75), forward: 1 })])
+  assert.ok(r.vx < -5, 'turned left, vx ' + r.vx)
+  assert.ok(flat(r) > 11.5, 'speed kept ' + flat(r))
+})
+
+test('a slide carries further than running into a stop and fits under a low roof', () => {
+  const world = start()
+  const r = put(world, 0, -35, 0, 16)
+  for (let i = 0; i < 36; i++) world.step([press({ forward: 1 })])
+  for (let i = 0; i < 280; i++) world.step([press({ forward: 1, buttons: Button.slide })])
+  assert.ok(r.z < 0, 'passed under the roof, z ' + r.z)
+  assert.ok(flat(r) > 3.4, 'still quick ' + flat(r))
+})
+
+test('standing up waits for room', () => {
+  const world = start()
+  const r = put(world, 0, -35, 0, 5, { low: true })
+  world.step([press()])
+  assert.equal(r.low, true)
+  r.z = 20
+  world.step([press()])
+  assert.equal(r.low, false)
+})
+
+test('a wall kick turns around and rises, and never works twice on the same wall', () => {
+  const world = start()
+  const r = put(world, 0, 19.5, 2, 0, { vx: 6, vz: -5, airborne: 60 })
+  world.step([press({ buttons: Button.jump })])
+  assert.ok(r.vx < -4, 'away from the wall ' + r.vx)
+  assert.ok(r.vy > 5)
+  assert.ok(r.vz < -4.8, 'speed along the wall stays')
+  world.step([press()])
+  Object.assign(r, { x: 19.5, vx: 3 })
+  world.step([press({ buttons: Button.jump })])
+  assert.ok(r.vx > 0 || Math.abs(r.vx) < 1, 'second kick on the same wall is refused')
+})
+
+test('two facing walls can be climbed three kicks high', () => {
+  const world = start()
+  const r = put(world, 0, 18.5, 0, -37)
+  let kicks = 0, held = 0, top = 0
+  for (let i = 0; i < 300; i++) {
+    const toggle = i % 12 < 6 ? Button.jump : 0
+    held = toggle
+    // Drift towards whichever wall is next.
+    world.step([press({ buttons: held, right: kicks % 2 ? -1 : 1 })])
+    kicks += world.events.filter(e => e.type === 'kick').length
+    top = Math.max(top, r.y)
+    if (kicks && r.grounded) break
+  }
+  assert.equal(kicks, 3)
+  assert.ok(top > 2.2, 'height ' + top)
+})
+
+test('kerbs and stairs are walked, a crate needs a jump, a ledge just missed is taken', () => {
+  const world = start()
+  const r = put(world, 0, -8, 0, -10)
+  for (let i = 0; i < 100; i++) world.step([press({ forward: 1 })])
+  assert.ok(r.z < -15.9, 'over the kerb ' + r.z)
+  put(world, 0, 42, 0, 8, { yaw: 0 })
+  let slowest = 99
+  for (let i = 0; i < 120; i++) { world.step([press({ forward: 1, yaw: degrees(180) })]); if (i > 30) slowest = Math.min(slowest, flat(r)) }
+  near(r.y, 1.08, 0.02, 'top of the stairs')
+  assert.ok(slowest > 6.5, 'stairs do not stop a runner ' + slowest)
+  put(world, 0, -18, 0, -10)
+  for (let i = 0; i < 90; i++) world.step([press({ forward: 1 })])
+  assert.ok(r.z > -15.7, 'crate stops a walk')
+  put(world, 0, -28, 0, -12)
+  for (let i = 0; i < 120; i++) world.step([press({ forward: 1, buttons: i > 10 && i < 40 ? Button.jump : 0 })])
+  assert.ok(r.y > 1.55 || r.z < -20, `ledge of 1.6 m taken with a jump, y ${r.y} z ${r.z}`)
+})
+
+test('a ramp is climbed at full speed and a jump on it goes higher', () => {
+  const world = start()
+  const r = put(world, 0, 0, 0, 14)
+  let top = 0
+  for (let i = 0; i < 260; i++) { world.step([press({ forward: 1, yaw: degrees(180) })]); top = Math.max(top, r.y) }
+  near(r.y, 4, 0.3, 'on the deck')
+  assert.ok(top < 4.4, 'running does not launch from the crest ' + top)
+  put(world, 0, 0, 0, 14)
+  top = 0
+  for (let i = 0; i < 260; i++) { world.step([press({ forward: 1, yaw: degrees(180), buttons: r.z > 26 && r.z < 27.5 ? Button.jump : 0 })]); top = Math.max(top, r.y) }
+  assert.ok(top > 5, 'jump near the crest ' + top)
+})
+
+test('ramming the floor gives a high jump, ramming a wall turns speed around', () => {
+  const world = start()
+  const r = put(world, 0, 5, 0, 5)
+  let top = 0
+  for (let i = 0; i < 200; i++) {
+    world.step([press({ pitch: pitchDegrees(-85), buttons: i === 0 ? Button.jump : i === 3 ? Button.ram : 0 })])
+    top = Math.max(top, r.y)
+  }
+  assert.ok(top > 3.8 && top < 5.6, 'ram jump height ' + top)
+  const w = start()
+  const q = put(w, 0, 18.5, 0, 0, { vx: 8 })
+  w.step([press({ yaw: degrees(-90), buttons: Button.ram })])
+  assert.ok(q.vx < 2, 'pushed off the wall ' + q.vx)
+})
+
+test('a lift carries whoever stands on it', () => {
+  const world = start()
+  const r = put(world, 0, 0.5, 0.01, 50.5)
+  for (let i = 0; i < 120; i++) { world.rules.state.lift = i / 60; world.step([press()]) }
+  near(r.y, world.rules.state.lift, 0.03, 'height on the lift')
+  assert.equal(r.grounded, true)
+})
+
+test('water slows, floats and lets a runner out at the edge', () => {
+  const world = start()
+  const r = put(world, 0, 35, 1, -25)
+  for (let i = 0; i < 240; i++) world.step([press({ buttons: Button.jump })])
+  assert.ok(r.y > 1.2 && r.y < 3.2, 'swims near the surface ' + r.y)
+  assert.ok(r.water >= 1)
+})
+
+test('ten thousand random steps never leave a runner inside the level', () => {
+  const random = createRandom(99)
+  const world = start([-1, -1, -1, -1])
+  const commands = world.runners.map(() => press())
+  let worst = 0
+  for (let i = 0; i < 10000; i++) {
+    for (const [slot, c] of commands.entries()) {
+      if (random() < 0.05) Object.assign(c, { forward: Math.floor(random() * 3) - 1, right: Math.floor(random() * 3) - 1, buttons: Math.floor(random() * 64) & ~Button.fire, tool: Math.floor(random() * 6) - 1 })
+      c.yaw = degrees(c.yaw / 2912.7 + (random() - 0.5) * 20); c.pitch = pitchDegrees((random() - 0.5) * 170); c.seq = i; c.view = world.tick
+      if (i % 2000 === 0) put(world, slot, random() * 60 - 30, 9, random() * 60 - 30)
+    }
+    world.step(commands)
+    for (const r of world.runners) {
+      if (!r.alive) continue
+      if (!fits(world.space, r, r.x, r.y, r.z, false))  worst++
+      assert.ok(Number.isFinite(r.x + r.y + r.z + r.vx + r.vy + r.vz))
+      assert.ok(flat(r) < 45, 'speed ' + flat(r))
+    }
+  }
+  assert.equal(worst, 0)
+  assert.equal(course.level.solids.length > 10, true)
+})

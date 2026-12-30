@@ -1,0 +1,143 @@
+/** Sweeps boxes and rays through convex solids. A ray is a box without a size. */
+
+export type Surface = 'concrete' | 'tile' | 'iron' | 'grate' | 'stone' | 'sand' | 'wood' | 'glass' | 'rubber'
+
+export const Blocks = { runners: 1, shots: 2, sight: 4, all: 7 } as const
+
+export interface Solid {
+  /** Outward planes, four numbers each: nx, ny, nz, d with n·p <= d inside. */
+  planes: number[]
+  /** The first `faces` planes are visible faces. The rest only make box sweeps exact at edges. */
+  faces: number
+  min: [number, number, number]
+  max: [number, number, number]
+  surface: Surface
+  blocks: number
+  /** Free label for the art recipe and for tests. */
+  name?: string
+}
+
+export interface Trace {
+  /** Fraction of the path that is free. 1 means nothing was hit. */
+  t: number
+  nx: number; ny: number; nz: number
+  /** The path begins inside a solid. */
+  inside: boolean
+  solid: Solid | null
+  /** Index of the moving part that was hit, or -1. */
+  mover: number
+}
+
+export function createTrace(): Trace {
+  return { t: 1, nx: 0, ny: 0, nz: 0, inside: false, solid: null, mover: -1 }
+}
+
+export function clearTrace(out: Trace): Trace {
+  out.t = 1; out.nx = out.ny = out.nz = 0; out.inside = false; out.solid = null; out.mover = -1
+  return out
+}
+
+/** A sweep stops this far from a surface. Larger than the rounding of positions. */
+export const SKIN = 1 / 256
+
+interface Node { min: number[]; max: number[]; left: Node | null; right: Node | null; solids: Solid[] }
+
+function build(solids: Solid[]): Node {
+  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity]
+  for (const s of solids) for (let i = 0; i < 3; i++) {
+    min[i] = Math.min(min[i], s.min[i]); max[i] = Math.max(max[i], s.max[i])
+  }
+  if (solids.length <= 4) return { min, max, left: null, right: null, solids }
+  let axis = 0
+  for (let i = 1; i < 3; i++) if (max[i] - min[i] > max[axis] - min[axis]) axis = i
+  const sorted = [...solids].sort((a, b) => a.min[axis] + a.max[axis] - b.min[axis] - b.max[axis])
+  const half = sorted.length >> 1
+  return { min, max, left: build(sorted.slice(0, half)), right: build(sorted.slice(half)), solids: [] }
+}
+
+export class SolidSet {
+  readonly solids: Solid[]
+  private readonly root: Node | null
+  private readonly stack: Node[] = []
+
+  constructor(solids: Solid[]) {
+    this.solids = solids
+    this.root = solids.length ? build(solids) : null
+  }
+
+  /** Improves `out` when something is nearer than what it already holds. Points are box centres. */
+  sweep(out: Trace, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number,
+    hx: number, hy: number, hz: number, blocks: number, mover = -1): void {
+    if (!this.root) return
+    const lx = Math.min(x0, x1) - hx - SKIN, ly = Math.min(y0, y1) - hy - SKIN, lz = Math.min(z0, z1) - hz - SKIN
+    const ux = Math.max(x0, x1) + hx + SKIN, uy = Math.max(y0, y1) + hy + SKIN, uz = Math.max(z0, z1) + hz + SKIN
+    const stack = this.stack
+    stack.length = 0
+    stack.push(this.root)
+    while (stack.length) {
+      const node = stack.pop()!
+      if (node.min[0] > ux || node.max[0] < lx || node.min[1] > uy || node.max[1] < ly ||
+          node.min[2] > uz || node.max[2] < lz) continue
+      if (!rayMeets(node, x0, y0, z0, x1, y1, z1, hx, hy, hz, out.t)) continue
+      if (node.left) { stack.push(node.left, node.right!); continue }
+      for (const solid of node.solids) {
+        if (!(solid.blocks & blocks)) continue
+        if (solid.min[0] > ux || solid.max[0] < lx || solid.min[1] > uy || solid.max[1] < ly ||
+            solid.min[2] > uz || solid.max[2] < lz) continue
+        clip(out, solid, x0, y0, z0, x1, y1, z1, hx, hy, hz, mover)
+        if (out.inside && out.t === 0) return
+      }
+    }
+  }
+}
+
+function rayMeets(node: Node, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number,
+  hx: number, hy: number, hz: number, limit: number): boolean {
+  let near = 0, far = limit
+  for (let i = 0; i < 3; i++) {
+    const p = i === 0 ? x0 : i === 1 ? y0 : z0
+    const d = (i === 0 ? x1 : i === 1 ? y1 : z1) - p
+    const h = (i === 0 ? hx : i === 1 ? hy : hz) + SKIN * 2
+    const low = node.min[i] - h, high = node.max[i] + h
+    if (Math.abs(d) < 1e-12) { if (p < low || p > high) return false; continue }
+    const a = (low - p) / d, b = (high - p) / d
+    near = Math.max(near, Math.min(a, b)); far = Math.min(far, Math.max(a, b))
+    if (near > far) return false
+  }
+  return true
+}
+
+function clip(out: Trace, solid: Solid, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number,
+  hx: number, hy: number, hz: number, mover: number): void {
+  const planes = solid.planes
+  let enter = -Infinity, leave = 1, nx = 0, ny = 0, nz = 0
+  let startsOut = false, getsOut = false
+  for (let i = 0; i < planes.length; i += 4) {
+    const px = planes[i], py = planes[i + 1], pz = planes[i + 2]
+    const d = planes[i + 3] + Math.abs(px) * hx + Math.abs(py) * hy + Math.abs(pz) * hz
+    const a = px * x0 + py * y0 + pz * z0 - d
+    const b = px * x1 + py * y1 + pz * z1 - d
+    if (b > 0) getsOut = true
+    if (a > 0) startsOut = true
+    // Stops at the full skin, but only when half of it would be lost. Gliding along a surface stays free.
+    if (a > 0 && (b >= SKIN / 2 || b >= a)) return
+    if (a <= 0 && b <= 0) continue
+    if (a > b) {
+      // Not cut off at zero here: at the foot of a ramp the box may already be within the skin of
+      // two planes, and the one it reached last is the one it stands against.
+      const f = (a - SKIN) / (a - b)
+      if (f > enter) { enter = f; nx = px; ny = py; nz = pz }
+    } else {
+      const f = Math.min(1, (a + SKIN) / (a - b))
+      if (f < leave) leave = f
+    }
+  }
+  if (!startsOut) {
+    out.inside = true
+    if (!getsOut) { out.t = 0; out.solid = solid; out.mover = mover }
+    return
+  }
+  if (enter < leave && enter < out.t) {
+    out.t = Math.max(0, enter); out.nx = nx; out.ny = ny; out.nz = nz; out.solid = solid; out.mover = mover
+  }
+}

@@ -1,0 +1,90 @@
+import type { Level, Machine } from '../map/contract.ts'
+import { Blocks, SolidSet, clearTrace, createTrace, type Trace } from './solids.ts'
+import { cos, sin } from './math.ts'
+
+/** The level and its machine at one step. Answers every question about where things are. */
+export class Space {
+  readonly level: Level
+  readonly machine: Machine
+  /** The machine one step earlier, to carry and push runners. */
+  readonly before: Machine
+  private readonly fixed: SolidSet
+  private readonly movers: SolidSet[]
+
+  constructor(level: Level) {
+    this.level = level
+    this.fixed = new SolidSet(level.solids)
+    this.movers = level.movers.map(m => new SolidSet(m.solids))
+    const machine = (): Machine => ({
+      poses: level.movers.map(() => ({ x: 0, y: 0, z: 0, yaw: 0 })),
+      water: level.water.map(() => -Infinity),
+    })
+    this.machine = machine()
+    this.before = machine()
+  }
+
+  /** Keep the current machine as the earlier one. Call before the rules set the next. */
+  turn(): void {
+    this.machine.poses.forEach((pose, i) => Object.assign(this.before.poses[i], pose))
+    this.machine.water.forEach((height, i) => { this.before.water[i] = height })
+  }
+
+  /** Sweep a box with its centre from one point to another. */
+  sweep(out: Trace, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number,
+    hx: number, hy: number, hz: number, blocks: number): Trace {
+    clearTrace(out)
+    this.fixed.sweep(out, x0, y0, z0, x1, y1, z1, hx, hy, hz, blocks)
+    for (let i = 0; i < this.movers.length; i++) {
+      if (out.inside && out.t === 0) break
+      const pose = this.machine.poses[i]
+      if (!pose.yaw) {
+        this.movers[i].sweep(out, x0 - pose.x, y0 - pose.y, z0 - pose.z, x1 - pose.x, y1 - pose.y, z1 - pose.z, hx, hy, hz, blocks, i)
+        continue
+      }
+      // Turned parts see the box unturned. It is nearly round, so the difference stays small.
+      const c = cos(pose.yaw), s = sin(pose.yaw)
+      const ax = x0 - pose.x, az = z0 - pose.z, bx = x1 - pose.x, bz = z1 - pose.z
+      const t = out.t
+      this.movers[i].sweep(out, c * ax - s * az, y0 - pose.y, s * ax + c * az, c * bx - s * bz, y1 - pose.y, s * bx + c * bz, hx, hy, hz, blocks, i)
+      if (out.t < t) {
+        const nx = out.nx, nz = out.nz
+        out.nx = c * nx + s * nz; out.nz = c * nz - s * nx
+      }
+    }
+    return out
+  }
+
+  ray(out: Trace, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, blocks: number = Blocks.shots): Trace {
+    return this.sweep(out, x0, y0, z0, x1, y1, z1, 0, 0, 0, blocks)
+  }
+
+  private readonly probe = createTrace()
+
+  /** True when nothing opaque lies between two points. */
+  sees(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): boolean {
+    const hit = this.ray(this.probe, x0, y0, z0, x1, y1, z1, Blocks.sight)
+    return hit.t === 1 && !hit.inside
+  }
+
+  /** Height of the water above a point, or -Infinity outside any water box. */
+  water(x: number, y: number, z: number): number {
+    const boxes = this.level.water
+    for (let i = 0; i < boxes.length; i++) {
+      const { min, max } = boxes[i]
+      if (x >= min[0] && x <= max[0] && z >= min[2] && z <= max[2] && y >= min[1] - 0.01 && y <= max[1]) return this.machine.water[i]
+    }
+    return -Infinity
+  }
+
+  /** Moves a point the way a part moved during the last step. */
+  carry(mover: number, p: { x: number; y: number; z: number }): number {
+    const from = this.before.poses[mover], to = this.machine.poses[mover]
+    const turned = to.yaw - from.yaw
+    const dx = p.x - from.x, dz = p.z - from.z
+    const c = cos(turned), s = sin(turned)
+    p.x = to.x + c * dx + s * dz
+    p.y += to.y - from.y
+    p.z = to.z + c * dz - s * dx
+    return turned
+  }
+}

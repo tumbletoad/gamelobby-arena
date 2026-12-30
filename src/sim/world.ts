@@ -1,0 +1,516 @@
+import type { Goal, MapSim, Outcome, Rules, Spawn } from '../map/contract.ts'
+import { Blocks, createTrace, type Trace } from './solids.ts'
+import { Space } from './space.ts'
+import { snap } from './math.ts'
+import { bounce, flight, fly } from './projectiles.ts'
+import { eyeHeight, free, moveRunner, settle } from './move.ts'
+import { take, useHands, type Outside } from './hands.ts'
+import { createRunner, equip, idle } from './runner.ts'
+import { gap, meetRunner, type Meeting } from './shapes.ts'
+import { body, countdown, items, outro, push, ram, rewind, tools, vitals } from './tuning.ts'
+import {
+  Tool, toolNames,
+  type Cause, type Command, type EventBody, type GameEvent, type Item, type Projectile, type ProjectileKind, type Runner,
+} from './types.ts'
+
+export interface WorldOptions {
+  teams: number[]
+  settings: Record<string, string | number | boolean>
+  random(): number
+  /** Slots that can be won against. Empty slots never spawn. */
+  active?: boolean[]
+  /** Length of the wait before the round, in steps. */
+  countdown?: number
+}
+
+export interface Tally { kills: number; deaths: number; damage: number; shots: number; hits: number; streak: number; best: number }
+
+interface Past { x: number; y: number; z: number; low: boolean; alive: boolean }
+
+/** The whole round. Only the authority runs one. */
+export class World implements Outside {
+  readonly map: MapSim
+  readonly space: Space
+  readonly rules: Rules
+  readonly runners: Runner[]
+  readonly items: Item[]
+  readonly tally: Tally[]
+  projectiles: Projectile[] = []
+  /** What happened during the last step. */
+  events: GameEvent[] = []
+  tick = 0
+  readonly liveFrom: number
+  /** Step at which the round was decided, or 0. */
+  overAt = 0
+  outcome: Outcome | null = null
+  private readonly random: () => number
+  private readonly past: Past[][]
+  private readonly active: boolean[]
+  private readonly lastSpawn: number[]
+  private nextId = 1
+  private seq: number | undefined
+
+  constructor(map: MapSim, options: WorldOptions) {
+    this.map = map
+    this.random = options.random
+    this.space = new Space(map.level)
+    this.runners = options.teams.map((team, slot) => createRunner(slot, team))
+    this.active = options.active ?? options.teams.map(() => true)
+    this.tally = options.teams.map(() => ({ kills: 0, deaths: 0, damage: 0, shots: 0, hits: 0, streak: 0, best: 0 }))
+    this.items = map.level.items.map(spot => ({ kind: spot.kind, x: spot.at[0], y: spot.at[1], z: spot.at[2], wait: 0 }))
+    this.past = this.runners.map(() => [])
+    this.lastSpawn = map.level.spawns.map(() => -100000)
+    this.liveFrom = options.countdown ?? countdown
+    this.rules = map.rules({ settings: options.settings, slots: options.teams.length, level: map.level, random: options.random })
+    this.rules.machine(0, this.space.machine)
+    this.space.turn()
+  }
+
+  get live(): boolean { return this.tick > this.liveFrom && !this.overAt }
+  get finished(): boolean { return this.overAt > 0 && this.tick >= this.overAt + outro }
+
+  setActive(slot: number, active: boolean): void {
+    this.active[slot] = active
+    if (!active) this.runners[slot].alive = false
+  }
+
+  /** One step. A missing command leaves that runner without input. */
+  step(commands: (Command | null | undefined)[]): void {
+    this.tick++
+    this.events = []
+    this.space.turn()
+    this.rules.machine(this.tick, this.space.machine)
+    for (const r of this.runners) {
+      if (!this.active[r.slot]) continue
+      const cmd = commands[r.slot] ?? idle(-1, r.yaw, r.pitch, this.tick)
+      this.seq = cmd.seq >= 0 ? cmd.seq : undefined
+      if (!r.alive) { this.wait(r, cmd); continue }
+      this.act(r, cmd)
+      this.seq = undefined
+    }
+    this.fly()
+    if (this.live) {
+      for (const r of this.runners) if (r.alive) this.sustain(r)
+      this.stock()
+      this.rules.step(this)
+      this.outcome = this.rules.outcome(this)
+      if (this.outcome) this.overAt = this.tick
+    }
+    this.remember()
+  }
+
+  private act(r: Runner, cmd: Command): void {
+    if (!this.live) {
+      // Everybody may look around before the start and after the end.
+      r.yaw = cmd.yaw; r.pitch = cmd.pitch; r.held = cmd.buttons
+      const still = idle(cmd.seq, cmd.yaw, cmd.pitch, cmd.view)
+      still.buttons = 0
+      moveRunner(r, still, this.space, this.emit)
+      r.held = cmd.buttons
+      return
+    }
+    const held = r.held
+    if (!free(r, this.space)) { this.kill(r, null, 'machine'); return }
+    this.rules.affect?.(r, cmd, this.tick)
+    moveRunner(r, cmd, this.space, this.emit)
+    useHands(r, cmd, held, this)
+    settle(r)
+    if (r.y < this.map.level.floor) this.kill(r, null, 'fall')
+  }
+
+  private wait(r: Runner, cmd: Command): void {
+    r.held = cmd.buttons
+    if (r.respawnLeft > 0) { r.respawnLeft--; return }
+    if (this.overAt) return
+    this.spawn(r)
+  }
+
+  spawn(r: Runner): void {
+    const spot = this.chooseSpawn(r)
+    equip(r)
+    r.x = spot.at[0]; r.y = spot.at[1] + 0.02; r.z = spot.at[2]
+    r.yaw = Math.round(((spot.yaw % 360) + 360) % 360 / 360 * (1 << 20)) % (1 << 20)
+    settle(r)
+    this.emit(r, { type: 'spawn' })
+  }
+
+  /** Far from enemies, out of their sight, and not the place used a moment ago. */
+  private chooseSpawn(r: Runner): Spawn {
+    const { spawns } = this.map.level
+    let best = -Infinity, choice = spawns[0], index = 0
+    spawns.forEach((spot, i) => {
+      if (spot.team !== -1 && spot.team !== r.team) return
+      const [x, y, z] = spot.at
+      let near = 45, seen = 0, blocked = false
+      for (const other of this.runners) {
+        if (!other.alive || other === r) continue
+        const dx = other.x - x, dy = other.y - y, dz = other.z - z
+        const distance = Math.sqrt(dx * dx + dy * dy + dz * dz)
+        if (distance < 1.4) blocked = true
+        if (other.team === r.team && r.team !== -1) continue
+        near = Math.min(near, distance)
+        if (distance < 60 && this.space.sees(x, y + 1.5, z, other.x, other.y + eyeHeight(other), other.z)) seen++
+      }
+      if (blocked) return
+      const rested = Math.min(1, (this.tick - this.lastSpawn[i]) / 600)
+      const score = near - seen * 16 + rested * 10 + this.random() * 9
+      if (score > best) { best = score; choice = spot; index = i }
+    })
+    this.lastSpawn[index] = this.tick
+    return choice
+  }
+
+  readonly emit = (r: Runner, event: EventBody): void => {
+    this.events.push({ ...event, tick: this.tick, slot: r.slot, ...(this.seq !== undefined && { seq: this.seq }) } as GameEvent)
+  }
+
+  /** For rules: something at a place that everybody should notice. */
+  announce(name: string, value: number, x: number, y: number, z: number, slot = -1): void {
+    this.events.push({ type: 'map', name, value, x: snap(x), y: snap(y), z: snap(z), tick: this.tick, slot })
+  }
+
+  enemies(a: Runner, b: Runner): boolean { return a !== b && (a.team === -1 || a.team !== b.team) }
+
+  // What tools do.
+
+  private readonly was: Past = { x: 0, y: 0, z: 0, low: false, alive: false }
+
+  /** Where a runner was at an earlier step, as its opponent saw it. */
+  at(slot: number, view: number): Past {
+    const r = this.runners[slot], history = this.past[slot], was = this.was
+    const back = Math.min(rewind, Math.max(0, this.tick - view))
+    if (back <= 0 || history.length < 2) { was.x = r.x; was.y = r.y; was.z = r.z; was.low = r.low; was.alive = r.alive; return was }
+    // history[length - 1] belongs to the previous step.
+    const place = history.length - back
+    const i = Math.max(0, Math.min(history.length - 1, Math.floor(place)))
+    const a = history[i], b = history[Math.min(history.length - 1, i + 1)]
+    const f = Math.max(0, Math.min(1, place - i))
+    const jumped = Math.abs(b.x - a.x) + Math.abs(b.y - a.y) + Math.abs(b.z - a.z) > 3
+    was.x = jumped ? b.x : a.x + (b.x - a.x) * f
+    was.y = jumped ? b.y : a.y + (b.y - a.y) * f
+    was.z = jumped ? b.z : a.z + (b.z - a.z) * f
+    was.low = f < 0.5 ? a.low : b.low
+    was.alive = a.alive && b.alive
+    return was
+  }
+
+  private readonly wall: Trace = createTrace()
+  private readonly meeting: Meeting = { t: 2, head: false }
+
+  line(r: Runner, cmd: Command, tool: number, x: number, y: number, z: number): void {
+    const range = tool === Tool.riveter ? tools.riveter.range : tool === Tool.arc ? tools.arc.range : tools.plumbline.range
+    const ex = r.x, ey = r.y + eyeHeight(r), ez = r.z
+    const dx = x * range, dy = y * range, dz = z * range
+    const wall = this.space.ray(this.wall, ex, ey, ez, ex + dx, ey + dy, ez + dz)
+    const through = tool === Tool.plumbline
+    this.tally[r.slot].shots++
+    let end = wall.t, first = -1
+    const found: { slot: number; t: number; head: boolean }[] = []
+    for (const other of this.runners) {
+      if (other === r || !other.alive) continue
+      const was = this.at(other.slot, cmd.view)
+      if (!was.alive) continue
+      if (meetRunner(ex, ey, ez, dx, dy, dz, was.x, was.y, was.z, was.low, tool === Tool.arc ? 0.06 : 0, this.meeting) && this.meeting.t < wall.t) {
+        // Shots pass through team mates.
+        if (this.enemies(r, other)) found.push({ slot: other.slot, t: this.meeting.t, head: this.meeting.head })
+      }
+    }
+    found.sort((a, b) => a.t - b.t)
+    const struck = through ? found : found.slice(0, 1)
+    if (struck.length) { first = struck[0].slot; if (!through) end = struck[0].t }
+    const rivet = tool === Tool.arc ? null : this.shootable(ex, ey, ez, dx, dy, dz, end)
+    if (rivet) { end = rivet.t; first = -1 }
+    this.emit(r, {
+      type: 'shot', tool, x: snap(ex), y: snap(ey), z: snap(ez), tx: snap(ex + dx * end), ty: snap(ey + dy * end), tz: snap(ez + dz * end),
+      surface: end === wall.t && wall.t < 1 ? wall.solid?.surface ?? null : null, victim: first,
+      nx: snap(wall.nx), ny: snap(wall.ny), nz: snap(wall.nz),
+    })
+    if (rivet) { this.burst(rivet.projectile, r.slot); if (!through) return }
+    if (struck.length) this.tally[r.slot].hits++
+    for (const s of struck) {
+      if (rivet && s.t > rivet.t && !through) continue
+      const victim = this.runners[s.slot]
+      const spec = tools[toolNames[tool]]
+      const head = s.head && 'head' in spec
+      const force = tool === Tool.arc ? tools.arc.push : spec.damage * push.damage * 0.5
+      let damage: number = spec.damage
+      if (tool === Tool.riveter) {
+        const { near, far, farDamage } = tools.riveter
+        damage += (farDamage - damage) * Math.max(0, Math.min(1, (s.t * range - near) / (far - near)))
+      }
+      this.hurt(victim, snap(damage), r, toolNames[tool], x * force, y * force, z * force, head ? (spec as { head: number }).head : 1,
+        ex + dx * s.t, ey + dy * s.t, ez + dz * s.t)
+    }
+  }
+
+  /** The nearest hot rivet or charge on a line. */
+  private shootable(x: number, y: number, z: number, dx: number, dy: number, dz: number, limit: number) {
+    let best: { projectile: Projectile; t: number } | null = null
+    const a = dx * dx + dy * dy + dz * dz
+    for (const p of this.projectiles) {
+      if (p.kind !== 'rivet' && p.kind !== 'charge') continue
+      if (p.kind === 'rivet' && p.age < tools.riveter.alt.fuse) continue
+      const ox = x - p.x, oy = y - p.y, oz = z - p.z, radius = 0.24
+      const b = ox * dx + oy * dy + oz * dz, c = ox * ox + oy * oy + oz * oz - radius * radius
+      const root = b * b - a * c
+      if (root < 0) continue
+      const t = Math.max(0, (-b - Math.sqrt(root)) / a)
+      if (t < limit && (!best || t < best.t) && b < 0) best = { projectile: p, t }
+    }
+    return best
+  }
+
+  launch(r: Runner, cmd: Command, kind: ProjectileKind, index: number, x: number, y: number, z: number, vx: number, vy: number, vz: number): void {
+    if (index === 0) this.tally[r.slot].shots++
+    this.projectiles.push({
+      id: this.nextId++, kind, owner: r.slot, seq: cmd.seq, index, x: snap(x), y: snap(y), z: snap(z), vx, vy, vz,
+      age: 0, bounces: 0, stuck: -1, ox: 0, oy: 0, oz: 0,
+    })
+  }
+
+  detonate(r: Runner): void {
+    for (const p of [...this.projectiles]) {
+      if (p.kind === 'slug' && p.owner === r.slot && p.age >= tools.piledriver.alt.arm) this.burst(p, r.slot)
+    }
+  }
+
+  shove(r: Runner, cmd: Command, x: number, y: number, z: number): 'runner' | 'projectile' | 'target' | null {
+    const ex = r.x, ey = r.y + eyeHeight(r), ez = r.z
+    let met: 'runner' | 'projectile' | 'target' | null = null
+    const facing = (px: number, py: number, pz: number, reach: number) => {
+      const dx = px - ex, dy = py - ey, dz = pz - ez
+      const far = Math.sqrt(dx * dx + dy * dy + dz * dz)
+      return far <= reach && (far < 0.5 || (dx * x + dy * y + dz * z) / far >= ram.cone)
+    }
+    for (const target of this.rules.targets) {
+      if (facing(target.x, target.y, target.z, ram.grip + target.radius)) { this.rules.rammed?.(target.id, r, this); met = 'target' }
+    }
+    for (const p of this.projectiles) {
+      if (p.kind === 'fragment' || !facing(p.x, p.y, p.z, ram.grip) || (p.owner === r.slot && p.age < 12)) continue
+      const speed = Math.max(18, Math.sqrt(p.vx * p.vx + p.vy * p.vy + p.vz * p.vz)) * ram.returnSpeed
+      p.vx = x * speed; p.vy = y * speed; p.vz = z * speed
+      p.owner = r.slot
+      p.stuck = -1
+      p.age = Math.min(p.age, 30)
+      p.seq = -1
+      met ??= 'projectile'
+    }
+    for (const other of this.runners) {
+      if (other === r || !other.alive) continue
+      const was = this.at(other.slot, cmd.view)
+      if (!was.alive || !facing(was.x, was.y + (was.low ? 0.5 : 0.95), was.z, ram.reach + 0.35)) continue
+      if (!this.space.sees(ex, ey, ez, other.x, other.y + 0.8, other.z)) continue
+      const lift = ram.lift + Math.max(0, y) * 5
+      if (this.enemies(r, other)) this.hurt(other, ram.damage, r, 'ram', x * ram.shove, y * ram.shove * 0.6 + lift, z * ram.shove, 1, other.x, other.y + 1, other.z)
+      else this.throwBack(other, x * ram.shove, y * ram.shove * 0.6 + lift, z * ram.shove)
+      met = met === 'target' ? met : 'runner'
+    }
+    return met
+  }
+
+  private throwBack(r: Runner, vx: number, vy: number, vz: number): void {
+    r.vx += vx; r.vy += vy; r.vz += vz
+    if (vx * vx + vy * vy + vz * vz > push.strong * push.strong) r.loose = push.loose
+    if (vy > 1) { r.grounded = false; r.ride = -1; r.jumped = true; r.tether = false }
+    settle(r)
+  }
+
+  hurt(victim: Runner, amount: number, attacker: Runner | null, cause: Cause, vx: number, vy: number, vz: number, head = 1, x = victim.x, y = victim.y + 1, z = victim.z): void {
+    if (!victim.alive || this.overAt) return
+    this.throwBack(victim, vx, vy, vz)
+    if (victim.safeLeft > 0) return
+    let rest = attacker === victim ? amount * 0.5 : amount
+    victim.shieldWait = vitals.wait
+    const shielded = victim.shield > 0
+    const absorbed = Math.min(victim.shield, rest)
+    victim.shield = snap(victim.shield - absorbed)
+    rest -= absorbed
+    // A head hit counts extra only for what reaches the body.
+    const wound = rest * (rest > 0 ? head : 1)
+    const dealt = Math.min(victim.health, wound) + absorbed
+    victim.health = snap(Math.max(0, victim.health - wound))
+    if (attacker && attacker !== victim) this.tally[attacker.slot].damage += dealt
+    this.emit(victim, {
+      type: 'hit', attacker: attacker ? attacker.slot : -1, amount: snap(absorbed + wound), shield: shielded && victim.shield > 0,
+      head: head > 1 && wound > 0, x: snap(x), y: snap(y), z: snap(z),
+    })
+    if (shielded && victim.shield === 0) this.emit(victim, { type: 'shield-break' })
+    if (victim.health <= 0) this.kill(victim, attacker, cause)
+  }
+
+  kill(victim: Runner, attacker: Runner | null, cause: Cause): void {
+    if (!victim.alive) return
+    victim.alive = false
+    victim.health = 0; victim.shield = 0
+    victim.tether = false
+    victim.respawnLeft = this.rules.respawn?.(victim, this) ?? vitals.respawn
+    const score = this.tally[victim.slot]
+    score.deaths++
+    score.streak = 0
+    if (attacker && attacker !== victim) {
+      const mine = this.tally[attacker.slot]
+      mine.kills++
+      mine.streak++
+      mine.best = Math.max(mine.best, mine.streak)
+    }
+    this.emit(victim, { type: 'death', attacker: attacker ? attacker.slot : -1, cause, vx: victim.vx, vy: victim.vy, vz: victim.vz })
+    for (const p of this.projectiles) if (p.stuck === victim.slot) p.stuck = -1
+    this.rules.died?.(victim, attacker && attacker !== victim ? attacker : null, this)
+  }
+
+  // Things that fly.
+
+  private fly(): void {
+    for (const p of [...this.projectiles]) {
+      if (!this.projectiles.includes(p)) continue
+      const x = p.x, y = p.y, z = p.z
+      if (p.stuck >= 0) {
+        const r = this.runners[p.stuck]
+        p.x = snap(r.x + p.ox); p.y = snap(r.y + p.oy); p.z = snap(r.z + p.oz)
+      }
+      const wall = fly(p, this.space)
+      const spec = flight[p.kind]
+      if (p.stuck === -1 && this.strikes(p, x, y, z)) continue
+      if (wall) {
+        const { nx, ny, nz } = wall, surface = wall.solid?.surface ?? null
+        const owner = this.runners[p.owner]
+        if (p.kind === 'slug') { this.burst(p, p.owner, nx, ny, nz); continue }
+        if (p.kind === 'rivet') {
+          p.stuck = -2; p.vx = p.vy = p.vz = 0
+          this.emit(owner, { type: 'impact', kind: p.kind, x: p.x, y: p.y, z: p.z, nx: snap(nx), ny: snap(ny), nz: snap(nz), surface })
+        } else {
+          const bounced = bounce(p, nx, ny, nz)
+          const quiet = p.kind === 'charge' && Math.abs(p.vy) + Math.abs(p.vx) + Math.abs(p.vz) < 1
+          if (p.kind !== 'fragment' && !quiet) {
+            this.emit(owner, { type: bounced ? 'bounce' : 'impact', kind: p.kind, x: p.x, y: p.y, z: p.z, nx: snap(nx), ny: snap(ny), nz: snap(nz), surface })
+          }
+          if (!bounced) { this.remove(p); continue }
+        }
+      }
+      if (p.age >= spec.life) {
+        if (p.kind === 'charge' || p.kind === 'slug') this.burst(p, p.owner)
+        else this.remove(p)
+      }
+    }
+  }
+
+  private remove(p: Projectile): void {
+    const i = this.projectiles.indexOf(p)
+    if (i >= 0) this.projectiles.splice(i, 1)
+  }
+
+  /** Looks for a runner on the path of this step. */
+  private strikes(p: Projectile, x: number, y: number, z: number): boolean {
+    const owner = this.runners[p.owner]
+    const dx = p.x - x, dy = p.y - y, dz = p.z - z
+    let best = 2, victim: Runner | null = null
+    for (const r of this.runners) {
+      if (!r.alive || (r.slot === p.owner && (p.age < 30 || p.kind !== 'charge'))) continue
+      if (!this.enemies(owner, r) && r !== owner) continue
+      if (meetRunner(x, y, z, dx, dy, dz, r.x, r.y, r.z, r.low, flight[p.kind].radius, this.meeting) && this.meeting.t < best) { best = this.meeting.t; victim = r }
+    }
+    if (!victim) return false
+    p.x = snap(x + dx * best); p.y = snap(y + dy * best); p.z = snap(z + dz * best)
+    const speed = Math.sqrt(p.vx * p.vx + p.vy * p.vy + p.vz * p.vz) || 1
+    const ux = p.vx / speed, uy = p.vy / speed, uz = p.vz / speed
+    if (p.kind === 'charge') {
+      // It drops off people. Only its burst is dangerous.
+      p.vx *= 0.15; p.vz *= 0.15
+      return false
+    }
+    if (p.index === 0) this.tally[p.owner].hits++
+    if (p.kind === 'rivet') {
+      p.stuck = victim.slot
+      p.ox = snap(p.x - victim.x); p.oy = snap(p.y - victim.y); p.oz = snap(p.z - victim.z)
+      this.emit(owner, { type: 'impact', kind: p.kind, x: p.x, y: p.y, z: p.z, nx: snap(-ux), ny: snap(-uy), nz: snap(-uz), surface: null })
+      return true
+    }
+    if (p.kind === 'slug') { this.burst(p, p.owner, -ux, -uy, -uz, victim); return true }
+    const damage = p.kind === 'fragment' ? tools.breaker.damage : tools.breaker.alt.damage
+    const force = damage * push.damage * (p.kind === 'puck' ? 1 : 0.7)
+    this.remove(p)
+    this.hurt(victim, damage, owner, 'breaker', ux * force, uy * force, uz * force, 1, p.x, p.y, p.z)
+    return true
+  }
+
+  /** Sets a projectile off. `attacker` gets the credit. */
+  private burst(p: Projectile, attacker: number, nx = 0, ny = 0, nz = 0, direct?: Runner): void {
+    this.remove(p)
+    const by = this.runners[attacker]
+    const cause: Cause = p.kind === 'charge' ? 'charge' : p.kind === 'rivet' ? 'riveter' : 'piledriver'
+    const { damage, radius } = p.kind === 'charge' ? tools.charge : p.kind === 'rivet' ? tools.riveter.alt : { damage: tools.piledriver.splash, radius: tools.piledriver.radius }
+    // A little off the wall, so the wall does not shield anybody standing at it.
+    const x = p.x + nx * 0.08, y = p.y + ny * 0.08, z = p.z + nz * 0.08
+    this.emit(by, { type: 'explode', kind: p.kind, x: snap(x), y: snap(y), z: snap(z), radius })
+    if (direct) {
+      const speed = Math.sqrt(p.vx * p.vx + p.vy * p.vy + p.vz * p.vz) || 1
+      const force = tools.piledriver.damage * push.damage / speed
+      this.hurt(direct, tools.piledriver.damage, by, cause, p.vx * force, p.vy * force + 1.5, p.vz * force, 1, x, y, z)
+    }
+    for (const r of this.runners) {
+      if (!r.alive || r === direct || (r !== by && !this.enemies(by, r))) continue
+      const height = r.low ? body.low : body.tall
+      const far = Math.sqrt(gap(r, height, x, y, z))
+      if (far >= radius) continue
+      const middle = r.y + height * 0.55
+      if (!this.reaches(x, y, z, r.x, middle, r.z) && !this.reaches(x, y, z, r.x, r.y + height - 0.1, r.z) && !this.reaches(x, y, z, r.x, r.y + 0.1, r.z)) continue
+      const amount = damage * (1 - far / radius)
+      let ux = r.x - x, uy = middle + 0.35 - y, uz = r.z - z
+      const size = Math.sqrt(ux * ux + uy * uy + uz * uz) || 1
+      ux /= size; uy /= size; uz /= size
+      const force = amount * push.damage
+      this.hurt(r, snap(amount), by, cause, ux * force, uy * force, uz * force, 1, x, y, z)
+    }
+    // One burst sets off the rivets and charges near it.
+    for (const other of [...this.projectiles]) {
+      if (other.kind !== 'rivet' && other.kind !== 'charge') continue
+      const dx = other.x - x, dy = other.y - y, dz = other.z - z
+      if (dx * dx + dy * dy + dz * dz < radius * radius * 0.36 && this.projectiles.includes(other)) this.burst(other, attacker)
+    }
+  }
+
+  private reaches(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): boolean {
+    return this.space.ray(this.wall, x0, y0, z0, x1, y1, z1, Blocks.shots).t === 1
+  }
+
+  // Upkeep.
+
+  private sustain(r: Runner): void {
+    if (r.shieldWait > 0) {
+      r.shieldWait--
+      if (r.shieldWait === 0 && r.shield < vitals.shield) this.emit(r, { type: 'shield-return' })
+      return
+    }
+    if (r.shield >= vitals.shield) return
+    r.shield = snap(Math.min(vitals.shield, r.shield + vitals.refill))
+  }
+
+  private stock(): void {
+    this.items.forEach((item, index) => {
+      if (item.wait > 0) {
+        if (--item.wait === 0) this.events.push({ type: 'return', item: index, kind: item.kind, tick: this.tick, slot: -1 })
+        return
+      }
+      for (const r of this.runners) {
+        if (!r.alive) continue
+        const dx = r.x - item.x, dz = r.z - item.z, dy = item.y - r.y
+        if (dx * dx + dz * dz > items.radius * items.radius || dy < -0.6 || dy > 1.7) continue
+        if (!take(r, item.kind)) continue
+        item.wait = items[item.kind].wait
+        this.emit(r, { type: 'pickup', item: index, kind: item.kind })
+        break
+      }
+    })
+  }
+
+  private remember(): void {
+    for (const r of this.runners) {
+      const history = this.past[r.slot]
+      const entry = history.length > rewind + 2 ? history.shift()! : { x: 0, y: 0, z: 0, low: false, alive: false }
+      entry.x = r.x; entry.y = r.y; entry.z = r.z; entry.low = r.low; entry.alive = r.alive
+      history.push(entry)
+    }
+  }
+
+  goals(r: Runner): Goal[] { return this.rules.goals(this, r) }
+}
