@@ -427,7 +427,7 @@ test('The look back leaves out whom the fallen one does not see, with everything
   Object.assign(self, { x: 19.4, z: 26 })
   Object.assign(seen, { x: 10, z: 26 }); Object.assign(unseen, { x: 24, z: 25 }); Object.assign(friend, { x: 25, z: 24 })
   frame.runners.push(seen, unseen, friend)
-  Object.assign(frame, { authorityAlive: true, projectiles: [{ stuck: -1 }, { stuck: 1 }, { stuck: 2 }] })
+  Object.assign(frame, { authorityAlive: true, projectiles: [-1, 1, 2].map(stuck => ({ owner: 0, stuck })) })
   camera.update(frame, ahead, preferences())
   assert.equal(camera.seen(frame), frame, 'a living one gets the frame itself')
   self.alive = false
@@ -536,7 +536,11 @@ test('What somebody out of sight does makes no picture after a death, and a mark
   for (const body of [{ type: 'explode', kind: 'charge', radius: 3, ...at }, { type: 'bounce', kind: 'puck', ...at, ...up, surface: null }] as EventBody[]) { const e = event(1, body); assert.equal(picture(e), e) }
   // A slug comes into the picture where the place of the death sees it.
   Object.assign(frame, { projectiles: [{ owner: 1, stuck: -1, x: 24, y: 2, z: 20 }, { owner: 1, stuck: -1, x: 12, y: 2, z: 20 }, { owner: 2, stuck: -1, x: 24, y: 2, z: 20 }] })
-  assert.deepEqual(camera.seen(frame).projectiles.map(p => [p.owner, p.x]), [[1, 12], [2, 24]])
+  const left = () => camera.seen(frame).projectiles.map(p => [p.owner, p.x])
+  assert.deepEqual(left(), [[1, 12], [2, 24]])
+  frame.runners.splice(frame.runners.indexOf(other), 1)
+  assert.deepEqual(left(), [[1, 12], [2, 24]], 'the host may tell of a slug and not of who fired it')
+  frame.runners.push(other)
   // With the opponent in the open, beside the picture, everything is back.
   Object.assign(other, { x: 19, z: camera.view.z + (Math.cos(camera.view.yaw) > 0 ? 14 : -14) })
   for (const e of [event(1, made[0]), shot(1, other.x, other.z)]) assert.equal(picture(e), e)

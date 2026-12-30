@@ -358,8 +358,9 @@ export function createCamera(slot: number) {
     // Whom the host left out has to come back in the same way.
     for (const other of shown) if (!runners.some(o => o.slot === other)) shown.delete(other)
     looking = true
-    // What they fired shows from where the place of the death sees it. A rivet that sits on them goes with them.
-    return hidden.size ? { ...frame, runners: runners.filter(o => !hidden.has(o.slot)), projectiles: projectiles.filter(p => !hidden.has(p.stuck) && (!hidden.has(p.owner) || space.sees(from.x, from.y, from.z, p.x, p.y, p.z))) } : frame
+    // What somebody fired who is not in the picture shows only where the place of the death sees it, also when the host left them out. A rivet that sits on them goes with them.
+    const here = (other: number) => other === slot || !hidden.has(other) && runners.some(o => o.slot === other)
+    return { ...frame, runners: runners.filter(o => here(o.slot)), projectiles: projectiles.filter(p => (p.stuck < 0 || here(p.stuck)) && (here(p.owner) || space.sees(from.x, from.y, from.z, p.x, p.y, p.z))) }
   }
 
   const against = ({ self }: Frame, o: Runner) => o.slot !== slot && (self.team === -1 || o.team !== self.team)
