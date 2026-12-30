@@ -479,19 +479,20 @@ def stud(p, at, normal, d=0.034, mat='iron_green'):
 
 
 def clad(p, m, w, h, mat, frame=0.14, proud=0.012, cells=(1, 1), rivet=0.24, head=0.03, metal=None):
-    """Riveted straps on a plate of w by h metres: around it and between its cells. The plate itself is the skin below."""
+    """Riveted straps on a plate of w by h metres: around it and between its cells. The plate itself is the skin below. The straps end a few
+    millimetres before its rim, so none of their sides lies in the plane of the next face."""
     metal = metal or mat
     if min(w, h) < frame * 2.2:
         return
     e = 0.004
     for i in range(cells[0] + 1):
-        x = max(-w / 2 + frame / 2, min(w / 2 - frame / 2, -w / 2 + w * i / cells[0]))
+        x = max(-w / 2 + frame / 2 + e, min(w / 2 - frame / 2 - e, -w / 2 + w * i / cells[0]))
         p.box((frame, h - 2 * e, proud + 0.01), (x, 0, proud / 2 - 0.005), mat, 0.003, m, grain='y', skip='-z')
         n = max(1, round((h - frame) / rivet))
         for k in range(n + 1):
             stud(p, m @ Vector((x, -h / 2 + frame / 2 + (h - frame) * k / n, proud)), m.to_3x3() @ Z, head, metal)
     for j in range(cells[1] + 1):
-        y = max(-h / 2 + frame / 2, min(h / 2 - frame / 2, -h / 2 + h * j / cells[1]))
+        y = max(-h / 2 + frame / 2 + e, min(h / 2 - frame / 2 - e, -h / 2 + h * j / cells[1]))
         long = (w - frame * (cells[0] + 1)) / cells[0]
         for i in range(cells[0]):
             x = -w / 2 + frame + long / 2 + i * (long + frame)
