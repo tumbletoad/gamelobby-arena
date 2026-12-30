@@ -48,7 +48,7 @@ type Way = '' | 'left' | 'right' | 'up' | 'down'
 /** The places of a map that matter, drawn over the picture. What is out of view is a tag at the edge with an arrow, so that nobody takes it for something in front. */
 export function createSigns(parent: HTMLElement) {
   const box = element(parent, 'signs')
-  const shown: { node: HTMLElement; color: string; x: number; y: number; light: number; spot: Spot; way: (v: Way) => void; word: (v: string) => void; full: (v: boolean) => void; named: (v: boolean) => void }[] = []
+  const shown: { node: HTMLElement; color: string; x: number; y: number; light: number; spot: Spot; way: (v: Way) => void; word: (v: string, icon?: string) => void; full: (v: boolean) => void; named: (v: boolean) => void }[] = []
   const left: number[] = [], right: number[] = []
   let half = innerHeight / 2, wide = innerWidth / 2
   addEventListener('resize', () => { half = innerHeight / 2; wide = innerWidth / 2 })
@@ -56,16 +56,19 @@ export function createSigns(parent: HTMLElement) {
   function make() {
     const node = element(box, 'sign')
     element(node, '', 'i')
-    let pointed: Way = ''
+    let pointed: Way = '', drawn = ''
     const way = (to: Way) => { if (to !== pointed) node.dataset.way = pointed = to }
-    const letter = text(element(node, '', 'b')), name = text(element(node, '', 'span'))
-    return { node, color: '', x: NaN, y: NaN, light: 1, spot: { x: 0, y: 0, far: 0, out: false, side: 0 }, way, word: (value: string) => { name(value); letter(value.slice(0, 1)) }, full: toggle(node, 'full'), named: toggle(node, 'named') }
+    const head = element(node, '', 'b'), letter = text(element(head, '', 'em')), name = text(element(node, '', 'span'))
+    head.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24"><path/></svg>')
+    const path = head.querySelector('path')!
+    const word = (value: string, icon = '') => { name(value); letter(icon ? '' : value.slice(0, 1)); if (icon !== drawn) path.setAttribute('d', drawn = icon) }
+    return { node, color: '', x: NaN, y: NaN, light: 1, spot: { x: 0, y: 0, far: 0, out: false, side: 0 }, way, word, full: toggle(node, 'full'), named: toggle(node, 'named') }
   }
 
   // The browser builds shaders at the first look of each kind of sign, and a picture waits for them. This one goes through all of them during the countdown, too faint to see.
   let trial: ReturnType<typeof make> | null = make(), looks = 0
   function rehearse({ node, way, word, full, named }: ReturnType<typeof make>) {
-    if (looks % 6 === 0) { const step = looks / 6; way((['', 'left', '', 'up'] as const)[step % 4]); named(step % 4 === 2); full(step > 3); word('A' + step) }
+    if (looks % 6 === 0) { const step = looks / 6; way((['', 'left', '', 'up'] as const)[step % 4]); named(step % 4 === 2); full(step > 3); word('A' + step, step % 2 ? 'M4 12L12 4L20 12L12 20Z' : '') }
     node.style.color = '#fff'; node.style.opacity = '0.01'; node.style.transform = `translate(${looks}px,40px)`
     if (++looks > 60) { node.remove(); trial = null }
   }
@@ -91,7 +94,7 @@ export function createSigns(parent: HTMLElement) {
         const grid = devicePixelRatio, px = Math.round((wide + x * half) * grid) / grid - wide, py = Math.round((half - y * half) * grid) / grid - half
         if (px !== mark.x || py !== mark.y) mark.node.style.transform = `translate(${mark.x = px}px,${mark.y = py}px)`
         if (sign.color !== mark.color) mark.node.style.color = mark.color = sign.color
-        mark.word(sign.text); mark.full(sign.full); mark.named(!out && middle < 0.55)
+        mark.word(sign.text, sign.icon); mark.full(sign.full); mark.named(!out && middle < 0.55)
       }
       if (Math.abs(light - mark.light) > 0.015 || (light === 0) !== (mark.light === 0)) mark.node.style.opacity = String(mark.light = light)
     })

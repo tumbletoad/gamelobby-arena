@@ -17,6 +17,8 @@ export const style = `
 .hud .sign i { position: absolute; left: -.78em; top: -.78em; width: 1.56em; height: 1.56em; rotate: 45deg; background: rgba(8,12,14,.6) }
 .hud .sign i::before { content: ''; position: absolute; inset: .1em; padding: .13em; background: linear-gradient(#171b1d, #171b1d) content-box, linear-gradient(currentColor, currentColor) }
 .hud .sign b { position: absolute; left: -.6em; width: 1.2em; top: -.52em; text-align: center; font-weight: 700; line-height: 1.1; text-shadow: none }
+.hud .sign em { font-style: normal }
+.hud .sign svg { position: absolute; left: .05em; top: -.03em; width: 1.1em; height: 1.1em; fill: currentColor }
 .hud .sign.full b { color: #10161a }
 .hud .sign span { position: absolute; top: 1.15em; left: 0; transform: translateX(-50%); padding: .05em .4em .1em; font-size: .92em; white-space: nowrap; color: transparent; text-shadow: none; transition: color .15s, background .15s }
 .hud .sign.named span { color: #f6f2ea; background: var(--plate) }

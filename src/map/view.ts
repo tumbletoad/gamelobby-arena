@@ -33,6 +33,8 @@ export interface Sign {
   full: boolean
   /** One short word. Its first letter stands in the sign, all of it shows to those who look its way. */
   text: string
+  /** Drawn in the sign instead of the letter: the filled shape of an SVG path in a box of 24 by 24. */
+  icon?: string
   hidden?: boolean
 }
 
