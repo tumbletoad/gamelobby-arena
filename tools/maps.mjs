@@ -23,6 +23,8 @@ function entry(id) {
   return {
     id, name: about.name, description: about.description, format: about.teams ? 'Two teams' : 'Free for all', image: id + '.webp',
     minPlayers: about.players[0], maxPlayers: about.players[1], teams: teams.slice(0, about.teams), settings: about.settings,
+    // The lobby warns of uneven teams, which bots even out.
+    ...about.teams && { teamBalance: { target: 'equal', fill: 'bots' } },
     ...about.work && { stats: [{ id: 'machine', label: about.work }] },
   }
 }

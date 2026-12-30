@@ -6,6 +6,9 @@
   "description": "A fast arena shooter inside enormous abandoned machines, against friends or bots. Everybody starts equal. Speed, aim and knowing the machine decide.",
   "genre": "Arena shooter",
   "image": "arena.webp",
+  "loadLast": [
+    "sound"
+  ],
   "inputs": [
     "keyboard-mouse"
   ],
@@ -433,6 +436,10 @@
           ]
         }
       ],
+      "teamBalance": {
+        "target": "equal",
+        "fill": "bots"
+      },
       "stats": [
         {
           "id": "machine",
@@ -509,6 +516,10 @@
           "step": 1
         }
       ],
+      "teamBalance": {
+        "target": "equal",
+        "fill": "bots"
+      },
       "stats": [
         {
           "id": "machine",

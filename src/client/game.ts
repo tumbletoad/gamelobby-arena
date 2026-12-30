@@ -41,6 +41,9 @@ export async function play(session: GameSession, map: MapPackage): Promise<void>
     mapLoad: path => session.asset('map', path), volume: preferences.volume, headphones: preferences.headphones,
     trace: (a, b) => frame !== null && frame.space.ray(line, a.x, a.y, a.z, b.x, b.y, b.z, Blocks.sight).t < 1,
   })
+  // Sounds are the last files to arrive. The place gets built meanwhile, and nobody plays before both are there.
+  const sounds = timed('sound', audio.ready)
+  sounds.catch(() => {})
   const engine = await timed('engine', createEngine(canvas, {
     load: path => session.asset('core', path), map: path => session.asset('map', path), quality: preferences.quality, onlost: () => session.failed(),
   }))
@@ -56,7 +59,6 @@ export async function play(session: GameSession, map: MapPackage): Promise<void>
   const [place, cast] = await Promise.all([
     timed('map', map.view ? map.view(kit) : kit.plain()),
     timed('cast', createCast(engine, { slots, self: slot, colors, level: sim.level })),
-    timed('sound', audio.ready),
   ])
   hud.goal = place.goal ?? ''
   const hearing = createHearing(audio), camera = createCamera(slot)
@@ -69,7 +71,7 @@ export async function play(session: GameSession, map: MapPackage): Promise<void>
     void engine.setQuality(preferences.quality)
   })
 
-  await timed('compile', engine.compile())
+  await Promise.all([timed('compile', engine.compile()), sounds])
   // The waiting picture looks at the place from a first spawn.
   const start = sim.level.spawns.find(s => s.team === team) ?? sim.level.spawns[0]
   Object.assign(camera.view, { x: start.at[0], y: start.at[1] + 1.62, z: start.at[2], yaw: start.yaw * Math.PI / 180, fov: preferences.fov * Math.PI / 180 })

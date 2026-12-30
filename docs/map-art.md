@@ -14,4 +14,4 @@ A `lobby.webp` in the folder of the map is its picture in the lobby. [Covers](..
 
 ## Sound
 
-`kit.audio.room('hall')` or `'open'` sets the echo, and `kit.audio.score()` plays the music of a close end, as in the new map. Own sounds go into one `.ogg` with an index in `sound/bank.json`, which holds `{}` while there are none. [The sound of Heliostat](../maps/heliostat/sound/index.ts) is a good example.
+`kit.audio.room('hall')` or `'open'` sets the echo, and `kit.audio.score()` plays the music of a close end, as in the new map. Own sounds go into one `.ogg` with an index in `sound/bank.json`, which holds `{}` while there are none. The folder `sound` arrives last, while the place is being built, so nothing else belongs in it and `view()` never waits for it. [The sound of Heliostat](../maps/heliostat/sound/index.ts) is a good example.
