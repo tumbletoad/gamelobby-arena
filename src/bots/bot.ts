@@ -11,7 +11,7 @@ import { Hand, turnTo } from './hand.ts'
 import { WATER, MOVER, STATIC, Way } from './nav.ts'
 import { DOWN, Pilot, RUN_UP, createDrive, keysFor } from './pilot.ts'
 import { Can, TASTES, type Field, type Routes } from './routes.ts'
-import { Senses, type Contact, type Watch } from './senses.ts'
+import { LOOK, Senses, type Contact, type Watch } from './senses.ts'
 import type { Ability } from './skill.ts'
 
 const DEG = Math.PI / 180
@@ -22,6 +22,9 @@ const probe = createTrace()
 const shot: Shot = { x: 0, y: 0, z: 0, time: 0 }
 /** Stands for a landing place that is no node of the map. */
 const SPOT = 1 << 30
+
+/** Something that flies at it: what to do about it, since when it is in view, or -1, and when to look again. */
+interface Threat { what: 'ignore' | 'dodge' | 'return' | null; since: number; look: number }
 
 /** What a bot has decided to do. */
 interface Plan {
@@ -130,7 +133,9 @@ export class Bot {
   /** The keys that are down, and since when. */
   private keyAhead = 0; private keyRight = 0; private keyAt = 0
   private dodgeUntil = 0; private dodgeX = 0; private dodgeZ = 0; private dodgeJump = false
-  private readonly judged = new Map<number, 'ignore' | 'dodge' | 'return'>()
+  private readonly judged = new Map<number, Threat>()
+  /** A charge that bounced out of sight: about where, and when that is understood. */
+  private heard: { id: number; at: number; x: number; z: number } | null = null
   private returning: Projectile | null = null
   private throwUntil = 0; private throwRest = 0
 
@@ -205,7 +210,7 @@ export class Bot {
     this.taste = this.skill.nimble ? Math.floor(this.random() * TASTES) : 0
     this.stuckAt = this.spotAt = this.world.tick; this.stuckX = r.x; this.stuckZ = r.z
     this.nearestFor = -1; this.given.clear(); this.blocked.clear()
-    this.gazeUntil = 0; this.dodgeUntil = 0; this.escapeUntil = 0; this.returning = null; this.throwUntil = 0; this.lob = null; this.anchors.clear()
+    this.gazeUntil = 0; this.dodgeUntil = 0; this.escapeUntil = 0; this.returning = this.heard = null; this.throwUntil = 0; this.lob = null; this.anchors.clear()
     this.marks = []; this.marksAt = 0; this.urgent = false; this.pauseAt = this.pauseUntil = 0
     this.trail.length = 0; this.awayUntil = 0; this.throws = 0; this.outUntil = 0; this.calmAt = this.world.tick; this.peak = r.y; this.shutWays.length = 0
     this.targetX = r.x; this.targetY = r.y; this.targetZ = r.z
@@ -427,6 +432,16 @@ export class Bot {
     if (now - crew.asked > steps(2)) { const bot = crew.bots[Math.floor(this.random() * crew.bots.length)]; crew.first = this.random() < bot.skill.early ? bot : null }
     crew.asked = now
     return crew.first === this
+  }
+  /** Nothing in the map counts yet. */
+  private get calm(): boolean {
+    const { world, r, crew } = this
+    return world.tick - crew.asked <= 24 && world.goals(r).every(g => g.act === 'reach')
+  }
+  /** Whether a shot that needs so many steps finds somebody protected. Before anything counts an attack costs protection for a step only, and what flies then is lost. */
+  private exempt(slot: number, flight: number): boolean {
+    const { world, crew } = this
+    return world.runners[slot].safeLeft > flight || (world.tick - crew.watch.safeAt[slot] < 12 && this.calm)
   }
   private marks: Goal[] = []; private marksAt = 0
   /** Goes to a goal before it counts, and takes only what lies on the way. */
@@ -1325,41 +1340,73 @@ export class Bot {
   // Things that fly at us.
 
   private watchProjectiles() {
-    const { world, r, skill, hand } = this, now = world.tick
-    if (this.judged.size > 60) this.judged.clear()
+    const { world, r, skill, hand, judged } = this, now = world.tick, ey = r.y + eyeHeight(r)
+    if (judged.size > 60) for (const id of judged.keys()) if (!world.projectiles.some(p => p.id === id)) judged.delete(id)
     this.returning = null
     for (const p of world.projectiles) {
       if (p.kind === 'fragment' || p.kind === 'rivet' || p.owner === r.slot || !world.enemies(r, world.runners[p.owner])) continue
+      let threat = judged.get(p.id)
+      if (threat?.what === 'ignore') continue
       const dx = p.x - r.x, dy = p.y - r.y - 1, dz = p.z - r.z, far = Math.sqrt(dx * dx + dy * dy + dz * dz)
-      if (far > 26 || p.age < skill.reaction * 0.7 * TICK) continue
-      if (far > 7 && Math.abs(turnTo(hand.yaw, yawTo(dx, dz))) > 0.9) continue
-      let what = this.judged.get(p.id)
-      if (!what) {
-        const roll = this.random()
-        what = p.kind !== 'charge' && r.ramWait === 0 && !this.orders && roll < skill.tricks * 0.5 ? 'return' : roll < skill.dodge ? 'dodge' : 'ignore'
-        this.judged.set(p.id, what)
-      }
-      if (what === 'ignore') continue
+      if (far > 26 || (far > 7 && Math.abs(turnTo(hand.yaw, yawTo(dx, dz))) > 0.9)) continue
       const speed = Math.sqrt(p.vx * p.vx + p.vy * p.vy + p.vz * p.vz) || 1
       const closing = -(dx * p.vx + dy * p.vy + dz * p.vz) / speed
       if (p.kind !== 'charge' && closing < 0) continue
+      if (!threat) judged.set(p.id, threat = { what: null, since: -1, look: 0 })
+      // Nobody knows of what is behind something, and it takes a moment from when it comes into view.
+      if (now >= threat.look) {
+        threat.look = now + LOOK
+        if (!world.space.sees(r.x, ey, r.z, p.x, p.y, p.z)) threat.since = -1
+        else if (threat.since < 0) threat.since = now
+      }
+      if (threat.since < 0 || now - threat.since < skill.reaction * 0.7 * TICK) continue
       // Where it passes.
       const t = p.kind === 'charge' ? 0 : closing / speed
       const mx = dx + p.vx * t - r.vx * t, mz = dz + p.vz * t - r.vz * t, miss = flatOf(mx, mz)
       if (t > 1 || miss > 3.6) continue
-      if (what === 'return') {
+      if (threat.what !== 'return') {
+        if (now < this.dodgeUntil || !world.space.sees(r.x, ey, r.z, p.x, p.y, p.z)) continue
+        if (!threat.what) {
+          const roll = this.random()
+          threat.what = p.kind !== 'charge' && r.ramWait === 0 && !this.orders && roll < skill.tricks * 0.5 ? 'return' : roll < skill.dodge ? 'dodge' : 'ignore'
+        }
+      }
+      if (threat.what === 'ignore') continue
+      if (threat.what === 'return') {
         if (miss < 1.6) { this.returning = p; if (far < ram.grip + 0.2 + speed * 0.035 * this.random() && hand.off(yawTo(dx, dz), Math.atan2(p.y - r.y - 1.6, flatOf(dx, dz))) < 0.75) this.buttons |= Button.ram }
         continue
       }
-      if (now < this.dodgeUntil) continue
-      let ax = -mx, az = -mz
-      if (miss < 0.6) { const s = this.random() < 0.5 ? 1 : -1; ax = -p.vz * s; az = p.vx * s }
-      const k = flatOf(ax, az) || 1
-      this.dodgeX = ax / k; this.dodgeZ = az / k
-      this.dodgeUntil = now + steps(0.3 + this.random() * 0.2)
-      this.dodgeJump = this.random() < 0.5
-      this.judged.set(p.id, 'ignore')
+      if (miss < 0.6) { const s = this.random() < 0.5 ? 1 : -1; this.dodge(-p.vz * s, p.vx * s) } else this.dodge(-mx, -mz)
+      threat.what = 'ignore'
     }
+    this.hearCharges(now)
+  }
+
+  private dodge(x: number, z: number) {
+    const k = flatOf(x, z) || 1
+    this.dodgeX = x / k; this.dodgeZ = z / k
+    this.dodgeUntil = this.world.tick + steps(0.3 + this.random() * 0.2)
+    this.dodgeJump = this.random() < 0.5
+  }
+
+  /** A charge that bounces near by is heard through a wall as well, later and not exactly where. */
+  private hearCharges(now: number) {
+    const { world, r, skill, judged } = this
+    for (const e of world.events) {
+      if (e.type !== 'bounce' || e.kind !== 'charge' || this.heard || e.slot === r.slot || !world.enemies(r, world.runners[e.slot])) continue
+      const far = Math.sqrt((e.x - r.x) ** 2 + (e.y - r.y - 1) ** 2 + (e.z - r.z) ** 2), blur = 0.6 + far * (0.2 - 0.11 * skill.timing)
+      const p = world.projectiles.find(p => p.kind === 'charge' && p.owner === e.slot && Math.abs(p.x - e.x) + Math.abs(p.y - e.y) + Math.abs(p.z - e.z) < 0.6)
+      if (far > 7 || !p || judged.get(p.id)?.what || (judged.get(p.id)?.since ?? -1) >= 0) continue
+      this.heard = { id: p.id, at: now + Math.round((skill.reaction + 0.05) * TICK * (0.8 + this.random() * 0.5)), x: e.x + (this.random() - 0.5) * 2 * blur, z: e.z + (this.random() - 0.5) * 2 * blur }
+    }
+    const { heard } = this
+    if (!heard || now < heard.at) return
+    this.heard = null
+    const threat = judged.get(heard.id), x = r.x - heard.x, z = r.z - heard.z
+    // By now it may be in view, and then the eyes count.
+    if (threat?.what || (threat && threat.since >= 0) || now < this.dodgeUntil || flatOf(x, z) > 3.6 || !world.projectiles.some(p => p.id === heard.id)) return
+    judged.set(heard.id, { what: 'ignore', since: -1, look: 0 })
+    if (this.random() < skill.dodge) this.dodge(x, z)
   }
 
   // View and tools.
@@ -1544,7 +1591,7 @@ export class Bot {
     hand.aim(yaw, pitch, this.rateYaw, this.ratePitch, size, 1, ownYaw, ownPitch)
     if (!world.live || this.orders?.harmless) return
     // No shots at somebody who is still protected when they arrive.
-    if (world.runners[foe.slot].safeLeft > (speed ? far / speed * TICK : 0)) return
+    if (this.exempt(foe.slot, speed ? far / speed * TICK : 0)) return
 
     // Up close the Ram is a weapon.
     if (!this.orders && far < ram.reach + 0.1 && r.ramWait === 0 && hand.off(yaw, pitch) < 0.7 && this.random() < 0.02 + skill.tricks * 0.08) this.buttons |= Button.ram
@@ -1639,7 +1686,7 @@ export class Bot {
       const age = now - c.tick, far = flatOf(c.x - r.x, c.z - r.z)
       let a = this.anchors.get(c.slot)
       if (!a || flatOf(c.x - a.x, c.z - a.z) > 2.2 || Math.abs(c.y - a.y) > 1.5) this.anchors.set(c.slot, a = { x: c.x, y: c.y, z: c.z, tick: now })
-      if (age > steps(3) || c.blur > 2.5 || far < 6.5 || far > 21 || world.runners[c.slot].safeLeft > 0) continue
+      if (age > steps(3) || c.blur > 2.5 || far < 6.5 || far > 21 || this.exempt(c.slot, 0)) continue
       const posted = this.held.some(p => flatOf(c.x - p.x, c.z - p.z) < p.radius + 1 && Math.abs(c.y - p.y) < 2.5)
       const settled = c.visible && now - a.tick > steps(1.6)
       const gone = c === this.foe && !c.visible && age > steps(0.25)

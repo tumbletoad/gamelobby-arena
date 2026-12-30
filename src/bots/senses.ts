@@ -49,6 +49,8 @@ export class Watch {
   private readonly count: number
   /** Sounds of the last step. */
   sounds: Sound[] = []
+  /** Step at which each runner was last protected. */
+  readonly safeAt: Float64Array
   private readonly stride: Float32Array
 
   constructor(world: World) {
@@ -57,6 +59,7 @@ export class Watch {
     const f = () => new Float32Array(n * KEEP), b = () => new Uint8Array(n * KEEP)
     this.past = { x: f(), y: f(), z: f(), vx: f(), vy: f(), vz: f(), low: b(), grounded: b() }
     this.stride = new Float32Array(n)
+    this.safeAt = new Float64Array(n).fill(-Infinity)
   }
 
   step(): void {
@@ -64,6 +67,7 @@ export class Watch {
     this.sounds = []
     for (const r of world.runners) {
       const i = r.slot * KEEP + k
+      if (r.safeLeft > 0) this.safeAt[r.slot] = world.tick
       past.x[i] = r.x; past.y[i] = r.y; past.z[i] = r.z
       past.vx[i] = r.vx; past.vy[i] = r.vy; past.vz[i] = r.vz
       past.low[i] = r.low ? 1 : 0; past.grounded[i] = r.grounded ? 1 : 0

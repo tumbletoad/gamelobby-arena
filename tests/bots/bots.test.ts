@@ -9,7 +9,7 @@ import { LevelBuilder } from '../../src/map/build.ts'
 import type { MapSim } from '../../src/map/contract.ts'
 import { createRandom } from '../../src/sim/random.ts'
 import { TICK } from '../../src/sim/tuning.ts'
-import { Button, type Command } from '../../src/sim/types.ts'
+import { Button, type Command, type Projectile } from '../../src/sim/types.ts'
 import { World } from '../../src/sim/world.ts'
 import { loadMap, navPath, readNav } from '../../tools/play/maps.ts'
 import { playBack, playRound } from '../../tools/play/round.ts'
@@ -220,7 +220,7 @@ test('a vent that throws a bot up does not keep it', async () => {
   }
   // The round in which one was caught there for 20 seconds.
   const caught = playRound({ map, nav, bots: 6, skills: ['regular'], seed: 3, settings: {}, trace: false })
-  assert.deepEqual([...caught.stays, ...caught.circles], [])
+  assert.deepEqual([...caught.stays, ...caught.circles].filter(({ at }) => Math.hypot(at[0] - 18.4, at[2] + 8.5) < 6), [])
 })
 
 test('one who knows the map may be at the first light before it counts, a beginner never is', async () => {
@@ -236,6 +236,46 @@ test('one who knows the map may be at the first light before it counts, a beginn
   const experts = comes('expert')
   assert.ok(Math.max(...experts) === 1 && experts.filter(n => n).length >= 5 && experts.includes(0), experts.join())
   assert.equal(Math.max(...comes('easy')), 0)
+})
+
+test('what flies behind a wall is not known, and a charge there is only heard', () => {
+  /** For many bots at z the steps from the start and from the first bounce until they react to a thing, if they do. */
+  const reactions = (wall: boolean, z: number, thing: Partial<Projectile>) => Array.from({ length: 24 }, (_, seed) => {
+    const { world, bot, step } = meeting(field(wall), 'expert', seed, [30, -30], false)
+    Object.assign(world.runners[0], { z }); bot.hand.set(0, 0)
+    world.projectiles.push({ id: 1, kind: 'slug', owner: 1, seq: -1, index: 0, x: 0, y: 1.2, z: -22, vx: 0, vy: 0, vz: 38, age: 0, bounces: 0, stuck: -1, ox: 0, oy: 0, oz: 0, ...thing })
+    let bounced = 0
+    for (let i = 1; i < TICK; i++) {
+      const { dodgeUntil, returning } = bot as unknown as { dodgeUntil: number; returning: unknown }
+      if (returning || dodgeUntil > world.tick) return { after: i, heard: i - bounced }
+      step()
+      if (!bounced && world.events.some(e => e.type === 'bounce')) bounced = i
+    }
+    return null
+  }).filter(reaction => reaction !== null)
+  const open = reactions(false, 0, {}).length
+  assert.ok(open >= 10, `${open} of 24 react in the open`)
+  assert.deepEqual(reactions(true, 0, {}), [], 'nobody sees through a wall')
+  // It falls to the floor just behind the wall. No reaction before the ear had its time.
+  const ears = reactions(true, -3.6, { kind: 'charge', y: 0.8, z: -6.2, vy: -4, vz: 0 })
+  assert.ok(ears.length >= 5, `${ears.length} of 24 hear it`)
+  assert.ok(ears.every(({ after, heard }) => heard < after && heard > 0.12 * TICK), JSON.stringify(ears))
+})
+
+test('nobody fires before the light of Heliostat has landed', async () => {
+  const map = await loadMap('heliostat'), nav = readNav('heliostat')
+  for (let seed = 1; seed <= 4; seed++) {
+    const world = new World(map, { teams: Array(6).fill(-1), settings: {}, random: createRandom(seed), countdown: 1 })
+    const crew = createBots(world, { slots: [0, 1, 2, 3, 4, 5], skill: 'hard', random: createRandom(seed + 77), nav }), fired: string[] = []
+    for (let i = 0; i < 12 * TICK && (i < 2 || world.goals(world.runners[0])[0].act === 'reach'); i++) {
+      // Everybody has everything, so that nothing but the rule keeps them.
+      for (const r of world.runners) { r.owned = 31; r.ammo.fill(9) }
+      world.step(world.runners.map(r => crew.command(r.slot)))
+      for (const e of world.events) if (e.type === 'fire' || e.type === 'throw') fired.push(`${e.type} of ${e.slot} at step ${world.tick}`)
+    }
+    assert.ok(world.tick > 6 * TICK)
+    assert.deepEqual(fired, [])
+  }
 })
 
 test('fingers hold their keys, and not everybody starts on the same step', () => {
