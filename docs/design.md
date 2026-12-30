@@ -74,7 +74,7 @@ The light travels between stations on a visible course. A runner can ram a stati
 
 ### Counterweight, two teams, no returning
 
-A hoist in a deep shaft. Two platforms hang from one great wheel, with a fixed tower between them. **Whoever falls is out until the next round. The last team standing takes the round**, and five rounds take the match.
+A dry dock. Two platforms hang from one great wheel, with a fixed tower between them. **Whoever falls is out until the next round. The last team standing takes the round**, and five rounds take the match.
 
 The living weigh the platforms down. While both teams are complete, the platforms hang level. When one runner falls, that side becomes lighter and rises, and the other sinks. So the smaller team gets the high ground, where the shield also returns faster, and the larger team has to climb the tower to finish it. A Ram on the yellow winch in the tower lifts the own platform one step, until the others turn it back.
 

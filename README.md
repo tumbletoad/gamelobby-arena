@@ -2,7 +2,7 @@
 
 A fast arena shooter for 1 to 8 friends in [GameLobby](https://github.com/tumbletoad/gamelobby), played inside enormous abandoned machines. Everybody starts equal. Bots take the places your friends leave empty.
 
-> The second edition is being built on this branch. Movement, combat, prediction, bots and all three maps are playable in plain blocks. The finished look of the maps, runners and tools is on its way.
+> The second edition is being built on this branch. Three maps, the runners, the tools and the sound have their finished form. Testing and polish go on.
 
 ## Maps
 
@@ -12,7 +12,7 @@ A map is a complete way to play. It brings its place, its machine and its own wa
 |---|---|---|
 | [Sluice](maps/sluice) | Two teams | A tidal lock with a pump hall between two chambers. Ram the pumps open for your side and flood the other one to score. The rising water changes the routes. |
 | [Heliostat](maps/heliostat) | Free for all | A solar furnace in the high desert. Stand alone in the moving shaft of sunlight to score, or bring down whoever does. |
-| [Counterweight](maps/counterweight) | Two teams | A hoist in a deep shaft. Everybody alive weighs their team's deck down, so a team that loses people rises. The last team standing wins the round. |
+| [Counterweight](maps/counterweight) | Two teams | Two decks hang from one great wheel in a dry dock. Everybody alive weighs their team's deck down, so a team that loses people rises. Be the last team standing before the sea comes in. |
 
 ## Controls
 

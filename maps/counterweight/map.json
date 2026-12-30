@@ -1,6 +1,6 @@
 {
   "name": "Counterweight",
-  "description": "A hoist in a deep shaft. Everybody alive weighs their team's deck down, so a team that loses people rises. The last team standing wins the round.",
+  "description": "Two decks hang from one great wheel in a dry dock. Everybody alive weighs their team's deck down, so a team that loses people rises. Be the last team standing before the sea comes in.",
   "teams": 2,
   "players": [1, 8],
   "work": "Winch turns",
