@@ -1,0 +1,131 @@
+{
+  "call": {
+    "file": "heliostat",
+    "bus": "objective",
+    "starts": [
+      0.04,
+      1.02,
+      2,
+      2.98
+    ],
+    "length": 0.94,
+    "loop": false
+  },
+  "next": {
+    "file": "heliostat",
+    "bus": "objective",
+    "starts": [
+      3.96,
+      4.94,
+      5.92,
+      6.9
+    ],
+    "length": 0.94,
+    "loop": false
+  },
+  "arrive": {
+    "file": "heliostat",
+    "bus": "objective",
+    "starts": [
+      7.88,
+      8.86,
+      9.84,
+      10.82
+    ],
+    "length": 0.94,
+    "loop": false
+  },
+  "contest": {
+    "file": "heliostat",
+    "bus": "objective",
+    "starts": [
+      11.8,
+      12.78,
+      13.76,
+      14.74
+    ],
+    "length": 0.94,
+    "loop": false
+  },
+  "last": {
+    "file": "heliostat",
+    "bus": "objective",
+    "starts": [
+      15.72,
+      16.7,
+      17.68,
+      18.66
+    ],
+    "length": 0.94,
+    "loop": false
+  },
+  "time": {
+    "file": "heliostat",
+    "bus": "objective",
+    "starts": [
+      19.64,
+      20.62,
+      21.6,
+      22.58
+    ],
+    "length": 0.94,
+    "loop": false
+  },
+  "light": {
+    "file": "heliostat",
+    "bus": "machine",
+    "starts": [
+      23.599999999999998
+    ],
+    "length": 6.43,
+    "loop": true
+  },
+  "mirror": {
+    "file": "heliostat",
+    "bus": "machine",
+    "starts": [
+      30.15
+    ],
+    "length": 4.19,
+    "loop": true
+  },
+  "travel": {
+    "file": "heliostat",
+    "bus": "objective",
+    "starts": [
+      34.42,
+      36.01,
+      37.6,
+      39.19
+    ],
+    "length": 1.55,
+    "loop": false
+  },
+  "thermal": {
+    "file": "heliostat",
+    "bus": "machine",
+    "starts": [
+      40.82
+    ],
+    "length": 3.79,
+    "loop": true
+  },
+  "desert": {
+    "file": "heliostat",
+    "bus": "bed",
+    "starts": [
+      44.73
+    ],
+    "length": 10.32,
+    "loop": true
+  },
+  "tick": {
+    "file": "heliostat",
+    "bus": "bed",
+    "starts": [
+      55.17
+    ],
+    "length": 8.76,
+    "loop": true
+  }
+}

@@ -1,0 +1,1621 @@
+{
+  "riveter.dry": {
+    "file": "tools",
+    "bus": "detail",
+    "starts": [
+      0.04,
+      0.275,
+      0.51,
+      0.745
+    ],
+    "length": 0.195,
+    "loop": false
+  },
+  "riveter.raise": {
+    "file": "tools",
+    "bus": "detail",
+    "starts": [
+      0.98,
+      1.34,
+      1.7,
+      2.06
+    ],
+    "length": 0.32,
+    "loop": false
+  },
+  "breaker.dry": {
+    "file": "tools",
+    "bus": "detail",
+    "starts": [
+      2.42,
+      2.655,
+      2.89,
+      3.125
+    ],
+    "length": 0.195,
+    "loop": false
+  },
+  "breaker.raise": {
+    "file": "tools",
+    "bus": "detail",
+    "starts": [
+      3.36,
+      3.72,
+      4.08,
+      4.44
+    ],
+    "length": 0.32,
+    "loop": false
+  },
+  "arc.dry": {
+    "file": "tools",
+    "bus": "detail",
+    "starts": [
+      4.8,
+      5.035,
+      5.27,
+      5.505
+    ],
+    "length": 0.195,
+    "loop": false
+  },
+  "arc.raise": {
+    "file": "tools",
+    "bus": "detail",
+    "starts": [
+      5.74,
+      6.1,
+      6.46,
+      6.82
+    ],
+    "length": 0.32,
+    "loop": false
+  },
+  "piledriver.dry": {
+    "file": "tools",
+    "bus": "detail",
+    "starts": [
+      7.18,
+      7.415,
+      7.65,
+      7.885
+    ],
+    "length": 0.195,
+    "loop": false
+  },
+  "piledriver.raise": {
+    "file": "tools",
+    "bus": "detail",
+    "starts": [
+      8.12,
+      8.48,
+      8.84,
+      9.2
+    ],
+    "length": 0.32,
+    "loop": false
+  },
+  "plumbline.dry": {
+    "file": "tools",
+    "bus": "detail",
+    "starts": [
+      9.56,
+      9.795,
+      10.03,
+      10.265
+    ],
+    "length": 0.195,
+    "loop": false
+  },
+  "plumbline.raise": {
+    "file": "tools",
+    "bus": "detail",
+    "starts": [
+      10.5,
+      10.86,
+      11.22,
+      11.58
+    ],
+    "length": 0.32,
+    "loop": false
+  },
+  "riveter.fire": {
+    "file": "tools",
+    "bus": "tool",
+    "starts": [
+      11.94,
+      12.22,
+      12.5,
+      12.78,
+      13.06,
+      13.34
+    ],
+    "length": 0.24,
+    "loop": false
+  },
+  "breaker.fire": {
+    "file": "tools",
+    "bus": "tool",
+    "starts": [
+      13.62,
+      14.34,
+      15.06,
+      15.78,
+      16.5
+    ],
+    "length": 0.68,
+    "loop": false
+  },
+  "arc.fire": {
+    "file": "tools",
+    "bus": "tool",
+    "starts": [
+      17.22,
+      17.59,
+      17.96,
+      18.33
+    ],
+    "length": 0.33,
+    "loop": false
+  },
+  "piledriver.fire": {
+    "file": "tools",
+    "bus": "tool",
+    "starts": [
+      18.7,
+      19.67,
+      20.64,
+      21.61,
+      22.58
+    ],
+    "length": 0.93,
+    "loop": false
+  },
+  "plumbline.fire": {
+    "file": "tools",
+    "bus": "tool",
+    "starts": [
+      23.55,
+      24.76,
+      25.97,
+      27.18
+    ],
+    "length": 1.17,
+    "loop": false
+  },
+  "riveter.alt": {
+    "file": "tools",
+    "bus": "tool",
+    "starts": [
+      28.39,
+      28.92,
+      29.45,
+      29.98,
+      30.51,
+      31.04
+    ],
+    "length": 0.49,
+    "loop": false
+  },
+  "breaker.alt": {
+    "file": "tools",
+    "bus": "tool",
+    "starts": [
+      31.57,
+      32.29,
+      33.01,
+      33.73,
+      34.45
+    ],
+    "length": 0.68,
+    "loop": false
+  },
+  "arc.alt": {
+    "file": "tools",
+    "bus": "tool",
+    "starts": [
+      35.17,
+      35.54,
+      35.91,
+      36.28
+    ],
+    "length": 0.33,
+    "loop": false
+  },
+  "piledriver.alt": {
+    "file": "tools",
+    "bus": "tool",
+    "starts": [
+      36.65,
+      37.05,
+      37.45,
+      37.85,
+      38.25
+    ],
+    "length": 0.36,
+    "loop": false
+  },
+  "plumbline.alt": {
+    "file": "tools",
+    "bus": "tool",
+    "starts": [
+      38.65,
+      38.95,
+      39.25,
+      39.55
+    ],
+    "length": 0.26,
+    "loop": false
+  },
+  "throw": {
+    "file": "tools",
+    "bus": "detail",
+    "starts": [
+      39.85,
+      40.206,
+      40.562,
+      40.918
+    ],
+    "length": 0.316,
+    "loop": false
+  },
+  "bounce.charge": {
+    "file": "tools",
+    "bus": "impact",
+    "starts": [
+      41.274,
+      41.682,
+      42.09,
+      42.498
+    ],
+    "length": 0.368,
+    "loop": false
+  },
+  "fly.charge": {
+    "file": "tools",
+    "bus": "flight",
+    "starts": [
+      42.946
+    ],
+    "length": 1.48,
+    "loop": true
+  },
+  "explode.charge": {
+    "file": "tools",
+    "bus": "blast",
+    "starts": [
+      44.506,
+      45.936,
+      47.366,
+      48.796,
+      50.226
+    ],
+    "length": 1.39,
+    "loop": false
+  },
+  "bounce.puck": {
+    "file": "tools",
+    "bus": "impact",
+    "starts": [
+      51.656,
+      52.064,
+      52.472,
+      52.88
+    ],
+    "length": 0.368,
+    "loop": false
+  },
+  "fly.puck": {
+    "file": "tools",
+    "bus": "flight",
+    "starts": [
+      53.327999999999996
+    ],
+    "length": 1.48,
+    "loop": true
+  },
+  "bounce.fragment": {
+    "file": "tools",
+    "bus": "impact",
+    "starts": [
+      54.888,
+      55.296,
+      55.704,
+      56.112
+    ],
+    "length": 0.368,
+    "loop": false
+  },
+  "fly.fragment": {
+    "file": "tools",
+    "bus": "flight",
+    "starts": [
+      56.56
+    ],
+    "length": 1.48,
+    "loop": true
+  },
+  "bounce.rivet": {
+    "file": "tools",
+    "bus": "impact",
+    "starts": [
+      58.12,
+      58.528,
+      58.936,
+      59.344
+    ],
+    "length": 0.368,
+    "loop": false
+  },
+  "fly.rivet": {
+    "file": "tools",
+    "bus": "flight",
+    "starts": [
+      59.792
+    ],
+    "length": 1.48,
+    "loop": true
+  },
+  "explode.rivet": {
+    "file": "tools",
+    "bus": "blast",
+    "starts": [
+      61.352,
+      62.782,
+      64.212,
+      65.642,
+      67.072
+    ],
+    "length": 1.39,
+    "loop": false
+  },
+  "bounce.slug": {
+    "file": "tools",
+    "bus": "impact",
+    "starts": [
+      68.502,
+      68.91,
+      69.318,
+      69.726
+    ],
+    "length": 0.368,
+    "loop": false
+  },
+  "fly.slug": {
+    "file": "tools",
+    "bus": "flight",
+    "starts": [
+      70.174
+    ],
+    "length": 1.48,
+    "loop": true
+  },
+  "explode.slug": {
+    "file": "tools",
+    "bus": "blast",
+    "starts": [
+      71.734,
+      73.164,
+      74.594,
+      76.024,
+      77.454
+    ],
+    "length": 1.39,
+    "loop": false
+  },
+  "beam": {
+    "file": "tools",
+    "bus": "tool",
+    "starts": [
+      78.924
+    ],
+    "length": 1.83,
+    "loop": true
+  },
+  "tether": {
+    "file": "tools",
+    "bus": "tool",
+    "starts": [
+      80.87400000000001
+    ],
+    "length": 1.83,
+    "loop": true
+  },
+  "release": {
+    "file": "tools",
+    "bus": "detail",
+    "starts": [
+      82.784,
+      83.164,
+      83.544,
+      83.924
+    ],
+    "length": 0.34,
+    "loop": false
+  },
+  "ram.air": {
+    "file": "tools",
+    "bus": "tool",
+    "starts": [
+      84.304,
+      84.964,
+      85.624,
+      86.284,
+      86.944
+    ],
+    "length": 0.62,
+    "loop": false
+  },
+  "ram.surface": {
+    "file": "tools",
+    "bus": "tool",
+    "starts": [
+      87.604,
+      88.264,
+      88.924,
+      89.584,
+      90.244
+    ],
+    "length": 0.62,
+    "loop": false
+  },
+  "ram.runner": {
+    "file": "tools",
+    "bus": "tool",
+    "starts": [
+      90.904,
+      91.564,
+      92.224,
+      92.884,
+      93.544
+    ],
+    "length": 0.62,
+    "loop": false
+  },
+  "ram.projectile": {
+    "file": "tools",
+    "bus": "tool",
+    "starts": [
+      94.204,
+      94.864,
+      95.524,
+      96.184,
+      96.844
+    ],
+    "length": 0.62,
+    "loop": false
+  },
+  "ram.target": {
+    "file": "tools",
+    "bus": "tool",
+    "starts": [
+      97.504,
+      98.164,
+      98.824,
+      99.484,
+      100.144
+    ],
+    "length": 0.62,
+    "loop": false
+  },
+  "rush": {
+    "file": "runner",
+    "bus": "bed",
+    "starts": [
+      0.08
+    ],
+    "length": 2.73,
+    "loop": true
+  },
+  "step.concrete": {
+    "file": "runner",
+    "bus": "feet",
+    "starts": [
+      2.89,
+      3.28,
+      3.67,
+      4.06,
+      4.45,
+      4.84,
+      5.23,
+      5.62
+    ],
+    "length": 0.35,
+    "loop": false
+  },
+  "land.concrete": {
+    "file": "runner",
+    "bus": "feet",
+    "starts": [
+      6.01,
+      6.64,
+      7.27,
+      7.9
+    ],
+    "length": 0.59,
+    "loop": false
+  },
+  "slide.concrete": {
+    "file": "runner",
+    "bus": "feet",
+    "starts": [
+      8.53,
+      9.25,
+      9.97,
+      10.69
+    ],
+    "length": 0.68,
+    "loop": false
+  },
+  "kick.concrete": {
+    "file": "runner",
+    "bus": "feet",
+    "starts": [
+      11.41,
+      11.89,
+      12.37,
+      12.85
+    ],
+    "length": 0.44,
+    "loop": false
+  },
+  "impact.concrete": {
+    "file": "runner",
+    "bus": "impact",
+    "starts": [
+      13.33,
+      13.76,
+      14.19,
+      14.62
+    ],
+    "length": 0.39,
+    "loop": false
+  },
+  "step.tile": {
+    "file": "runner",
+    "bus": "feet",
+    "starts": [
+      15.05,
+      15.44,
+      15.83,
+      16.22,
+      16.61,
+      17,
+      17.39,
+      17.78
+    ],
+    "length": 0.35,
+    "loop": false
+  },
+  "land.tile": {
+    "file": "runner",
+    "bus": "feet",
+    "starts": [
+      18.17,
+      18.8,
+      19.43,
+      20.06
+    ],
+    "length": 0.59,
+    "loop": false
+  },
+  "slide.tile": {
+    "file": "runner",
+    "bus": "feet",
+    "starts": [
+      20.69,
+      21.41,
+      22.13,
+      22.85
+    ],
+    "length": 0.68,
+    "loop": false
+  },
+  "kick.tile": {
+    "file": "runner",
+    "bus": "feet",
+    "starts": [
+      23.57,
+      24.05,
+      24.53,
+      25.01
+    ],
+    "length": 0.44,
+    "loop": false
+  },
+  "impact.tile": {
+    "file": "runner",
+    "bus": "impact",
+    "starts": [
+      25.49,
+      25.92,
+      26.35,
+      26.78
+    ],
+    "length": 0.39,
+    "loop": false
+  },
+  "step.iron": {
+    "file": "runner",
+    "bus": "feet",
+    "starts": [
+      27.21,
+      27.6,
+      27.99,
+      28.38,
+      28.77,
+      29.16,
+      29.55,
+      29.94
+    ],
+    "length": 0.35,
+    "loop": false
+  },
+  "land.iron": {
+    "file": "runner",
+    "bus": "feet",
+    "starts": [
+      30.33,
+      30.96,
+      31.59,
+      32.22
+    ],
+    "length": 0.59,
+    "loop": false
+  },
+  "slide.iron": {
+    "file": "runner",
+    "bus": "feet",
+    "starts": [
+      32.85,
+      33.57,
+      34.29,
+      35.01
+    ],
+    "length": 0.68,
+    "loop": false
+  },
+  "kick.iron": {
+    "file": "runner",
+    "bus": "feet",
+    "starts": [
+      35.73,
+      36.21,
+      36.69,
+      37.17
+    ],
+    "length": 0.44,
+    "loop": false
+  },
+  "impact.iron": {
+    "file": "runner",
+    "bus": "impact",
+    "starts": [
+      37.65,
+      38.08,
+      38.51,
+      38.94
+    ],
+    "length": 0.39,
+    "loop": false
+  },
+  "step.grate": {
+    "file": "runner",
+    "bus": "feet",
+    "starts": [
+      39.37,
+      39.76,
+      40.15,
+      40.54,
+      40.93,
+      41.32,
+      41.71,
+      42.1
+    ],
+    "length": 0.35,
+    "loop": false
+  },
+  "land.grate": {
+    "file": "runner",
+    "bus": "feet",
+    "starts": [
+      42.49,
+      43.12,
+      43.75,
+      44.38
+    ],
+    "length": 0.59,
+    "loop": false
+  },
+  "slide.grate": {
+    "file": "runner",
+    "bus": "feet",
+    "starts": [
+      45.01,
+      45.73,
+      46.45,
+      47.17
+    ],
+    "length": 0.68,
+    "loop": false
+  },
+  "kick.grate": {
+    "file": "runner",
+    "bus": "feet",
+    "starts": [
+      47.89,
+      48.37,
+      48.85,
+      49.33
+    ],
+    "length": 0.44,
+    "loop": false
+  },
+  "impact.grate": {
+    "file": "runner",
+    "bus": "impact",
+    "starts": [
+      49.81,
+      50.24,
+      50.67,
+      51.1
+    ],
+    "length": 0.39,
+    "loop": false
+  },
+  "step.stone": {
+    "file": "runner",
+    "bus": "feet",
+    "starts": [
+      51.53,
+      51.92,
+      52.31,
+      52.7,
+      53.09,
+      53.48,
+      53.87,
+      54.26
+    ],
+    "length": 0.35,
+    "loop": false
+  },
+  "land.stone": {
+    "file": "runner",
+    "bus": "feet",
+    "starts": [
+      54.65,
+      55.28,
+      55.91,
+      56.54
+    ],
+    "length": 0.59,
+    "loop": false
+  },
+  "slide.stone": {
+    "file": "runner",
+    "bus": "feet",
+    "starts": [
+      57.17,
+      57.89,
+      58.61,
+      59.33
+    ],
+    "length": 0.68,
+    "loop": false
+  },
+  "kick.stone": {
+    "file": "runner",
+    "bus": "feet",
+    "starts": [
+      60.05,
+      60.53,
+      61.01,
+      61.49
+    ],
+    "length": 0.44,
+    "loop": false
+  },
+  "impact.stone": {
+    "file": "runner",
+    "bus": "impact",
+    "starts": [
+      61.97,
+      62.4,
+      62.83,
+      63.26
+    ],
+    "length": 0.39,
+    "loop": false
+  },
+  "step.sand": {
+    "file": "runner",
+    "bus": "feet",
+    "starts": [
+      63.69,
+      64.08,
+      64.47,
+      64.86,
+      65.25,
+      65.64,
+      66.03,
+      66.42
+    ],
+    "length": 0.35,
+    "loop": false
+  },
+  "land.sand": {
+    "file": "runner",
+    "bus": "feet",
+    "starts": [
+      66.81,
+      67.44,
+      68.07,
+      68.7
+    ],
+    "length": 0.59,
+    "loop": false
+  },
+  "slide.sand": {
+    "file": "runner",
+    "bus": "feet",
+    "starts": [
+      69.33,
+      70.05,
+      70.77,
+      71.49
+    ],
+    "length": 0.68,
+    "loop": false
+  },
+  "kick.sand": {
+    "file": "runner",
+    "bus": "feet",
+    "starts": [
+      72.21,
+      72.69,
+      73.17,
+      73.65
+    ],
+    "length": 0.44,
+    "loop": false
+  },
+  "impact.sand": {
+    "file": "runner",
+    "bus": "impact",
+    "starts": [
+      74.13,
+      74.56,
+      74.99,
+      75.42
+    ],
+    "length": 0.39,
+    "loop": false
+  },
+  "step.wood": {
+    "file": "runner",
+    "bus": "feet",
+    "starts": [
+      75.85,
+      76.24,
+      76.63,
+      77.02,
+      77.41,
+      77.8,
+      78.19,
+      78.58
+    ],
+    "length": 0.35,
+    "loop": false
+  },
+  "land.wood": {
+    "file": "runner",
+    "bus": "feet",
+    "starts": [
+      78.97,
+      79.6,
+      80.23,
+      80.86
+    ],
+    "length": 0.59,
+    "loop": false
+  },
+  "slide.wood": {
+    "file": "runner",
+    "bus": "feet",
+    "starts": [
+      81.49,
+      82.21,
+      82.93,
+      83.65
+    ],
+    "length": 0.68,
+    "loop": false
+  },
+  "kick.wood": {
+    "file": "runner",
+    "bus": "feet",
+    "starts": [
+      84.37,
+      84.85,
+      85.33,
+      85.81
+    ],
+    "length": 0.44,
+    "loop": false
+  },
+  "impact.wood": {
+    "file": "runner",
+    "bus": "impact",
+    "starts": [
+      86.29,
+      86.72,
+      87.15,
+      87.58
+    ],
+    "length": 0.39,
+    "loop": false
+  },
+  "step.glass": {
+    "file": "runner",
+    "bus": "feet",
+    "starts": [
+      88.01,
+      88.4,
+      88.79,
+      89.18,
+      89.57,
+      89.96,
+      90.35,
+      90.74
+    ],
+    "length": 0.35,
+    "loop": false
+  },
+  "land.glass": {
+    "file": "runner",
+    "bus": "feet",
+    "starts": [
+      91.13,
+      91.76,
+      92.39,
+      93.02
+    ],
+    "length": 0.59,
+    "loop": false
+  },
+  "slide.glass": {
+    "file": "runner",
+    "bus": "feet",
+    "starts": [
+      93.65,
+      94.37,
+      95.09,
+      95.81
+    ],
+    "length": 0.68,
+    "loop": false
+  },
+  "kick.glass": {
+    "file": "runner",
+    "bus": "feet",
+    "starts": [
+      96.53,
+      97.01,
+      97.49,
+      97.97
+    ],
+    "length": 0.44,
+    "loop": false
+  },
+  "impact.glass": {
+    "file": "runner",
+    "bus": "impact",
+    "starts": [
+      98.45,
+      98.88,
+      99.31,
+      99.74
+    ],
+    "length": 0.39,
+    "loop": false
+  },
+  "step.rubber": {
+    "file": "runner",
+    "bus": "feet",
+    "starts": [
+      100.17,
+      100.56,
+      100.95,
+      101.34,
+      101.73,
+      102.12,
+      102.51,
+      102.9
+    ],
+    "length": 0.35,
+    "loop": false
+  },
+  "land.rubber": {
+    "file": "runner",
+    "bus": "feet",
+    "starts": [
+      103.29,
+      103.92,
+      104.55,
+      105.18
+    ],
+    "length": 0.59,
+    "loop": false
+  },
+  "slide.rubber": {
+    "file": "runner",
+    "bus": "feet",
+    "starts": [
+      105.81,
+      106.53,
+      107.25,
+      107.97
+    ],
+    "length": 0.68,
+    "loop": false
+  },
+  "kick.rubber": {
+    "file": "runner",
+    "bus": "feet",
+    "starts": [
+      108.69,
+      109.17,
+      109.65,
+      110.13
+    ],
+    "length": 0.44,
+    "loop": false
+  },
+  "impact.rubber": {
+    "file": "runner",
+    "bus": "impact",
+    "starts": [
+      110.61,
+      111.04,
+      111.47,
+      111.9
+    ],
+    "length": 0.39,
+    "loop": false
+  },
+  "step.water": {
+    "file": "runner",
+    "bus": "feet",
+    "starts": [
+      112.33,
+      112.72,
+      113.11,
+      113.5,
+      113.89,
+      114.28,
+      114.67,
+      115.06
+    ],
+    "length": 0.35,
+    "loop": false
+  },
+  "land.water": {
+    "file": "runner",
+    "bus": "feet",
+    "starts": [
+      115.45,
+      116.08,
+      116.71,
+      117.34
+    ],
+    "length": 0.59,
+    "loop": false
+  },
+  "slide.water": {
+    "file": "runner",
+    "bus": "feet",
+    "starts": [
+      117.97,
+      118.69,
+      119.41,
+      120.13
+    ],
+    "length": 0.68,
+    "loop": false
+  },
+  "kick.water": {
+    "file": "runner",
+    "bus": "feet",
+    "starts": [
+      120.85,
+      121.33,
+      121.81,
+      122.29
+    ],
+    "length": 0.44,
+    "loop": false
+  },
+  "impact.water": {
+    "file": "runner",
+    "bus": "impact",
+    "starts": [
+      122.77,
+      123.2,
+      123.63,
+      124.06
+    ],
+    "length": 0.39,
+    "loop": false
+  },
+  "splash": {
+    "file": "runner",
+    "bus": "feet",
+    "starts": [
+      124.49,
+      125.3,
+      126.11,
+      126.92,
+      127.73,
+      128.54
+    ],
+    "length": 0.77,
+    "loop": false
+  },
+  "wade": {
+    "file": "runner",
+    "bus": "feet",
+    "starts": [
+      129.35,
+      130.16,
+      130.97,
+      131.78,
+      132.59,
+      133.4
+    ],
+    "length": 0.77,
+    "loop": false
+  },
+  "swim": {
+    "file": "runner",
+    "bus": "feet",
+    "starts": [
+      134.21,
+      135.02,
+      135.83,
+      136.64,
+      137.45,
+      138.26
+    ],
+    "length": 0.77,
+    "loop": false
+  },
+  "jump": {
+    "file": "runner",
+    "bus": "feet",
+    "starts": [
+      139.07,
+      139.431,
+      139.792,
+      140.153,
+      140.514
+    ],
+    "length": 0.321,
+    "loop": false
+  },
+  "armour": {
+    "file": "runner",
+    "bus": "injury",
+    "starts": [
+      140.875,
+      141.255,
+      141.635,
+      142.015,
+      142.395,
+      142.775
+    ],
+    "length": 0.34,
+    "loop": false
+  },
+  "shield.hit": {
+    "file": "runner",
+    "bus": "injury",
+    "starts": [
+      143.155,
+      143.479,
+      143.803,
+      144.127,
+      144.451,
+      144.775
+    ],
+    "length": 0.284,
+    "loop": false
+  },
+  "shield.low": {
+    "file": "runner",
+    "bus": "alarm",
+    "starts": [
+      145.13899999999998
+    ],
+    "length": 0.89,
+    "loop": true
+  },
+  "shield.break": {
+    "file": "runner",
+    "bus": "alarm",
+    "starts": [
+      146.109,
+      146.989,
+      147.869,
+      148.749,
+      149.629
+    ],
+    "length": 0.84,
+    "loop": false
+  },
+  "shield.return": {
+    "file": "runner",
+    "bus": "alarm",
+    "starts": [
+      150.509,
+      152.189,
+      153.869,
+      155.549
+    ],
+    "length": 1.64,
+    "loop": false
+  },
+  "confirm": {
+    "file": "runner",
+    "bus": "confirm",
+    "starts": [
+      157.229,
+      157.427,
+      157.625,
+      157.823,
+      158.021
+    ],
+    "length": 0.158,
+    "loop": false
+  },
+  "head": {
+    "file": "runner",
+    "bus": "confirm",
+    "starts": [
+      158.219,
+      158.417,
+      158.615,
+      158.813,
+      159.011
+    ],
+    "length": 0.158,
+    "loop": false
+  },
+  "eliminate": {
+    "file": "runner",
+    "bus": "confirm",
+    "starts": [
+      159.209,
+      159.859,
+      160.509,
+      161.159,
+      161.809
+    ],
+    "length": 0.61,
+    "loop": false
+  },
+  "death": {
+    "file": "runner",
+    "bus": "body",
+    "starts": [
+      162.459,
+      163.479,
+      164.499,
+      165.519
+    ],
+    "length": 0.98,
+    "loop": false
+  },
+  "spawn": {
+    "file": "runner",
+    "bus": "body",
+    "starts": [
+      166.539,
+      167.559,
+      168.579,
+      169.599
+    ],
+    "length": 0.98,
+    "loop": false
+  },
+  "ram.ready": {
+    "file": "runner",
+    "bus": "body",
+    "starts": [
+      170.619,
+      170.979,
+      171.339,
+      171.699
+    ],
+    "length": 0.32,
+    "loop": false
+  },
+  "pickup.breaker": {
+    "file": "signals",
+    "bus": "item",
+    "starts": [
+      0.04,
+      0.715,
+      1.39,
+      2.065
+    ],
+    "length": 0.635,
+    "loop": false
+  },
+  "return.breaker": {
+    "file": "signals",
+    "bus": "item",
+    "starts": [
+      2.74,
+      3.415,
+      4.09,
+      4.765
+    ],
+    "length": 0.635,
+    "loop": false
+  },
+  "pickup.arc": {
+    "file": "signals",
+    "bus": "item",
+    "starts": [
+      5.44,
+      6.115,
+      6.79,
+      7.465
+    ],
+    "length": 0.635,
+    "loop": false
+  },
+  "return.arc": {
+    "file": "signals",
+    "bus": "item",
+    "starts": [
+      8.14,
+      8.815,
+      9.49,
+      10.165
+    ],
+    "length": 0.635,
+    "loop": false
+  },
+  "pickup.piledriver": {
+    "file": "signals",
+    "bus": "item",
+    "starts": [
+      10.84,
+      11.515,
+      12.19,
+      12.865
+    ],
+    "length": 0.635,
+    "loop": false
+  },
+  "return.piledriver": {
+    "file": "signals",
+    "bus": "item",
+    "starts": [
+      13.54,
+      14.215,
+      14.89,
+      15.565
+    ],
+    "length": 0.635,
+    "loop": false
+  },
+  "pickup.plumbline": {
+    "file": "signals",
+    "bus": "item",
+    "starts": [
+      16.24,
+      16.915,
+      17.59,
+      18.265
+    ],
+    "length": 0.635,
+    "loop": false
+  },
+  "return.plumbline": {
+    "file": "signals",
+    "bus": "item",
+    "starts": [
+      18.94,
+      19.615,
+      20.29,
+      20.965
+    ],
+    "length": 0.635,
+    "loop": false
+  },
+  "pickup.health": {
+    "file": "signals",
+    "bus": "item",
+    "starts": [
+      21.64,
+      22.315,
+      22.99,
+      23.665
+    ],
+    "length": 0.635,
+    "loop": false
+  },
+  "return.health": {
+    "file": "signals",
+    "bus": "item",
+    "starts": [
+      24.34,
+      25.015,
+      25.69,
+      26.365
+    ],
+    "length": 0.635,
+    "loop": false
+  },
+  "pickup.health-large": {
+    "file": "signals",
+    "bus": "item",
+    "starts": [
+      27.04,
+      27.715,
+      28.39,
+      29.065
+    ],
+    "length": 0.635,
+    "loop": false
+  },
+  "return.health-large": {
+    "file": "signals",
+    "bus": "item",
+    "starts": [
+      29.74,
+      30.415,
+      31.09,
+      31.765
+    ],
+    "length": 0.635,
+    "loop": false
+  },
+  "pickup.plate": {
+    "file": "signals",
+    "bus": "item",
+    "starts": [
+      32.44,
+      33.115,
+      33.79,
+      34.465
+    ],
+    "length": 0.635,
+    "loop": false
+  },
+  "return.plate": {
+    "file": "signals",
+    "bus": "item",
+    "starts": [
+      35.14,
+      35.815,
+      36.49,
+      37.165
+    ],
+    "length": 0.635,
+    "loop": false
+  },
+  "pickup.charges": {
+    "file": "signals",
+    "bus": "item",
+    "starts": [
+      37.84,
+      38.515,
+      39.19,
+      39.865
+    ],
+    "length": 0.635,
+    "loop": false
+  },
+  "return.charges": {
+    "file": "signals",
+    "bus": "item",
+    "starts": [
+      40.54,
+      41.215,
+      41.89,
+      42.565
+    ],
+    "length": 0.635,
+    "loop": false
+  },
+  "countdown": {
+    "file": "signals",
+    "bus": "score",
+    "starts": [
+      43.24,
+      44.16,
+      45.08,
+      46
+    ],
+    "length": 0.88,
+    "loop": false
+  },
+  "start": {
+    "file": "signals",
+    "bus": "score",
+    "starts": [
+      46.92,
+      47.84,
+      48.76,
+      49.68
+    ],
+    "length": 0.88,
+    "loop": false
+  },
+  "minute": {
+    "file": "signals",
+    "bus": "score",
+    "starts": [
+      50.6,
+      51.52,
+      52.44,
+      53.36
+    ],
+    "length": 0.88,
+    "loop": false
+  },
+  "gained": {
+    "file": "signals",
+    "bus": "score",
+    "starts": [
+      54.28,
+      55.2,
+      56.12,
+      57.04
+    ],
+    "length": 0.88,
+    "loop": false
+  },
+  "lost": {
+    "file": "signals",
+    "bus": "score",
+    "starts": [
+      57.96,
+      58.88,
+      59.8,
+      60.72
+    ],
+    "length": 0.88,
+    "loop": false
+  },
+  "won": {
+    "file": "signals",
+    "bus": "score",
+    "starts": [
+      61.64
+    ],
+    "length": 2.57,
+    "loop": false
+  },
+  "lostRound": {
+    "file": "signals",
+    "bus": "score",
+    "starts": [
+      64.25
+    ],
+    "length": 2.57,
+    "loop": false
+  },
+  "draw": {
+    "file": "signals",
+    "bus": "score",
+    "starts": [
+      66.86
+    ],
+    "length": 2.57,
+    "loop": false
+  }
+}
