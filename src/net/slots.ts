@@ -27,6 +27,7 @@ export function isPractice(slots: Slot[]) {
   return slots.length < 2 || (slots[0].team >= 0 && slots.every(s => s.team === slots[0].team))
 }
 
+/** Bots fill the match up to the number in the settings, players included. Zero means none. Teams come out even, so each has somebody in it. */
 export function slotsFor(match: Match, teams: number): Slot[] {
   const fill = Number(match.gameSettings.bots ?? 6)
   const counts = Array<number>(teams).fill(0)
@@ -35,7 +36,7 @@ export function slotsFor(match: Match, teams: number): Slot[] {
   for (const team of choices) if (team >= 0) counts[team]++
   let size = match.players.length
   if (fill > 0) {
-    size = Math.max(2, size, fill)
+    size = Math.max(size, fill)
     if (teams) size = teams * Math.max(Math.ceil(size / teams), ...counts)
   }
   size = Math.min(8, size)

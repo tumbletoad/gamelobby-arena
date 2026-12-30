@@ -78,7 +78,7 @@ test('every bot has its own callsign, with a first letter nobody else in the mat
   assert.ok(crews.size > 5, 'matches bring different crews')
 })
 
-test('fill guarantees an opponent and balances teams up to eight, while zero allows practice', () => {
+test('bots fill up to the number asked for, players included, and teams come out even', () => {
   for (const team of ['ember', 'tide']) {
     for (const fill of [0, 1, 2, 6]) {
       const m = match(1, 'sluice')
@@ -88,8 +88,14 @@ test('fill guarantees an opponent and balances teams up to eight, while zero all
       assert.equal(seats.length, fill ? Math.max(fill, 2) : 1)
       assert.equal(isPractice(seats), !fill)
       if (fill) assert.equal(seats.filter(s => s.team === 0).length, seats.length / 2)
-      assert.equal(isPractice(slotsFor(m, 0)), !fill)
     }
+  }
+  for (const players of [1, 2, 5, 8]) for (const fill of [0, 1, 2, 6, 8]) {
+    const m = match(players, 'heliostat')
+    m.gameSettings.bots = fill
+    const seats = slotsFor(m, 0)
+    assert.equal(seats.length, Math.max(players, fill))
+    assert.equal(isPractice(seats), seats.length === 1)
   }
   for (const [players, fill, size] of [[3, 3, 6], [5, 1, 8], [8, 8, 8], [5, 0, 5]]) {
     const m = match(players, 'sluice')
