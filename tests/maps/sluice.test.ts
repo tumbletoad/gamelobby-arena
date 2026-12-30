@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import type { ArenaAudio } from '../../src/audio/index.ts'
 import type { Point } from '../../src/map/contract.ts'
+import type { ViewFrame } from '../../src/map/view.ts'
 import { Button, type Command, type Runner } from '../../src/sim/types.ts'
 import { aim, ANGLE_STEPS } from '../../src/sim/math.ts'
 import { createRandom } from '../../src/sim/random.ts'
@@ -10,10 +12,11 @@ import { eyeHeight, fits } from '../../src/sim/move.ts'
 import { World } from '../../src/sim/world.ts'
 import { body, TICK } from '../../src/sim/tuning.ts'
 import { createRunner } from '../../src/sim/runner.ts'
-import { clock, full, gears, sim, worth } from '../../maps/sluice/sim.ts'
+import { clock, full, gears, sim, tie, worth } from '../../maps/sluice/sim.ts'
 import { dropAt, drowned, followGate, gate, type GateCue } from '../../maps/sluice/gate.ts'
 import { build } from '../../maps/sluice/layout.ts'
 import { deep, high, piston, redLine, water } from '../../maps/sluice/plan.ts'
+import { createMachineSound } from '../../maps/sluice/sound/index.ts'
 import { createGuide, ways } from '../../maps/sluice/ways.ts'
 import { degrees, press, put } from '../sim/yard.ts'
 import { bareFloors } from './floors.ts'
@@ -78,11 +81,90 @@ test('a Ram opens a closed pump, closes one of the enemy and leaves the own one 
   assert.deepEqual(ramPump(world, 0, 0).heard, ['valve.0.ember'])
   assert.equal(world.rules.state.pump0, 0)
   assert.deepEqual(ramPump(world, 0, 0).heard, [])
+  run(world, tie)
   assert.deepEqual(ramPump(world, 1, 0).heard, ['valve.0.idle'])
   assert.equal(world.rules.state.pump0, -1)
-  assert.deepEqual(ramPump(world, 1, 0).heard, ['valve.0.tide'])
+  // The first runner still stands at the wheel, so this one is called a moment later.
+  assert.deepEqual(ramPump(world, 1, 0).heard, [])
+  run(world, tie)
+  assert.deepEqual(names(world), ['valve.0.tide'])
   assert.deepEqual(world.rules.work, [1, 2])
   assert.deepEqual(world.rules.points, [worth.wheel, 2 * worth.wheel])
+})
+
+/** Two runners at opposite sides of a wheel. Each uses the Ram at its own step. Says what everybody hears, with both who are named. */
+function strikes(world: World, pump: number, at: [number, number]) {
+  const [x, y, z] = level.marks['pump/' + pump].at, heard: string[] = []
+  const down = Math.round(-0.4 / (Math.PI * 2) * ANGLE_STEPS), side = [{ z: 2.2, yaw: 0 }, { z: -2.2, yaw: ANGLE_STEPS / 2 }]
+  const both = side.map((s, slot) => put(world, slot, x, y, z + s.z, { ramWait: 0, grounded: true }))
+  for (let step = 0; step <= Math.max(...at) + 1; step++) {
+    world.step(side.map((s, slot) => press({ yaw: s.yaw, pitch: down, buttons: at[slot] === step ? Button.ram : 0 })))
+    for (const e of world.events) if (e.type === 'map') heard.push(`${e.name} ${e.value} ${e.slot}`)
+  }
+  return { heard, waits: both.map(r => r.ramWait > 0) }
+}
+
+test('two teams that strike a wheel at once hear only that, and nobody gets it', () => {
+  for (const pump of [0, 1, 2]) {
+    // In the same step, and with the guest as far behind as its line makes it, either way around.
+    for (const [at, first] of [[[0, 0], 0], [[0, 14], 0], [[14, 0], 1], [[0, tie], 0]] as [[number, number], number][]) {
+      const world = begin(), { heard, waits } = strikes(world, pump, at)
+      assert.deepEqual(heard, [`tie.${pump} ${first} ${1 - first}`], 'and not of a pump that opened')
+      assert.equal(world.rules.state['pump' + pump], -1)
+      assert.deepEqual(waits, [true, true], 'both Rams are spent')
+      assert.deepEqual(world.rules.points, [worth.wheel, worth.wheel])
+      assert.ok(world.rules.announcements!.includes('tie.' + pump))
+    }
+    // Later it is an answer to what the other did.
+    assert.deepEqual(strikes(begin(), pump, [0, tie + 1]).heard, [`valve.${pump}.ember 0 0`, `valve.${pump}.idle -1 1`])
+  }
+  // Two of one side at a wheel of the enemy work together: one shuts it, the other opens it.
+  const world = begin({}, [0, 0, 1])
+  world.rules.state.pump0 = 1
+  assert.deepEqual(strikes(world, 0, [0, 3]).heard, ['valve.0.idle -1 0', 'valve.0.ember 0 1'])
+})
+
+test('an opening is called at once, or a moment later when an enemy could still undo it', () => {
+  const steps = (enemy: Point, alive = true) => {
+    const world = begin(), other = put(world, 1, ...enemy, { grounded: true })
+    if (!alive) Object.assign(other, { alive, respawnLeft: 2 * TICK })
+    let { heard } = ramPump(world, 0, 0), waited = 0
+    assert.equal(other.alive, alive)
+    assert.equal(world.rules.state.pump0, 0, 'the pump itself runs from the blow on')
+    while (!heard.length && waited <= tie) { world.step([]); heard = names(world); waited++ }
+    assert.deepEqual(heard, ['valve.0.ember'])
+    return waited
+  }
+  assert.equal(steps([-17, high, 5]), 0)
+  // One of these steps passed while the Ram was let go.
+  assert.equal(steps([0, 0, -5]), tie)
+  assert.equal(steps([0, 0, -5], false), 0, 'a fallen enemy undoes nothing')
+})
+
+test('a pump is heard once its opening is called, and never at a tie', () => {
+  const loops = new Set<string>(), played: string[] = []
+  const audio = {
+    play(id: string) { played.push(id) },
+    score() {}, room() {},
+    loop(id: string) { loops.add(id); return { update() {}, stop() { loops.delete(id) } } },
+  } as unknown as ArenaAudio
+  const sound = createMachineSound(audio, level, 0), state: Record<string, number> = { balance: 0, since: 0, pump0: -1, pump1: -1, pump2: -1, begun: 0, over: 0 }
+  const frame = { tick: 0, time: 0, dt: 1 / 60, phase: 'live', state, machine: { poses: [], water: level.water.map(() => 0) }, eye: { x: 0, y: 2, z: 0 }, self: { x: 0, y: 0, z: 0 }, runners: [] } as unknown as ViewFrame
+  const pass = (seconds: number) => { for (let t = 0; t < seconds; t += frame.dt) sound.update(frame) }
+  const tell = (name: string) => sound.event({ type: 'map', name, slot: 0, x: 0, y: 1, z: 0, value: 0, tick: 0 }, frame)
+  pass(0.1)
+  for (let round = 0; round < 6; round++) {
+    state.pump0 = 0; pass(0.12)
+    assert.ok(loops.has('pump.0.idle') && !loops.has('pump.0.ember') && !loops.has('drain'), 'quiet while a second blow may still undo it')
+    state.pump0 = -1; tell('tie.0'); pass(0.05)
+  }
+  assert.deepEqual(played, [])
+  state.pump0 = 0; pass(0.1); tell('valve.0.ember'); pass(0.02)
+  assert.deepEqual(played, ['valve.0.ember'])
+  assert.ok(loops.has('pump.0.ember') && !loops.has('pump.0.idle'))
+  // Whoever joins later was never told and hears it all the same.
+  state.pump1 = 1; pass(0.6)
+  assert.ok(loops.has('pump.1.tide'))
 })
 
 /** Uses the Ram from here, looking straight at the wheel. */
@@ -231,7 +313,7 @@ test('the water stands equally high whether it is counted in one go or in many p
     const pump = names.findIndex(name => whole.state[name] >= 0), owner = whole.state[names[pump]]
     for (let tick = 0; tick < 24000; tick += 1 + Math.floor(random() * 900)) {
       // Closed and opened again in the same step, which only writes the balance down.
-      for (const team of [1 - owner, owner]) if (pump >= 0) parts.rammed!(pump, { team, slot: team } as Runner, { tick, overAt: 0, announce() {} } as unknown as World)
+      for (const team of [1 - owner, owner]) if (pump >= 0) parts.rammed!(pump, { team, slot: team } as Runner, { tick, overAt: 0, runners: [], announce() {} } as unknown as World)
       const a = machine(), b = machine()
       whole.machine(tick + 300, a); parts.machine(tick + 300, b)
       assert.deepEqual(a.water, b.water)

@@ -2,12 +2,13 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { MeshBasicMaterial, Texture, Vector3 } from 'three/webgpu'
+import { type Mesh, MeshBasicMaterial, Texture, Vector3 } from 'three/webgpu'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import { createThings, display } from '../../src/client/firstperson/things.ts'
 import type { ItemKind } from '../../src/map/contract.ts'
 import type { Engine } from '../../src/render/engine.ts'
+import { sim as sluice } from '../../maps/sluice/sim.ts'
 
 const tools = Object.keys(display.tool) as (keyof typeof display.tool)[]
 const file = (path: string) => readFileSync(new URL('../../assets/' + path, import.meta.url))
@@ -67,4 +68,31 @@ test('A tool grows with the distance, and only a tool', () => {
   assert.ok(size('breaker', 15) > 1.15)
   assert.ok(Math.abs(size('breaker', 40) - display.grow.by) < 0.01)
   assert.ok(Math.abs(size('health', 40) - 1) < 0.01)
+})
+
+test('Two runners at the Arcs of Sluice see each other over the Piledriver on the bridge', () => {
+  const { items } = sluice.level, arcs = items.filter(i => i.kind === 'arc').map(i => i.at), [x, y, z] = items.find(i => i.kind === 'piledriver')!.at
+  const point = new Vector3()
+  for (const [from, to] of [arcs, [...arcs].reverse()]) {
+    const thing = things.item('piledriver'), away = Math.hypot(to![0] - from![0], to![2] - from![2]), dx = (to![0] - from![0]) / away, dz = (to![2] - from![2]) / away
+    thing.root.position.set(x, y, z)
+    eye.set(from![0], from![1] + 1.62, from![2])
+    let hidden = -Infinity, lowest = Infinity
+    for (let t = 1; t < 16; t += 0.05) {
+      thing.update(t, 0)
+      thing.root.updateMatrixWorld(true)
+      thing.root.children[1]!.traverse(node => {
+        const spots = (node as Mesh).geometry?.attributes.position
+        for (let i = 0; spots && i < spots.count; i += 3) {
+          point.fromBufferAttribute(spots, i).applyMatrix4(node.matrixWorld)
+          lowest = Math.min(lowest, point.y - y)
+          point.sub(eye)
+          // Where the line past this point meets the runner on the other side.
+          hidden = Math.max(hidden, 1.62 + point.y * away / (point.x * dx + point.z * dz))
+        }
+      })
+    }
+    assert.ok(hidden < 0.5, `it hides the other one up to ${hidden.toFixed(2)} m`)
+    assert.ok(lowest > 0.1, `it floats ${lowest.toFixed(2)} m over the floor`)
+  }
 })

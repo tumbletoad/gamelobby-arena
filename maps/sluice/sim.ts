@@ -36,6 +36,13 @@ export const clock = {
   /** Equal in everything at the time limit: this much longer, and the first side that gets drier wins. */
   overtime: 90 * TICK,
 }
+/**
+ * Two teams that strike one wheel within this many steps could not know of each other: nobody reacts that fast, and a guest is up to an eighth
+ * of a second behind. The second blow undoes the first, both have spent their Ram, and whoever wins the fight has the next turn.
+ */
+export const tie = TICK / 4
+/** With an enemy this near to a wheel its opening is called only after that time, so nobody hears of a pump that a second blow shuts at once. */
+const rival = 8
 /** Points of one runner. The teams play for floods alone. */
 export const worth = { wheel: 2, kill: 1 }
 
@@ -62,6 +69,17 @@ function rules({ settings, slots }: RulesOptions): Rules {
   // `begun` is the first step of this flood, `over` the step at which it ended, or 0.
   const state: Record<string, number> = { balance: 0, since: 0, pump0: -1, pump1: -1, pump2: -1, beat: 0, begun: 0, over: 0, ends: 0, overtime: 0 }
   const warned = [0, 0]
+  /** Who opened each wheel last, when, and whether everybody was told. */
+  const opened = owners.map(() => ({ slot: -1, team: 0, tick: -Infinity, called: true }))
+  const announce = (world: World, target: number, name: string, value: number, slot: number) => {
+    const [x, y, z] = pumps[target]
+    world.announce(name, value, x, y + wheel.height, z, slot)
+  }
+  const call = (world: World, target: number) => {
+    const { slot, team } = opened[target]
+    opened[target].called = true
+    announce(world, target, `valve.${target}.${teamNames[team]}`, team, slot)
+  }
 
   const open = (team: number) => owners.reduce((sum, key) => sum + (state[key] === team ? 1 : 0), 0)
   const balance = (tick: number) => {
@@ -98,7 +116,7 @@ function rules({ settings, slots }: RulesOptions): Rules {
   const self: Rules = {
     state,
     fields: { balance: 1, since: 1, pump0: 1, pump1: 1, pump2: 1, beat: 1, begun: 1, over: 1, ends: 1, overtime: 1 },
-    announcements: ['flood', 'horn', 'surge', 'overtime', ...owners.flatMap((_, i) => states.map(s => `valve.${i}.${s}`))],
+    announcements: ['flood', 'horn', 'surge', 'overtime', ...owners.flatMap((_, i) => [...states.map(s => `valve.${i}.${s}`), `tie.${i}`])],
     points: Array(slots).fill(0),
     work: Array(slots).fill(0),
     teamPoints: [0, 0],
@@ -136,6 +154,7 @@ function rules({ settings, slots }: RulesOptions): Rules {
 
     step(world: World) {
       const { tick } = world, { teamPoints } = self
+      opened.forEach((last, target) => { if (!last.called && tick - last.tick > tie) call(world, target) })
       if (!state.ends) { state.ends = tick + limit; state.begun = state.since = tick }
       if (state.over) {
         if (tick < state.over + clock.look) return
@@ -166,16 +185,26 @@ function rules({ settings, slots }: RulesOptions): Rules {
     },
 
     rammed(target: number, r: Runner, world: World) {
-      const [x, y, z] = pumps[target], key = owners[target]
+      const [x, y, z] = pumps[target], key = owners[target], last = opened[target]
       if (state[key] === r.team || state.over || world.overAt) return
-      const next = state[key] === -1 ? r.team : -1
+      const opens = state[key] === -1
       state.balance = balance(world.tick)
       state.beat = beat(world.tick)
       state.since = world.tick
-      state[key] = next
+      state[key] = opens ? r.team : -1
       self.points[r.slot] += worth.wheel
       self.work![r.slot]++
-      world.announce(`valve.${target}.${states[next + 1]}`, next, x, y + wheel.height, z, r.slot)
+      if (opens) {
+        Object.assign(last, { slot: r.slot, team: r.team, tick: world.tick, called: false })
+        if (!world.runners.some(o => o.alive && o.team !== r.team && Math.hypot(o.x - x, o.y - y, o.z - z) < rival)) call(world, target)
+        return
+      }
+      const tied = world.tick - last.tick <= tie
+      if (!tied && !last.called) call(world, target)
+      last.called = true
+      // The event of a tie names both who struck.
+      if (tied) announce(world, target, `tie.${target}`, last.slot, r.slot)
+      else announce(world, target, `valve.${target}.idle`, -1, r.slot)
     },
 
     died(_victim: Runner, killer: Runner | null) {

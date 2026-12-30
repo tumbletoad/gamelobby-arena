@@ -114,6 +114,7 @@ export function createPanel({ panel, slot, team, level }: Pick<ViewKit, 'panel' 
         const pump = names[Number(e.name.split('.')[1])]
         say(e.value === own ? `${pump} now fills their chamber` : `${pump} is shut. Once more opens it for us`, colors[own])
       }
+      else if (e.name.startsWith('tie.') && (e.slot === slot || e.value === slot)) say(`Both struck ${names[Number(e.name.split('.')[1])]} at once. Nobody got it`)
       else if (e.name === 'surge') say('All pumps run faster')
       else if (e.name === 'overtime') say('Overtime. The next pump decides')
     },

@@ -14,6 +14,8 @@ export function createMachineSound(audio: ArenaAudio, level: Level, team: number
   }
   const pumps = [0, 1, 2].map(i => ({
     key: 'pump' + i, at: mark('pump/' + i, 1.2), owner: -2, loop: undefined as Loop | undefined,
+    // Seconds since it opened. The host calls an opening only once no second blow can undo it, and until then the pump stays quiet.
+    since: 0,
   }))
   const chambers = ['ember', 'tide'].map((name, i) => ({
     at: mark(name + '/chamber', 1), pool: level.water.findIndex(box => box.id === name + '/chamber'),
@@ -63,13 +65,15 @@ export function createMachineSound(audio: ArenaAudio, level: Level, team: number
     for (let i = 0; i < pumps.length; i++) {
       const pump = pumps[i]
       const owner = state[pump.key]
-      if (pump.owner !== owner) {
+      const opens = owner >= 0 && pump.owner === -1
+      pump.since = opens ? pump.since + frame.dt : 0
+      if (pump.owner !== owner && (!opens || pump.since > .5)) {
         pump.loop?.stop()
         pump.owner = owner
         pump.loop = audio.loop('pump.' + i + '.' + owners[owner + 1], { position: pump.at })
       }
       pump.loop?.update(drive)
-      push += owner === 0 ? 1 : owner === 1 ? -1 : 0
+      push += pump.owner === 0 ? 1 : pump.owner === 1 ? -1 : 0
     }
     const next = state.over ? -Math.sign(state.balance) : frame.phase === 'live' ? Math.sign(push) : 0
     for (let i = 0; i < chambers.length; i++) {
@@ -99,7 +103,10 @@ export function createMachineSound(audio: ArenaAudio, level: Level, team: number
     if (frame.phase === 'over') return
     if (e.name === 'surge') audio.play('surge', { pitch: .95 + .05 * e.value })
     if (e.name === 'overtime') audio.play('overtime')
-    if (e.name.startsWith('valve.')) audio.play(e.name, { position: e, owner: e.slot })
+    if (e.name.startsWith('valve.')) {
+      pumps[Number(e.name[6])].since = 1
+      audio.play(e.name, { position: e, owner: e.slot })
+    }
     if (e.name === 'flood') {
       const danger = Math.sign(chambers[team].at.x) === Math.sign(e.x)
       audio.play('flood', { position: e, pitch: .79 + .003 * e.value, gain: danger ? 1.28 : .81 })

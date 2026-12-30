@@ -27,6 +27,11 @@ export const display = {
   thing: { health: 1, 'health-large': 1, plate: 1.05, charges: 1.4 },
   /** Between these distances a tool grows to `by` times its size, so one still knows it across a hall. It rises by `lift` metres for that. */
   grow: { from: 6, to: 24, by: 1.55, lift: 0.22 },
+  /**
+   * The Piledriver lies in the middle, where two sides look at each other across it. At half the way a thing hides twice its own height, so this one
+   * lies low and hardly grows: whoever stands on the other side shows from the shins up.
+   */
+  low: { piledriver: { height: 0.5, by: 1.2, lift: 0 } } as Partial<Record<ItemKind, { height: number; by: number; lift: number }>>,
   /** Colour of the ring under each tool. White means supplies. None comes near the colours of the teams or of what a Ram can work. */
   tint: { breaker: '#98dc8e', arc: '#a08cf4', piledriver: '#e893b0', plumbline: '#8adad4' },
   /**
@@ -111,6 +116,7 @@ export async function createThings(engine: Engine, load: Load): Promise<Things> 
       const root = new Group(), body = new Group(), held = new Group()
       root.name = kind
       const marker = find(pickups!, 'marker').clone()
+      const { height, by, lift } = display.low[kind] ?? { height: display.height, ...display.grow }
       const isTool = kind in display.tool, color = isTool ? display.tint[kind as Found] : look.white
       let gauge: Mesh | null = null
       marker.traverse(node => { if (node instanceof Mesh) node.material = pale(node.material as Material) })
@@ -143,8 +149,8 @@ export async function createThings(engine: Engine, load: Load): Promise<Things> 
             const t = Math.min(1, since / display.appear), grow = 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2
             const x = eye.x - root.position.x, z = eye.z - root.position.z, afar = isTool ? ramp(display.grow.from, display.grow.to, Math.hypot(x, eye.y - root.position.y, z)) : 0
             body.visible = true
-            body.scale.setScalar(Math.max(0.01, grow * (1 + (display.grow.by - 1) * afar)))
-            body.position.y = display.height * Math.min(1, 0.35 + 0.65 * grow) + display.grow.lift * afar + Math.sin(time * display.floatRate + seed) * display.float
+            body.scale.setScalar(Math.max(0.01, grow * (1 + (by - 1) * afar)))
+            body.position.y = height * Math.min(1, 0.35 + 0.65 * grow) + lift * afar + Math.sin(time * display.floatRate + seed) * display.float
             if (isTool) {
               const way = Math.atan2(x, z)
               if (toward === null) toward = way

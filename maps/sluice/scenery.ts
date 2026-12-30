@@ -4,7 +4,7 @@ import type { Environment, LitMaterial, SurfaceLook } from '../../src/render/eng
 import type { MapView, ViewFrame, ViewKit } from '../../src/map/view.ts'
 import place from './art/place.json' with { type: 'json' }
 import { createCoast } from './coast.ts'
-import { redLine, stair, water as depth } from './plan.ts'
+import { redLine, stair, water as depth, wheel } from './plan.ts'
 import { createStorm, type Storm } from './storm.ts'
 import { createWater } from './water.ts'
 
@@ -128,10 +128,13 @@ async function castPaint({ THREE, TSL, engine }: ViewKit): Promise<LitMaterial> 
   return material
 }
 
+/** Turn of a wheel in radians, this many seconds after two teams struck it at once. A fifth of a metre at its rim. */
+const recoil = (since: number) => since < 1.2 ? 0.17 * Math.sin(since * 30) * Math.exp(-since * 6.5) : 0
+
 /** Wheels, lamps, sight glasses and the gears in the gables. */
-function createMachine({ THREE, TSL, engine, level }: ViewKit, part: (name: string) => Object3D, storm: Storm) {
+function createMachine({ THREE, TSL, engine, audio, level }: ViewKit, part: (name: string) => Object3D, storm: Storm) {
   const { abs, atan, cameraPosition, float, fract, fwidth, mix, mx_noise_float: noise, normalView, positionLocal, positionWorld, sin, uniform, vec3, vec4 } = TSL as unknown as Record<string, N>
-  const pumps = [0, 1, 2].map(i => ({ holder: uniform(-1), glow: uniform(0), run: uniform(0), speed: 0, wheel: part('wheel_' + i), turn: 0, at: level.marks['pump/' + i].at }))
+  const pumps = [0, 1, 2].map(i => ({ holder: uniform(-1), glow: uniform(0), run: uniform(0), speed: 0, wheel: part('wheel_' + i), turn: 0, struck: Infinity, at: level.marks['pump/' + i].at }))
   const heights = teams.map(() => uniform(glass.foot)), alarm = teams.map(() => uniform(0))
   const paint = (hex: string) => vec3(...new THREE.Color(hex).toArray())
   const enamel = vec3(0.68, 0.68, 0.62), clock = uniform(0)
@@ -241,7 +244,10 @@ function createMachine({ THREE, TSL, engine, level }: ViewKit, part: (name: stri
         // Each side turns its wheels its own way.
         const wanted = (holder < 0 ? 0 : holder === 0 ? 1.15 : -1.15) + (winner === 0 ? 9 : -9) * race
         pump.speed += (wanted - pump.speed) * Math.min(1, dt * (wanted ? 1.8 : 4))
-        pump.wheel.rotation.y += pump.speed * dt
+        // Struck from both sides it jerks, swings back and stands as it stood.
+        const before = recoil(pump.struck)
+        pump.struck += dt
+        pump.wheel.rotation.y += pump.speed * dt + recoil(pump.struck) - before
         pump.run.value = (pump.run.value + Math.abs(pump.speed) * dt * 0.42) % 1
       })
       works += (open * 0.11 + race * 2.6 - works) * Math.min(1, dt * (race > 0.1 ? 5 : 1))
@@ -270,6 +276,15 @@ function createMachine({ THREE, TSL, engine, level }: ViewKit, part: (name: stri
         // A flood is won and both gables race. What follows falls with the gate.
         winner = value
         race = 1
+        return
+      }
+      const tie = /^tie\.(\d)$/.exec(name)
+      if (tie) {
+        const pump = pumps[Number(tie[1])], [x, y, z] = pump.at
+        pump.struck = 0
+        engine.light.flash(new THREE.Vector3(x, y + wheel.height + 0.6, z), { radius: 5, color: '#ffe3b0', power: 4, life: 0.16 })
+        // Only a dull blow. Nobody was told of the opening, so there is no pump to hear.
+        audio.play('ram.surface', { position: { x, y: y + wheel.height, z }, pitch: 0.62, gain: 1.5 })
         return
       }
       // A lamp that comes on throws its colour over the hall for a moment.

@@ -181,6 +181,8 @@ test('Sluice follows the wheel and reverses the water only while a pump is held'
   assert.ok([...active.values()].includes('pump.0.idle'))
   for (const [slot, state] of [[0, 'ember'], [1, 'idle'], [1, 'tide']] as const) {
     world.runners[slot].y = 0
+    // Two teams that strike at the same moment make a tie. Here one comes after the other.
+    world.tick += TICK
     world.rules.rammed!(0, world.runners[slot], world)
     sound.event(world.events.at(-1)!, frame)
     sound.update(frame)
