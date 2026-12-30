@@ -3,7 +3,8 @@ import { test } from 'node:test'
 import { Button } from '../../src/sim/types.ts'
 import { fits } from '../../src/sim/move.ts'
 import { createRandom } from '../../src/sim/random.ts'
-import { course, degrees, flat, pitchDegrees, press, put, start } from './yard.ts'
+import { LevelBuilder } from '../../src/map/build.ts'
+import { course, degrees, flat, pitchDegrees, plainRules, press, put, start } from './yard.ts'
 
 const near = (actual: number, expected: number, slack: number, what: string) =>
   assert.ok(Math.abs(actual - expected) <= slack, `${what}: ${actual.toFixed(3)}, expected ${expected} ± ${slack}`)
@@ -156,6 +157,23 @@ test('a lift carries whoever stands on it', () => {
   for (let i = 0; i < 120; i++) { world.rules.state.lift = i / 60; world.step([press()]) }
   near(r.y, world.rules.state.lift, 0.03, 'height on the lift')
   assert.equal(r.grounded, true)
+})
+
+// Found by a bot that hung on Sluice for 48 seconds.
+test('nobody hangs in the air beside a sill that shares its front with a pier', () => {
+  const b = new LevelBuilder()
+  b.box([-60, 4.1, 0], [0, 4.5, 40], { name: 'floor' })
+  b.box([-32, 3.4, 12.5], [-31, 9.1, 13.2], { name: 'pier' })
+  b.box([-34.5, 3.4, 12.5], [-32, 5.3, 13.2], { name: 'sill' })
+  b.mover('lift', () => b.box([-2, -0.25, -2], [2, 0, 2]))
+  b.spawn([-10, 4.5, 30], 0)
+  b.spawn([-20, 4.5, 30], 0)
+  const map = { id: 'sill', teams: 0, level: b.finish(-20), rules: plainRules }
+  for (let x = -32.45; x < -31.95; x += 0.05) for (const turn of [0, 7, -7, 17]) for (const y of [5.6, 6.1]) {
+    const world = start([-1, -1], map), r = put(world, 0, x, y, 14.3, { grounded: false, jumped: true, airborne: 70 })
+    for (let i = 0; i < 200 && !r.grounded; i++) world.step([press({ forward: 1, yaw: degrees(turn) }), press()])
+    assert.ok(r.grounded, `hangs at ${r.x}, ${r.y}, ${r.z} with view ${turn}`)
+  }
 })
 
 test('water slows, floats and lets a runner out at the edge', () => {

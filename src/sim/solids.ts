@@ -23,17 +23,19 @@ export interface Trace {
   nx: number; ny: number; nz: number
   /** The path begins inside a solid. */
   inside: boolean
+  /** The box begins beside the surface that was hit and not in front of it, so it meets an edge. */
+  edge: boolean
   solid: Solid | null
   /** Index of the moving part that was hit, or -1. */
   mover: number
 }
 
 export function createTrace(): Trace {
-  return { t: 1, nx: 0, ny: 0, nz: 0, inside: false, solid: null, mover: -1 }
+  return { t: 1, nx: 0, ny: 0, nz: 0, inside: false, edge: false, solid: null, mover: -1 }
 }
 
 export function clearTrace(out: Trace): Trace {
-  out.t = 1; out.nx = out.ny = out.nz = 0; out.inside = false; out.solid = null; out.mover = -1
+  out.t = 1; out.nx = out.ny = out.nz = 0; out.inside = out.edge = false; out.solid = null; out.mover = -1
   return out
 }
 
@@ -127,14 +129,14 @@ function clip(out: Trace, solid: Solid, x0: number, y0: number, z0: number, x1: 
   hx: number, hy: number, hz: number, mover: number): void {
   const planes = solid.planes
   let enter = -Infinity, leave = 1, nx = 0, ny = 0, nz = 0
-  let startsOut = false, getsOut = false
+  let outside = 0, getsOut = false
   for (let i = 0; i < planes.length; i += 4) {
     const px = planes[i], py = planes[i + 1], pz = planes[i + 2]
     const d = planes[i + 3] + Math.abs(px) * hx + Math.abs(py) * hy + Math.abs(pz) * hz
     const a = px * x0 + py * y0 + pz * z0 - d
     const b = px * x1 + py * y1 + pz * z1 - d
     if (b > 0) getsOut = true
-    if (a > 0) startsOut = true
+    if (a > 0) outside++
     // Stops at the full skin, but only when half of it would be lost. Gliding along a surface stays free.
     // The small margin is for a velocity laid along a slope, which float rounding can tilt into it.
     if (a > 0 && (b >= SKIN / 2 || b >= a - 1e-6)) return
@@ -149,12 +151,15 @@ function clip(out: Trace, solid: Solid, x0: number, y0: number, z0: number, x1: 
       if (f < leave) leave = f
     }
   }
-  if (!startsOut) {
+  if (!outside) {
     out.inside = true
     if (!getsOut) { out.t = 0; out.solid = solid; out.mover = mover }
     return
   }
   if (enter < leave && enter < out.t) {
-    out.t = Math.max(0, enter); out.nx = nx; out.ny = ny; out.nz = nz; out.solid = solid; out.mover = mover
+    // Of two solids within the skin the one in front counts. The top of a sill may not hold somebody whom the pier beside it keeps off it.
+    const edge = outside > 1
+    if (edge && !out.t && !out.edge) return
+    out.t = Math.max(0, enter); out.nx = nx; out.ny = ny; out.nz = nz; out.edge = edge; out.solid = solid; out.mover = mover
   }
 }
