@@ -100,11 +100,11 @@ function materials(file) {
   return materials.map(({ name, emissiveFactor, emissiveTexture, normalTexture, pbrMetallicRoughness: { baseColorFactor = [0.8], baseColorTexture } = {} }) =>
     ({ name, bare: !(emissiveFactor || emissiveTexture || normalTexture || baseColorTexture) && baseColorFactor.slice(0, 3).every(part => Math.abs(part - 0.8) < 1e-3) }))
 }
-/** Gives a map the surfaces it names in its models and in its own scripts, and nothing else of the library. */
-async function packSurfaces(id, scripts, out) {
+/** Gives a map the surfaces it names in its models and in what it wrote itself, and nothing else of the library. */
+async function packSurfaces(id, written, out) {
   const library = JSON.parse(read('assets/surfaces/surfaces.json')), folder = join(root, 'maps', id, 'assets'), used = new Set()
   const changed = new Set(), known = `There are: ${Object.keys(library).filter(name => library[name].maps.base).join(', ')}`
-  for (const path of scripts) {
+  for (const path of written) {
     for (const [, asked, name] of read(path).matchAll(/(\.surface\(\s*)?['"`](\w+)['"`]/g)) {
       if (asked && !library[name]) throw new Error(`${path} asks for the surface "${name}". ${known}`)
       used.add(name)
@@ -112,7 +112,7 @@ async function packSurfaces(id, scripts, out) {
     for (const [, name] of read(path).matchAll(/(\w+)['"`]?\s*:/g)) changed.add(name)
   }
   if (existsSync(folder)) for (const file of readdirSync(folder, { recursive: true })) if (file.endsWith('.glb')) for (const { name, bare } of materials(join(folder, file))) {
-    // A material without a colour of its own must be a surface, or a name in the looks of the map's scripts.
+    // A material without a colour of its own must be a surface, or a name in the looks of the map.
     if (bare && !library[name] && !changed.has(name)) throw new Error(`maps/${id}/assets/${file.replaceAll('\\', '/')} has the material "${name}", which is no surface and has no colour. ${known}`)
     used.add(name)
   }
@@ -152,6 +152,7 @@ export async function packMap(id, out) {
   if (!existsSync(join(root, 'maps', id, 'sound/bank.json'))) throw new Error(`maps/${id}/sound/bank.json is missing. For a map without sounds of its own it holds {}.`)
   await copy(join(root, 'maps', id, 'assets'), out)
   await copy(join(root, 'maps', id, 'sound'), join(out, 'sound'))
-  await packSurfaces(id, scripts, out)
+  // Looks may stand in a .json file, which Blender reads too.
+  await packSurfaces(id, inputs.filter(input => /\.(ts|json)$/.test(input) && !input.includes('/generated/')), out)
   return weigh(out)
 }
