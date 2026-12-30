@@ -1,9 +1,10 @@
 """Compares what one sees with what one can touch. From every place where somebody can stand, rays go out at the knee and at the chest.
-A surface that nobody can touch looks like a wall and is none, and a wall without a surface stops people in the open. Both are listed by part."""
+A surface that nobody can touch looks like a wall and is none, and a wall without a surface stops people in the open. Both are listed by part.
+And it looks for what hangs in the air: every piece must be held by another one down to the walls, and every rope and rod must end at something."""
 import math
 import bpy
 import numpy as np
-from mathutils import Vector
+from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 FAR, SLACK = 14.0, 0.09
@@ -86,9 +87,10 @@ def run(place):
             k[1], k[2], k[3] = by, at, feet
 
     def differ(o, d):
-        a, an, ai, ad = art.ray_cast(o, d, FAR)
+        # The picture is followed further than the solid, so a thing behind bars at the end of the way is not taken for a hole.
+        a, an, ai, ad = art.ray_cast(o, d, FAR + 8)
         b, bn, bi, bd = solid.ray_cast(o, d, FAR)
-        if a is None and b is None:
+        if b is None and (a is None or ad > FAR):
             return None
         if b is None or (a is not None and ad < bd):
             by, kind, name, at = (FAR if b is None else bd - ad) * abs(an.dot(d)), 'looks solid', art_names[art_of[ai]], a
@@ -153,3 +155,180 @@ def way_up(place):
         print(f'[way up] {area:20} {len(all_):4} places, none without a mark: {all(a[1] for a in all_)}, every direction {full}, {100 * sum(a[0] for a in all_) / turns / len(all_):.0f}% of all views')
         for v, n, x, y, z, line in sorted(all_)[:7]:
             print(f'[way up]    {v:2} of {turns}  {line}  at {x:.1f} {y:.1f} {z:.1f}')
+
+
+ends = []                                                               # part, both ends in its own axes, radius, and the mark on its faces
+TOUCH = 0.015
+
+
+def record():
+    """Remembers the ends of all ropes, rods and pipes while the parts are built. Ropes and straps hold nothing up."""
+    from lib.mesh import Part
+    import deck
+    tube, strap = Part.tube, deck.strap
+
+    def mark(p, what, build):
+        layer = p.bm.faces.layers.int.get('line') or p.bm.faces.layers.int.new('line')
+        old = len(p.bm.faces)
+        build()
+        p.bm.faces.ensure_lookup_table()
+        for i in range(old, len(p.bm.faces)):
+            p.bm.faces[i][layer] = what
+
+    def one(self, points, r, *more, **named):
+        closed = named.get('closed', len(more) > 4 and more[4])
+        pts = [Vector(q) for q in points]
+        if not closed:
+            ends.append((self.name, [(self.frame @ pts[0], (self.frame.to_3x3() @ (pts[0] - pts[1])).normalized()),
+                                     (self.frame @ pts[-1], (self.frame.to_3x3() @ (pts[-1] - pts[-2])).normalized())], r, len(ends) + 1))
+        mark(self, -10 ** 6 if closed else len(ends) * (1 if r < 0.06 else -1), lambda: tube(self, points, r, *more, **named))
+    Part.tube = one
+    deck.strap = lambda p, *more: mark(p, 10 ** 6, lambda: strap(p, *more))
+
+
+def pieces(objects):
+    """Triangles of these objects, and for each of them its piece, the smallest thing that holds together by itself."""
+    co_, tri_, piece_, line_, who = [], [], [], [], []
+    base = count = 0
+    for o, ob in enumerate(objects):
+        me = ob.data
+        me.calc_loop_triangles()
+        nv, nt = len(me.vertices), len(me.loop_triangles)
+        co, tri, face = np.empty(nv * 3), np.empty(nt * 3, np.int64), np.empty(nt, np.int64)
+        me.vertices.foreach_get('co', co)
+        me.loop_triangles.foreach_get('vertices', tri)
+        me.loop_triangles.foreach_get('polygon_index', face)
+        tri = tri.reshape(-1, 3)
+        line = np.zeros(len(me.polygons), np.int32)
+        if 'line' in me.attributes:
+            me.attributes['line'].data.foreach_get('value', line)
+        label = np.arange(nv)
+        while True:
+            least = label[tri].min(axis=1)
+            new = label.copy()
+            np.minimum.at(new, tri.ravel(), np.repeat(least, 3))
+            new = new[new]
+            if (new == label).all():
+                break
+            label = new
+        m = np.array(ob.matrix_world)
+        co_.append(co.reshape(-1, 3) @ m[:3, :3].T + m[:3, 3])
+        tri_.append(tri + base)
+        names, piece = np.unique(label[tri[:, 0]], return_inverse=True)
+        piece_.append(piece + count)
+        line_.append(line[face])
+        who += [ob] * len(names)
+        base, count = base + nv, count + len(names)
+    return np.concatenate(co_), np.concatenate(tri_), np.concatenate(piece_), np.concatenate(line_), who
+
+
+def loose(objects, label):
+    co, tri, piece, line, who = pieces(objects)
+    n = len(who)
+    tree = BVHTree.FromPolygons(co.tolist(), tri.tolist(), all_triangles=True)
+    soft = np.zeros(n, bool)
+    soft[piece[line > 0]] = True
+    pairs = set()
+    hits = np.array(tree.overlap(tree), np.int64).reshape(-1, 2)
+    hits = piece[hits]
+    pairs.update(map(tuple, np.unique(hits[hits[:, 0] != hits[:, 1]], axis=0).tolist()))
+    of = np.full(len(co), -1)
+    of[tri.ravel()] = np.repeat(piece, 3)
+    piece_list = piece.tolist()
+    for v, own in zip(co.tolist(), of.tolist()):
+        if own >= 0:
+            for _, _, i, _ in tree.find_nearest_range(v, TOUCH):
+                if piece_list[i] != own:
+                    pairs.add((own, piece_list[i]))
+    up = list(range(n))
+
+    def root(a):
+        while up[a] != a:
+            up[a] = up[up[a]]
+            a = up[a]
+        return a
+    for a, b in pairs:
+        if not soft[a] and not soft[b]:
+            up[root(a)] = root(b)
+    low, high = np.full((n, 3), 1e9), np.full((n, 3), -1e9)
+    for k in range(3):
+        np.minimum.at(low, piece, co[tri[:, k]])
+        np.maximum.at(high, piece, co[tri[:, k]])
+    groups = {}
+    for i in range(n):
+        if not soft[i]:
+            groups.setdefault(root(i), []).append(i)
+    # How far every group is from the next thing that could hold it. A thin plate a finger before a wall is a plate on a wall.
+    ground, points, found = max(groups, key=lambda g: len(groups[g])), {}, []
+    group = [None if soft[i] else root(i) for i in range(n)]
+    for t, own in zip(tri.tolist(), piece_list):
+        if group[own] in (None, ground):
+            continue
+        # Along the edges as well: two bars may cross without a corner of one near the other.
+        for a, b in ((co[t[0]], co[t[1]]), (co[t[1]], co[t[2]]), (co[t[2]], co[t[0]])):
+            steps = min(40, int(np.linalg.norm(b - a) / 0.05) + 1)
+            points.setdefault(group[own], []).extend((a + (b - a) * k / steps).tolist() for k in range(steps))
+    for g, m in groups.items():
+        if g == ground:
+            continue
+        gap = 1.0
+        for v in points[g][::max(1, len(points[g]) // 6000)]:
+            for _, _, i, d in tree.find_nearest_range(v, gap):
+                if d < gap and group[piece_list[i]] not in (None, g):
+                    gap = d
+        found.append((gap, g, m))
+    for gap, g, m in sorted(found, key=lambda f: -f[0])[:40]:
+        if gap > 0.02:
+            print(f'[loose] {who[m[0]].name:14} {len(m):4} pieces, {gap * 100:.1f} cm from anything that could hold them, at {" ".join(f"{q:.2f}" for q in low[m].min(axis=0))} to {" ".join(f"{q:.2f}" for q in high[m].max(axis=0))}')
+    # The ends of lines. One may run on into what holds it, so somebody also looks back from the end.
+    marks, bad, all_ = {}, 0, 0
+    tips = [tuple(round(q, 2) for q in ob.matrix_world @ at) for ob in objects for part, both_, _, _ in ends if part == (ob.get('part') or ob.name.split('.')[0]) for at, _ in both_]
+    for i, k in zip(piece_list, line.tolist()):
+        if k and abs(k) < 10 ** 6:
+            marks.setdefault((who[i].name, abs(k)), set()).add(i)
+    for ob in objects:
+        name = ob.get('part') or ob.name.split('.')[0]
+        for part, both_, r, k in ends:
+            own = marks.get((ob.name, k))
+            if part != name or not own:
+                continue
+            for at, out in both_:
+                at, out = ob.matrix_world @ at, ob.matrix_world.to_3x3() @ out
+                all_ += 1
+                near = [d for _, _, i, d in tree.find_nearest_range(at, 1.0) if piece_list[i] not in own]
+                if near and min(near) < r + 0.03 or tips.count(tuple(round(q, 2) for q in at)) > 1:
+                    continue
+                o, left, held = at - out * 1.2, 1.2 + 0.03, False
+                while left > 0:
+                    hit, _, i, d = tree.ray_cast(o, out, left)
+                    if hit is None:
+                        break
+                    if piece_list[i] not in own:
+                        held = True
+                        break
+                    o, left = hit + out * 0.001, left - d - 0.001
+                if not held:
+                    bad += 1
+                    print(f'[loose] {name:14} a line of radius {r} ends in the air at {at.x:.2f} {at.y:.2f} {at.z:.2f}, {f"{min(near):.2f} m from anything" if near else "a metre from anything"}')
+    print(f'[loose] {label}: {n} pieces, {len(found)} groups touch nothing, {sum(f[0] > 0.02 for f in found)} of them by more than 2 cm. {all_} ends of ropes, rods and pipes, {bad} in the air')
+
+
+def hangs():
+    """Everything in its place, and each moving part by itself. A rope is stretched by the game, so it is no part of this."""
+    whole, alone = [], []
+    for ob in bpy.context.scene.objects:
+        name = ob.get('part') or ob.name.split('.')[0]
+        if ob.type != 'MESH' or name.startswith(SMALL) or name in ('rope', 'cord'):
+            continue
+        (alone if ob.get('moves') and name not in ('great', 'frame') else whole).append(ob)
+        if name == 'frame':                                             # the game stands the other one
+            twin = bpy.data.objects.new('frame', ob.data)
+            twin.matrix_world = Matrix.Rotation(math.pi, 4, 'Z') @ ob.matrix_world
+            whole.append(twin)
+    loose(whole, 'the place')
+    for ob in alone:
+        more = []
+        if ob.name == 'deck':                                           # its ropes, for the clamps on them
+            more.append(bpy.data.objects.new('rope', bpy.data.objects['rope'].data))
+            more[0].matrix_world = Matrix.Translation((0, 0, 16.1)) @ Matrix.Diagonal((1, 1, 14, 1))
+        loose([ob, *more], ob.name)

@@ -204,7 +204,11 @@ export function build(): Level {
   const look = (name: string, surface: Surface, blocks: number = Blocks.all): Look => ({ name, surface, blocks })
 
   // The winch: a housing with a wheel on both faces, two rods up through the well, and the shoe under the great wheel.
-  b.box([-0.7, winch, -2.7], [0.7, winch + 2.9, 2.7], look('winch/housing', 'iron'))
+  // Its foot is wider than the rest. Runners meet the width of the foot at every height, so nobody trips over it. A shot passes where the picture ends.
+  const foot = 0.3, high = 2.9, still = Blocks.shots | Blocks.sight
+  b.box([-0.7, winch, -2.7], [0.7, winch + high, 2.7], look('clip/winch', 'iron', Blocks.runners))
+  b.box([-0.7, winch, -2.7], [0.7, winch + foot, 2.7], look('winch/foot', 'iron', still))
+  b.prism([[0.69, 2.57], [0.65, 2.6], [-0.65, 2.6], [-0.69, 2.57], [-0.69, -2.57], [-0.65, -2.6], [0.65, -2.6], [0.69, -2.57]], winch + foot, winch + high, look('winch/housing', 'iron', still))
   for (const [part, x] of [['ember', -0.95], ['tide', 0.95]] as const) b.box([Math.min(x, x * 0.7), winch + 0.2, -1], [Math.max(x, x * 0.7), winch + 2.2, 1], look('winch/wheel-' + part, 'iron'))
   const under = great.y - great.radius
   for (const [part, s] of [['near', 2.2], ['far', -2.2]] as const) b.cylinder(0, s, 0.35, winch + 2.9, under - 1.4, 8, look('winch/rod-' + part, 'iron'))

@@ -2,10 +2,12 @@
 
 node tools/forge/blender.mjs --minutes 45 maps/counterweight/art/counterweight.py [--look [names]] [--moving] [--bake] [--final [samples]] [--out folder]
   --look    pictures from Cycles, all cameras or the named ones, in .audit/counterweight/look
+  --cameras file   with --look: other cameras than those of place.json
   --deck=   with --look: the height of Ember's deck in metres, Tide's stands as far on the other side of zero
-  --check   lists where the picture and the collision differ, and from where the way up can be seen
+  --check   lists what hangs in the air, where the picture and the collision differ, and from where the way up can be seen
   --moving  only the model of what moves, which carries no light
   --bake    light maps, probes and models into maps/counterweight/assets, quick unless --final"""
+import json
 import math
 import os
 import sys
@@ -30,6 +32,9 @@ import works
 from works import PLACE, flip
 works.materials()
 import deck, quarry, rooms, tower, ways, wheel
+if '--check' in args:
+    import check
+    check.record()
 for part in (quarry, tower, rooms, ways, wheel, deck):
     began = time.time()
     part.build()
@@ -53,8 +58,8 @@ for key, n in sorted(triangles.items(), key=lambda i: -i[1])[:24]:
 moves = [o for o in bpy.context.scene.objects if o.get('moves')]
 
 if '--check' in args:
-    import check
     began = time.time()
+    check.hangs()
     check.run(works.place)
     check.way_up(works.place)
     print(f'[counterweight] checked in {time.time() - began:.0f} s')
@@ -63,8 +68,11 @@ if '--look' in args:
     names = value('--look')
     deck.pose(float(value('--deck', 0)))
     heaven.light(BAKED)
-    out = value('--out', os.path.join(ROOT, '.audit', 'counterweight', 'look'))
-    for name, c in PLACE['cameras'].items():
+    out, cameras = value('--out', os.path.join(ROOT, '.audit', 'counterweight', 'look')), PLACE['cameras']
+    if value('--cameras'):
+        with open(value('--cameras'), encoding='utf8') as f:
+            cameras = json.load(f)['cameras']
+    for name, c in cameras.items():
         if names and name not in names.split(','):
             continue
         cam = scene.camera(flip(c['eye']), flip(c['at']), c.get('fov', 100))

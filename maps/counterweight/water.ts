@@ -16,8 +16,9 @@ export interface Water {
   dispose(): void
 }
 
-/** Part of the light that one metre of water takes: full of dust, once it has settled, and for a diver in either. */
-const dusty = [1.9, 0.95, 0.98], settled = [1.05, 0.3, 0.32], stirred = [0.5, 0.2, 0.21], diver = [0.34, 0.12, 0.125]
+/** Part of the light that one metre of water takes: full of dust, once it has settled, and for a diver in either. People fight down there, so a diver looks
+ * through thin and bright water: a runner stays dark before it as far as a tool reaches. Thick or dark water hides everybody after a few metres. */
+const dusty = [1.9, 0.95, 0.98], settled = [1.05, 0.3, 0.32], stirred = [0.034, 0.014, 0.0147], diver = [0.036, 0.015, 0.0158]
 /** What the water sends back of the light that falls in, dusty and settled. */
 const milk = [0.075, 0.2, 0.19], still = [0.03, 0.125, 0.125]
 const crew = 8
@@ -119,11 +120,13 @@ export function createWater({ THREE, TSL, engine, level }: Pick<ViewKit, 'THREE'
         color.assign(flood(through, cover).mul(edge))
       })
     }).Else(() => {
-      // From below: a bright ceiling with light running over it, so a diver sees at once where the air is. Straight overhead one looks through it.
+      // From below: a bright ceiling with light running over it, so a diver sees at once where the air is. Straight overhead one looks through it, and
+      // at a flat angle it closes with the distance of what stands behind it, so two who meet at the surface see each other whole.
       const steep = vec3(slope.x, -1, slope.y).normalize().dot(view).toConst()
       const lit = falling(positionWorld.add(vec3(0, 0.3, 0)), float(0.6)).toConst()
       const cells = small[0].foam.mul(small[1].foam).mul(1.5).add(small[1].height.sub(0.5).mul(0.5)).toConst()
-      const sheen = vec3(0.3, 0.62, 0.58).mul(lit).mul(cells.add(0.82)), share = steep.smoothstep(0.85, 0.4).mul(0.42).add(0.5).toConst()
+      const sheen = vec3(0.3, 0.62, 0.58).mul(lit).mul(cells.add(0.82)), reach = solid.mul(far).div(own)
+      const share = mix(float(0.24), steep.smoothstep(0.85, 0.4).mul(0.42).add(0.5), reach.smoothstep(16, 36)).toConst()
       const beyond = frame.clear.greaterThan(0.5)
       cover.assign(beyond.select(float(1), share))
       color.assign(sheen.mul(share).add(beyond.select(frame.through(screenUV).mul(vec3(0.7, 0.95, 0.92)), vec3(0)).mul(share.oneMinus())))
@@ -149,7 +152,7 @@ export function createWater({ THREE, TSL, engine, level }: Pick<ViewKit, 'THREE'
     const left = loss(far.min(400).mul(part), mix(vec3(...stirred), vec3(...diver), clear)).toConst()
     const overhead = falling(vec3(cameraPosition.x, surface.add(0.3), cameraPosition.z), float(0.6)).toConst()
     // Lighter towards the air and darker towards the ground.
-    const glow = way.y.div(far).smoothstep(-0.75, 0.6).mul(0.75).add(0.42).mul(cameraPosition.y.sub(surface).mul(0.13).exp())
+    const glow = way.y.div(far).smoothstep(-0.75, 0.6).mul(1.8).add(1).mul(cameraPosition.y.sub(surface).mul(0.03).exp())
     return vec4(body.mul(overhead).mul(glow).mul(left.oneMinus()), left.y.oneMinus())
   })()
 
@@ -194,15 +197,16 @@ export function createWater({ THREE, TSL, engine, level }: Pick<ViewKit, 'THREE'
       const { y } = positionWorld, run = texture(picture, vec2(positionWorld.x.add(positionWorld.z).mul(0.21), y.mul(0.03))).level(float(1)).z
       const top = mark.add(run.mul(0.36)).sub(0.06).toVar(), damp = y.smoothstep(top.add(0.1), top.sub(0.08)).toVar()
       const under = surface.sub(y).toVar(), sunk = under.smoothstep(0, 0.12).toVar()
+      // Stone under water is about as light as dry stone, so a runner stands out before a near wall as well.
       // Two layers of the same waves, laid along the way of the sun, so the light on the floor runs with the water over it.
       const cast = positionWorld.xz.add(towards.xz.div(towards.y.max(0.3)).mul(under)).toVar()
       const net = (size: number, angle: number, speed: number) => layer(cast, size, angle, speed).foam
-      const bright = net(3.1, 0.3, 0.3).mul(net(2.3, 2.4, 0.26)).mul(4.6).add(0.62).toVar(), flat = normalWorldGeometry.y.smoothstep(0.2, 0.7).mul(0.75).add(0.25)
+      const bright = net(3.1, 0.3, 0.3).mul(net(2.3, 2.4, 0.26)).mul(4.6).add(1.2).toVar(), flat = normalWorldGeometry.y.smoothstep(0.2, 0.7).mul(0.2).add(0.8)
       const tone = mix(float(1), bright, sunk.mul(flat).mul(under.max(0).mul(-0.16).exp()))
       // The edge of the water, drawn on whatever stands in it, never thinner than a few pixels.
       const wide = positionWorld.distance(cameraPosition).mul(0.0022).add(0.022).toVar(), rim = under.sub(run.sub(0.5).mul(0.05)).abs().smoothstep(wide.mul(1.5), wide.mul(0.7)).mul(shown).toVar()
       const color = m.colorNode
-      m.colorNode = vec4(mix(color.rgb.mul(mix(vec3(1), color.rgb.pow(vec3(0.35)).mul(0.62), damp)).mul(tone), vec3(0.8, 0.9, 0.88), rim.mul(0.85)), color.a)
+      m.colorNode = vec4(mix(color.rgb.mul(mix(vec3(1), color.rgb.pow(vec3(0.35)).mul(0.9), damp)).mul(tone), vec3(0.8, 0.9, 0.88), rim.mul(0.85)), color.a)
       m.roughnessNode = mix(m.roughnessNode, m.roughnessNode.mul(0.32).add(0.04), damp)
     },
     dispose() { for (const part of [picture, material, restless, dive, mesh.geometry, veil.geometry]) part.dispose() },

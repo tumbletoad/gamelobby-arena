@@ -5,7 +5,7 @@ import type { Point } from '../../src/map/contract.ts'
 import { Button, type Command } from '../../src/sim/types.ts'
 import { ANGLE_STEPS } from '../../src/sim/math.ts'
 import { createRandom } from '../../src/sim/random.ts'
-import { createTrace } from '../../src/sim/solids.ts'
+import { Blocks, createTrace } from '../../src/sim/solids.ts'
 import { eyeHeight, fits } from '../../src/sim/move.ts'
 import { TICK } from '../../src/sim/tuning.ts'
 import { World } from '../../src/sim/world.ts'
@@ -348,6 +348,60 @@ test('hopping at the surface is swimming, and takes as much as swimming', () => 
   assert.equal(r.shield, 100 - drown)
 })
 
+test('deep water leaves a whole runner nine seconds at every height of the deck, and gives no shield back', () => {
+  // The own deck at the bottom, level and at the top, where shields charge past full and return after half a second.
+  for (const h of [-deck.most, 0, deck.most]) for (const shield of [100, charge.most]) for (const phase of [0, 17, 41]) {
+    const world = begin([0, 1]), { state } = world.rules, r = world.runners[0]
+    Object.assign(state, { from: h, to: h, drop: world.tick + 1 })
+    world.step([]); run(world, phase)
+    put(world, 0, -14, sump + 0.02, -9, { shield, shieldWait: 0 }); put(world, 1, 8, head + 0.02, 8)
+    let into = 0, before = 0
+    while (r.alive) {
+      // The sump is full long before the last stand, so nothing else takes life here.
+      assert.ok(!state.last)
+      before = r.shield
+      world.step([press(), press()])
+      if (into) assert.ok(r.shield <= before && r.shieldWait > 0, `the shield came back from ${before} to ${r.shield}`)
+      if (!into && r.water >= 2) into = world.tick
+    }
+    assert.ok(Math.abs((world.tick - into) / TICK - 9) < 0.02, `deck at ${h}, shield ${shield}: ${(world.tick - into) / TICK} s`)
+  }
+})
+
+test('the browser gives no shield back in deep water either, and both do four seconds after it', () => {
+  // A prediction knows the state and runs everything but the step of the rules.
+  for (const predicts of [false, true]) {
+    const world = begin([0, 1]), { state } = world.rules, r = world.runners[0]
+    Object.assign(state, { from: deck.most, to: deck.most, drop: world.tick + 1 })
+    world.step([])
+    while (waterAt(state, world.tick) < sump + 1.6) world.step([])
+    put(world, 0, -14, sump + 0.02, -9, { shield: 60, shieldWait: 0 }); put(world, 1, 8, head + 0.02, 8)
+    if (predicts) world.rules.step = () => {}
+    world.step([press(), press()])
+    const got = r.shield
+    assert.ok(r.water >= 2 && got < 61)
+    for (let i = 0; i < 2 * TICK; i++) { world.step([i < 1.5 * TICK && i % 90 < 45 ? jump() : press(), press()]); assert.ok(r.shield <= got && r.shieldWait > 0) }
+    put(world, 0, -8, head + 0.02, 8)
+    const out = world.tick, left = r.shield
+    while (r.shield <= left) world.step([press(), press()])
+    assert.ok(Math.abs((world.tick - out) / TICK - 4) < 0.05, `${(world.tick - out) / TICK} s`)
+  }
+})
+
+test('a shot passes where the picture of the winch ends, and runners meet it as wide as its foot', () => {
+  const space = spaceOf(sim, {}), hit = createTrace()
+  const past = (z: number, y: number, blocks: number) => space.ray(hit, -3, y, z, 3, y, z, blocks).t === 1
+  for (const side of [-1, 1]) {
+    for (const blocks of [Blocks.shots, Blocks.sight]) {
+      assert.ok(past(side * 2.62, winch + 1.5, blocks) && past(side * 2.62, winch + 0.4, blocks))
+      assert.ok(!past(side * 2.55, winch + 1.5, blocks) && !past(side * 2.62, winch + 0.2, blocks))
+    }
+    // Slantwise over the corner, where a square end would still be in the way.
+    assert.equal(space.ray(hit, side * 2, winch + 1.5, side * 1.35, side * -0.6, winch + 1.5, side * 3.82, Blocks.shots).t, 1)
+    for (const y of [0.2, 1.5, 2.8]) assert.ok(!past(side * 2.68, winch + y, Blocks.runners) && past(side * 2.72, winch + y, Blocks.runners))
+  }
+})
+
 test('two who hide get nothing, and whoever took a hit falls first', () => {
   for (const [name, ways] of Object.entries({ 'both stand': [still, still], 'both hold Space': [hop, hop], 'one of each': [still, hop] }) as [string, [Way, Way]][]) {
     const { winner, ends } = flood([[-8, head, 8], [8, head, -8]], ways)
@@ -515,6 +569,9 @@ test('the sign for the way up is there only for whoever stands a floor too low, 
   // In the air it stays where it was.
   const y = guide.next(at(8, sump, 0), 'winch')!.y
   assert.equal(guide.next(at(8, sump + 1, 0, { grounded: false }), 'winch')!.y, y)
+  // Whoever swims has the ramp at their own height before them, and the bridge once they float over the last one.
+  assert.ok(guide.next(at(14.2, 1.5, -4, { grounded: false, water: 2 }), 'bridge')!.y > y)
+  assert.equal(guide.next(at(14.2, head - 0.5, 0, { grounded: false, water: 2 }), 'bridge'), null)
   assert.equal(ways.length, 10)
 })
 

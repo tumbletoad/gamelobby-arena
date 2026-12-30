@@ -76,7 +76,7 @@ def great():
         for i in range(24):
             a = 2 * math.pi * i / 24
             stud(p, spin(a, 2.36, s * 4.18), (0, s, 0), 0.12, RED)
-        p.lathe([(0.9, 4.6), (0.62, 9.0), (0.55, TIP + 0.5), (0.5, TIP + 0.56), (0, TIP + 0.56)], facing((0, 0, 0), (0, s, 0)), RED, 24, exact=True)
+        p.lathe([(0.94, 4.6), (0.62, 9.0), (0.55, TIP + 0.5), (0.5, TIP + 0.56), (0, TIP + 0.56)], facing((0, 0, 0), (0, s, 0)), RED, 24, exact=True)
     p.lathe([(1.7, -3.7), (1.7, 3.7)], ACROSS, RED, 32, exact=True)
     moving(p, 'great').location = (0, 0, AXLE)
 
@@ -131,21 +131,45 @@ def frames():
 def jibs():
     """A bracket on the frame carries the sheave of each counterweight."""
     def make(p):
-        x, y0, y1 = 9.6, -TIP + 0.4, -4.4
+        x, y0, y1, r = 9.6, -TIP + 0.4, -4.4, 0.045
+        # The rope of the weight hangs at y1, down the free side of the sheave.
+        reach = 0.54 + r
+        hub, top = y1 - reach, JIB + reach
         # The leg behind it leans, so what is tied to it higher up is tied further in.
         lean = FOOT / (AXLE - LEDGE)
         for k in (-0.34, 0.34):
-            beam(p, (x + k, y0, JIB), (x + k, y1 - 0.5, JIB), 0.34, 0.16, RED, 0.02, 0.03)
-            p.tube([(x + k - 4.6 * lean, y0, JIB + 4.6), (x + k, y1, JIB + 0.2)], 0.05, RED, 8)
-            p.tube([(x + k + 3.0 * lean, y0, JIB - 3.0), (x + k, y0 + 4.2, JIB - 0.1)], 0.07, RED, 8)
+            beam(p, (x + k, y0 - 0.1, JIB), (x + k, hub + 0.3, JIB), 0.34, 0.16, RED, 0.02, 0.03)
+            stay = Vector((x + k, hub - 0.42, JIB + 0.3))
+            p.tube([(x + k - 4.6 * lean, y0 - 0.05, JIB + 4.6), stay], 0.05, RED, 8)
+            p.tube([(x + k + 3.0 * lean, y0 - 0.05, JIB - 3.0), (x + k, y0 + 4.2, JIB - 0.1)], 0.07, RED, 8)
+            p.slab([(-0.2, -0.14), (0.2, -0.14), (0.09, 0.06), (0, 0.1), (-0.09, 0.06)], 0.13, facing(stay, X, Z), RED, 0.008)
+            # A cheek on each side of the beam holds the axle of the sheave.
+            for t in (-0.095, 0.095):
+                q = facing((x + k + t, hub, JIB), X, Z)
+                p.slab([(-0.34, -0.17), (0.3, -0.17), (0.3, 0.17), (0.17, 0.24), (-0.17, 0.24), (-0.34, 0.17)], 0.03, q, RED, 0.006)
+                for u, v in ((-0.25, -0.1), (-0.25, 0.1), (0.23, -0.1), (0.23, 0.1)):
+                    stud(p, q @ Vector((u, v, math.copysign(0.015, t))), (math.copysign(1, t), 0, 0), 0.05, RED)
+            p.lathe([(0.1, -0.13), (0.16, -0.13), (0.16, 0.13), (0.1, 0.13)], move(x + k, hub, JIB) @ turn('Y', 90), 'steel_dark', 16)
         for i in range(8):
             y = y0 + (y1 - 1.6 - y0) * (i + 0.5) / 8
             p.box((0.68, 0.1, 0.1), (x, y, JIB), RED, 0.006, skip='-x +x')
-        m = move(x, y1 + 0.62, JIB) @ turn('Y', 90)
-        p.lathe([(0.2, -0.12), (0.58, -0.12), (0.62, -0.1), (0.62, -0.07), (0.54, 0), (0.62, 0.07), (0.62, 0.1), (0.58, 0.12), (0.2, 0.12)], m, RED, 32, exact=True)
-        p.lathe([(0.1, -0.4), (0.1, 0.4)], m, 'steel_dark', 12)
-        # The rope runs back over the wall.
-        p.tube([(x, y1 + 0.6, JIB + 0.57), (x, y0, JIB + 0.57)], 0.04, 'steel_dark', 8)
+        m = move(x, hub, JIB) @ turn('Y', 90)
+        p.lathe([(0.09, -0.12), (0.58, -0.12), (0.62, -0.1), (0.62, -0.07), (0.54, 0), (0.62, 0.07), (0.62, 0.1), (0.58, 0.12), (0.09, 0.12)], m, RED, 32, exact=True)
+        p.lathe([(0, -0.52), (0.08, -0.52), (0.1, -0.5), (0.1, 0.5), (0.08, 0.52), (0, 0.52)], m, 'steel_dark', 12)
+        # It runs over the sheave, back to the leg, over a small block there and down to the stone the leg stands on.
+        p.tube([(x, hub + reach * math.cos(math.radians(a)), JIB + reach * math.sin(math.radians(a))) for a in range(0, 91, 6)], r, 'steel_dark', 8)
+        down = Vector((lean, 0, -1)).normalized()
+        turn_, bend = Vector((x, y0 + 0.09, top)), 0.3
+        foot = turn_ + down * ((top - LEDGE - 0.5) / -down.z)
+        p.tube([(x, hub, top), turn_, foot], r, 'steel_dark', 8, bend)
+        c = turn_ + (Y + down) * bend
+        q = Matrix((Y, down, Y.cross(down))).transposed().to_4x4()
+        q.translation = c
+        p.lathe([(0, -0.07), (0.33, -0.07), (0.33, -0.05), (bend - r, 0), (0.33, 0.05), (0.33, 0.07), (0, 0.07)], q, 'steel_dark', 24, exact=True)
+        for t in (-0.11, 0.11):
+            p.slab([(-bend - 0.12, -0.34), (-0.1, -0.24), (0.14, -0.14), (0.2, 0), (0.14, 0.14), (-0.1, 0.24), (-bend - 0.12, 0.34)], 0.04, q @ move(0, 0, t), RED, 0.006)
+        p.lathe([(0, -0.17), (0.06, -0.17), (0.06, 0.17), (0, 0.17)], q, 'steel_dark', 10)
+        p.lathe([(0, -0.02), (0.13, -0.02), (0.13, 0.12), (0.09, 0.3), (0, 0.3)], move(*foot), 'steel_dark', 14)
     for ob in both('jib', make):
         ob['light'] = 'probe'
 
@@ -171,6 +195,9 @@ def winch():
                 p.box((0.12, 2.3, 0.04), (0, 0, 0.03), IRON, 0.006, m @ turn('Z', a * 0.42))
             p.lathe([(0.3, 0), (0.3, 0.07), (0.26, 0.09), (0, 0.09)], m, IRON, 24)
         p.box((0.2, 2.4, 0.2), (x, 0, z + 2.62), IRON, 0.015, skip='-y +y')
+        # The end is as far out as its columns, so a shot at it stops where the picture stops it.
+        clad(p, facing((0, k * 2.56, z + 1.58), (0, k, 0)), 0.94, 2.38, IRON, 0.08, 0.012, (1, 2), 0.2)
+        p.box((0.96, 0.09, 2.4), (0, k * 2.515, z + 1.58), IRON, 0, skip='-x +x -z +z')
         p.lathe([(1.16, 0.0), (1.16, 0.05), (1.1, 0.07), (0.98, 0.07), (0.96, 0.04), (0, 0.04)], facing((k * 0.61, 0, z + 1.2), (k, 0, 0)), IRON, 40, exact=True)
     low, high = z + 2.9, AXLE - GREAT - 1.4
     for s in (-1, 1):

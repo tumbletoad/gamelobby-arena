@@ -33,7 +33,7 @@ const hang = 2.1
 
 export interface Guide {
   /** Where to go up from here, or null when the need is on this floor or below it. The same object every time. */
-  next(self: Pick<Runner, 'x' | 'y' | 'z' | 'alive' | 'grounded'>, need: Need): { way: Way; x: number; y: number; z: number } | null
+  next(self: Pick<Runner, 'x' | 'y' | 'z' | 'alive' | 'grounded'> & { water?: number }, need: Need): { way: Way; x: number; y: number; z: number } | null
 }
 
 export function createGuide(): Guide {
@@ -43,8 +43,8 @@ export function createGuide(): Guide {
   return {
     next(self, need) {
       const goal = need === 'winch' ? winch : head
-      // A jump must not make the sign hop, and a step on a ramp must not move it back.
-      if (self.grounded || self.y < stood) stood = self.y
+      // A jump must not make the sign hop, and a step on a ramp must not move it back. Whoever swims has the ramp at their own height before them.
+      if (self.grounded || self.y < stood || (self.water ?? 0) >= 2) stood = self.y
       if (!self.alive || stood > goal - 1.3) { way = null; return null }
 
       // A ramp can also be entered from the side, from a deck that stands beside it.

@@ -49,8 +49,13 @@ export const travel = (d: number) => steps(0.8 + 0.33 * Math.abs(d))
 export const charge = { low: 9, level: 4, high: 0.5, most: vitals.shield + vitals.plate }
 /** Steps before the shields of a crew return when its deck stands at `h`. */
 export const patience = (h: number) => steps(charge.level + Math.abs(h) / deck.most * ((h > 0 ? charge.high : charge.low) - charge.level))
-/** What deep water takes, twice a second, from whoever got into it and does not stand again. A whole runner has nine seconds to climb out. */
-export const drown = 11
+/**
+ * What deep water takes, twice a second, from whoever got into it and does not stand again. The first bite comes after half a second, and the eighteenth
+ * is the last for a whole runner. That makes nine seconds to climb out.
+ */
+export const drown = 11.25
+/** Steps between two bites of the water. */
+const beat = steps(0.5)
 /** What the last stand takes, twice a second, from everybody whose crew does not hold the bridge alone: `first`, and `more` each time. A whole runner has eleven seconds. */
 export const drain = { first: 4, more: 0.5 }
 /** Points of one runner. The teams play for rounds alone. */
@@ -107,6 +112,8 @@ function rules({ settings, slots }: RulesOptions): Rules {
   let told = 0
   /** Who got into deep water and has not stood since. Whoever hops at the surface is still in it. */
   const adrift = Array<boolean>(slots).fill(false)
+  /** Steps that somebody has been adrift since the last bite. It runs back as long as they stand, so nobody gains by stepping in and out. */
+  const soaked = Array<number>(slots).fill(0)
   let left: Outcome | null = null
 
   const reset = (from: number) => {
@@ -114,6 +121,7 @@ function rules({ settings, slots }: RulesOptions): Rules {
     warned = false
     told = 0
     adrift.fill(false)
+    soaked.fill(0)
   }
   const count = (world: World, played = false) => {
     let ember = 0, tide = 0
@@ -148,6 +156,14 @@ function rules({ settings, slots }: RulesOptions): Rules {
         // On the grid of the runners who stand on it.
         pose.y = snap(heightOf(state, team, tick))
       })
+    },
+
+    // In deep water no shield returns, and what a high deck charged on top is gone. So everybody has the same time in it, wherever their deck stands.
+    // The browser runs this too and shows no shield that the authority would take back.
+    affect(r: Runner) {
+      if (!state.fall || r.water < 2) return
+      r.shieldWait = vitals.wait
+      r.shield = Math.min(r.shield, vitals.shield)
     },
 
     step(world: World) {
@@ -254,7 +270,10 @@ function rules({ settings, slots }: RulesOptions): Rules {
     // What the water is about to cover is gone for this round, so nobody dives for it. What lies on the head stays.
     const wet = waterAt(state, tick) + 2
     for (const item of world.items) if (item.y < Math.min(wet, head - 0.5)) item.wait = never
-    for (const r of world.runners) adrift[r.slot] = r.alive && (r.water >= 2 || adrift[r.slot] && !r.grounded)
+    for (const { slot, alive, water: wet, grounded } of world.runners) {
+      adrift[slot] = alive && (wet >= 2 || adrift[slot] && !grounded)
+      soaked[slot] = adrift[slot] ? soaked[slot] + 1 : Math.max(0, soaked[slot] - 1)
+    }
     state.ends = countdown(under, tick)
     if (tick >= under && !state.last) {
       state.last = tick
@@ -269,10 +288,12 @@ function rules({ settings, slots }: RulesOptions): Rules {
       state.hold = on[0] && !on[1] ? 1 : on[1] && !on[0] ? -1 : 0
       if (tick >= state.last + clock.last) return finish(world, -1)
     }
-    if (tick % (TICK / 2)) return
+    // Until the last stand everybody has their own time in the water. Then all of it comes in one bite.
+    if (!state.last) for (const r of world.runners) if (soaked[r.slot] >= beat) { soaked[r.slot] = 0; world.hurt(r, drown, null, 'water', 0, 0, 0) }
+    if (!state.last || tick % beat) return
     // Not more than twice a second, for two who push each other around on its edge.
     if (state.hold !== told) { told = state.hold; world.announce('bridge', told ? told > 0 ? 0 : 1 : -1, 0, crown + 0.4, 0) }
-    const age = Math.floor((tick - state.last) / (TICK / 2)), cold = state.last ? drain.first + drain.more * age : 0
+    const cold = drain.first + drain.more * Math.floor((tick - state.last) / beat)
     for (const r of world.runners) {
       const lost = (state.hold === (r.team ? -1 : 1) ? 0 : cold) + (adrift[r.slot] ? drown : 0)
       if (r.alive && lost) world.hurt(r, lost, null, 'water', 0, 0, 0)

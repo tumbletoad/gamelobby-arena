@@ -115,8 +115,9 @@ def front():
         sign(what, h.m @ plate, 0.62, 'decal_marks_dark')
         for x in (-1.05, 1.05):
             sign('dashes', h.m @ plate @ move(x, 0, 0), 0.5, 'decal_marks_dark')
-        for y in (-3.5, 3.0):
-            h.put('lamp_bulkhead', (WALL, y, 3.0), -90, scale=1.5, lod=1)
+        # The left lamp hangs over the ramp, so that the plate beside the door keeps the place that every start sees past the goods on the deck.
+        for y, z in ((-5.2, 3.7), (3.0, 3.0)):
+            h.put('lamp_bulkhead', (WALL, y, z), -90, scale=1.5, lod=1)
         for y in (-7.0, -2.7, 7.0, 10.6):
             leak(h.m @ Vector((WALL, y, 4.06)), h.m.to_3x3() @ X, 0.9, random.Random(int(y * 10)))
         for y in (-7.8, -9.9, 2.6, 8.0, 10.0, -2.4):
@@ -200,7 +201,7 @@ def ramps():
         p.box((wide - 0.04, 3.96, 0.3), (mid, 0, -0.22), IRON, 0.01)
         for y in (-1.9, -0.65, 0.65, 1.9):
             beam(p, (WALL, y, -0.2), (EDGE - 0.02, y, -0.2), 0.36, 0.16)
-        beam(p, (EDGE - 0.08, -2, -0.2), (EDGE - 0.08, 2, -0.2), 0.4, 0.16)
+        beam(p, (EDGE - 0.08, -2, -0.23), (EDGE - 0.08, 2, -0.23), 0.34, 0.16)
         rivets(p, (EDGE - 0.066, -1.9, -0.09), (EDGE - 0.066, 1.9, -0.09), X, 0.2, 0.045)
         rivets(p, (EDGE - 0.066, -1.9, -0.31), (EDGE - 0.066, 1.9, -0.31), X, 0.2, 0.045)
 
@@ -252,11 +253,12 @@ def head():
         # Slabs of the own stone, larger in the middle, with a course along the well and the edges.
         dice = random.Random(17)
         hole = [(9.6 - 1.8, -4.4 - 1.8), (9.6 + 1.8, -4.4 - 1.8), (9.6 + 1.8, -4.4 + 1.8), (9.6 - 1.8, -4.4 + 1.8)]
-        ring = [(hole[0][0] - 0.4, hole[0][1] - 0.4), (hole[1][0] + 0.4, hole[1][1] - 0.4), (hole[2][0] + 0.4, hole[2][1] + 0.4), (hole[3][0] - 0.4, hole[3][1] + 0.4)]
+        front = WALL - 0.46                                                 # the stones of the edge begin here
+        ring = [(hole[0][0] - 0.4, hole[0][1] - 0.4), (front, hole[1][1] - 0.4), (front, hole[2][1] + 0.4), (hole[3][0] - 0.4, hole[3][1] + 0.4)]
         slot = [(1.6, 7.6), (5.2, 7.6), (5.2, 11.6), (1.6, 11.6)]
         edge = [(1.2, 7.2), (5.6, 7.2), (5.6, 12.0), (1.2, 12.0)]
         p = Part('head_floor')
-        flagstones(p, grid((5.6, -FAR, WALL - 0.46, FAR), (1.49, 1.0), [ring, edge], bond=True), HEAD, STONE, rng=dice)
+        flagstones(p, grid((5.6, -FAR, front, FAR), (1.49, 1.0), [ring, edge], bond=True), HEAD, STONE, rng=dice)
         flagstones(p, grid((0, -FAR, 5.6, -5.2), (1.4, 1.1), [], bond=True), HEAD, STONE, rng=dice)
         flagstones(p, grid((0, 5.2, 5.6, FAR), (1.4, 1.1), [edge], bond=True), HEAD, STONE, rng=dice)
         for outer, inner in ((ring, hole), (edge, slot)):
@@ -297,7 +299,7 @@ def head():
             beam(p, (0, y, CROWN - 0.225), (flat, y, CROWN - 0.225), 0.35, 0.16)
             beam(p, a + Vector((0, y, -0.225)), b + Vector((0, y, -0.225)), 0.35, 0.16)
         for s in (-1, 1):
-            rivets(p, (0.1, s * 1.7, CROWN - 0.34), (flat - 0.1, s * 1.7, CROWN - 0.34), (0, s, 0), 0.22, 0.04)
+            rivets(p, (0.1, s * 1.627, CROWN - 0.34), (flat - 0.1, s * 1.627, CROWN - 0.34), (0, s, 0), 0.22, 0.04)
             # The edge: plates of enamel, flush on top and hanging over the side down to the last water.
             for p0, p1, k in ((Vector((0, 0, CROWN)), b, 6), (b, a, 2)):
                 d = p1 - p0
@@ -313,7 +315,7 @@ def head():
                 p.lathe([(0.075, 0), (0.07, 0.012), (0.05, 0.014)], move(x, s * 1.62, CROWN + 0.006), 'steel_dark', 12)
             # A lamp on a post at each corner, outside of where anybody walks.
             q = Vector((LONG_B - 0.32, s * 1.86, HEAD - 0.36))
-            p.box((0.2, 0.1, 0.24), q + Vector((0, -s * 0.06, 0.1)), IRON, 0.01)
+            p.box((0.2, 0.24, 0.24), q + Vector((0, -s * 0.13, 0.1)), IRON, 0.01)
             p.lathe([(0.055, 0), (0.055, 0.5), (0.034, 0.56), (0.034, 1.72), (0.05, 1.75), (0.075, 1.78), (0.075, 1.8)], move(*q), 'steel_dark', 12)
             for k in range(3):
                 p.lathe([(0.037, 0.86 + 0.26 * k), (0.037, 0.99 + 0.26 * k)], move(*q), 'enamel_white', 12)
@@ -343,31 +345,39 @@ def head():
             q = facing(c + Vector((0, s * 1.96, 0)), (0, s, 0))
             p.slab([(-1.85, 0.14), (1.85, 0.14), (1.85, 0.4), (0.5, 1.75), (-0.5, 1.75), (-1.85, 0.4)], 0.2, q, RED, 0.015)
             p.lathe([(0.0, -0.2), (0.3, -0.2), (0.3, 0.14), (0.24, 0.2), (0, 0.2)], q @ move(0, 1.35, 0), 'steel_dark', 20)
-            for x, y in ((-1.6, 0.28), (-0.8, 0.28), (0, 0.28), (0.8, 0.28), (1.6, 0.28), (-1.1, 0.85), (1.1, 0.85), (-0.6, 1.4), (0.6, 1.4)):
-                stud(p, q @ Vector((x, y, 0.1)), (0, s, 0), 0.07, RED)
         # A hood of plate over it keeps the rain off the rope. Somebody can stand on it, so its top is flat.
         for i in range(3):
             w = 4.2 / 3
             p.box((3.8, w - 0.008, 0.05), (1.9, -12.4 + w * (i + 0.5), HEAD + 2.575), RED, 0.006)
         for s in (-1, 1):
-            q = facing((1.9 + s * 1.88, -10.3, HEAD + 2.3), (s, 0, 0))
-            p.box((4.16, 0.5, 0.04), (0, 0, -0.02), RED, 0.006, q)
-            clad(p, q, 4.16, 0.5, RED, 0.09, 0.012, (3, 1), 0.2)
+            q = facing((1.9 + s * 1.88, -10.3, HEAD + 2.44), (s, 0, 0))
+            p.box((4.16, 0.22, 0.04), (0, 0, -0.02), RED, 0.006, q)
+            rivets(p, q @ Vector((-1.98, 0, 0)), q @ Vector((1.98, 0, 0)), (s, 0, 0), 0.2, 0.035, RED)
             q = facing((1.9, -10.3 + s * 2.08, HEAD + 2.3), (0, s, 0))
             p.box((3.76, 0.5, 0.04), (0, 0, -0.02), RED, 0.006, q)
             clad(p, q, 3.76, 0.5, RED, 0.09, 0.012, (3, 1), 0.2)
             for x in (0.12, 3.68):
-                p.box((0.14, 0.14, 1.95), (x, -10.3 + s * 1.96, HEAD + 1.1), RED, 0.012, skip='-z +z')
-        # A cage all around it: plate as high as a hip, bars above. Nobody gets in, and no bullet does.
-        for n, far, long in ((X, 1.88, 3.8), (-X, 1.88, 3.8), (Y, 2.07, 3.42), (-Y, 2.07, 3.42)):
-            q = facing(c + n * far, n)
-            clad(p, q @ move(0, 0.54, 0), long, 0.8, IRON, 0.1, 0.012, (3, 1), 0.2)
-            p.box((long, 0.8, 0.03), (0, 0.54, -0.016), IRON, 0, q, skip='-z')
-            for z in (0.96, 1.5):
-                p.box((long, 0.05, 0.04), (0, z, -0.02), IRON, 0.006, q, skip='-x +x')
-            bars = round(long / 0.17)
+                p.box((0.14, 0.14, 2.43), (x, -10.3 + s * 1.96, HEAD + 1.34), RED, 0.012, skip='-z +z')
+        # A cage all around it. Nobody gets in, and no bullet does, so nobody sees through it either: bars stand only where the rope fills
+        # what is behind them, from the bed up to the hood. Beside the drum and at its ends the plates go all the way up.
+        window, low, high = 1.6, 0.52, 2.35
+        for n in (X, -X):
+            q = facing(c + n * 1.88, n)
+            clad(p, q @ move(0, 0.33, 0), 3.8, 0.38, IRON, 0.08, 0.012, (3, 1), 0.2)
+            p.box((3.8, 0.38, 0.03), (0, 0.33, -0.016), IRON, 0, q)
+            for s in (-1, 1):
+                p.box((1.93 - window, high - low + 0.04, 0.03), (s * (1.93 + window) / 2, (low + high) / 2, -0.016), IRON, 0, q)
+                p.box((0.07, high - low, 0.05), (s * window, (low + high) / 2, -0.016), IRON, 0.008, q, skip='-y +y')
+                rivets(p, q @ Vector((s * (window + 0.13), low + 0.12, 0)), q @ Vector((s * (window + 0.13), high - 0.12, 0)), n, 0.2, 0.035)
+            for z in (low + 0.02, 1.13, 1.74):
+                p.box((2 * window, 0.05, 0.04), (0, z, -0.02), IRON, 0.006, q, skip='-x +x')
+            bars = round(2 * window / 0.17)
             for i in range(bars):
-                p.box((0.026, 1.1, 0.026), (-long / 2 + long * (i + 0.5) / bars, 1.5, -0.02), IRON, 0, q, skip='-y +y')
+                p.box((0.026, high - low, 0.026), (-window + 2 * window * (i + 0.5) / bars, (low + high) / 2, -0.02), IRON, 0, q, skip='-y +y')
+        for n in (Y, -Y):
+            q = facing(c + n * 2.07, n)
+            clad(p, q @ move(0, 1.1, 0), 3.62, 1.92, IRON, 0.1, 0.012, (3, 2), 0.2)
+            p.box((3.72, 1.96, 0.03), (0, 1.1, -0.016), IRON, 0, q)
 
     def chest(p):
         c = Vector((6.6, 8.2, HEAD))

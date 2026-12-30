@@ -49,6 +49,8 @@ def walls():
             ):
                 p = Part(f'wall_{h.name}_{name}_{i}')
                 blocks(p, h.m @ m @ move(-length, 0, 0), length, heights, dice, thick=1.35 if i else 1.1, long=LENGTHS[i])
+                if i == 0:                                              # the lowest step reaches below the wall behind it
+                    p.box((length, 0.1, 0.3), (-length / 2, LEDGE - 0.07, -1.2), STONE, 0, h.m @ m, skip='-x +x -y -z')
                 ob = p.object()
                 ob['light'] = 'map'
                 if i:
@@ -85,9 +87,23 @@ def silt(z):
     return 0.62 if FLOOD - 0.3 < z < FLOOD else 0
 
 
+def unsawn(faces):
+    """The faces without those where the stones of the pit stand, see pit(). A skin before a stone takes all of its light and fights it for the pixel."""
+    out = []
+    for s, n, poly in faces:
+        at = middle(poly)
+        if abs(n.x) > 0.9 and (abs(abs(at.x) - EDGE) < 0.02 and n.x * at.x > 0 or abs(abs(at.x) - REAR) < 0.02 and n.x * at.x < 0):
+            poly = cut(poly, Z, SUMP)[1]                                       # these stones end at the floor of the sump
+        elif abs(n.y) > 0.9 and abs(abs(at.y) - PIT) < 0.02 and n.y * at.y < 0:
+            poly = cut(poly, X if at.x > 0 else -X, REAR + 0.3)[1]             # it goes on behind the pit, up to the back wall
+        if poly:
+            out.append((s, n, poly))
+    return out
+
+
 def floors():
     """What the bottom of the shaft and the walks beside a deck are cut from. Slabs lie on top, see rooms.py."""
-    place.skin('sump_floor', place.faces('ember/sump/floor', 'tide/sump/floor', 'ember/gutter', 'tide/gutter', 'ember/shelf$', 'tide/shelf$', 'ember/back-rake', 'tide/back-rake', keep=lambda s, n, at: 'step' not in s.name and not (n.z > 0.5 and 'shelf' not in s.name)),
+    place.skin('sump_floor', unsawn(place.faces('ember/sump/floor', 'tide/sump/floor', 'ember/gutter', 'tide/gutter', 'ember/shelf$', 'tide/shelf$', 'ember/back-rake', 'tide/back-rake', keep=lambda s, n, at: 'step' not in s.name and not (n.z > 0.5 and 'shelf' not in s.name))),
                STONE, (-7, -5, -2.5, 0, 2.25), lambda at, n: (0, max(0.15, 0.6 * (1 - (at.z + 5) / 1.2)), max(soaked(at.z), max(0, min(1, (-3.6 - at.z) / 1.6)) * 0.75)), step=1.5, light='map')
 
 
@@ -111,7 +127,7 @@ def pit():
         p = Part(f'pit_{h.name}')
         # `facing` has its x to the right of the wall itself, which is to the left of who looks at it.
         for corner, n, length, heights in (((REAR + 0.3, -PIT, 0), Y, REAR + 0.3 - EDGE, (*down, -2.5, 0.0, 2.25, HEAD)), ((EDGE, PIT, 0), -Y, REAR - EDGE, down),
-                                           ((EDGE, -FAR, 0), X, 2 * FAR, down), ((REAR, FAR, 0), -X, 2 * FAR, down)):
+                                           ((EDGE, -PIT - 0.05, 0), X, 2 * PIT + 0.1, down), ((REAR, PIT + 0.05, 0), -X, 2 * PIT + 0.1, down)):
             blocks(p, h.m @ facing(corner, n), length, heights, dice, thick=0.6)
         ob = p.object()
         ob['light'], ob['texels'] = 'map', 6

@@ -41,9 +41,9 @@ def paving():
         dice = random.Random(51)
         p = Part('floor_winch')
         hole = [(0.4, 10.8), (6.6, 10.8), (6.6, FAR), (0.4, FAR)]
-        rail = [(1.0, -1.05), (INNER, -1.05), (INNER, 1.05), (1.0, 1.05)]
+        rail = [(0.73, -1.05), (INNER + 0.6, -1.05), (INNER + 0.6, 1.05), (0.73, 1.05)]
         flagstones(p, grid((0, -FAR, INNER + 0.6, FAR), (1.45, 1.0), [hole, rail], bond=True), WINCH, STONE, rng=dice)
-        flagstones(p, grid((1.0, -0.67, INNER + 0.6, 0.67), (0.9, 0.67)), WINCH, STONE, rng=dice)
+        flagstones(p, grid((1.23, -0.67, INNER + 0.6, 0.67), (0.9, 0.67)), WINCH, STONE, rng=dice)
         ob = p.object()
         ob.matrix_world = h.m
         bpy.context.view_layer.update()
@@ -143,7 +143,7 @@ def dado(p):
 
 def track(p):
     """Two rails let into the floor, from the landing to the yellow wheel. The stones came this way before the shaft was deep."""
-    a, b = 1.0, INNER + 0.6
+    a, b = 1.23, INNER + 0.6
     for y in (-0.86, 0.86):
         n = 5
         w = (b - a) / n
@@ -219,7 +219,7 @@ def pump(p):
             stud(p, (x + 0.37 * math.cos(a), y + 0.37 * math.sin(a), z + 0.05), Z, 0.07, 'steel_dark')
     # A plate with two gauges looks to the front.
     q = m @ facing((1.27, 0, 1.4), X)
-    p.box((0.62, 0.34, 0.02), (0, 0, 0.012), 'enamel_black', 0.004, q, skip='-z')
+    p.box((0.62, 0.34, 0.1), (0, 0, -0.028), 'enamel_black', 0.004, q, skip='-z')
     for k in (-0.15, 0.15):
         p.lathe([(0.125, 0), (0.125, 0.018), (0.11, 0.02), (0.1, 0.01), (0, 0.01)], q @ move(k, 0, 0.02), 'brass_brushed', 20, exact=True)
         p.lathe([(0.1, 0.0112), (0, 0.0112)], q @ move(k, 0, 0.02), 'enamel_white', 20, exact=True)

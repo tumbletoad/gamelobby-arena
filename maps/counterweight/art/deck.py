@@ -190,16 +190,20 @@ def cargo(p):
             p.box((x1 - x0 - 0.05, 0.2, 0.16), ((x0 + x1) / 2, y, 0.08), 'timber', 0.012, grain='x')
         if s < 0:
             block(p, (x0, y0, 0.16), (x1, y1, 1.24), dice, rough='-x +x')
+            seam = 1.265
             block(p, (x0, y0 + 0.02, 1.29), (x1 - 0.02, (y0 + y1) / 2 - 0.02, 2.38), dice, rough='-x +x -y')
             block(p, (x0 + 0.02, (y0 + y1) / 2 + 0.02, 1.29), (x1, y1, 2.36), dice, rough='+x')
         else:
             block(p, (x0, y0, 0.16), (x1, y0 + 1.5, 1.4), dice, rough='-x -y')
             block(p, (x0 + 0.02, y0 + 1.53, 0.16), (x1, y1, 1.4), dice, rough='+x +y')
+            seam = 1.425
             block(p, (x0, y0, 1.45), (x1, y1, 2.38), dice, rough='-x +y')
             stamp(p, 'triangle', facing((x1, (y0 + y1) / 2 - 0.5, 1.92), X), 0.5)
             stamp(p, 'bars', facing((x1, (y0 + y1) / 2 + 0.25, 1.92), X), 0.5)
         for at in (x0 + 0.5, x1 - 0.5):
             strap(p, (x0, y0, 0.16), (x1, y1, 2.38), at, 0)
+            # The upper course lies on slats, so that a rope passes below it.
+            p.box((0.2, y1 - y0 - 0.05, 0.056), (at, (y0 + y1) / 2, seam), 'timber', 0.006, grain='y')
         # At the corners: skips of oak with rubble. Boards between two iron bands and four posts.
         y0, y1 = span(8.2, 10)
         x0, x1 = -4.4, -2.6
@@ -214,6 +218,8 @@ def cargo(p):
                 for i in range(7):
                     stud(p, m @ Vector((-0.6 + 0.2 * i, z, 0.049)), n, 0.045, IRON)
             p.box((1.8, 0.12, 0.09), (0, 1.13, 0.0), IRON, 0.02, m, skip='')
+        # Full to the brim: nobody looks through between the boards, and the rubble lies on more of it.
+        p.box((1.6, 1.6, 1.9), c + Z * 1.05, 'steel_dark', 0, skip='-z')
         for x in (-1, 1):
             for y in (-1, 1):
                 p.box((0.16, 0.16, 2.24), c + Vector((x * 0.82, y * 0.82, 1.2)), IRON, 0.015, skip='-z')
@@ -258,6 +264,8 @@ def column():
         for k, (nn, _) in enumerate(((X, 0), (-X, 0), (Y, 0), (-Y, 0))):
             m = facing(nn * 1.2 + Z * (z - t / 2), nn)
             p.box((1.2, 0.2, 0.012), (0, 0, 0.005), 'enamel_white', 0.003, m, skip='-z') if i % 2 == 0 else None
+    # What the plates are strung on closes the slits between them.
+    p.box((2.2, 2.2, 14.6), (0, 0, -7.6), 'steel_dark', 0, skip='-z +z')
     p.box((2.0, 2.0, 0.12), (0, 0, -0.29), 'steel_dark', 0.02)
     p.box((2.3, 0.5, 0.22), (0, 0, -0.12), RED, 0.03)
     for x in (-0.8, 0.8):

@@ -12,7 +12,7 @@ A hoist in a deep shaft. Two crews of up to four stand on two iron decks with a 
 - Shields run on the height of the deck. They return half a second after the last hit at the top, 4 s when level and 9 s at the bottom. All the way up they charge to 150.
 - A Ram on the yellow wheel turns the winch. The own deck goes up one step, the other one down one step, on top of the weight. It stays that way until the others turn it back, 3 s later at the earliest. No deck goes past its ends.
 - 32 s after the start the great wheel lets go. It creaks for 8 s before. Both decks and both counterweights sink, and after 3 s the water rises. Whoever runs at the creak or even at the drop gets to the head dry. One against one, the wheel lets go within 10 s.
-- Deep water takes a whole runner in 9 s, also one who hops at its surface. It lets go of whoever stands again.
+- Deep water takes a whole runner in exactly 9 s, at every height of the deck, also one who hops at its surface. It takes first what a high deck charged on top of a full shield. Nobody gets a shield back while adrift, and whoever stands again waits 4 s for it.
 - 28 s after the wheel the water reaches the head and stays knee-deep over it. Only the bridge in the middle stays dry, a low hump 0.15 m above the last water, 9 m long and 3.4 m wide. The last stand begins: everybody loses life, 4 every half second and a little more each time, wherever they are and whatever they do. A whole runner has 11 s. Only a crew that has the dry part of the bridge for itself loses nothing. While both stand on it, both lose. The phase line and the sign say "Get on the bridge" from 5 s before.
 - A round needs somebody on both sides. If a crew has left, the next one waits up to 30 s for its return. Then the match belongs to those who stayed.
 - Draws cannot go on for ever. After twice the rounds plus one the match ends with whoever leads.
@@ -59,7 +59,7 @@ Both crews are as fast, so a race for the middle is a fight.
 - Green is the way up and nothing else on this map. Every ramp and stair that leads up wears it on both edges, with small lamps, and in bars across like the rungs of a ladder. Plates with a stair and an arrow stand at the corners.
 - The rising main of the pump is green as well. It runs along the walls of every room to the next ramp, through a wall where the way goes through one, and climbs beside the ramp to the head. Whoever follows it gets out.
 - `--check` counts from where the way up can be seen, without the screen. From every one of 754 places below the head a mark is in view, and in 91 to 97% of all directions, by area.
-- In the flood the line at the top says "Out of the water" to whoever stands in it, and what to do.
+- In the flood the line at the top says "Swim to a green ramp" to whoever swims and "Follow the green line up" to whoever stands in the water. In the last stand it says "Swim to the bridge" and "Onto the bridge". The sign beside it points to the next step.
 
 ## Tricks
 
@@ -183,17 +183,18 @@ Every model, texture coordinate and light of this map comes from the scripts in 
 | `art/ways.py` | The green ways up: edges and bars, the rising main and the plates |
 | `art/wheel.py`, `art/deck.py` | The machine: wheel, trestles, winch, decks, slings and counterweights |
 | `art/counterweight.py` | Runs all of them, bakes the light and writes what ships |
-| `art/check.py` | Compares the picture with the collision from every place where somebody can stand, and counts from where the way up can be seen |
+| `art/check.py` | Lists what hangs in the air. Compares the picture with the collision from every place where somebody can stand, and counts from where the way up can be seen |
 | `art/place.json` | Sun, sky, haze and the tints of the surfaces |
 | `scenery.ts`, `water.ts` | Put it together in the game, move the machine and draw the flood |
+| `joints.ts` | Keeps the thin joints of the shaft walls from flickering on the low level |
 | `panel.ts`, `ways.ts` | The section at the top of the screen, the signs, and the way up |
 
 ```sh
 node tools/forge/blender.mjs --minutes 45 maps/counterweight/art/counterweight.py --bake --final   # what ships, in assets
-node tools/forge/blender.mjs --minutes 8 maps/counterweight/art/counterweight.py --check           # what looks solid and is not, and what stops people unseen
+node tools/forge/blender.mjs --minutes 8 maps/counterweight/art/counterweight.py --check           # what nothing holds, what looks solid and is not, and what stops people unseen
 ```
 
 - **A quarry.** The shaft was sawn out of pale limestone, and the tower is what was left standing. Courses are flat, big below and smaller above. What stands out has a job: a sill at every step back, corbels below the rim, one row of ring bolts, four staffs that measure the water in metres over the sump.
 - **Oxblood is the machine.** The wheel, its trestles, the slings of the decks, the counterweights and the drums that take up their ropes are red. Whatever was built around them is blackened iron or oak, so a red runner never stands before red at the height of the eyes. Yellow is the wheel that a Ram turns and nothing else.
 - **Cold morning.** The sun comes over one long wall. The wheel throws its shadow onto the other one, and the shadow turns with the decks. The trestle on the sunny side throws none, because it would cover that of the wheel.
-- **The waterline.** Stone is dark up to 4.95 m, where every flood has ended so far, with a rim of silt. [water.ts](water.ts) draws the flood: thick with dust while it rises, clear and calm over the head, so the bridge can be read from any side. A pale line marks its edge on whatever stands in it. From below, the distance closes in, light runs over the floor and the surface is a bright ceiling, so a diver sees at once where the air is. Nothing bends or sways the picture. What it touched stays wet until the next round.
+- **The waterline.** Stone is dark up to 4.95 m, where every flood has ended so far, with a rim of silt. [water.ts](water.ts) draws the flood: thick with dust while it rises, clear and calm over the head, so the bridge can be read from any side. A pale line marks its edge on whatever stands in it. From below, the water is thin and bright and the stone in it as light as when dry, so a runner stays a dark shape as far as a tool reaches. Light runs over the floor and the surface is a bright ceiling, so a diver sees at once where the air is. Nothing bends or sways the picture. What it touched stays wet until the next round.

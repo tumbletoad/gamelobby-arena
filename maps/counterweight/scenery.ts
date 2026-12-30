@@ -3,6 +3,7 @@ import type { Material, Mesh, Object3D } from 'three/webgpu'
 import type { Environment, LitMaterial, SurfaceLook } from '../../src/render/engine.ts'
 import type { MapView, ViewKit } from '../../src/map/view.ts'
 import place from './art/place.json' with { type: 'json' }
+import { fadeJoints } from './joints.ts'
 import { deck, great, ledge, weight, winch, wheel } from './plan.ts'
 import { swing, unwound } from './sim.ts'
 import { createWater } from './water.ts'
@@ -64,6 +65,8 @@ export async function scenery(kit: ViewKit): Promise<MapView> {
     wet.add(material)
     water.soak(material)
   }
+  const stone = meshes(world).map(mesh => mesh.material as Material).find(material => material.name === 'limestone')
+  if (stone) fadeJoints(stone, kit)
   let turned = 0, speed = 0
   return {
     update(frame) {

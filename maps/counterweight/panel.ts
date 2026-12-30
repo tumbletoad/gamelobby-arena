@@ -144,7 +144,8 @@ export function createPanel({ panel, team, names, level: { marks } }: Pick<ViewK
       high.color = state.last && state.hold ? colors[holder] : yellow
       // Somebody beside the bridge needs the sign as well. Whoever stands on the dry part has what it points to.
       high.close = close
-      high.hidden = !climb || !!state.over || !!next || close && Math.abs(self.x) <= dry && Math.abs(self.z) <= bridge.wide + 0.3 && self.y > crown - 0.2
+      const there = Math.abs(self.x) <= dry && Math.abs(self.z) <= bridge.wide + 0.3 && self.y > crown - 0.2
+      high.hidden = !climb || !!state.over || !!next || close && there
       // As in the rules, whoever hops at the surface is still in the water. It is the line for what happens now.
       adrift = self.alive && !!state.fall && (self.water >= 2 || adrift && !self.grounded)
       const wading = self.alive && !!state.fall && !state.over && (adrift || !state.last && self.water > 0)
@@ -152,8 +153,9 @@ export function createPanel({ panel, team, names, level: { marks } }: Pick<ViewK
       if (next && !climb && state.begun && self.grounded && self.y < sump + 1 && toldRamp !== state.begun) { toldRamp = state.begun; say('A ramp leads up to the winch', yellow) }
       const [line, tint] = state.away ? [`Waiting for ${teams[state.gone]}. ${rest} s`, '']
         : !state.begun || state.over ? ['', '']
-        : wading ? [state.last ? 'Out of the water. Onto the bridge' : 'Out of the water. Climb', yellow]
-        : state.last ? state.hold ? holder === own ? ['We hold the bridge', colors[own]] : [`${teams[holder]} holds the bridge. Take it back`, colors[holder]] : ['Hold the bridge alone or drown', yellow]
+        // What to do next, and never as if one were out already.
+        : wading ? [state.last || !next ? adrift ? 'Swim to the bridge' : 'Onto the bridge' : adrift ? 'Swim to a green ramp' : 'Follow the green line up', yellow]
+        : state.last ? state.hold ? holder === own ? ['We hold the bridge', colors[own]] : [`${teams[holder]} holds the bridge. Take it back`, colors[holder]] : [there ? 'Hold the bridge alone or drown' : 'Onto the bridge', yellow]
         : [close ? rest > 1 ? `Get on the bridge. ${rest} s` : 'The water comes' : state.fall ? `Tower under water in ${rest} s` : rest > 1 ? `Flood in ${rest} s` : 'The wheel lets go', state.fall || rest <= clock.notice / TICK ? yellow : '']
       set('phase', line, () => { phase.textContent = line })
       set('tint', tint, () => { phase.style.color = tint })

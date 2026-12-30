@@ -34,6 +34,23 @@ FLOOD = 4.95                                                            # where 
 RED, IRON, STONE, ASHLAR = 'iron_red', 'iron_ash', 'limestone', 'limestone_block'
 
 
+short = Part.box
+
+
+def whole(self, size, at=(0, 0, 0), mat='steel_dark', bevel=0.004, m=None, edge=None, grain=None, skip='', taper=None):
+    """The sides of a box end where the bevel of a side begins, also of one that is left out. Here they run on to it, so nothing stands on a slit."""
+    size, at = list(size), list(at)
+    bevel = min(bevel, min(size) * 0.45)
+    for side_ in skip.split():
+        axis = 'xyz'.index(side_[1])
+        size[axis] += bevel
+        at[axis] += bevel / 2 if side_[0] == '+' else -bevel / 2
+    return short(self, size, at, mat, bevel, m, edge, grain, skip, taper)
+
+
+Part.box = whole
+
+
 class Half:
     def __init__(self, team):
         self.team, self.name = team, ('ember', 'tide')[team]
