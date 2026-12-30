@@ -7,7 +7,7 @@ import type { Surface } from '../sim/solids.ts'
 import type { Space } from '../sim/space.ts'
 import { isPractice, slotsFor, type Slot } from './slots.ts'
 import { checkMap, unpackSnapshot, type Snapshot } from './snapshot.ts'
-import { packInput, repeat } from './commands.ts'
+import { packInput, repeat, retention } from './commands.ts'
 import { Prediction, predictionKey } from './predict.ts'
 import { Clock, playback, stepMs } from './playback.ts'
 import { Contacts } from './contacts.ts'
@@ -50,6 +50,10 @@ export interface NetStats {
   received: number
   ack: number
   pending: number
+  /** The input stream expired before the host confirmed outstanding commands. */
+  unconfirmed: boolean
+  /** Local prediction limit, in commands. The host checks a separate 60-step window. */
+  capacity: number
   serverTick: number
 }
 
@@ -97,10 +101,10 @@ export interface Client {
   dispose(): void
 }
 
-/** As many commands wait for the host at most: half a second. Beyond that the own runner stands still. */
+/** Normal links keep the half-second bound. Leave room for two batches of jitter on longer links. */
 const PENDING = 60
-/** Whether players are cut off for half a second, in either direction. What they see then is only what their own computer expects. */
-export const cutOff = ({ silentMs, pending }: NetStats) => silentMs > 500 || pending >= PENDING
+export const cutOff = ({ silentMs, pending, capacity = PENDING, unconfirmed }: NetStats) =>
+  silentMs > 500 || pending >= capacity || unconfirmed === true
 
 export function createClient(options: ClientOptions): Client {
   const { map, match, selfId, send } = options
@@ -114,7 +118,7 @@ export function createClient(options: ClientOptions): Client {
   const contacts = new Contacts()
   const history = new Map<number, Snapshot>()
   const net: NetStats = { rttMs: 0, jitterMs: 0, delayMs: 0, loss: 0, silentMs: 0, error: 0, corrections: 0,
-    maxError: 0, sent: 0, received: 0, ack: 0, pending: 0, serverTick: 0 }
+    maxError: 0, sent: 0, received: 0, ack: 0, pending: 0, serverTick: 0, unconfirmed: false, capacity: retention }
   const pending: Command[] = []
   const predicted = new Map<string, number>()
   const arrived = new Set<number>()
@@ -140,6 +144,12 @@ export function createClient(options: ClientOptions): Client {
         (s.epoch === latest.epoch && ((latest.tick - s.tick) & 1))))) return
     if (s.epoch !== latest?.epoch) {
       if (latest && s.tick <= latest.tick) return
+      // A stream reset alone cannot clear the connection sign. Keep sending
+      // neutral input until the host proves the return path works again.
+      if (latest && net.silentMs <= 500 && pending.length + repeat >= net.capacity) {
+        net.unconfirmed = true
+      }
+      net.capacity = retention
       latest = previous = before = last = undefined
       lastRunners = undefined
       contacts.clear()
@@ -184,6 +194,13 @@ export function createClient(options: ClientOptions): Client {
     latest = s
     net.serverTick = s.tick
     net.rttMs = s.rtt
+    if (s.ack && s.ack !== net.ack) {
+      net.unconfirmed = false
+      // Until the transport has a ping sample, use the commands in flight at
+      // acknowledgement to estimate the length of the round trip.
+      const flight = s.rtt ? s.rtt / stepMs : pending.length
+      net.capacity = flight + repeat * 2 > PENDING ? retention : PENDING
+    }
     net.ack = s.ack
     while (pending.length && pending[0].seq <= s.ack) pending.shift()
     for (const t of history.keys()) if (t <= s.tick - 192) history.delete(t)
@@ -232,13 +249,19 @@ export function createClient(options: ClientOptions): Client {
     }
     if (previous?.liveFrom !== s.liveFrom) contacts.clear()
     previous = s
+    while (sends.length && now - sends[0] >= 1000 - 1e-6) sends.shift()
+    const dueToSend = sends.length < 60 && now >= nextSend - 1e-6
     const count = Math.floor(fraction + 1e-8)
     fraction = clamp(fraction - count, 0, 1)
     for (let i = 0; i < count; i++) {
       const until = now - (count - 1 - i + fraction) * interval
       const wish = input.take(until)
-      if (pending.length >= PENDING) continue
+      if (pending.length >= net.capacity) continue
+      // A repeated, identical echo looks like silence to the host. One new idle
+      // command per packet keeps the path open without using up the host window.
+      if (net.unconfirmed && (!dueToSend || i + 1 < count || pending.length >= PENDING)) continue
       const c: Command = { ...wish, seq: ++seq, view: Math.round(seen * 256) / 256 }
+      if (net.unconfirmed) { c.forward = c.right = c.buttons = 0; c.tool = -1 }
       // A queued Ram can fire after the key went up. Keep the picture of
       // each possible firing step, since a correction can move that step.
       if (c.buttons & Button.ram) ramThrough = c.seq + ram.buffer
@@ -263,8 +286,7 @@ export function createClient(options: ClientOptions): Client {
       }
     }
     net.pending = pending.length
-    while (sends.length && now - sends[0] >= 1000 - 1e-6) sends.shift()
-    if (seq > sentSeq && sends.length < 60 && now >= nextSend - 1e-6) {
+    if (seq > sentSeq && dueToSend) {
       const backup = net.loss < .01 && net.jitterMs < 4 ? 4 : repeat
       const count = Math.min(repeat, seq - sentSeq + backup)
       let bytes: Uint8Array

@@ -10,6 +10,8 @@ export interface Batch {
   commands: Command[]
 }
 
+/** A command can only acknowledge a snapshot the host still has. */
+export const retention = 96
 export const repeat = 12
 /** Maximum forward projection encoded in a command, in simulation steps. */
 export const forecast = 18

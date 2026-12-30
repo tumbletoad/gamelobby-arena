@@ -195,7 +195,7 @@ test('forged fields, spoofed acknowledgements, future time, duplicates and flood
   const bytes = packInput(batch)
   game.input('other', bytes, 0)
   for (const bad of [new Uint8Array(16385), bytes.slice(0, -1), new Uint8Array([...bytes, 0]),
-    packInput({ ...batch, epoch: 7 }), packInput({ ...batch, tick: 602 }),
+    packInput({ ...batch, epoch: epoch + 1 }), packInput({ ...batch, tick: 602 }),
     ...[{ pitch: PITCH_LIMIT + 1 }, { seq: 5000 }, { tool: 5 }, { right: 2 }].map(patch =>
       packInput({ ...batch, commands: [{ ...batch.commands[0], ...patch }] })),
   ]) game.input('p0', bad, NaN)

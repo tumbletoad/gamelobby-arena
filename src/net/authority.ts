@@ -5,7 +5,7 @@ import { World } from '../sim/world.ts'
 import { createRandom, seedFrom } from '../sim/random.ts'
 import { TICK } from '../sim/tuning.ts'
 import { isPractice, slotsFor, teamIds, type Slot } from './slots.ts'
-import { unpackInput } from './commands.ts'
+import { retention, unpackInput } from './commands.ts'
 import { InputQueue } from './queue.ts'
 import { capture, checkMap, packSnapshot, type Snapshot } from './snapshot.ts'
 import type { Notice } from './events.ts'
@@ -14,8 +14,6 @@ import { Interest } from './interest.ts'
 type BotFactory = (world: World, options: {
   slots: number[]; skill: 'easy' | 'regular' | 'hard' | 'expert'; random: () => number
 }) => { command(slot: number): Command }
-
-const retention = 96
 
 class Peer {
   connected = true
@@ -49,7 +47,10 @@ class Peer {
     const oldest = this.pending.values().next().value
     // A suspended tab may still have a live transport. Retire the entire stream
     // together, including missing serials. Durable results are in the full state.
-    if ((this.queue.lastPacket >= 0 && tick - this.queue.lastPacket > 60) ||
+    // Until the first command, the snapshot and its echo need a whole round trip.
+    // Once underway, even a long line should deliver new commands every few steps.
+    const timeout = this.queue.ack ? 60 : retention
+    if ((this.queue.lastPacket >= 0 && tick - this.queue.lastPacket > timeout) ||
         this.pending.size >= 512 || (oldest && tick - oldest.event.tick > 240)) this.reset(tick)
     return this.queue.take(tick)
   }
