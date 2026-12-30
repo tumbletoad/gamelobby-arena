@@ -57,7 +57,7 @@ export function dressed(geometry: BufferGeometry, material: Material, skeleton: 
   const mesh = new SkinnedMesh(geometry, material)
   mesh.bindMode = DetachedBindMode
   mesh.bind(skeleton, new Matrix4())
-  mesh.boundingSphere = reach
+  mesh.boundingSphere = geometry.boundingSphere = reach
   mesh.computeBoundingSphere = () => {}
   mesh.castShadow = mesh.receiveShadow = true
   return mesh
