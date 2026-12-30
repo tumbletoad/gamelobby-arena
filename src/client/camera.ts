@@ -343,13 +343,15 @@ export function createCamera(slot: number) {
   /**
    * What the picture may show, asked after `update`. In a look back it stands behind the fallen one and sees around more corners. Opponents whom the place of
    * the death does not see are left out with everything on them. They come back where the picture does not see it, so nobody steps out of the air. A living
-   * player and the eyes of a friend get the frame as it is.
+   * player gets the frame as it is.
    */
   function seen(frame: Frame): Frame {
     const { runners, space, projectiles } = frame
+    const friend = guide(frame)
     hidden.clear()
-    if (alive || guide(frame)) { looking = false; return frame }
-    if (frame.phase === 'over') return frame
+    if (alive || friend) looking = false
+    if (alive || frame.phase === 'over') return frame
+    if (friend) return through(frame, friend)
     for (const o of runners) {
       if (!against(frame, o)) continue
       if (sees(frame, o) && (!looking || shown.has(o.slot) || !open(frame, o))) shown.add(o.slot)
@@ -363,6 +365,21 @@ export function createCamera(slot: number) {
     return { ...frame, runners: runners.filter(o => here(o.slot)), projectiles: projectiles.filter(p => (p.stuck < 0 || here(p.stuck)) && (here(p.owner) || space.sees(from.x, from.y, from.z, p.x, p.y, p.z))) }
   }
 
+  /**
+   * What the picture shows through the eyes of a friend. The host tells what any friend sees. Walls hide the bodies that this one does not see, but the line of a
+   * grapple reaches out from behind them, and so does the trail of a shot. Both show as this friend would see them.
+   */
+  function through(frame: Frame, friend: Runner): Frame {
+    const { runners, projectiles, space } = frame
+    const away = (o: Runner | undefined) => !o || against(frame, o) && !spots(frame, friend, o)
+    const flying = projectiles.filter(p => p.owner === slot || space.sees(friend.x, friend.y + friend.eye, friend.z, p.x, p.y, p.z) || !away(runners.find(o => o.slot === p.owner)))
+    const lines = runners.filter(o => o.tether && away(o))
+    if (!lines.length && flying.length === projectiles.length) return frame
+    return { ...frame, projectiles: flying, runners: runners.map(o => lines.includes(o) ? { ...o, tether: false } : o) }
+  }
+  /** Whether the eyes of a friend see any part of a runner. */
+  const spots = ({ space }: Frame, friend: Runner, o: Runner) => space.shows({ x: friend.x, y: friend.y + friend.eye - body.eye, z: friend.z }, o)
+
   const against = ({ self }: Frame, o: Runner) => o.slot !== slot && (self.team === -1 || o.team !== self.team)
   /** The living friend through whose eyes the picture looks. */
   const guide = (frame: Frame) => watching >= 0 ? frame.runners.find(o => o.slot === watching && o.alive) : undefined
@@ -374,7 +391,7 @@ export function createCamera(slot: number) {
   function drawn(e: GameEvent, frame: Frame): GameEvent | undefined {
     if (alive || frame.phase === 'over' || e.slot === slot) return e
     const o = frame.runners.find(r => r.slot === e.slot), friend = guide(frame)
-    const plain = o && (!friend || o === friend || !against(frame, o) || frame.space.shows({ x: friend.x, y: friend.y + friend.eye - body.eye, z: friend.z }, o))
+    const plain = o && (!friend || o === friend || !against(frame, o) || spots(frame, friend, o))
     return plain ? e : withoutSource(e)
   }
 

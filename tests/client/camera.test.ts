@@ -558,9 +558,18 @@ test('The host tells a waiting player what every friend sees, and the picture th
   assert.ok(!w.space.shows(watched, enemy))
   assert.equal(picture()?.type, 'impact', 'only the mark')
   assert.deepEqual(told, [e], 'the other friend sees who fired')
+  // The line of their grapple and a slug behind the wall would lead there too. The slug comes into the picture where the watched one sees it.
+  Object.assign(enemy, { tether: true }); Object.assign(watched, { tether: true })
+  const slug = (x: number, owner: number) => ({ owner, stuck: -1, x, y: 1.5, z: 3 }), seen = () => { const s = camera.seen(frame); return [s.runners.filter(r => r.tether).map(r => r.slot), s.projectiles.map(p => [p.owner, p.x])] }
+  Object.assign(frame, { projectiles: [slug(14, 3), slug(24, 3), slug(14, 1), slug(14, 0)] })
+  assert.deepEqual(seen(), [[1], [[3, 24], [1, 14], [0, 14]]])
+  assert.deepEqual([frame.runners.length, enemy.tether, camera.seen(frame).runners.length], [4, true, 4], 'everybody stays, and the frame of the game stays whole')
   camera.next(frame)
   assert.equal(picture(), e)
+  assert.deepEqual(seen()[0], [1, 3], 'the other friend sees the line')
   camera.next(frame)
   Object.assign(enemy, { x: 24, z: 2 })
   assert.equal(picture(), e, 'in view of the watched one')
+  assert.deepEqual(seen(), [[1, 3], [[3, 14], [3, 24], [1, 14], [0, 14]]])
+  assert.equal(camera.seen(frame), frame)
 })
