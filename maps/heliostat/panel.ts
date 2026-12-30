@@ -9,7 +9,7 @@ import { CONTESTED, NOBODY, answers, clock, landing, lightAt, worth, type Light 
 // point of the holder and wears their colour, also while somebody else in the light pauses them, because they stay worth five.
 // Two signs in the picture show the same two stations: a full one where the light is, an empty one where it goes next.
 // Before the first light of a round lands there is only the empty one.
-// The first one rides above the holder while they are in sight. A third one marks a wheel that can call the light.
+// The first one rides above the holder while they are in sight, and says who that is. A third one marks a wheel that can call the light.
 
 const sun = '#fff1d2', quiet = '#c9d0d0', around = 2 * Math.PI * 15
 const names = stationNames.map(name => name[0].toUpperCase() + name.slice(1))
@@ -25,7 +25,9 @@ const style = `
 .sun .beat { stroke: currentColor; stroke-dasharray: ${around}; transform: rotate(-90deg); transform-origin: 50% 50% }
 .sun .where, .sun .who { display: block; line-height: 1.15 }
 .sun .where { font-size: 1.12em; font-weight: 700; color: ${sun} }
-.sun .who { min-width: 6.2em; max-width: 13em; overflow: hidden; text-overflow: ellipsis }
+.sun .who { display: flex; min-width: 6.2em; max-width: 17em }
+.sun .who b { font-weight: inherit; overflow: hidden; text-overflow: ellipsis }
+.sun .who i { flex: none; font-style: normal }
 .sun .next { margin-left: .4em; padding-left: .8em; border-left: 2px solid rgba(255,255,255,.22); color: ${sun} }
 .sun .next.none { visibility: hidden }
 .sun .next span { display: block; line-height: 1.15 }
@@ -41,9 +43,9 @@ export function lineOf(e: { name: string; value: number; slot: number }, slot: n
 }
 
 export function createPanel({ panel, newsLine, slot, names: runners, colors }: Pick<ViewKit, 'panel' | 'newsLine' | 'slot' | 'names' | 'colors'>) {
-  panel.innerHTML = `<style>${style}</style><div class="sun"><svg viewBox="0 0 40 40"><circle class="rest" cx="20" cy="20" r="15"/><circle class="beat" cx="20" cy="20" r="15"/><circle class="disc" cx="20" cy="20" r="8"/></svg><div><span class="where"></span><span class="who"></span></div><div class="next none"><span>Next</span><b></b></div></div>`
+  panel.innerHTML = `<style>${style}</style><div class="sun"><svg viewBox="0 0 40 40"><circle class="rest" cx="20" cy="20" r="15"/><circle class="beat" cx="20" cy="20" r="15"/><circle class="disc" cx="20" cy="20" r="8"/></svg><div><span class="where"></span><span class="who"><b></b><i></i></span></div><div class="next none"><span>Next</span><b></b></div></div>`
   const part = <T extends Element = HTMLElement>(name: string) => panel.querySelector<T>(name)!
-  const box = part('.sun'), face = part<SVGElement>('svg'), beat = part<SVGElement>('.beat'), disc = part<SVGElement>('.disc'), where = part('.where'), who = part('.who'), next = part('.next'), to = part('.next b'), say = newsLine()
+  const box = part('.sun'), face = part<SVGElement>('svg'), beat = part<SVGElement>('.beat'), disc = part<SVGElement>('.disc'), where = part('.where'), who = part('.who'), name = part('.who b'), stand = part('.who i'), next = part('.next'), to = part('.next b'), say = newsLine()
   const light: Light = { x: 0, y: 0, z: 0, above: 0, moving: false }
   const here: Sign = { x: 0, y: 0, z: 0, color: sun, full: true, text: '' }, there: Sign = { ...here, full: false, hidden: true }, mark = createMark(slot)
   let holder = -9, owner = -9, place = '', ring = -1, soon = '', own = 0, early = false
@@ -62,7 +64,9 @@ export function createPanel({ panel, newsLine, slot, names: runners, colors }: P
       const body = state.who >= 0 && state.who !== slot ? seen.find(r => r.slot === state.who && r.alive) : undefined
       const { x, y, z } = body ?? light, near = Math.hypot(x - here.x, y - here.y, z - here.z) < 12 ? 1 - Math.exp(-14 * dt) : 1
       here.x += (x - here.x) * near; here.y += (y + 2.6 - here.y) * near; here.z += (z - here.z) * near
-      here.text = names[at]
+      here.text = body ? runners[state.who] : names[at]
+      // Among several in the light only one is worth five, so their sign stays on also from close by.
+      here.close = !!body && state.holder !== state.who
       here.hidden = falls > 0
 
       const title = falls ? 'On its way' : light.moving ? 'To ' + names[at] : names[at]
@@ -81,10 +85,12 @@ export function createPanel({ panel, newsLine, slot, names: runners, colors }: P
         face.style.color = color
         who.style.color = owner >= 0 ? color : quiet
         const mine = owner === slot
-        who.textContent = early ? 'No harm yet'
-          : split ? owner < 0 ? 'Paused' : `Paused, ${mine ? 'you are ' : ''}worth ${worth.holder}`
-          : left ? `Still worth ${worth.holder}`
-          : owner < 0 ? 'Empty' : mine ? 'You hold it' : runners[owner]
+        // A name that is too long gives way to what is said about it.
+        name.textContent = early || owner < 0 || mine ? '' : runners[owner]
+        stand.textContent = early ? 'No harm yet'
+          : owner < 0 ? split ? 'Paused' : 'Empty'
+          : mine ? split ? `Paused, you are worth ${worth.holder}` : left ? `Still worth ${worth.holder}` : 'You hold it'
+          : split ? `, paused, worth ${worth.holder}` : left ? `, still worth ${worth.holder}` : ''
       }
       // The sun beats once for every own point.
       if (points[slot] > own) disc.animate([{ transform: 'scale(1.7)' }, { transform: 'none' }], { duration: 450, easing: 'ease-out' })

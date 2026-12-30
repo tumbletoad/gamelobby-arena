@@ -34,18 +34,33 @@ function play() {
     return !mark.hidden
   }
   const call = (slot: number) => panel.event({ tick: 0, slot, type: 'map', name: 'call', value: id('kiln'), x: 0, y: 0, z: 0 })
-  return { panel, state, self, mark, at, run, call, says: () => box.querySelector('.who').textContent }
+  return { panel, state, self, mark, at, run, call, rival, says: () => box.querySelector('.who b').textContent + box.querySelector('.who i').textContent, color: () => box.querySelector('.who').style.color }
 }
 
 test('The panel says who holds the light, and what a paused holder is worth', () => {
-  const { run, says } = play(), after = (holder: number, who: number) => { run(0, { holder, who }); return says() }
+  const { run, says, color } = play(), after = (holder: number, who: number) => { run(0, { holder, who }); return says() }
   assert.equal(after(NOBODY, NOBODY), 'Empty')
   assert.equal(after(0, 0), 'You hold it')
   assert.equal(after(1, 1), 'Flint')
   assert.equal(after(CONTESTED, 0), 'Paused, you are worth 5')
-  assert.equal(after(CONTESTED, 1), 'Paused, worth 5')
+  assert.equal(after(1, 1), 'Flint')
+  const theirs = color()
+  assert.equal(after(CONTESTED, 1), 'Flint, paused, worth 5')
+  assert.equal(color(), theirs, 'a pause keeps the colour of the holder')
   assert.equal(after(CONTESTED, NOBODY), 'Paused')
-  assert.equal(after(NOBODY, 1), 'Still worth 5')
+  assert.equal(after(NOBODY, 1), 'Flint, still worth 5')
+  assert.equal(after(NOBODY, 0), 'Still worth 5')
+})
+
+test('The sign over the light names the holder while they are in sight, also from close by when others stand in it', () => {
+  const { panel, run, rival } = play(), [here] = panel.signs, after = (holder: number, who: number) => { run(0, { holder, who }); return [here.text, !!here.close] }
+  assert.deepEqual(after(NOBODY, NOBODY), ['Dish', false])
+  assert.deepEqual(after(1, 1), ['Flint', false])
+  assert.deepEqual(after(CONTESTED, 1), ['Flint', true])
+  assert.deepEqual(after(NOBODY, 1), ['Flint', true])
+  assert.deepEqual(after(CONTESTED, 0), ['Dish', false], 'nobody needs a sign over themselves')
+  rival.alive = false
+  assert.deepEqual(after(CONTESTED, 1), ['Dish', false])
 })
 
 test('A wheel in front wears the mark, for a moment, once per life', () => {
