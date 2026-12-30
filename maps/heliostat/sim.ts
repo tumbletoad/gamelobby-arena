@@ -26,7 +26,7 @@ export const clock = {
   settle: steps(1.5),
   /** The holder may be out of the light this long, or a step over the edge would save their head. */
   grace: steps(0.5),
-  /** With a tie on top at the end the next point wins. A draw when this passes too. */
+  /** With a tie on top at the end the round goes on until somebody leads alone. A draw when this passes too. */
   overtime: steps(90),
 }
 /** Hold the light alone for a point a second, and bring its holder down for five. Nothing else counts. */

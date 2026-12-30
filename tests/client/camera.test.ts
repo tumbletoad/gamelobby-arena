@@ -467,6 +467,28 @@ test('The look back leaves out whom the fallen one does not see, with everything
   assert.equal(camera.seen(frame), frame)
 })
 
+test('The eyes of the picture tell whom they see: the own ones, those of the look back, and those of a friend', () => {
+  const { frame, self, camera, other, friend } = corner(), shows = (o = other) => { camera.update(frame, ahead, preferences()); return camera.shows(frame, o) }
+  assert.equal(shows(), false, 'behind the wall, although the host sent them')
+  assert.equal(shows(friend), false)
+  const { x, z } = other
+  Object.assign(other, { x: 10, z: 26 })
+  assert.equal(shows(), true, 'also behind the back')
+  Object.assign(other, { x, z })
+  assert.equal(shows(), false, 'and gone with the same picture')
+  // The look back.
+  self.alive = false
+  die({ frame, self, camera } as ReturnType<typeof setup>, 'riveter', -1, () => assert.equal(camera.shows(frame, other), false), 200)
+  Object.assign(other, { x: camera.view.x - 6, z: camera.view.z })
+  assert.equal(shows(), true)
+  // The eyes of a friend see behind the wall, and never themselves.
+  Object.assign(other, { x, z }); Object.assign(self, { respawnLeft: 60000 })
+  for (let i = 0; i < 400; i++) camera.update(frame, ahead, preferences())
+  assert.equal(camera.watching, friend.slot)
+  assert.equal(shows(), true)
+  assert.equal(shows(friend), false)
+})
+
 test('Nobody steps out of the air in front of the look back', () => {
   const all = setup(), { self, frame, camera } = all, other = Object.assign(createRunner(1, -1), { alive: true, x: 24, y: 0, z: 25 })
   const shows = () => { camera.update(frame, ahead, preferences()); return camera.seen(frame).runners.includes(other) }

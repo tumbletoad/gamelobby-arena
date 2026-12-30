@@ -9,7 +9,8 @@ import { CONTESTED, NOBODY, answers, clock, landing, lightAt, worth, type Light 
 // The ring around the sun is the way to the next point of the holder and wears their colour, also while somebody else in the light pauses them, because they stay worth five.
 // Two signs in the picture show the same two stations: a full one where the light is, an empty one where it goes next.
 // Before the first light of a round lands there is only the empty one.
-// The first one rides on the head of the holder while they are in sight, and says who that is. It wears a target then, because a letter always stands for a place.
+// The first one rides on the head of the holder while the eyes of the picture see them, and says who that is. It wears a target then, because a letter always
+// stands for a place. The host sends a runner a moment before they come into view, so being in the frame is not enough. Out of sight it is back over the light.
 // A third one marks a wheel that can call the light.
 
 const sun = '#fff1d2', quiet = '#c9d0d0', around = 2 * Math.PI * 15
@@ -45,7 +46,7 @@ export function lineOf(e: { name: string; value: number; slot: number }, slot: n
   if (e.name === 'down') return mine ? [`Holder down, +${e.value}`, slot] : null
   // The points go on while the line stands. What was reached stays true.
   if (e.name === 'last') return e.slot < 0 ? null : [`${who} reached ${e.value} points`, e.slot]
-  return e.name === 'overtime' ? ['Overtime. The next point wins'] : null
+  return e.name === 'overtime' ? ['Overtime. Take the lead to win'] : null
 }
 
 export function createPanel({ panel, newsLine, slot, names: runners, colors }: Pick<ViewKit, 'panel' | 'newsLine' | 'slot' | 'names' | 'colors'>) {
@@ -61,7 +62,7 @@ export function createPanel({ panel, newsLine, slot, names: runners, colors }: P
   const first = line('.where'), second = line('.who')
   const light: Light = { x: 0, y: 0, z: 0, above: 0, moving: false }
   const here: Sign = { x: 0, y: 0, z: 0, color: sun, full: true, text: '' }, there: Sign = { ...here, full: false, hidden: true }, mark = createMark(slot)
-  /** Whom the first sign rides on, or -1 for the light, since when, and how far it was from there at that moment. */
+  /** Whom the first sign rides on, or -1 for the light, since when, and how far it was from there at that moment. On its way back it follows nobody. */
   let rides = -1, since = -Infinity, offX = 0, offY = 0, offZ = 0
   let holder = -9, owner = -9, ring = -1, soon = '', own = 0, early = false
 
@@ -77,7 +78,7 @@ export function createPanel({ panel, newsLine, slot, names: runners, colors }: P
       const { state, tick, time, points, runners: seen } = frame
       const gone = state.next >= 0 && tick >= state.go, at = gone ? state.next : state.to, falls = landing(state, tick), coming = falls ? state.to : gone ? -1 : state.next
       lightAt(state, tick, light)
-      const body = state.who >= 0 && state.who !== slot ? seen.find(r => r.slot === state.who && r.alive) : undefined
+      const body = state.who >= 0 && state.who !== slot ? seen.find(r => r.slot === state.who && r.alive && frame.sees?.(r) !== false) : undefined
       const { x, z } = body ?? light, y = body ? body.y + body.eye + helmet : light.y + 2.6, on = body ? state.who : -1
       // Only the change from one to the other takes a moment. After that the sign sits exactly on its place, also on a runner at full speed.
       if (on !== rides) { rides = on; since = time; offX = here.x - x; offY = here.y - y; offZ = here.z - z }

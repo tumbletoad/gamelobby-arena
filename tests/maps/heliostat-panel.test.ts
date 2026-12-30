@@ -7,8 +7,10 @@ import { createRunner } from '../../src/sim/runner.ts'
 import { TICK } from '../../src/sim/tuning.ts'
 import { createPanel } from '../../maps/heliostat/panel.ts'
 import { stationNames, stations, type StationName } from '../../maps/heliostat/plan.ts'
-import { CONTESTED, NOBODY, clock } from '../../maps/heliostat/sim.ts'
+import { CONTESTED, NOBODY, clock, sim } from '../../maps/heliostat/sim.ts'
+import { visibleSlots } from '../../src/net/interest.ts'
 import { Page } from '../client/page.ts'
+import { put, start } from '../sim/yard.ts'
 
 const id = (name: StationName) => stationNames.indexOf(name)
 
@@ -95,6 +97,74 @@ test('The sign sits exactly on the head of a running holder, and only the change
     for (let i = 0; i < Math.ceil(0.15 * fps) + 1; i++) picture()
     assert.deepEqual([here.x, here.y, here.z, here.above], [light.x, light.y, light.z, false])
   }
+})
+
+/** The light rests in the Dish with a rival alone in it, on the real map. The player runs north from a start and does not see them yet, but the host sends them already. */
+function hidden() {
+  const w = start([-1, -1], sim), [self, rival] = w.runners, { state } = w.rules, [x, y, z] = stations.dish.at, asked: number[] = []
+  w.step([]); w.step([])
+  Object.assign(state, { from: id('dish'), to: id('dish'), left: -100000, next: -1, called: 0, go: 100000 })
+  stationNames.forEach((name, i) => Object.assign(state, { ['shut' + i]: name === 'dish' ? 1 : 0, ['turn' + i]: -100000, ['wheel' + i]: 0 }))
+  put(w, 1, x, y + 0.02, z); w.step([])
+  put(w, 0, 16.8, 4.52, -15.2); Object.assign(self, { vx: 0, vz: -8 })
+  assert.equal(state.who, 1)
+  assert.ok(visibleSlots(w, self, 200) & 1 << 1 && !w.space.shows(self, rival), 'sent, but not in sight')
+  /** The panel as a player with these eyes has it. Pictures are 1/60 s apart. */
+  const player = () => {
+    const panel = createPanel({ panel: new Page() as never, newsLine: () => () => () => {}, slot: 0, names: ['Me', 'Flint'], colors: ['#888', '#c33'] })
+    let time = 40
+    return (runners = [self, rival]) => {
+      panel.update({ time: time += 1 / 60, dt: 1 / 60, tick: w.tick, phase: 'live', state, targets: [], points: [0, 0], teamPoints: [], self, runners, sees: (r: typeof self) => { asked.push(r.slot); return w.space.shows(self, r) } } as unknown as ViewFrame)
+      const { x, y, z, text, icon, above, close } = panel.signs[0]
+      return { x, y, z, text, icon: !!icon, above, close }
+    }
+  }
+  return { w, self, rival, state, asked, player }
+}
+
+test('A holder behind a corner has no sign, also when the host already sends them', () => {
+  const { w, self, rival, state, asked, player } = hidden(), picture = player(), light = picture([self])
+  assert.deepEqual([light.text, light.icon, light.above], ['Dish', false, false])
+  for (let i = 0; i < 30; i++) assert.deepEqual(picture(), light, 'nothing tells that they are near')
+  // In sight at once, and over their head after the short swap.
+  put(w, 0, 16.8, 4.52, -23.7)
+  assert.ok(w.space.shows(self, rival))
+  const first = picture()
+  assert.deepEqual([first.text, first.icon, first.above], ['Flint', true, true])
+  for (let i = 0; i < 12; i++) picture()
+  assert.deepEqual([picture().x, picture().z], [rival.x, rival.z])
+  // One question for each picture, and none without a holder.
+  asked.length = 0; picture()
+  assert.deepEqual(asked, [1])
+  Object.assign(state, { holder: NOBODY, who: NOBODY }); asked.length = 0; picture()
+  assert.deepEqual(asked, [])
+})
+
+test('A holder who gets out of sight loses the sign at once, and its way back to the light follows nobody', () => {
+  const { w, self, rival, player } = hidden(), one = player(), two = player(), light = one([self])
+  put(w, 0, 16.8, 4.52, -23.7)
+  for (let i = 0; i < 20; i++) { one(); two() }
+  const before = one()
+  assert.ok(before.above)
+  put(w, 0, 16.8, 4.52, -15.2)
+  const from = { ...rival }, ways = [one, two].map((picture, run) => Array.from({ length: 12 }, (_, i) => {
+    // The second one runs on behind the wall meanwhile.
+    Object.assign(rival, { x: from.x + run * i * 0.1, z: from.z })
+    assert.ok(!w.space.shows(self, rival))
+    return picture()
+  }))
+  assert.deepEqual(ways[0], ways[1])
+  for (const { text, icon, above } of ways[0]) assert.deepEqual([text, icon, above], ['Dish', false, false], 'from the first picture on')
+  assert.ok(Math.hypot(ways[0][0].x - before.x, ways[0][0].y - before.y, ways[0][0].z - before.z) < 0.9, 'it does not jump')
+  assert.deepEqual(ways[0].at(-1), light)
+  // Back and forth at the edge of the wall it goes softly between both places.
+  let last = one(), most = 0
+  for (let i = 0; i < 40; i++) {
+    put(w, 0, 16.8, 4.52, i % 3 ? -15.2 : -23.7)
+    const now = one()
+    most = Math.max(most, Math.hypot(now.x - last.x, now.y - last.y, now.z - last.z)); last = now
+  }
+  assert.ok(most < 0.9, String(most))
 })
 
 test('Letters in the signs stand for places, never for a person', () => {

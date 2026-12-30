@@ -130,7 +130,7 @@ export async function play(session: GameSession, map: MapPackage): Promise<void>
       if (drawn) { cast.event(drawn, seen); place.event?.(drawn, seen) }
     }
     hud.watch(camera.watching, camera.watching >= 0 && camera.choices(frame).length > 1)
-    place.update(seen)
+    place.update({ ...seen, sees: runner => camera.shows(seen, runner) })
     cast.update(seen, view, preferences, camera.watching)
     speed.x = self.vx; speed.y = self.vy; speed.z = self.vz
     audio.listener(view, view.yaw, view.pitch, speed)

@@ -11,7 +11,7 @@ A free for all for 2 to 8 runners on a desert plateau, 60 x 58 m, with floors at
 - With two or more runners in it, nobody gains. The holder stays the holder until they leave or fall.
 - Bringing the holder down is worth 5 points, from anywhere and also with a push over the edge. No other kill counts. Half a second outside the light does not save a holder.
 - In the light your Ram returns three times as fast.
-- The first runner to reach the target wins, or the leader when the time is up. After a tie the next point decides, and after 90 s of overtime the round is a draw.
+- The first runner to reach the target wins, or the leader when the time is up. After a tie the round goes on until somebody leads alone, and after 90 s of overtime it is a draw.
 
 The light rests 21 to 27 s at a station. The next station is known 7 s before the light leaves: its two shutters turn first. The light then follows the line that is burned into the floor at 6.5 m/s, so you can walk with it. It picks one of the two stations that have waited longest.
 

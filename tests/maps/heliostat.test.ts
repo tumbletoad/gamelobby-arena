@@ -384,14 +384,17 @@ describe('the round', () => {
     assert.ok(heard.includes('time') && !heard.includes('overtime'))
   })
 
-  test('goes on after a tie until somebody scores, and ends in a draw when nobody does', () => {
+  test('goes on after a tie until somebody leads alone, and ends in a draw when nobody does', () => {
     const world = begin(3, { minutes: 1 })
     world.rules.points[0] = world.rules.points[2] = 4
     assert.ok(run(world, 61).includes('overtime'))
     assert.equal(world.outcome, null)
     rest(world, 'crown')
     put(world, 0, 0, 0, 12); put(world, 2, -4, 0, 12); stand(world, 1, 'crown')
-    world.step([])
+    // A point for whoever is behind both decides nothing.
+    run(world, 1.5)
+    assert.ok(world.rules.points[1] > 0)
+    assert.equal(world.outcome, null)
     kill(world, 1, 2)
     world.step([])
     assert.deepEqual(world.outcome, { winner: 2 })

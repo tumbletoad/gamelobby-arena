@@ -64,7 +64,13 @@ export interface ViewFrame {
   points: readonly number[]
   teamPoints: readonly number[]
   self: Runner
+  /** Also holds opponents who are about to come into view, so whoever is in here may still stand behind a corner. See `sees`. */
   runners: readonly Pick<Runner, 'slot' | 'team' | 'alive' | 'x' | 'y' | 'z' | 'vx' | 'vy' | 'vz' | 'eye'>[]
+  /**
+   * Whether the eyes of the picture see any part of a runner, also after a death. Ask it before a sign stands on somebody, or it tells where they hide.
+   * It costs some rays, so ask about the one that counts. Tools that draw a map without a player leave it out.
+   */
+  sees?(runner: Pick<Runner, 'slot' | 'x' | 'y' | 'z'>): boolean
 }
 
 export interface MapView {
