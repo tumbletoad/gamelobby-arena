@@ -114,8 +114,8 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   const feed = element(hud, 'feed')
   const notice = element(hud, 'notice'), taken = element(hud, 'taken')
   const countBox = element(hud, 'count hidden')
-  const count = text(element(countBox, '', 'span')), countNote = text(element(countBox, '', 'small'))
-  const showCount = toggle(countBox, 'hidden')
+  const count = text(element(countBox, '', 'span')), countNote = element(countBox, '', 'small')
+  const showCount = toggle(countBox, 'hidden'), started = toggle(countNote, 'gone')
   const promptBox = element(hud, 'prompt hidden'), promptKey = text(element(promptBox, '', 'kbd')), promptText = text(element(promptBox, '', 'span'))
   const showPrompt = toggle(promptBox, 'hidden'), promptReady = toggle(promptBox, 'ready')
   const grab = element(hud, 'grab'), grabText = text(element(grab, '', 'b')), grabMore = text(element(grab, '', 'span'))
@@ -244,6 +244,16 @@ export function createHud(root: HTMLElement, options: HudOptions) {
     drawSigns(by ? [killer] : places, view, (frame.self.alive || !!by) && !scores && frame.phase !== 'over', !!by)
   }
 
+  /** Writes the sentence of the map, with the key of the Ram where it says `{ram}`. */
+  function writeGoal() {
+    const [before, after] = goal.split('{ram}'), key = keyName(preferences, 'ram')
+    countNote.textContent = before
+    if (after === undefined) return
+    if (key) element(countNote, '', 'kbd').textContent = key
+    else countNote.append('the Ram')
+    countNote.append(after)
+  }
+
   let hands: Mouse = 'free'
   /** Without the mouse nothing answers, so the way back is always on the screen. */
   function mouse(now: Mouse) {
@@ -300,7 +310,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
     const wait = (frame.liveFrom - frame.tick) / TICK
     showCount(!(frame.phase === 'countdown' || (frame.phase === 'live' && wait > -0.8)))
     count(wait > 0 ? Math.ceil(wait) : 'Go')
-    countNote(wait > 0 ? goal : '')
+    started(wait <= 0 || !goal)
     showGrab(hands === 'held' || hands === 'open' || scores || frame.phase === 'over')
     showDeath(alive || frame.phase !== 'live')
     respawn(1 - r.respawnLeft / respawnTotal)
@@ -320,8 +330,8 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   return {
     panel, event, update, say, watch, prompt, mouse, signs,
     /** The sentence below the countdown. */
-    set goal(value: string) { goal = value },
-    configure(next: Preferences) { preferences = next; aim.configure(next) },
+    set goal(value: string) { goal = value; writeGoal() },
+    configure(next: Preferences) { preferences = next; aim.configure(next); writeGoal() },
     dispose() { root.replaceChildren() },
   }
 }

@@ -90,10 +90,11 @@ export const style = `
 .hud .taken { left: 50%; bottom: 12.5%; transform: translateX(-50%); text-align: center; opacity: 0 }
 .hud .count { left: 0; right: 0; top: 24%; text-align: center; font-size: 6.5em; font-weight: 600; line-height: 1 }
 .hud .count small { display: table; font-size: .24em; font-weight: 500; margin: .5em auto 0; padding: .3em .8em .35em; background: var(--plate); text-shadow: none }
-.hud .count small:empty { display: none }
+.hud .count small.gone { display: none }
 .hud .prompt { left: 50%; top: 59%; transform: translateX(-50%); display: flex; align-items: center; gap: .6em; padding: .3em .8em .35em .4em; background: var(--plate); text-shadow: none; white-space: nowrap; font-size: 1.15em; transition: opacity .12s }
 .hud .prompt.hidden { opacity: 0 }
-.hud .prompt kbd { font: inherit; font-weight: 600; min-width: 1.7em; padding: .12em .45em .06em; text-align: center; color: #15181a; background: #ffd02e; border-radius: .22em; opacity: .45; transition: opacity .12s }
+.hud .prompt kbd, .hud .count kbd { display: inline-block; font: inherit; font-weight: 600; min-width: 1.7em; padding: .12em .45em .06em; text-align: center; color: #15181a; background: #ffd02e; border-radius: .22em }
+.hud .prompt kbd { opacity: .45; transition: opacity .12s }
 .hud .prompt.ready kbd { opacity: 1 }
 .hud .grab { left: 50%; top: 63%; transform: translateX(-50%); padding: .7em 1.4em .75em; text-align: center; background: var(--plate); text-shadow: none }
 .hud .grab b { display: block; font-size: 1.25em; font-weight: 600 }

@@ -55,7 +55,7 @@ export interface ViewFrame {
 }
 
 export interface MapView {
-  /** One short sentence for somebody who has never seen this map. Shown during the countdown. */
+  /** One short sentence for somebody who has never seen this map. Shown during the countdown. `{ram}` becomes the key of the Ram, whose name such a player does not know. */
   readonly goal?: string
   /** What a Ram would do to a target right now, for example "Open the pump". Shown with the key when the runner faces it. */
   prompt?(target: number, frame: ViewFrame): string | null

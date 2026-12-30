@@ -53,7 +53,7 @@ export function createPanel({ panel, team, level }: Pick<ViewKit, 'panel' | 'tea
   }
 
   return {
-    goal: 'Ram the pumps open and flood their chamber to the red line',
+    goal: 'Open pumps with {ram} and flood their chamber to the red line',
     signs,
     prompt(target: number, { state }: ViewFrame) {
       const holder = state[key(target)]
