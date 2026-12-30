@@ -16,12 +16,13 @@
   "sluice": {
     "moves": { "tide_raft": "tide/stair", "piston_west": "piston/west" },
     "still": [ "wheel_0", "wheel_1", "wheel_2", "lens_0", "lens_1", "lens_2", "ember_level", "tide_level" ],
+    "panes": [ { "x": 14.88, "y": 14.2, "z": 0, "r": 2.88 }, { "x": -14.88, "y": 14.2, "z": 0, "r": 2.88 }, { "x": 9.8, "z": -1.2, "r": 1, "low": 0.95, "high": 11.05 }, { "x": -9.8, "z": 1.2, "r": 1, "low": 0.95, "high": 11.05 } ],
     "known": {
-      "through": { "hall/catwalk": 5760, "hall/bridge": 5254, "hall/gauge": 4771, "balcony": 3922, "hall/front/gable": 797, "hall/front/nave": 509, "hall/stair/upper": 432, "hall/engine/cylinder": 377, "hall/floor/right": 281, "sea-quay/beacon": 136, "hall/pillar": 90, "sea-stair/parapet": 46, "pump/foot": 43, "pump/base": 43, "quay-right/ground": 40, "hall/chest": 39, "apron/right": 27, "hall/cabinet": 24, "hall/switchboard": 23, "hall/stair/lower": 14 },
-      "early": { "hall/gallery": 13024, "hall/bridge": 5007, "hall/catwalk": 3663, "hall/bastion": 2106, "hall/gauge": 1690, "balcony": 1652, "pump/base": 1599, "hall/stair/upper": 1295, "hall/front/gable": 757, "hall/engine/cylinder": 496, "hall/floor/right": 395, "hall/floor/middle": 287, "hall/front/nave": 268, "hall/floor/left": 190, "sea-quay/beacon": 177, "hall/pillar": 59, "hall/stair/lower": 42, "pump/foot": 18, "pump/column": 14 },
+      "through": { "hall/catwalk": 5715, "hall/bridge": 5190, "balcony": 3915, "hall/stair/upper": 428, "hall/engine/cylinder": 365, "hall/floor/right": 281, "sea-quay/beacon": 136, "hall/pillar": 88, "hall/gauge": 70, "sea-stair/parapet": 46, "pump/base": 43, "pump/foot": 42, "quay-right/ground": 40, "hall/chest": 39, "apron/right": 27, "hall/cabinet": 24, "hall/switchboard": 22, "hall/stair/lower": 13 },
+      "early": { "hall/gallery": 13024, "hall/bridge": 5111, "hall/catwalk": 3765, "hall/bastion": 2106, "balcony": 1682, "pump/base": 1599, "hall/front/gable": 1305, "hall/stair/upper": 1303, "hall/front/nave": 784, "hall/engine/cylinder": 503, "hall/floor/right": 395, "hall/floor/middle": 287, "hall/floor/left": 190, "sea-quay/beacon": 177, "hall/pillar": 60, "hall/stair/lower": 43, "pump/foot": 19, "hall/gauge": 19, "pump/column": 14 },
       "flush": { "concrete_board_stained and concrete_board_weathered, wall": 16, "concrete_precast and warm_stone, top at 0.00": 13 },
       "inside": { "iron_green (iron_green)": 33 },
-      "air": { "hall/gauge": 2260, "hall/catwalk": 1450, "hall/gallery": 1421, "balcony": 1113, "hall/bridge": 852, "hall/front/gable": 644, "hall/bastion": 454, "hall/front/nave": 343, "hall/stair/upper": 327, "sea-quay/beacon": 139, "hall/engine/cylinder": 121, "hall/pillar": 101, "pump/base": 62, "sea-stair/parapet": 30, "pump/foot": 25, "hall/stair/lower": 18, "hall/cabinet": 15 },
+      "air": { "hall/catwalk": 1450, "hall/gallery": 1421, "balcony": 1113, "hall/bridge": 852, "hall/bastion": 454, "hall/front/gable": 405, "hall/stair/upper": 327, "hall/front/nave": 218, "sea-quay/beacon": 139, "hall/engine/cylinder": 121, "hall/pillar": 101, "hall/gauge": 69, "pump/base": 62, "sea-stair/parapet": 30, "pump/foot": 25, "hall/stair/lower": 18, "hall/cabinet": 15 },
       "tide_raft": { "through": 2.24, "early": 10.55, "ghost": 0 },
       "piston_west": { "through": 0, "early": 0, "ghost": 0 }
     }

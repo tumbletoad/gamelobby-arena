@@ -3,7 +3,8 @@
 // It also finds flush faces: two surfaces in one plane claim the same pixels and can flicker, so one of them has to lie a millimetre lower.
 // node tools/forge/cover.ts <map> [folder of a bake] [--closed grating] [--all] [--known]
 // cover.json holds what the tool must know of each map. `moves` names the parts of moving.glb that together stand for a mover of the level. `still` names those
-// that stand or only turn in their place, if need be after a turn by some degrees. `known` holds the faults that a map has already.
+// that stand or only turn in their place, if need be after a turn by some degrees. `panes` are the round panes of glass that the game draws itself, discs that face
+// x and tubes that stand. `known` holds the faults that a map has already.
 // Ends with 1 when something is new or clearly worse than that. --known writes the present numbers down. --closed takes materials for solid that are drawn with
 // holes, to see what is left once they are closed. --all lists every place.
 // A hole counts when it is more than three centimetres wide and one sees at least 0.4 m past it. What shots pass counts from a width of 24 centimetres, so
@@ -27,7 +28,8 @@ interface Part { name: string; mover: string; tree: Tree; names: string[] }
 interface Task { id: string; seed: number; tree: Tree; names: string[]; of: Int32Array; drops: Float32Array; reached: Uint8Array; grid: Grid; parts: (Part & { of: Int32Array })[] }
 interface Grid { low: Vec; size: Vec }
 /** What cover.json says of a map. Faults are counted in rays by kind and name, those of moving parts in percent of the shots that they stop. */
-interface Notes { moves?: Record<string, string>; still?: string[]; known?: Record<string, Record<string, number>> }
+interface Notes { moves?: Record<string, string>; still?: string[]; panes?: Pane[]; known?: Record<string, Record<string, number>> }
+type Pane = { x: number; z: number; r: number; y: number } | { x: number; z: number; r: number; low: number; high: number }
 interface Moved { name: string; shots: number; through: number; early: number; ghost: number }
 
 const THREADS = 8, RAYS = 150_000, FALLS = 40_000, TURNS = 25_000, FAR = 60, CUBE = 3
@@ -222,7 +224,7 @@ async function main(): Promise<void> {
   const { values: options, positionals: [id, folder] } = parseArgs({ allowPositionals: true, options: { closed: { type: 'string', default: '' }, all: { type: 'boolean', default: false }, known: { type: 'boolean', default: false } } })
   if (!id) { console.error('node tools/forge/cover.ts <map> [folder of a bake] [--closed material,...] [--all] [--known]'); process.exit(2) }
   const root = resolve(fileURLToPath(new URL('../..', import.meta.url))), models = folder ? resolve(folder) : join(root, 'maps', id, 'assets'), recipe = join(root, 'maps', id, 'art/place.json')
-  const book = fileURLToPath(new URL('cover.json', import.meta.url)), notes = JSON.parse(readFileSync(book, 'utf8')) as Record<string, Notes>, { moves = {}, still: stands = [], known = {} } = notes[id] ?? {}
+  const book = fileURLToPath(new URL('cover.json', import.meta.url)), notes = JSON.parse(readFileSync(book, 'utf8')) as Record<string, Notes>, { moves = {}, still: stands = [], panes = [], known = {} } = notes[id] ?? {}
   const looks = existsSync(recipe) ? JSON.parse(readFileSync(recipe, 'utf8')).looks ?? {} : {}, library = JSON.parse(readFileSync(join(root, 'assets/surfaces/surfaces.json'), 'utf8')), closed = options.closed.split(',')
   /** Paint hides nothing. Glass does not either, but one sees that it is there. Surfaces of the library show their front, everything else both sides. */
   const shows = (mat: string): 0 | 1 | 2 => {
@@ -253,6 +255,11 @@ async function main(): Promise<void> {
     for (const [name, degrees = '0'] of stands.map(part => part.split('@'))) {
       const c = Math.cos(+degrees * Math.PI / 180), s = Math.sin(+degrees * Math.PI / 180)
       for (const t of pick(name)) yield { ...t, node: name, q: t.q.map(([x, y, z]): Vec => [c * x + s * z, y, c * z - s * x]) }
+    }
+    for (const pane of panes) for (let i = 0; i < 48; i++) {
+      const { x, z, r } = pane, [p, q] = [i, i + 1].map(k => [r * Math.cos(k * Math.PI / 24), r * Math.sin(k * Math.PI / 24)]), glass = (...q: Vec[]): Tri => ({ q, mat: 'glass', node: 'pane', root: 'pane', at: [0, 0, 0] })
+      if ('y' in pane) yield glass([x, pane.y, z], [x, pane.y + p[0], z + p[1]], [x, pane.y + q[0], z + q[1]])
+      else for (const [a, b] of [[pane.low, pane.high], [pane.high, pane.low]]) yield glass([x + p[0], a, z + p[1]], [x + q[0], a, z + q[1]], [x + (a < b ? q : p)[0], b, z + (a < b ? q : p)[1]])
     }
   }
   const [scene, fall] = [collect(still()), await falls(id)]
