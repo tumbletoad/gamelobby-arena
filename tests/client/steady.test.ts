@@ -62,12 +62,12 @@ function play(steady = createSteady()) {
   hud.mouse('held')
   let clock = 0, places: number[] = []
   /** One picture as `play` in game.ts makes it. */
-  function step(fields: Partial<Runner>, authorityAlive: boolean, events: GameEvent[] = []) {
+  function step(fields: Partial<Runner>, authorityAlive: boolean, events: GameEvent[] = [], net = {}) {
     clock += 1 / 120
     const self: Runner = { ...truth, ...fields }
     const frame = {
       practice: false, self, authorityAlive, runners: [self, rival], dt: 1 / 120, time: clock, tick: Math.round(clock * 120), liveFrom: 0, overAt: 0, outcome: null, phase: 'live', projectiles: [], items: [], space, state: {}, targets: [],
-      points: [0, 0], teamPoints: [], tally: [0, 1].map(() => ({ kills: 0, deaths: 0, damage: 0, shots: 0, hits: 0, streak: 0, best: 0 })), events, cues: [], net: { rttMs: 90, pending: 0, loss: 0 },
+      points: [0, 0], teamPoints: [], tally: [0, 1].map(() => ({ kills: 0, deaths: 0, damage: 0, shots: 0, hits: 0, streak: 0, best: 0 })), events, cues: [], net: { rttMs: 90, pending: 0, loss: 0, silentMs: 0, ...net },
     } as unknown as Frame
     const shown = steady(frame)
     Object.assign(ears, { body: shown.self, runners: shown.runners })
@@ -83,7 +83,7 @@ function play(steady = createSteady()) {
     const one = (name: string) => root.all(name)[0]!
     return {
       frame, shown,
-      notice: one('death').is('hidden') ? '' : one('death').textContent.trim(), weapon: hands.visible,
+      trouble: !one('trouble').is('hidden'), notice: one('death').is('hidden') ? '' : one('death').textContent.trim(), weapon: hands.visible,
       health: one('health').children[0]?.textContent, panel: one('vitals').style.opacity ?? '',
       cross: one('hud').querySelector('.aim').style.opacity ?? '', sign: root.all('sign').some(node => Number(node.style.opacity ?? 1) > 0.2), wounds: one('hurt').children.length,
       row: open.all('table')[0]!.all('own')[0]!.is('dead') ? 'dead' : 'alive', zoom: view.zoom, calm: !shown.self.alive, tone: shown.self.health > 0, body: shown.runners.find(r => r.slot === 0)!.alive,
@@ -109,7 +109,7 @@ function live(all: ReturnType<typeof play>) {
 
 for (const ms of [30, 60, 90]) for (const end of ['confirmed', 'confirmed without a word', 'taken back'] as const) test(`A death guessed for ${ms} ms and then ${end}`, () => {
   const all = play(), before = live(all), alive = { ...before, frame: null, shown: null, zoom: 0 }
-  assert.deepEqual(alive, { frame: null, shown: null, notice: '', weapon: true, health: before.health, panel: '', cross: '', sign: true, wounds: 1, row: 'alive', zoom: 0, calm: false, tone: true, body: true })
+  assert.deepEqual(alive, { frame: null, shown: null, trouble: false, notice: '', weapon: true, health: before.health, panel: '', cross: '', sign: true, wounds: 1, row: 'alive', zoom: 0, calm: false, tone: true, body: true })
   assert.ok(before.zoom > tools.plumbline.alt.zoom - 0.01)
   for (let i = 0; i < Math.round(ms * 0.12); i++) {
     const now = all.step(guessed, true)
@@ -121,7 +121,7 @@ for (const ms of [30, 60, 90]) for (const end of ['confirmed', 'confirmed withou
   if (end !== 'taken back') {
     const now = all.step(guessed, false, end === 'confirmed' ? [death()] : [])
     assert.equal(now.shown, now.frame)
-    assert.deepEqual({ ...now, frame: null, shown: null, zoom: 0, sign: false }, { frame: null, shown: null, notice: end === 'confirmed' ? 'Caught by the machine' : 'You went down', weapon: false, health: now.health, panel: '.25', cross: '0', sign: false, wounds: 0, row: now.row, zoom: 0, calm: true, tone: false, body: false })
+    assert.deepEqual({ ...now, frame: null, shown: null, zoom: 0, sign: false }, { frame: null, shown: null, trouble: false, notice: end === 'confirmed' ? 'Caught by the machine' : 'You went down', weapon: false, health: now.health, panel: '.25', cross: '0', sign: false, wounds: 0, row: now.row, zoom: 0, calm: true, tone: false, body: false })
     assert.deepEqual(all.heard, end === 'confirmed' ? ['death'] : [])
     return
   }
@@ -142,4 +142,14 @@ test('A frame without a guess is handed on as it is, and the host wins at once',
   steady(frame(true, true))
   const one = steady(frame(false, true)), two = steady(frame(false, true))
   assert.ok(one.self.alive && one === two && one.runners === two.runners, 'one object for all pictures of a guess')
+})
+
+test('The sign for a lost connection comes at once, can be read, and does not flicker', () => {
+  const all = play(), shows = (ms: number, silentMs: number, pending = 0) => Array.from({ length: Math.round(ms * 0.12) }, () => all.step({}, true, [], { silentMs, pending }).trouble)
+  assert.ok(shows(300, 400, 40).every(on => !on), 'a slow line')
+  assert.ok(shows(100, 501).every(on => on))
+  assert.ok(shows(100, 0).every(on => on), 'stays for a moment')
+  assert.ok(shows(80, 20, 60).every(on => on), 'and through the next gap')
+  const after = shows(1000, 0)
+  assert.ok(after.indexOf(false) > 65 && after.indexOf(false) < 75 && !after.slice(75).includes(true), `gone after ${after.indexOf(false)} pictures`)
 })

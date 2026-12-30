@@ -134,7 +134,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   let killerSlot = -1, told = true
   let respawnTotal: number = vitals.respawn, goal = ''
   let readoutAt = 0
-  let lossSince = 0, wetUntil = 0
+  let lossSince = 0, cutUntil = 0, wetUntil = 0
   const name = (slot: number) => slots[slot]?.name ?? ''
   const fade = [{ opacity: 1 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }]
 
@@ -344,8 +344,10 @@ export function createHud(root: HTMLElement, options: HudOptions) {
       netText(`${Math.round(readout.fps)} fps   ${readout.gpu ? readout.gpu.toFixed(1) + ' ms gpu   ' : ''}${Math.round(frame.net.rttMs)} ms   ${readout.backend}`)
     }
     if (frame.net.loss < 0.15) lossSince = frame.time
+    // Long enough to be read, and one sign instead of two when the line comes back in jerks.
+    if (cutOff(frame.net)) cutUntil = frame.time + 0.6
     troubleText(readout.picture ? 'Connection problem' : 'The picture is coming back')
-    showTrouble(readout.picture && (frame.phase === 'over' || !cutOff(frame.net) && frame.time - lossSince < 0.7))
+    showTrouble(readout.picture && (frame.phase === 'over' || frame.time >= cutUntil && frame.time - lossSince < 0.7))
   }
 
   return {
