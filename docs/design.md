@@ -78,7 +78,7 @@ A hoist in a deep shaft. Two platforms hang from one great wheel, with a fixed t
 
 The living weigh the platforms down. While both teams are complete, the platforms hang level. When one runner falls, that side becomes lighter and rises, and the other sinks. So the smaller team gets the high ground, where the shield also returns faster, and the larger team has to climb the tower to finish it. A Ram on the yellow winch in the tower lifts the own platform one step, until the others turn it back.
 
-After half a minute the wheel lets go. Both platforms sink, and water rises until even the head of the tower is under. Nobody can wait out a round.
+After half a minute the wheel lets go. Both platforms sink, and water rises until even the head of the tower is under. Then everybody loses life, wherever they hide. Only a crew that has the bridge in the middle for itself loses nothing, so nobody can wait out a round.
 
 ## Look
 

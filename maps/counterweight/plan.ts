@@ -41,8 +41,11 @@ export const wheel = { radius: 1.6, height: 1.2 }
 /** The great wheel over the tower. The chains of the decks hang from its two sides. */
 export const great = { radius: deck.u, y: 38.5, thick: 1.2 }
 
-/** The water. Out of sight until the great wheel lets go. */
-export const water = { dry: -7, full: 7.5 }
+/** The water. Out of sight until the great wheel lets go. It ends knee-deep over the head, so the last fight is one on foot. */
+export const water = { dry: -7, full: head + 0.6 }
+
+/** The open bridge across the well in the middle of the head, half its length and width. The last stand of a round is about it. */
+export const bridge = { long: 5.6, wide: 1.7 }
 
 /**
  * Height of the deck of a side when `mine` of a crew of `crew` stand against `theirs`. A smaller crew has heavier runners.

@@ -10,9 +10,10 @@ import { eyeHeight, fits } from '../../src/sim/move.ts'
 import { TICK } from '../../src/sim/tuning.ts'
 import { World } from '../../src/sim/world.ts'
 import { createBots } from '../../src/bots/index.ts'
-import { charge, clock, heightOf, patience, sim, travel, waterAt, worth } from '../../maps/counterweight/sim.ts'
+import { charge, clock, drown, heightOf, patience, sim, topOf, travel, waterAt, worth } from '../../maps/counterweight/sim.ts'
 import { build } from '../../maps/counterweight/layout.ts'
-import { berth, winch, deck, head, shaft, sump, water, weight, wheel } from '../../maps/counterweight/plan.ts'
+import { news } from '../../maps/counterweight/panel.ts'
+import { berth, bridge, winch, deck, head, shaft, sump, water, weight, wheel } from '../../maps/counterweight/plan.ts'
 import { degrees, press, put } from '../sim/yard.ts'
 import { spaceOf, walk } from './walk.ts'
 
@@ -200,7 +201,8 @@ test('before a minute is over the great wheel lets go, both decks sink and the w
   let wet = 0, deep = 0
   for (let t = 0; t < 60; t += 0.1) { if (!wet && depth(t, sump) > 0) wet = t; if (!deep && depth(t, sump) > 0.9) deep = t }
   assert.ok(wet > 8 && deep - wet > 1.7, `${wet} and ${deep}`)
-  assert.ok(depth(20, head) < 0 && depth(clock.end / TICK, head) > 1.8)
+  // At the end one still stands on the head, and nowhere else.
+  assert.ok(depth(20, head) < 0 && depth(60, head) > 0.5 && depth(60, head) < 0.8 && depth(60, winch) > 4)
   // The decks end where a jump still reaches the sump. No pit to drown in.
   for (const team of [0, 1]) assert.equal(heightOf(state, team, state.fall + 60 * TICK), -deck.most)
   assert.ok(deck.most + sump < 1.6 && -deck.most - deck.hull > shaft.bottom)
@@ -227,7 +229,7 @@ test('the clock at the top counts to what comes next and is empty when nothing d
   const left = () => state[ends!] && (state[ends!] - world.tick) / TICK
   world.step([])
   assert.ok(Math.abs(left() - clock.drop / TICK) < 0.05)
-  for (let i = 0; i < clock.drop + clock.end; i++) { assert.ok(!left() || left() >= 0.5, 'nobody reads that time is over'); world.step([]); if (state.over) break; if (state.fall && world.tick === state.fall + 2) assert.ok(Math.abs(left() - clock.under / TICK) < 0.05) }
+  for (let i = 0; i < clock.drop + clock.under + clock.last; i++) { assert.ok(!left() || left() >= 0.5, 'nobody reads that time is over'); world.step([]); if (state.over) break; if (state.fall && world.tick === state.fall + 2) assert.ok(Math.abs(left() - clock.under / TICK) < 0.05) }
   assert.equal(left(), 0)
   assert.ok(Math.abs(waterAt(state, state.fall + clock.under) - head) < 0.02, 'it ends when the head goes under')
 })
@@ -243,7 +245,7 @@ test('a round nobody can win ends in the water, and draws cannot go on for ever'
     if (names(world).includes('round')) {
       rounds++
       assert.equal(rules.state.winner, -1)
-      assert.ok(world.tick - rules.state.begun < clock.drop + clock.end + 5)
+      assert.ok(world.tick - rules.state.begun < clock.drop + clock.under + 12 * TICK)
     }
   }
   assert.equal(rounds, 7)
@@ -289,6 +291,158 @@ test('two last runners who take each other out in one step leave the round to no
   assert.ok(a.alive && b.alive && world.live)
 })
 
+// The end of a round. Whoever hides, floats, hops or hangs has the same time, and a fight is worth more than any of it.
+const jump = () => press({ buttons: Button.jump })
+/** Two runners from the moment when the wheel lets go, each at a place and with a way to spend the time. Returns who took the round and the seconds since. */
+function flood(places: [Point, Point], ways: [Way, Way], more: [Partial<World['runners'][number]>, Partial<World['runners'][number]>] = [{}, {}]) {
+  const world = begin([0, 1]), { state } = world.rules
+  world.items.length = 0
+  Object.assign(state, { drop: world.tick + 1 })
+  world.step([])
+  assert.ok(state.fall)
+  places.forEach((p, slot) => put(world, slot, p[0], p[1] + 0.02, p[2], { ride: -1, ...more[slot] }))
+  const ends = [0, 0]
+  while (!state.over) {
+    world.step(world.runners.map((r, i) => r.alive ? ways[i](world, i) : null))
+    world.runners.forEach((r, i) => { if (!r.alive && !ends[i]) ends[i] = (world.tick - state.fall) / TICK })
+  }
+  return { winner: state.winner, ends, seconds: (world.tick - state.fall) / TICK }
+}
+type Way = (world: World, slot: number) => Command | null
+const still: Way = () => press(), hop: Way = () => jump()
+/** Goes to the bridge in time and stays there. */
+const stand: Way = (world, slot) => {
+  const r = world.runners[slot]
+  if (world.tick === world.rules.state.fall + clock.under - TICK) put(world, slot, 2 - 4 * slot, head + 0.02, 0)
+  return press({ yaw: r.yaw })
+}
+const drumTop: Point = [-1.9, head + 2.6, -10.3], weightTop: Point = [-weight.u, winch + deck.most, weight.s]
+const hides: Record<string, Point> = { 'the head': [-8, head, 8], 'the drum': drumTop, 'the counterweight': weightTop, 'the step on the shelf': [-deck.u, head + 1.1, -11.5], 'the step at the back': [-(shaft.rear + 0.8), head + 1.1, -12] }
+
+test('nobody waits out the flood, wherever they are and whatever they press', () => {
+  const longest = (clock.under + 11.5 * TICK) / TICK
+  for (const [name, place] of Object.entries(hides)) for (const [what, way] of [['stands', still], ['holds Space', hop]] as const) {
+    const { ends, winner } = flood([place, [8, head, 8]], [way, still])
+    assert.ok(ends[0] > 0 && ends[0] < longest, `${what} on ${name}: ${ends[0]} s`)
+    assert.ok(winner !== 0, `${what} on ${name} and wins`)
+  }
+  // On a tether or in the air nobody is safe either.
+  const { ends } = flood([[-8, head, 8], [8, head, 8]], [(world, slot) => { Object.assign(world.runners[slot], { y: 11, vy: 0 }); return press() }, still])
+  assert.ok(ends[0] < longest, `in the air: ${ends[0]} s`)
+})
+
+test('hopping at the surface is swimming, and takes as much as swimming', () => {
+  for (const place of [[-deck.u, -deck.most, 1], [-14, sump, -9], [-3, sump, 5]] as Point[]) {
+    const quiet = flood([place, [8, head, 8]], [still, still]), hopping = flood([place, [8, head, 8]], [hop, still])
+    assert.ok(hopping.ends[0] < quiet.ends[0] + 3, `${place}: ${hopping.ends[0]} s with Space and ${quiet.ends[0]} s without`)
+    assert.equal(hopping.winner, 1)
+  }
+  // Whoever climbs out loses nothing more.
+  const world = begin([0, 1]), { state } = world.rules, r = world.runners[0]
+  Object.assign(state, { drop: world.tick + 1 }); world.step([])
+  put(world, 0, -14, sump + 0.02, -9); put(world, 1, 8, head + 0.02, 8)
+  while (r.health + r.shield === 200) world.step([press(), press()])
+  assert.equal(r.shield, 100 - drown)
+  put(world, 0, -8, head + 0.02, 8); run(world, 2 * TICK)
+  assert.equal(r.shield, 100 - drown)
+})
+
+test('two who hide get nothing, and whoever took a hit falls first', () => {
+  for (const [name, ways] of Object.entries({ 'both stand': [still, still], 'both hold Space': [hop, hop], 'one of each': [still, hop] }) as [string, [Way, Way]][]) {
+    const { winner, ends } = flood([[-8, head, 8], [8, head, -8]], ways)
+    assert.equal(winner, -1, name)
+    assert.equal(ends[0], ends[1], name)
+  }
+  // One hit that never came back decides it, for both sides alike. More shield than others from a high deck does not.
+  assert.equal(flood([[-8, head, 8], [8, head, -8]], [still, still], [{ health: 80 }, {}]).winner, 1)
+  assert.equal(flood([[-8, head, 8], [8, head, -8]], [still, still], [{}, { health: 80 }]).winner, 0)
+  assert.equal(flood([[-8, head, 8], [8, head, -8]], [still, still], [{ shield: charge.most }, {}]).winner, -1)
+})
+
+test('a crew that holds the bridge alone outlives everybody who does not come, also with less life', () => {
+  for (const [name, place] of Object.entries(hides)) for (const way of [still, hop]) {
+    const there: Point = [-place[0], place[1], -place[2]]
+    assert.equal(flood([place, there], [stand, way], [{ health: 40, shield: 0 }, {}]).winner, 0, name)
+    assert.equal(flood([place, there], [way, stand], [{}, { health: 40, shield: 0 }]).winner, 1, name)
+  }
+  // Two who both stand on it lose life as everybody does.
+  const { winner, ends } = flood([[-8, head, 8], [8, head, -8]], [stand, stand])
+  assert.equal(winner, -1)
+  assert.ok(ends[0] < (clock.under + 11.5 * TICK) / TICK)
+  assert.ok(bridge.wide < 2 && bridge.long > 5)
+})
+
+test('when the wheel lets go the counterweights sink as well', () => {
+  const world = begin(), { state } = world.rules
+  for (let i = 0; i < 2; i++) drop(world, 1 + i * 2)
+  run(world, clock.lag + travel(deck.most) + 5)
+  assert.ok(topOf(state, 0, world.tick) > 12.9)
+  Object.assign(state, { drop: world.tick + 1 })
+  let last = topOf(state, 0, world.tick)
+  for (let i = 0; i < 14 * TICK && !state.over; i++) { world.step([]); const top = topOf(state, 0, world.tick); assert.ok(top <= last && last - top < 2 / TICK); last = top }
+  assert.equal(last, winch)
+})
+
+test('the panel says where the decks really go, with the winch in either hand', () => {
+  for (const crew of [2, 3, 4]) for (const lift of [-1, 0, 1]) for (let ember = 1; ember <= crew; ember++) for (let tide = 1; tide <= crew; tide++) for (const loss of [0, 1]) {
+    if ((loss ? tide : ember) === crew) continue
+    const world = begin(four.slice(0, crew * 2)), { state } = world.rules, now = [ember, tide], before = [ember, tide]
+    before[loss]++
+    for (const team of [0, 1]) for (let i = crew - 1; i >= before[team]; i--) drop(world, i * 2 + team)
+    state.lift = lift
+    run(world, clock.lag + 2 * travel(deck.most) + 5)
+    const from = [height(world, 0), height(world, 1)]
+    drop(world, (before[loss] - 1) * 2 + loss)
+    run(world, clock.lag + 2 * travel(deck.most) + 5)
+    for (const own of [0, 1]) {
+      const text = news(own, loss, now, crew, lift), moved = height(world, own) - from[own], what = `${before} to ${now}, winch ${lift}, seen by ${own}: ${text}`
+      assert.equal(/rises|sinks|stays/.exec(text)![0], Math.abs(moved) < 0.01 ? 'stays' : moved > 0 ? 'rises' : 'sinks', what)
+      const h = height(world, own)
+      if (text.includes('to level')) assert.ok(Math.abs(h) < 0.01, what)
+      if (text.includes('to the top')) assert.ok(Math.abs(h - deck.most) < 0.01, what)
+      if (text.includes('to the bottom')) assert.ok(Math.abs(h + deck.most) < 0.01, what)
+      if (text.includes('stays at the top')) assert.ok(Math.abs(height(world, loss) - deck.most) < 0.01, what)
+      if (text.includes('stays at the bottom')) assert.ok(Math.abs(height(world, loss) + deck.most) < 0.01, what)
+    }
+  }
+})
+
+test('a round does not start without anybody on one side, waits for them, and in the end the match belongs to those who stayed', () => {
+  for (const back of [true, false]) {
+    const world = begin([0, 1, 0, 1]), { rules } = world, { state } = rules
+    for (const slot of [1, 3]) { drop(world, slot, 0); world.setActive(slot, false) }
+    until(world, 'round')
+    assert.deepEqual(rules.teamPoints, [1, 0])
+    run(world, clock.look + 2)
+    assert.ok(world.live && state.away && state.gone === 1 && !state.begun, 'it waits')
+    assert.ok(Math.abs((state.ends - world.tick) / TICK - clock.away / TICK) < 0.1, 'the clock shows how long')
+    // Whoever stays may walk around, and does not lose anything by an accident.
+    drop(world, 0); run(world, 5)
+    assert.ok(world.runners[0].alive && state.away)
+    run(world, 10 * TICK)
+    assert.equal(world.outcome, null)
+    if (back) {
+      world.setActive(3, true); run(world, 3)
+      assert.ok(!state.away && state.gone < 0 && !world.live && world.runners[3].alive, 'one of them is enough')
+      run(world, clock.wait)
+      assert.ok(world.live && state.begun)
+      assert.deepEqual([state.ember, state.tide], [2, 1])
+    } else {
+      run(world, 21 * TICK)
+      assert.deepEqual(world.outcome, { winner: 0 })
+      assert.deepEqual(rules.teamPoints, [1, 0])
+    }
+  }
+})
+
+test('everybody who just walks from a start comes through the door', () => {
+  for (const spawn of level.spawns) {
+    const world = begin([spawn.team, 1 - spawn.team]), r = put(world, 0, spawn.at[0], spawn.at[1] + 0.02, spawn.at[2])
+    for (let i = 0; i < 4 * TICK; i++) world.step([press({ yaw: degrees(spawn.yaw), forward: 1 })])
+    assert.ok(Math.abs(r.x) < shaft.wall - 1 && r.y > winch - 0.1, `from ${spawn.at} to ${[r.x, r.y, r.z]}`)
+  }
+})
+
 test('one against one does not wait that long for the wheel', () => {
   const world = begin([0, 1, 0, 1])
   run(world, 5 * TICK)
@@ -301,7 +455,7 @@ test('one against one does not wait that long for the wheel', () => {
 test('without anybody on the other side a round goes on until the water ends it', () => {
   const world = begin([0]), from = world.tick
   assert.ok(until(world, 'round') * TICK > clock.drop)
-  assert.ok(world.tick - from < clock.drop + clock.end + 5)
+  assert.ok(world.tick - from < clock.drop + clock.under + 12 * TICK)
 })
 
 test('a snapshot of the state is enough to predict the machine', () => {

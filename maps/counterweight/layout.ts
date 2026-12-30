@@ -1,7 +1,7 @@
 import { LevelBuilder, type Look } from '../../src/map/build.ts'
 import type { Level, Point } from '../../src/map/contract.ts'
 import { Blocks, type Surface } from '../../src/sim/solids.ts'
-import { deck, great, head, ledge, rake, shaft, sump, water, weight, winch } from './plan.ts'
+import { bridge, deck, great, head, ledge, rake, shaft, sump, water, weight, winch } from './plan.ts'
 
 // Counterweight. A tower in a shaft with a sliding deck on both sides, equal after half a turn.
 //
@@ -26,7 +26,7 @@ const { wall, edge, rear, end, side: far, pit, bottom, top } = shaft
 /** Thickness of a floor that has a room below it. */
 const slab = 0.4
 /** The well over the winch, open to the sky. A bridge crosses it. */
-const well = { u: 5.6, s: 5.2, bridge: 1.7 }
+const well = { u: bridge.long, s: 5.2 }
 /** The walls between the middle rooms and the two aisles, and the one between gate room and winch chamber. */
 const aisle: Span = [6, 6.8], gate: Span = [7, 7.8]
 /** A slot in the head over the Breaker: light for the aisle, and a way in for somebody from above. */
@@ -141,7 +141,7 @@ function side(b: LevelBuilder, team: Team) {
   box('head/floor/right-end', 'stone', [0, well.u], [head - slab, head], [slot.s[1], far])
   box('head/floor/behind-slot', 'stone', [0, slot.u[0]], [head - slab, head], slot.s)
   box('head/floor/before-slot', 'stone', [slot.u[1], well.u], [head - slab, head], slot.s)
-  box('head/bridge', 'iron', [0, well.u], [head - slab, head], [-well.bridge, well.bridge])
+  box('head/bridge', 'iron', [0, well.u], [head - slab, head], [-bridge.wide, bridge.wide])
   box('head/parapet', 'stone', [wall - 0.4, wall], [head, head + 1], [4.5, 11])
   box('head/drum', 'iron', [0, 3.8], [head, head + 2.6], [-12.4, -8.2])
   box('head/chest', 'iron', [5.6, 7.6], [head, head + 1.2], [7.6, 8.8])
@@ -176,7 +176,8 @@ function side(b: LevelBuilder, team: Team) {
 
   // ---------------------------------------------------------------- spawns, things and names
   const face = team === 0 ? 270 : 90, start = deck.u + 2.4
-  const spawn = (u: number, s: number) => b.spawn(at(u, 0, s), face, team)
+  // All of them look at the door, so whoever just walks comes through it.
+  const spawn = (u: number, s: number) => b.spawn(at(u, 0, s), face + Math.round(Math.atan2(s, u - wall) * 180 / Math.PI), team)
   spawn(start + 1.4, -2.5); spawn(start, -1); spawn(start, 1); spawn(start + 1.4, 2.5)
 
   const beside = pit + (far - pit) / 2

@@ -4,13 +4,13 @@ import type { World } from '../../src/sim/world.ts'
 import { TICK, vitals } from '../../src/sim/tuning.ts'
 import { snap } from '../../src/sim/math.ts'
 import data from './generated/level.json' with { type: 'json' }
-import { berth, winch, deck, head, shaft, sump, water, weight, wheel } from './plan.ts'
+import { berth, bridge, winch, deck, head, shaft, sump, water, weight, wheel } from './plan.ts'
 
 // Two crews stand on two decks that hang from one wheel. Whoever loses somebody gets lighter and goes up, the
 // others go down by as much. One number holds both: the height of the deck of team 0. Nobody returns before
 // the next round. High up the shields of a crew return sooner, far down later. Whoever rams the winch in the middle of the
-// tower lifts the own deck one more step, until the others do the same. After 32 seconds the great wheel lets go. Both decks sink, and the
-// water rises until only the head of the tower is left, and then not even that.
+// tower lifts the own deck one more step, until the others do the same. After 32 seconds the great wheel lets go. Everything that hangs sinks, and
+// the water rises over the head of the tower. From then on everybody loses life, wherever they are, except a crew that holds the bridge alone.
 
 export const level = data as unknown as Level
 
@@ -31,10 +31,12 @@ export const clock = {
   /** One against one leaves nothing to weigh. Then it does not wait longer than this. */
   duel: steps(10),
   flood: steps(flood),
-  /** From letting go until the water reaches the floor of the head. */
+  /** From letting go until the water reaches the floor of the head. Then the last stand begins. */
   under: steps(flood + (head - water.dry) / rise.speed + rise.speed / rise.pull / 2),
-  /** The last moment of a round, counted from letting go. Whoever still stands then stands in deep water. */
-  end: steps(50),
+  /** Nobody lives this long after the head went under. A limit for the rules, not for people. */
+  last: steps(40),
+  /** A crew with nobody left in the match has this long to come back. */
+  away: steps(30),
   /** A look at the end of a round, then everybody is back on their deck and waits. */
   look: steps(2.5), wait: steps(3),
 }
@@ -47,8 +49,10 @@ export const travel = (d: number) => steps(0.8 + 0.33 * Math.abs(d))
 export const charge = { low: 9, level: 4, high: 0.5, most: vitals.shield + vitals.plate }
 /** Steps before the shields of a crew return when its deck stands at `h`. */
 export const patience = (h: number) => steps(charge.level + Math.abs(h) / deck.most * ((h > 0 ? charge.high : charge.low) - charge.level))
-/** What water too deep to stand in takes, twice a second. A whole runner has nine seconds to climb out. */
+/** What deep water takes, twice a second, from whoever got into it and does not stand again. A whole runner has nine seconds to climb out. */
 export const drown = 11
+/** What the last stand takes, twice a second, from everybody whose crew does not hold the bridge alone: `first`, and `more` each time. A whole runner has eleven seconds. */
+export const drain = { first: 4, more: 0.5 }
 /** Points of one runner. The teams play for rounds alone. */
 export const worth = { kill: 2, winch: 1 }
 /** The dead stay out. `restart` brings them back. */
@@ -78,6 +82,11 @@ export const heightOf = (state: State, team: number, tick: number) => {
   const h = (team ? -1 : 1) * swing(state, tick) + 0
   return state.fall ? Math.max(-deck.most, h - start(tick - state.fall, sink)) : h
 }
+/** Height of the top of a counterweight. When the wheel lets go it sinks as well, so nobody waits up there. */
+export const topOf = (state: State, team: number, tick: number) =>
+  Math.max(winch, winch + deck.most - (team ? -1 : 1) * swing(state, tick) - (state.fall ? start(tick - state.fall, sink) : 0))
+/** How far the rim of the great wheel has run since it let go. Only the picture asks. */
+export const unwound = (state: State, tick: number) => state.fall ? start(tick - state.fall, { speed: 9, pull: 2.5 }) : 0
 export const waterAt = (state: State, tick: number) =>
   state.fall ? Math.min(water.full, water.dry + start(tick - state.fall - clock.flood, rise)) : water.dry
 
@@ -90,12 +99,21 @@ function rules({ settings, slots }: RulesOptions): Rules {
   // `drop` is the step at which the great wheel means to let go, `fall` the step at which it did, or 0.
   // `duel` is when it does so because only two are left. `ends` is what the clock at the top counts down to.
   // `ember` and `tide` count the living, `crew` is the larger team at the start of the round.
-  const state: State = { from: 0, to: 0, left: 0, lift: 0, rest: 0, drop: clock.drop, fall: 0, over: 0, winner: -1, begun: 0, duel: 0, ends: 0, round: 0, crew: 0, ember: 0, tide: 0 }
+  // `last` is the step at which the last stand began. `hold` is 1 while Ember has the bridge alone and -1 while Tide has it.
+  // `away` is the step at which a crew without anybody in the match has lost it, and `gone` is that team.
+  const state: State = { from: 0, to: 0, left: 0, lift: 0, rest: 0, drop: clock.drop, fall: 0, last: 0, hold: 0, over: 0, winner: -1, begun: 0, duel: 0, ends: 0, round: 0, crew: 0, ember: 0, tide: 0, away: 0, gone: -1 }
   let warned = false, met = false
+  /** Who has the bridge, as everybody heard it last. */
+  let told = 0
+  /** Who got into deep water and has not stood since. Whoever hops at the surface is still in it. */
+  const adrift = Array<boolean>(slots).fill(false)
+  let left: Outcome | null = null
 
   const reset = (from: number) => {
-    Object.assign(state, { from: 0, to: 0, left: from, lift: 0, rest: 0, fall: 0, over: 0, winner: -1, begun: 0, duel: 0, ends: 0, drop: from + clock.drop })
+    Object.assign(state, { from: 0, to: 0, left: from, lift: 0, rest: 0, fall: 0, last: 0, hold: 0, over: 0, winner: -1, begun: 0, duel: 0, ends: 0, drop: from + clock.drop, away: 0, gone: -1 })
     warned = false
+    told = 0
+    adrift.fill(false)
   }
   const count = (world: World) => {
     let ember = 0, tide = 0
@@ -110,9 +128,9 @@ function rules({ settings, slots }: RulesOptions): Rules {
 
   const self: Rules = {
     state,
-    fields: { from: 1 / 1024, to: 1 / 1024, left: 1, lift: 1, rest: 1, drop: 1, fall: 1, over: 1, winner: 1, begun: 1, duel: 1, ends: 1, round: 1, crew: 1, ember: 1, tide: 1 },
+    fields: { from: 1 / 1024, to: 1 / 1024, left: 1, lift: 1, rest: 1, drop: 1, fall: 1, last: 1, hold: 1, over: 1, winner: 1, begun: 1, duel: 1, ends: 1, round: 1, crew: 1, ember: 1, tide: 1, away: 1, gone: 1 },
     // A turn of the winch is called "brake" in the sound bank.
-    announcements: ['creak', 'drop', 'brake', 'round', ...teamNames.map(team => 'weight.' + team)],
+    announcements: ['creak', 'drop', 'last', 'bridge', 'brake', 'round', ...teamNames.map(team => 'weight.' + team)],
     points: Array(slots).fill(0),
     work: Array(slots).fill(0),
     teamPoints: [0, 0],
@@ -124,7 +142,7 @@ function rules({ settings, slots }: RulesOptions): Rules {
       decks.forEach(({ side, index, weight: column }, team) => {
         const stands = out.poses[column]
         stands.x = side * weight.u; stands.z = side * -weight.s; stands.yaw = 0
-        stands.y = snap(winch + deck.most - (team ? -1 : 1) * swing(state, tick))
+        stands.y = snap(topOf(state, team, tick))
         const pose = out.poses[index]
         pose.x = side * deck.u; pose.z = 0; pose.yaw = 0
         // On the grid of the runners who stand on it.
@@ -136,11 +154,10 @@ function rules({ settings, slots }: RulesOptions): Rules {
       const { tick } = world
       if (state.over) {
         if (tick < state.over + clock.look) return
-        reset(tick + clock.wait)
-        world.restart(clock.wait)
-        ;[state.ember, state.tide] = count(world)
+        again(world)
         return
       }
+      if (state.away) return missing(world)
       const [ember, tide] = count(world)
       if (!state.fall) recharge(world)
       if (!state.begun) {
@@ -154,12 +171,7 @@ function rules({ settings, slots }: RulesOptions): Rules {
       state.ember = ember; state.tide = tide
       met ||= ember > 0 && tide > 0
       if (met ? !ember || !tide : !ember && !tide) return finish(world, ember ? 0 : tide ? 1 : -1)
-      if (state.fall) {
-        state.ends = countdown(state.fall + clock.under, tick)
-        if (tick >= state.fall + clock.end) return finish(world, -1)
-        if (tick % (TICK / 2) === 0) for (const r of world.runners) if (r.alive && r.water >= 2) world.hurt(r, drown, null, 'machine', 0, 0, 0)
-        return
-      }
+      if (state.fall) return sinking(world)
       if (ember === 1 && tide === 1 && state.crew > 1) state.drop = Math.min(state.drop, Math.max(tick, state.duel ||= tick + clock.duel))
       state.ends = countdown(state.drop, tick)
       if (!warned && tick >= state.drop - clock.notice) { warned = true; world.announce('creak', clock.notice / TICK, 0, head + 8, 0) }
@@ -196,11 +208,73 @@ function rules({ settings, slots }: RulesOptions): Rules {
 
     outcome(): Outcome | null {
       const [a, b] = self.teamPoints
+      if (left) return left
       if (a >= goal || b >= goal) return { winner: a > b ? 0 : 1 }
       return state.round >= most ? { winner: a === b ? null : a > b ? 0 : 1 } : null
     },
 
-    goals: (world, r) => goals(world, r),
+    goals(world, r) {
+      const list = goals(world, r)
+      // Bots do not see the water, so they are told that nothing down there is worth it.
+      if (state.fall) for (const goal of list) goal.urgent = true
+      return list
+    },
+  }
+
+  /** Everybody returns and play waits a moment. Without anybody in one of the crews there is nothing to start. */
+  function again(world: World) {
+    reset(world.tick + clock.wait)
+    world.restart(clock.wait)
+    const [ember, tide] = count(world)
+    Object.assign(state, { ember, tide })
+    const crews = [ember, tide], gone = crews.findIndex((n, team) => !n && world.runners.some(r => r.team === team))
+    if (gone < 0) return
+    // Those who are here may walk around while they wait.
+    world.liveFrom = world.tick
+    state.gone = gone
+    state.ends = state.away = world.tick + clock.away
+  }
+
+  /** A crew has left. The round starts when somebody of it is back, and after a while the match belongs to the others. */
+  function missing(world: World) {
+    // The core brings back who may return, and that is nobody without a player.
+    for (const r of world.runners) if (!r.alive) r.respawnLeft = 0
+    const [ember, tide] = count(world), crews = [ember, tide]
+    Object.assign(state, { ember, tide })
+    if (ember && tide) return again(world)
+    if (world.tick >= state.away) left = { winner: ember ? 0 : tide ? 1 : null }
+    else if (crews[state.gone] && !crews[1 - state.gone]) state.gone = 1 - state.gone
+    state.ends = countdown(state.away, world.tick)
+  }
+
+  /** The end of a round: first the water comes up the tower, then it takes everybody, and the bridge is the only way out. */
+  function sinking(world: World) {
+    const { tick } = world, under = state.fall + clock.under
+    // What the water is about to cover is gone for this round, so nobody dives for it. What lies on the head stays.
+    const wet = waterAt(state, tick) + 2
+    for (const item of world.items) if (item.y < Math.min(wet, head - 0.5)) item.wait = never
+    for (const r of world.runners) adrift[r.slot] = r.alive && (r.water >= 2 || adrift[r.slot] && !r.grounded)
+    state.ends = countdown(under, tick)
+    if (tick >= under && !state.last) {
+      state.last = tick
+      world.announce('last', 0, 0, head + 1, 0)
+      // What a high deck charged on top is no reason to hide.
+      for (const r of world.runners) if (r.alive) r.shield = Math.min(r.shield, vitals.shield)
+    }
+    if (state.last) {
+      const on = [0, 0]
+      for (const r of world.runners) if (r.alive && Math.abs(r.x) <= bridge.long && Math.abs(r.z) <= bridge.wide + 0.3 && r.y > head - 0.1 && r.y < head + 2) on[r.team]!++
+      state.hold = on[0] && !on[1] ? 1 : on[1] && !on[0] ? -1 : 0
+      if (tick >= state.last + clock.last) return finish(world, -1)
+    }
+    if (tick % (TICK / 2)) return
+    // Not more than twice a second, for two who push each other around on its edge.
+    if (state.hold !== told) { told = state.hold; world.announce('bridge', told ? told > 0 ? 0 : 1 : -1, 0, head + 1, 0) }
+    const age = Math.floor((tick - state.last) / (TICK / 2)), cold = state.last ? drain.first + drain.more * age : 0
+    for (const r of world.runners) {
+      const lost = (state.hold === (r.team ? -1 : 1) ? 0 : cold) + (adrift[r.slot] ? drown : 0)
+      if (r.alive && lost) world.hurt(r, lost, null, 'water', 0, 0, 0)
+    }
   }
 
   function recharge(world: World) {
@@ -231,8 +305,16 @@ function rules({ settings, slots }: RulesOptions): Rules {
     const age = tick - state.begun, turn = place + state.round + Math.floor(age / steps(9))
     /** One of them is meant, the others are worth less. */
     const pick = (list: Goal[], from = turn) => { const chosen = list[from % list.length]; for (const g of list) if (g !== chosen) g.value *= 0.55; return list }
-    // Three seconds before the wheel lets go it is time to climb.
-    if (state.fall || tick >= state.drop - steps(3)) return pick([at(r.team, 8, head, -9.5, 5), at(r.team, 8, head, 10, 5), at(other, 8, head, -9.5, 5), at(0, 0, head, 0, 5, 4)])
+    // The last stand is about the bridge. Two stand on it, the others beside it. The way there leads over its own end, for a jump
+    // across the well falls short in water, and whoever swims below the bridge does not get up.
+    if (state.fall && tick >= state.fall + clock.under - steps(5)) {
+      const near = r.y > head - 0.3 && Math.abs(r.z) < bridge.wide && Math.abs(r.x) < bridge.long + 2.4
+      if (place < 2) return near ? [at(r.team, 1.4 + place * 1.4, head, place ? 0.5 : -0.5, 9, 1)] : [at(r.x * (r.team ? 1 : -1) < -1 ? other : r.team, bridge.long + 1.2, head, 0, 9, 1)]
+      return [at(r.team, 7, head, place === 2 ? -4 : 4, 8, 2)]
+    }
+    // Three seconds before the wheel lets go it is time to climb. Everybody keeps one place, on the side of the head without the
+    // hole of a counterweight, so that the way to the bridge is dry and straight.
+    if (state.fall || tick >= state.drop - steps(3)) return pick([at(r.team, 7, head, 10, 5), at(other, 7, head, 10, 5), at(r.team, 10, head, 4.5, 5), at(other, 10, head, 4.5, 5)], place + state.round)
     const list: Goal[] = []
     const own = heightOf(state, r.team, tick), foe = heightOf(state, other, tick)
     // A step up is good for everybody, unless the own deck is at the top and nobody pulls it down.

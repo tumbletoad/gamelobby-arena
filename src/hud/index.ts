@@ -21,7 +21,7 @@ const labels: Record<ItemKind, string> = {
 }
 const causes: Record<Cause, string> = {
   riveter: 'Riveter', breaker: 'Breaker', arc: 'Arc', piledriver: 'Piledriver', plumbline: 'Plumbline',
-  charge: 'Charge', ram: 'Ram', fall: 'Fall', machine: 'Machine',
+  charge: 'Charge', ram: 'Ram', fall: 'Fall', machine: 'Machine', water: 'Water',
 }
 
 const feats: Record<Feat, string> = {
@@ -191,7 +191,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
           respawnTotal = Math.max(1, frame.self.respawnLeft)
           const by = e.attacker >= 0 && e.attacker !== self
           deathWho.textContent = by ? 'Taken out by' : ''
-          deathName.textContent = by ? name(e.attacker) : e.cause === 'fall' ? 'You fell' : e.cause === 'machine' ? 'Caught by the machine' : 'Your own ' + causes[e.cause]
+          deathName.textContent = by ? name(e.attacker) : e.cause === 'fall' ? 'You fell' : e.cause === 'machine' ? 'Caught by the machine' : e.cause === 'water' ? 'You drowned' : 'Your own ' + causes[e.cause]
           killerSlot = by ? e.attacker : -1
           if (by) { killer.text = name(e.attacker); killer.color = readable(colors[e.attacker]) }
           deathName.style.color = by ? readable(colors[e.attacker]) : ''

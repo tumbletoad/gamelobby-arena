@@ -111,7 +111,7 @@ export function summary(map: MapSim, data: NavData, records: RoundRecord[], wall
   say('Length of a life', spread(kills.map(k => k.life)))
   const damage = merged(records, 'damage'), fired = merged(records, 'fired'), struck = merged(records, 'struck')
   const sum = Object.values(damage).reduce((a, b) => a + b, 0) || 1
-  const causes = ['riveter', 'breaker', 'arc', 'piledriver', 'plumbline', 'ram', 'charge', 'fall', 'machine']
+  const causes = ['riveter', 'breaker', 'arc', 'piledriver', 'plumbline', 'ram', 'charge', 'fall', 'machine', 'water']
   const tools: Record<string, object> = {}
   out.push('  ' + 'tool'.padEnd(13) + ['kills', 'damage', 'uses', 'dmg/use', 'range', 'to kill', 'carried', 'in hand', 'kills/min'].map(h => h.padStart(9)).join(''))
   for (const c of causes) {
@@ -146,7 +146,7 @@ export function summary(map: MapSim, data: NavData, records: RoundRecord[], wall
   for (const s of stays.slice(0, 8)) out.push(`    ${s.seconds.toFixed(0)} s at ${s.at.join(', ')} (${nearest(level, ...s.at)}), seed ${s.seed}, slot ${s.slot}, second ${s.time}, ${s.plan}`)
 
   // Deaths that nobody meant, gathered per place of about three metres.
-  for (const [cause, name] of [['machine', 'Crushed by machine'], ['fall', 'Fell to death']] as const) {
+  for (const [cause, name] of [['machine', 'Crushed by machine'], ['fall', 'Fell to death'], ['water', 'Drowned']] as const) {
     const spots = new Map<string, { n: number; at: [number, number, number] }>()
     let all = 0
     for (const r of records) for (const k of r.kills) if (k.cause === cause) {

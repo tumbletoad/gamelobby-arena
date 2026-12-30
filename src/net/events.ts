@@ -8,7 +8,7 @@ import { readCue, writeCue, type Cue } from './cues.ts'
 export const kinds: ProjectileKind[] = ['rivet', 'fragment', 'puck', 'slug', 'charge']
 export const surfaces: (Surface | null)[] = [null, 'concrete', 'tile', 'iron', 'grate', 'stone', 'sand', 'wood', 'glass', 'rubber']
 const items: ItemKind[] = ['breaker', 'arc', 'piledriver', 'plumbline', 'health', 'health-large', 'plate', 'charges']
-const causes: Cause[] = ['riveter', 'breaker', 'arc', 'piledriver', 'plumbline', 'charge', 'ram', 'fall', 'machine']
+const causes: Cause[] = ['riveter', 'breaker', 'arc', 'piledriver', 'plumbline', 'charge', 'ram', 'fall', 'machine', 'water']
 const contacts = ['air', 'surface', 'runner', 'projectile', 'target'] as const
 const types: GameEvent['type'][] = [
   'fire', 'dry', 'swap', 'shot', 'impact', 'bounce', 'explode', 'hit', 'shield-break', 'shield-return',

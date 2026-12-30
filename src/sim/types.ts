@@ -104,7 +104,7 @@ export interface Projectile {
 
 export interface Item { kind: ItemKind; x: number; y: number; z: number; /** Steps until it returns. 0 is present. */ wait: number }
 
-export type Cause = ToolName | 'charge' | 'ram' | 'fall' | 'machine'
+export type Cause = ToolName | 'charge' | 'ram' | 'fall' | 'machine' | 'water'
 
 /** What made a kill worth a word: with a returned shot, off a wall, out of the air, on the tether, with little health left, by a push over an edge, against a long streak. */
 export const feats = ['return', 'bounce', 'air', 'tether', 'edge', 'drop', 'end'] as const
