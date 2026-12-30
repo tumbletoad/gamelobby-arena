@@ -25,9 +25,8 @@ export interface Ability {
   nimble: boolean
   /** Turns with a strafe key to run faster than running. */
   strafe: number
-  /** Shares of shots that land, of a tool that is held on the target and of a single shot. Known to the bot, not used to aim. */
-  track: number
-  single: number
+  /** Shares of the full damage that riveter, breaker, arc, piledriver and plumbline do in these hands. Known to the bot, not used to aim. */
+  shares: readonly [number, number, number, number, number]
   /** Changes tools after a slow shot. */
   combo: number
   /** Second functions, charges and returned slugs. */
@@ -55,23 +54,23 @@ export interface Ability {
 
 export const abilities: Record<Skill, Ability> = {
   easy: {
-    reaction: 0.5, lag: 0.3, foresee: 0.2, turnBase: 0.12, turnRate: 0.105, turnError: 0.18, wobble: 2.4, sway: 0.07, correct: 0.16,
-    timing: 0.1, nimble: false, strafe: 0, track: 0.11, single: 0.1, combo: 0.1, tricks: 0.15, dodge: 0.2, prudence: 0.3, head: 0, weave: 0.9,
+    reaction: 0.625, lag: 0.3, foresee: 0.2, turnBase: 0.12, turnRate: 0.105, turnError: 0.18, wobble: 2.54, sway: 0.07, correct: 0.16,
+    timing: 0.1, nimble: false, strafe: 0, shares: [0.05, 0.046, 0.055, 0.32, 0.05], combo: 0.1, tricks: 0.15, dodge: 0.2, prudence: 0.3, head: 0, weave: 0.9,
     marks: [2, 5], overlook: 0.1, quarrel: 0.2, early: 0, pauses: [7, 1],
   },
   regular: {
-    reaction: 0.33, lag: 0.185, foresee: 0.55, turnBase: 0.09, turnRate: 0.08, turnError: 0.1, wobble: 1.15, sway: 0.036, correct: 0.12,
-    timing: 0.4, nimble: true, strafe: 0.3, track: 0.2, single: 0.2, combo: 0.4, tricks: 0.4, dodge: 0.45, prudence: 0.55, head: 0.2, weave: 1.4,
+    reaction: 0.445, lag: 0.185, foresee: 0.55, turnBase: 0.09, turnRate: 0.08, turnError: 0.1, wobble: 1.15, sway: 0.036, correct: 0.12,
+    timing: 0.4, nimble: true, strafe: 0.3, shares: [0.133, 0.09, 0.17, 0.72, 0.15], combo: 0.4, tricks: 0.4, dodge: 0.45, prudence: 0.55, head: 0.2, weave: 1.4,
     marks: [1, 3], overlook: 0.05, quarrel: 0.1, early: 0.12, pauses: [14, 0.7],
   },
   hard: {
-    reaction: 0.24, lag: 0.135, foresee: 0.8, turnBase: 0.07, turnRate: 0.06, turnError: 0.07, wobble: 0.72, sway: 0.024, correct: 0.09,
-    timing: 0.75, nimble: true, strafe: 0.7, track: 0.34, single: 0.5, combo: 0.8, tricks: 0.7, dodge: 0.7, prudence: 0.75, head: 0.5, weave: 1.9,
+    reaction: 0.335, lag: 0.135, foresee: 0.8, turnBase: 0.07, turnRate: 0.06, turnError: 0.07, wobble: 0.72, sway: 0.024, correct: 0.09,
+    timing: 0.75, nimble: true, strafe: 0.7, shares: [0.34, 0.4, 0.44, 1, 0.5], combo: 0.8, tricks: 0.7, dodge: 0.7, prudence: 0.75, head: 0.5, weave: 1.9,
     marks: [0, 0], overlook: 0, quarrel: 0, early: 0.6, pauses: [0, 0],
   },
   expert: {
-    reaction: 0.18, lag: 0.11, foresee: 0.9, turnBase: 0.055, turnRate: 0.047, turnError: 0.05, wobble: 0.48, sway: 0.017, correct: 0.07,
-    timing: 0.95, nimble: true, strafe: 1, track: 0.46, single: 0.6, combo: 1, tricks: 0.9, dodge: 0.9, prudence: 0.85, head: 0.8, weave: 2.3,
+    reaction: 0.215, lag: 0.11, foresee: 0.9, turnBase: 0.055, turnRate: 0.047, turnError: 0.05, wobble: 0.48, sway: 0.017, correct: 0.07,
+    timing: 0.95, nimble: true, strafe: 1, shares: [0.46, 0.48, 0.6, 1, 0.6], combo: 1, tricks: 0.9, dodge: 0.9, prudence: 0.85, head: 0.8, weave: 2.3,
     marks: [0, 0], overlook: 0, quarrel: 0, early: 0.75, pauses: [0, 0],
   },
 }

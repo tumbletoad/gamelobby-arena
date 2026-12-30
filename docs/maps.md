@@ -105,6 +105,7 @@ Bots try every walk, fall and jump with the real movement and remember what work
 | New life to first enemy | 1 to 5 s | 1.4 to 3.2 |
 | Time without an enemy | up to 25% | 1 to 8% |
 | Stuck | up to 3% | 1.5 to 2.3% |
+| Looks at a wall right in front | up to 4% | 1.1 to 3.2% |
 | Leads at half time and loses | 15 to 70% | 32 to 67% |
 | Rounds that the experts win | 70% or more | 100% |
 

@@ -149,6 +149,10 @@ export function summary(map: MapSim, data: NavData, records: RoundRecord[], wall
   say('Circles over 8 s', `${circles.length} in one place, ${(turning * 100).toFixed(2)}% of the time`)
   for (const s of circles.slice(0, 8)) out.push(`    ${s.seconds.toFixed(0)} s at ${s.at.join(', ')} (${nearest(level, ...s.at)}), seed ${s.seed}, slot ${s.slot}, second ${s.time}, ${s.plan}`)
 
+  const stares = records.flatMap(r => r.stares.map(s => ({ ...s, seed: r.seed }))).sort((a, b) => b.seconds - a.seconds), looked = records.reduce((s, r) => s + r.looked, 0) || 1
+  say('Looks at a wall', `${(records.reduce((s, r) => s + r.faced, 0) / looked * 100).toFixed(1)}% of the time without an opponent in view, ${(stares.length / looked * 60).toFixed(2)} times a minute for a second or more`)
+  for (const s of stares.slice(0, 3)) out.push(`    ${s.seconds.toFixed(1)} s at ${s.at.join(', ')} (${nearest(level, ...s.at)}), seed ${s.seed}, slot ${s.slot}, second ${s.time}, ${s.plan}`)
+
   // Deaths that nobody meant, gathered per place of about three metres.
   for (const [cause, name] of [['machine', 'Crushed by machine'], ['fall', 'Fell to death'], ['water', 'Drowned']] as const) {
     const spots = new Map<string, { n: number; at: [number, number, number] }>()

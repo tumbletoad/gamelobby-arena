@@ -5,9 +5,11 @@ import type { Bot } from '../../src/bots/bot.ts'
 import { createBots, type NavData, type Skill } from '../../src/bots/index.ts'
 import { wayNames } from '../../src/bots/nav.ts'
 import { has } from '../../src/sim/hands.ts'
+import { ANGLE } from '../../src/sim/math.ts'
 import { createRandom } from '../../src/sim/random.ts'
-import { TICK } from '../../src/sim/tuning.ts'
-import type { Cause, Command } from '../../src/sim/types.ts'
+import { Blocks, createTrace } from '../../src/sim/solids.ts'
+import { TICK, steps } from '../../src/sim/tuning.ts'
+import type { Cause, Command, Runner } from '../../src/sim/types.ts'
 import { World } from '../../src/sim/world.ts'
 
 // Plays one round with bots, as fast as it goes, and writes down what happened.
@@ -58,6 +60,9 @@ export interface RoundRecord {
   /** Eight seconds or more within 2.5 metres to the side, at any height, although always busy: caught in a vent, or between two plans. Counts as stuck. */
   circles: RoundRecord['stays']
   stuckAt: [number, number, number][]
+  /** Seconds alive without an opponent in view, how many of them a wall right in front filled the middle of the picture, and each such look of a second or more. */
+  looked: number; faced: number
+  stares: RoundRecord['stays']
   /** Metres per second while alive, average and share of time above running speed. */
   speed: number; fast: number
   /** Tried and failed links per way. */
@@ -164,6 +169,44 @@ class Ring {
   }
 }
 
+/** What fills the middle third of the picture nearer than this many metres leaves nothing to see. Friends watch through these eyes. */
+const CLOSE = 2.5
+const across = Math.tan(50 / 180 * Math.PI) / 3, middle = [-1, -0.5, 0, 0.5, 1].flatMap(a => [-1, 0, 1].map(b => [a * across, b * across * 9 / 16]))
+const hit = createTrace()
+function facesWall({ space }: World, r: Runner) {
+  const yaw = r.yaw * ANGLE, pitch = r.pitch * ANGLE, y = r.y + r.eye
+  const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch)
+  return middle.every(([a, b]) => {
+    const k = CLOSE / Math.hypot(1, a, b), ahead = (cp - b * sp) * k, up = (sp + b * cp) * k, side = a * k
+    return space.ray(hit, r.x, y, r.z, r.x - sy * ahead + cy * side, y + up, r.z - cy * ahead - sy * side, Blocks.sight).t < 1
+  })
+}
+
+/** Looks twenty times a second at what a bot has in front of it while no opponent is in view. */
+const GLANCE = 6
+class Eyes {
+  private from = 0
+  private to = 0
+  private at: [number, number, number] = [0, 0, 0]
+  private plan = ''
+
+  step(bot: Bot, world: World, slot: number, record: RoundRecord) {
+    const { r, plan } = bot, now = world.tick
+    if (!r.alive || bot.senses.contacts.some(c => c.visible)) { this.close(slot, record); return }
+    record.looked += GLANCE / TICK
+    if (!facesWall(world, r)) { if (now - this.to > steps(0.3)) this.close(slot, record); return }
+    record.faced += GLANCE / TICK
+    if (!this.from) { this.from = now; this.at = [round(r.x, 1), round(r.y, 1), round(r.z, 1)]; this.plan = plan.kind + ' ' + plan.act }
+    this.to = now
+  }
+
+  close(slot: number, record: RoundRecord) {
+    const seconds = (this.to - this.from + GLANCE) / TICK
+    if (this.from && seconds >= 1) record.stares.push({ at: this.at, seconds: round(seconds), slot, time: round(this.from / TICK, 1), plan: this.plan })
+    this.from = 0
+  }
+}
+
 const round = (v: number, d = 2) => Math.round(v * 10 ** d) / 10 ** d
 
 export function playRound(options: RoundOptions): RoundRecord {
@@ -175,7 +218,7 @@ export function playRound(options: RoundOptions): RoundRecord {
   const crew = createBots(world, { slots: teams.map((_, i) => i), skill: skills, random: createRandom(seed ^ 0x5bd1e995), nav: options.nav })
   const record: RoundRecord = {
     seed, map: map.id, seconds: 0, parts: [], teams, skills, winner: null, course: [], leadChanges: 0, kills: [], damage: {}, fired: {}, struck: {}, pickups: [], carried: [0, 0, 0, 0, 0], held: [0, 0, 0, 0, 0],
-    firstSight: [], firstDamage: [], alive: 0, quiet: 0, longestQuiet: teams.map(() => 0), plans: {}, stuck: 0, freed: 0, stays: [], circles: [], stuckAt: [], speed: 0, fast: 0,
+    firstSight: [], firstDamage: [], alive: 0, quiet: 0, longestQuiet: teams.map(() => 0), plans: {}, stuck: 0, freed: 0, stays: [], circles: [], stuckAt: [], looked: 0, faced: 0, stares: [], speed: 0, fast: 0,
     ways: Object.fromEntries(wayNames.map(w => [w, [0, 0]])), announced: {}, tally: [], places: [], sights: [], cost: 0, worst: 0, end: '',
   }
   const tape = options.trace ? new Tape() : null
@@ -207,7 +250,7 @@ export function playRound(options: RoundOptions): RoundRecord {
     const s = spot[slot], seconds = (now - s.since) / TICK
     if (s.since && seconds > 6) record.stays.push({ at: [round(s.x, 1), round(s.y, 1), round(s.z, 1)], seconds: round(seconds, 1), slot, time: round(s.since / TICK, 1), plan: s.plan })
   }
-  const rings = teams.map(() => new Ring())
+  const rings = teams.map(() => new Ring()), eyes = teams.map(() => new Eyes())
   let returned = world.items.map(() => world.liveFrom)
   const sides = map.teams || count
   const scoreOf = () => map.teams ? [...world.rules.teamPoints] : [...world.rules.points]
@@ -251,7 +294,7 @@ export function playRound(options: RoundOptions): RoundRecord {
     if (world.liveFrom !== partFrom) {
       partFrom = world.liveFrom
       record.parts.push(round(partSteps / TICK, 1)); partSteps = 0
-      teams.forEach((_, slot) => { leave(slot, now); spot[slot].since = 0 })
+      teams.forEach((_, slot) => { leave(slot, now); spot[slot].since = 0; eyes[slot].close(slot, record) })
       returned = world.items.map(() => partFrom)
       for (const rows of [begun, last]) for (const row of rows) row.fill(-Infinity)
     }
@@ -267,6 +310,7 @@ export function playRound(options: RoundOptions): RoundRecord {
         else s.plan = bot.plan.kind + ' ' + bot.plan.act
       }
       if (quarter) rings[slot].step(bot, now, slot, record)
+      if (now % GLANCE === 0) eyes[slot].step(bot, world, slot, record)
       if (!r.alive) continue
       if (now % 6 === 0) {
         const contact = bot.senses.contacts.find(c => c.visible && c.noticed)
@@ -297,7 +341,7 @@ export function playRound(options: RoundOptions): RoundRecord {
       if (score.filter(s => s === top).length === 1 && ahead !== leader) { if (leader >= 0) record.leadChanges++; leader = ahead }
     }
   }
-  teams.forEach((_, slot) => { leave(slot, world.tick); rings[slot].close(slot, record) })
+  teams.forEach((_, slot) => { leave(slot, world.tick); rings[slot].close(slot, record); eyes[slot].close(slot, record) })
   for (const [, bot] of crew.bots) record.freed += bot.stuckCounts
   record.end = stateOf(world)
   if (tape) record.replay = { format: 1, map: map.id, print: printOf(map.level), seed, teams, settings, ticks: world.tick, commands: tape.pack(), end: record.end }
@@ -310,6 +354,6 @@ export function playRound(options: RoundOptions): RoundRecord {
   for (const [, bot] of crew.bots) wayNames.forEach((name, w) => { record.ways[name][0] += bot.tried[w]; record.ways[name][1] += bot.failed[w] })
   record.cost = round(record.cost / world.tick, 4); record.worst = round(record.worst, 2)
   record.carried = record.carried.map(v => round(v / Math.max(1, record.alive), 3)); record.held = record.held.map(v => round(v / Math.max(1, record.alive), 3))
-  record.alive = round(record.alive, 1); record.quiet = round(record.quiet, 1)
+  record.alive = round(record.alive, 1); record.quiet = round(record.quiet, 1); record.looked = round(record.looked, 1); record.faced = round(record.faced, 1)
   return record
 }

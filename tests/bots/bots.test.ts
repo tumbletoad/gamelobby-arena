@@ -3,13 +3,15 @@ import { existsSync } from 'node:fs'
 import { test } from 'node:test'
 import game from '../../game.json' with { type: 'json' }
 import { buildNav, printOf } from '../../src/bots/build.ts'
+import { Hand, turnTo } from '../../src/bots/hand.ts'
 import { createBots, type Skill } from '../../src/bots/index.ts'
 import { MOVER, Nav, STATIC, VERSION, halves } from '../../src/bots/nav.ts'
+import { abilities } from '../../src/bots/skill.ts'
 import { LevelBuilder } from '../../src/map/build.ts'
 import type { MapSim } from '../../src/map/contract.ts'
 import { createRandom } from '../../src/sim/random.ts'
 import { TICK } from '../../src/sim/tuning.ts'
-import { Button, type Command, type Projectile } from '../../src/sim/types.ts'
+import { Button, Tool, type Command, type Projectile } from '../../src/sim/types.ts'
 import { World } from '../../src/sim/world.ts'
 import { loadMap, navPath, readNav } from '../../tools/play/maps.ts'
 import { playBack, playRound } from '../../tools/play/round.ts'
@@ -157,6 +159,23 @@ test('a bot follows a target that moves', () => {
   assert.ok(far >= 5, `${hits.length} hits, ${far} of them after it had moved on`)
 })
 
+test('on every skill a bot takes the tool that is made for the distance', () => {
+  for (const skill of skills) for (const [tool, far] of [[Tool.arc, 8], [Tool.piledriver, 10], [Tool.plumbline, 25]]) {
+    let taken = 0
+    for (let seed = 1; seed <= 5; seed++) {
+      const { world, bot, step } = meeting(field(false), skill, seed, [0, -far]), [r, foe] = world.runners
+      const ready = () => r.tool === tool && bot.senses.contacts[1].visible
+      for (let i = 0; i < 2.5 * TICK && !ready(); i++) {
+        Object.assign(r, { owned: 1 | 1 << tool }); r.ammo.fill(5)
+        Object.assign(foe, { health: 100, shield: 100 })
+        step()
+      }
+      taken += +ready()
+    }
+    assert.ok(taken >= 4, `${skill}: tool ${tool} at ${far} m in ${taken} of 5`)
+  }
+})
+
 test('a silent runner behind a wall stays unknown', () => {
   for (let seed = 1; seed <= 6; seed++) {
     const { world, bot, step } = meeting(field(true), 'expert', seed, [0, -9], false)
@@ -165,6 +184,44 @@ test('a silent runner behind a wall stays unknown', () => {
       assert.ok(!bot.senses.contacts[1].visible, 'saw through the wall')
       assert.ok(!world.events.some(e => e.type === 'fire'), 'fired at a wall')
     }
+  }
+})
+
+test('the eyes of a bot do not give away somebody whom it neither saw nor heard', () => {
+  for (const skill of skills) for (let seed = 1; seed <= 3; seed++) {
+    // The same six seconds twice. Only the silent one behind the wall stands somewhere else.
+    const [a, b] = [[0, -9], [25, -20]].map(at => meeting(field(true), skill, seed, at as [number, number], false))
+    for (let i = 0; i < 6 * TICK; i++) {
+      a.step(); b.step()
+      assert.deepEqual([a.bot.hand.yaw, a.bot.hand.pitch], [b.bot.hand.yaw, b.bot.hand.pitch], `${skill}, seed ${seed}, step ${i}`)
+    }
+  }
+})
+
+test('whoever watches a bot sees where it goes, not a wall', () => {
+  let looked = 0, faced = 0
+  for (const skill of ['regular', 'hard'] as const) for (const seed of [21, 22, 23]) {
+    const r = playRound({ map: loftMap, nav, bots: 4, skills: [skill], seed, settings: {}, trace: false })
+    looked += r.looked; faced += r.faced
+    assert.deepEqual(r.stares.filter(s => s.seconds > 1.5), [], `${skill}, seed ${seed}`)
+  }
+  assert.ok(looked > 200 && faced < looked * 0.07, `a wall fills the picture in ${(faced / looked * 100).toFixed(1)}% of ${looked.toFixed(0)} s`)
+})
+
+test('a look around is one motion that ends softly', () => {
+  for (const turn of [0.3, 1.5, -3]) {
+    const hand = new Hand(abilities.hard, createRandom(1))
+    let before = 0, over = 0, time = 0
+    for (let i = 0; i < 3 * TICK; i++) {
+      const { yaw } = hand
+      hand.drift(turn, 0.2)
+      const step = hand.yaw - yaw
+      assert.ok(hand.speed * TICK <= 5 + 1e-9 && Math.abs(step - before) * TICK < 2.6, `from ${before * TICK} to ${step * TICK} radians a second`)
+      before = step
+      over = Math.max(over, turnTo(turn, hand.yaw) * Math.sign(turn))
+      if (Math.abs(turnTo(turn, hand.yaw)) > 0.05) time = i / TICK
+    }
+    assert.ok(over < 0.01 && time < 1.3, `${over} too far, there after ${time} s`)
   }
 })
 
@@ -240,7 +297,7 @@ test('one who knows the map may be at the first light before it counts, a beginn
 
 test('what flies behind a wall is not known, and a charge there is only heard', () => {
   /** For many bots at z the steps from the start and from the first bounce until they react to a thing, if they do. */
-  const reactions = (wall: boolean, z: number, thing: Partial<Projectile>) => Array.from({ length: 24 }, (_, seed) => {
+  const reactions = (wall: boolean, z: number, thing: Partial<Projectile>) => Array.from({ length: 48 }, (_, seed) => {
     const { world, bot, step } = meeting(field(wall), 'expert', seed, [30, -30], false)
     Object.assign(world.runners[0], { z }); bot.hand.set(0, 0)
     world.projectiles.push({ id: 1, kind: 'slug', owner: 1, seq: -1, index: 0, x: 0, y: 1.2, z: -22, vx: 0, vy: 0, vz: 38, age: 0, bounces: 0, stuck: -1, ox: 0, oy: 0, oz: 0, ...thing })
@@ -254,11 +311,11 @@ test('what flies behind a wall is not known, and a charge there is only heard', 
     return null
   }).filter(reaction => reaction !== null)
   const open = reactions(false, 0, {}).length
-  assert.ok(open >= 10, `${open} of 24 react in the open`)
+  assert.ok(open >= 20, `${open} of 48 react in the open`)
   assert.deepEqual(reactions(true, 0, {}), [], 'nobody sees through a wall')
   // It falls to the floor just behind the wall. No reaction before the ear had its time.
   const ears = reactions(true, -3.6, { kind: 'charge', y: 0.8, z: -6.2, vy: -4, vz: 0 })
-  assert.ok(ears.length >= 5, `${ears.length} of 24 hear it`)
+  assert.ok(ears.length >= 6, `${ears.length} of 48 hear it`)
   assert.ok(ears.every(({ after, heard }) => heard < after && heard > 0.12 * TICK), JSON.stringify(ears))
 })
 

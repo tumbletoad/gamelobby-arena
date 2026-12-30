@@ -2,7 +2,7 @@ import type { Ability } from './skill.ts'
 
 // Moves the view like a hand moves a mouse. A far target gets one quick turn that lands a little
 // wrong, then smaller corrections. A near target is followed, late and with a wobble that grows
-// with its speed.
+// with its speed. A look around is one even motion instead.
 
 const DEG = Math.PI / 180
 const TAU = Math.PI * 2
@@ -25,10 +25,13 @@ export class Hand {
   private offPitch = 0
   private rateYaw = 0
   private ratePitch = 0
+  /** What the last step added. A look around goes on from there. */
+  private lastYaw = 0
+  private lastPitch = 0
 
   constructor(skill: Ability, random: () => number) { this.skill = skill; this.random = random }
 
-  set(yaw: number, pitch: number): void { this.yaw = yaw; this.pitch = pitch; this.left = 0; this.rest = 0; this.rateYaw = this.ratePitch = 0 }
+  set(yaw: number, pitch: number): void { this.yaw = yaw; this.pitch = pitch; this.left = 0; this.rest = 0; this.rateYaw = this.ratePitch = this.lastYaw = this.lastPitch = 0 }
 
   private bell(): number { return (this.random() + this.random() + this.random() - 1.5) * 1.63 }
 
@@ -73,6 +76,24 @@ export class Hand {
       my += dy * pull; mp += dp * pull
       if (this.rest > 0) this.rest--
     }
+    this.turn(my, mp, flat)
+  }
+
+  /** One step of a look around, when nothing presses: one motion without a jump that ends softly, and never turns faster than `most` radians a second. */
+  drift(yaw: number, pitch: number, most = 5): void {
+    this.left = this.rest = 0
+    this.rateYaw = this.ratePitch = 0
+    const flat = Math.max(0.2, Math.cos(this.pitch)), dy = turnTo(this.yaw, yaw), dp = pitch - this.pitch
+    // A damped spring that forgets most of the way in 0.4 s, or sooner in a hurry.
+    const pull = (most > 5 ? 14 : 10) / 120
+    let my = this.lastYaw + pull * (pull * dy - 2 * this.lastYaw), mp = this.lastPitch + pull * (pull * dp - 2 * this.lastPitch)
+    const fast = Math.sqrt(my * my * flat * flat + mp * mp) * 120 / most
+    if (fast > 1) { my /= fast; mp /= fast }
+    this.turn(my, mp, flat)
+  }
+
+  private turn(my: number, mp: number, flat: number): void {
+    this.lastYaw = my; this.lastPitch = mp
     this.yaw += my
     this.pitch = Math.max(-1.55, Math.min(1.55, this.pitch + mp))
     this.speed = Math.sqrt(my * my * flat * flat + mp * mp)

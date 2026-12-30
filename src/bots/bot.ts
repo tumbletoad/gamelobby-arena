@@ -6,7 +6,7 @@ import { Blocks, createTrace } from '../sim/solids.ts'
 import { TICK, move, ram, slide, swim, tools, items as itemRules } from '../sim/tuning.ts'
 import { Button, Tool, type Command, type Projectile, type Runner } from '../sim/types.ts'
 import type { World } from '../sim/world.ts'
-import { burst, meet, promise, wanted, type Shot } from './arms.ts'
+import { burst, meet, promise, suits, wanted, type Shot } from './arms.ts'
 import { Hand, turnTo } from './hand.ts'
 import { WATER, MOVER, STATIC, Way } from './nav.ts'
 import { DOWN, Pilot, RUN_UP, createDrive, keysFor } from './pilot.ts'
@@ -86,7 +86,8 @@ export class Bot {
   private link = -1
   private readonly blocked = new Map<number, number>()
   private targetX = 0; private targetY = 0; private targetZ = 0
-  private aheadX = 0; private aheadY = 0; private aheadZ = 0
+  /** The next dozen metres of the way: x, y, z of each place. */
+  private readonly path: number[] = []
   /** Special link that begins at the target, or -1. */
   private coming = -1
   private straight = 0
@@ -140,7 +141,13 @@ export class Bot {
   private throwUntil = 0; private throwRest = 0
 
   // Looking around.
-  private gazeWay = 0; private gazeYaw = 0; private gazePitch = 0; private gazeUntil = 0
+  private gazeYaw = 0; private gazePitch = 0; private gazeUntil = 0
+  /** When it last looked over its shoulder. */
+  private glancedAt = -1000
+  /** Eighths of a turn between the way of a flight and the view. */
+  private aside = 0; private asideUntil = 0
+  /** A wall is right in front of the eyes. */
+  private walled = false
 
   /** Links tried and failed, per way. For the instruments. */
   readonly tried = [0, 0, 0, 0, 0, 0, 0]
@@ -210,7 +217,7 @@ export class Bot {
     this.taste = this.skill.nimble ? Math.floor(this.random() * TASTES) : 0
     this.stuckAt = this.spotAt = this.world.tick; this.stuckX = r.x; this.stuckZ = r.z
     this.nearestFor = -1; this.given.clear(); this.blocked.clear()
-    this.gazeUntil = 0; this.dodgeUntil = 0; this.escapeUntil = 0; this.returning = this.heard = null; this.throwUntil = 0; this.lob = null; this.anchors.clear()
+    this.gazeUntil = this.asideUntil = 0; this.glancedAt = -1000; this.dodgeUntil = 0; this.escapeUntil = 0; this.returning = this.heard = null; this.throwUntil = 0; this.lob = null; this.anchors.clear()
     this.marks = []; this.marksAt = 0; this.urgent = false; this.pauseAt = this.pauseUntil = 0
     this.trail.length = 0; this.awayUntil = 0; this.throws = 0; this.outUntil = 0; this.calmAt = this.world.tick; this.peak = r.y; this.shutWays.length = 0
     this.targetX = r.x; this.targetY = r.y; this.targetZ = r.z
@@ -524,7 +531,7 @@ export class Bot {
       this.targetX = r.x + Math.cos(a) * 9 * t.t * 0.8; this.targetZ = r.z + Math.sin(a) * 9 * t.t * 0.8; this.targetY = r.y
       this.stuckCount = 0
     }
-    this.aheadX = this.targetX; this.aheadY = this.targetY; this.aheadZ = this.targetZ
+    this.path.length = 0; this.path.push(this.targetX, this.targetY, this.targetZ)
   }
 
   // Movement.
@@ -623,7 +630,8 @@ export class Bot {
     this.coming = -1
     if (plan.kind === 'fight' && this.foe) this.follow(this.foe)
     if (this.open(r.x, floor, r.z, plan.x, plan.y, plan.z)) {
-      this.targetX = this.aheadX = plan.x; this.targetY = this.aheadY = plan.y; this.targetZ = this.aheadZ = plan.z
+      this.targetX = plan.x; this.targetY = plan.y; this.targetZ = plan.z
+      this.path.length = 0; this.path.push(plan.x, plan.y, plan.z)
       this.straight = flatOf(plan.x - r.x, plan.z - r.z)
       return
     }
@@ -690,11 +698,17 @@ export class Bot {
     }
     this.lineUp(floor)
     this.straight = flatOf(this.targetX - r.x, this.targetZ - r.z)
-    // Look a little further along the way than one can walk straight.
-    let m = n
-    const on = this.coming >= 0 ? this.coming : this.nextLink(field, n, now)
-    if (on >= 0) m = nav.to[on]
-    this.aheadX = nav.x[m]; this.aheadY = nav.y[m]; this.aheadZ = nav.z[m]
+    // The eye goes further along the way than one can walk straight.
+    this.path.length = 0
+    this.path.push(this.targetX, this.targetY, this.targetZ)
+    for (let hop = 0, far = this.straight, m = n; hop < 12 && far < 12; hop++) {
+      const link = hop === 0 && this.coming >= 0 ? this.coming : this.nextLink(field, m, now)
+      if (link < 0) break
+      const to = nav.to[link]
+      far += flatOf(nav.x[to] - nav.x[m], nav.z[to] - nav.z[m])
+      this.path.push(nav.x[to], nav.y[to], nav.z[to])
+      m = to
+    }
     if (this.coming >= 0 && (r.grounded || r.water >= 1) && this.ready(this.coming, now)) this.board(this.coming)
   }
 
@@ -715,7 +729,8 @@ export class Bot {
     for (const { n } of found.slice(0, 20)) {
       const x = nav.x[n], z = nav.z[n], high = Math.max(r.y, nav.y[n] + 0.1) + 0.95
       if (space.sweep(probe, r.x, high, r.z, x, high, z, 0.38, 0.6, 0.38, Blocks.runners).t < 0.97) continue
-      this.targetX = this.aheadX = x; this.targetY = this.aheadY = nav.y[n]; this.targetZ = this.aheadZ = z
+      this.targetX = x; this.targetY = nav.y[n]; this.targetZ = z
+      this.path.length = 0; this.path.push(x, nav.y[n], z)
       this.straight = flatOf(x - r.x, z - r.z)
       return
     }
@@ -728,7 +743,8 @@ export class Bot {
         n = to
       }
       this.under = true
-      this.targetX = this.aheadX = nav.x[n]; this.targetY = this.aheadY = nav.y[n]; this.targetZ = this.aheadZ = nav.z[n]
+      this.targetX = nav.x[n]; this.targetY = nav.y[n]; this.targetZ = nav.z[n]
+      this.path.length = 0; this.path.push(nav.x[n], nav.y[n], nav.z[n])
       return
     }
     this.given.set(plan.node, now + steps(4))
@@ -838,9 +854,11 @@ export class Bot {
     const ux = dx / size, uz = dz / size
     const there = this.near({ x, y, z }, 1.4)
     if (there && low && r.vx * ux + r.vz * uz > (need > 1 ? 8 : 5.6) && Math.abs(r.vx * uz - r.vz * ux) < 3) return true
-    if (this.runLink !== link) {
+    // Whoever came to a stop at the start takes a new run.
+    if (this.runLink !== link || !this.runBack && there && flatOf(r.vx, r.vz) < 1) {
       if (!there) return false
-      this.runLink = link; this.runBack = false; this.runUntil = now + steps(2.6)
+      if (this.runLink !== link) this.runUntil = now + steps(2.6)
+      this.runLink = link; this.runBack = false
       for (const back of RUN_UP) {
         this.runX = x - ux * back; this.runZ = z - uz * back
         if (this.open(x, y, z, this.runX, y, this.runZ)) { this.runBack = true; break }
@@ -977,7 +995,7 @@ export class Bot {
     const { r, pilot } = this
     this.coming = -1
     Object.assign(pilot.leg, { way: Way.fall, ax: r.x, ay: r.y, az: r.z, bx: x, by: y, bz: z, at: 0 })
-    this.targetX = this.aheadX = x; this.targetY = this.aheadY = y; this.targetZ = this.aheadZ = z
+    this.targetX = x; this.targetY = y; this.targetZ = z; this.path.length = 0; this.path.push(x, y, z)
     pilot.begin()
     pilot.phase = 1
   }
@@ -1417,17 +1435,22 @@ export class Bot {
     const flying = this.link >= 0 || this.landing >= 0
     if (flying && !Number.isNaN(drive.pitch)) {
       // A practised move, quicker than a turn towards something new.
-      const yaw = Number.isNaN(drive.yaw) ? drive.x || drive.z ? yawTo(drive.x, drive.z) : hand.yaw : drive.yaw
+      const yaw = !Number.isNaN(drive.yaw) ? drive.yaw : !Number.isNaN(drive.turn) ? drive.turn : drive.x || drive.z ? yawTo(drive.x, drive.z) : hand.yaw
       hand.aim(yaw, drive.pitch, 0, 0, 5 * DEG, 0.55)
       if (this.pilot.leg.way === Way.slug) this.cmd.tool = Tool.piledriver
       this.lastFoe = -1
       return
     }
     if (this.lower >= 0 && !flying && !(this.foe && this.foe.visible && this.foe.noticed)) {
-      const nav = crew.routes!.nav, b = nav.to[this.lower]
-      hand.aim(yawTo(nav.x[b] - r.x, nav.z[b] - r.z), DOWN, 0, 0, 5 * DEG, 0.6)
-      this.lastFoe = -1
-      return
+      const nav = crew.routes!.nav, a = nav.from[this.lower], b = nav.to[this.lower], ux = nav.x[b] - nav.x[a], uz = nav.z[b] - nav.z[a]
+      // At the last moment, when the push is ready and the run goes the right way. Until then there are better things to look at than the floor.
+      const far = flatOf(nav.x[a] - r.x, nav.z[a] - r.z), speed = flatOf(r.vx, r.vz)
+      if ((far + nav.at[this.lower] < 0.6 + speed * 0.25 || (far < 1.1 && speed < 2.5)) && Math.abs(r.vx * uz - r.vz * ux) < 3 * flatOf(ux, uz) &&
+        (nav.way[this.lower] === Way.slug || r.ramWait < 40) && !(this.runBack && this.runLink === this.lower)) {
+        hand.aim(yawTo(nav.x[b] - r.x, nav.z[b] - r.z), DOWN, 0, 0, 5 * DEG, 0.6)
+        this.lastFoe = -1
+        return
+      }
     }
     if (now < this.escapeUntil && this.escapeRam) { hand.aim(hand.yaw, -80 * DEG, 0, 0, 8 * DEG, 0.6); this.lastFoe = -1; return }
     // Machines come first when one is within reach.
@@ -1451,9 +1474,9 @@ export class Bot {
     }
     const { foe } = this
     if (flying && !Number.isNaN(drive.turn)) { hand.aim(drive.turn, -0.05, 0, 0, 6 * DEG, 0.6); this.lastFoe = -1; return }
-    // Before a jump one looks where it goes. An opponent has to wait for the last steps only.
-    if (!flying && this.coming >= 0 && !Number.isNaN(this.leapYaw) && (this.wishX || this.wishZ) &&
-      this.leapFar < ((foe && foe.visible && foe.noticed) || Math.abs(turnTo(yawTo(this.wishX, this.wishZ), this.leapYaw)) > 1.2 ? 2.2 : 4)) {
+    // Before a jump one looks where it goes. An opponent has to wait for the last steps only. A push off the ground has its own look.
+    if (!flying && this.coming >= 0 && this.lower < 0 && !Number.isNaN(this.leapYaw) && (this.wishX || this.wishZ) &&
+      this.leapFar < ((foe && foe.visible && foe.noticed) || Math.abs(turnTo(yawTo(this.wishX, this.wishZ), this.leapYaw)) > 1.2 || this.view(ey, this.leapYaw) < 4 ? 2.2 : 4)) {
       hand.aim(this.leapYaw, -0.05, 0, 0, 6 * DEG, 0.8)
       this.lastFoe = -1
       return
@@ -1473,43 +1496,60 @@ export class Bot {
       const { leg } = this.pilot, drifts = !drive.x && !drive.z
       if (drifts) { drive.x = leg.bx - r.x; drive.z = leg.bz - r.z; if (flatOf(drive.x, drive.z) < 0.6) { drive.x = leg.bx - leg.ax; drive.z = leg.bz - leg.az } }
       const brake = this.pilot.phase > 0 && !r.grounded && !drifts && drive.x * (leg.bx - r.x) + drive.z * (leg.bz - r.z) < 0
-      hand.aim(brake ? yawTo(-drive.x, -drive.z) : yawTo(drive.x, drive.z), leg.by > r.y + 1 ? 0.12 : -0.08, 0, 0, 4 * DEG, 0.75)
+      const yaw = brake ? yawTo(-drive.x, -drive.z) : yawTo(drive.x, drive.z)
+      // Up to the ledge, not at the wall below it.
+      const pitch = leg.by > r.y + 1 ? Math.min(0.9, Math.atan2(leg.by + 1.5 - ey, Math.max(1, flatOf(leg.bx - r.x, leg.bz - r.z)))) : -0.08
+      // Only in the air does the view steer.
+      if (r.grounded && this.pilot.phase === 0) { hand.drift(yaw, pitch, 6); return }
+      const eighth = Math.PI / 4
+      if (this.landing < 0 && leg.way !== Way.fall) this.aside = 0
+      else if (now >= this.asideUntil) {
+        // Down or up a shaft another pair of keys steers as well, so the view turns away from a wall.
+        this.asideUntil = now + steps(0.25)
+        const worth = (k: number) => Math.min(5, this.view(ey, yaw + k * eighth, k ? 0 : pitch)) - Math.abs(k) * 0.7 + (k === this.aside ? 0.8 : 0)
+        this.aside = [0, 1, -1, 2, -2, 3, -3].reduce((best, k) => worth(k) > worth(best) ? k : best)
+      }
+      if (this.aside) hand.drift(yaw + this.aside * eighth, 0)
+      else hand.aim(yaw, pitch, 0, 0, 4 * DEG, 0.75)
       return
     }
+    const moving = flatOf(r.vx, r.vz) > 3 && (this.wishX !== 0 || this.wishZ !== 0)
     // Somebody was here a moment ago, or was heard: look there.
     if (foe && now - foe.tick < steps(2.2) && foe.tick > -Infinity) {
-      const dx = foe.x - r.x, dz = foe.z - r.z
-      const far = flatOf(dx, dz), aside = this.wishX || this.wishZ ? Math.abs(turnTo(yawTo(this.wishX, this.wishZ), yawTo(dx, dz))) : 0
-      // While running that is a short look, and over the shoulder only when it is near. Who runs away looks back longer.
-      const patience = plan.kind === 'retreat' ? 1.4 : plan.kind === 'fight' ? 0.8 : 0.5
-      if (far < 26 && (aside < 0.6 || (now - foe.tick < steps(patience) && aside < (far < 12 ? 2.6 : 1.4)))) {
-        hand.aim(yawTo(dx, dz), Math.atan2(foe.y + 1.2 - ey, Math.max(2, flatOf(dx, dz))), 0, 0, 6 * DEG, 1.1)
-        return
+      const dx = foe.x - r.x, dz = foe.z - r.z, up = foe.y + 1.2 - ey, yaw = yawTo(dx, dz), hurt = now - foe.hurtAt < steps(0.5)
+      const far = flatOf(dx, dz), aside = this.wishX || this.wishZ ? Math.abs(turnTo(yawTo(this.wishX, this.wishZ), yaw)) : 0
+      // While running that is a short look, and over the shoulder only when it is near, and not all the time. Who runs away looks back longer.
+      const patience = plan.kind === 'retreat' ? 1.4 : plan.kind === 'fight' ? 0.8 : 0.5, rested = now - this.glancedAt < steps(patience) || now - this.glancedAt > steps(3) || hurt
+      if (far < 26 && (aside < 0.6 || (now - foe.tick < steps(patience) && aside < (far < 12 ? 2.6 : 1.4) && rested))) {
+        const pitch = Math.atan2(up, Math.max(2, far)), open = this.view(ey, yaw, pitch)
+        // Not over the shoulder when there is a wall right beside.
+        const beside = moving && aside >= 0.6 && !hurt && Math.abs(turnTo(hand.yaw, yaw)) > 0.5 && this.view(ey, hand.yaw + turnTo(hand.yaw, yaw) / 2) < 3
+        if (!beside && (open > 4 || open > Math.sqrt(far * far + up * up) + 0.5)) {
+          if (aside >= 0.6 && now - this.glancedAt >= steps(patience)) this.glancedAt = now
+          hand.aim(yaw, pitch, 0, 0, 6 * DEG, 1.1)
+          return
+        }
+        // Behind a wall. Whoever waits for them watches its side.
+        if (!moving) {
+          if (now >= this.gazeUntil) { this.gazeUntil = now + steps(0.6 + this.random() * 0.4); this.beside(ey, yaw, 0) }
+          this.look(ey)
+          return
+        }
       }
     }
-    const moving = flatOf(r.vx, r.vz) > 3 && (this.wishX !== 0 || this.wishZ !== 0)
+    // The own steps can bring a wall into the view.
+    if ((now + r.slot) % 10 === 0 && now < this.gazeUntil && this.view(ey, this.gazeYaw, this.gazePitch) < 3.5) this.gazeUntil = now
     if (moving && plan.act !== 'none' && !(plan.act === 'hold' && this.near(plan, plan.radius))) {
-      if (this.strafing && !r.grounded && skill.strafe > 0) {
-        // Both hands work together: the view stands aside of the wish by half a right angle.
-        hand.aim(yawTo(this.wishX, this.wishZ) - this.strafing * Math.PI / 4 * -1, -0.04, 0, 0, 5 * DEG, 0.8)
-        this.strafing = 0
-        return
-      }
-      this.strafing = 0
-      const way = yawTo(this.wishX, this.wishZ)
-      // A new direction is no surprise to who chose it.
-      if (this.gazeUntil > now + 8 && Math.abs(turnTo(this.gazeWay, way)) > 0.4) this.gazeUntil = now + 8
       if (now >= this.gazeUntil) {
-        this.gazeUntil = now + steps(0.2 + this.random() * 0.25)
-        this.gazeWay = way
-        const dx = this.aheadX - r.x, dz = this.aheadZ - r.z, dy = this.aheadY + 1.5 - ey
-        // The view runs ahead of the legs into the next bend, by as much as one key more makes up for.
-        const bend = flatOf(dx, dz) > 0.8 ? turnTo(way, yawTo(dx, dz)) : 0, eighth = Math.PI / 4
-        const left = flatOf(this.targetX - r.x, this.targetZ - r.z), most = left < 2.5 ? 2 : left < 6 ? 1 : 0
-        this.gazeYaw = way + Math.max(-most, Math.min(most, Math.round(bend / eighth * 0.75))) * eighth + (this.random() - 0.5) * 0.04
-        this.gazePitch = Math.max(-0.35, Math.min(0.5, Math.atan2(dy, Math.max(5, flatOf(dx, dz))) * 0.75)) + (this.random() - 0.5) * 0.05
+        this.gazeUntil = now + steps(0.12 + this.random() * 0.12)
+        this.lookAhead(ey)
       }
-      hand.aim(this.gazeYaw, this.gazePitch, 0, 0, 7 * DEG, 1.35)
+      if (this.strafing && !r.grounded && skill.strafe > 0) {
+        // Both hands work together: the view stands where a pair of keys gives the wish, as near to the way as that goes.
+        const way = yawTo(this.wishX, this.wishZ), eighth = Math.PI / 4
+        hand.drift(way + Math.max(-1, Math.min(1, Math.round(turnTo(way, this.gazeYaw) / eighth))) * eighth, this.gazePitch)
+      } else this.look(ey)
+      this.strafing = 0
       return
     }
     // Standing or holding: watch the openings. Whatever stirs in view stops a look around, then draws the eye.
@@ -1519,24 +1559,71 @@ export class Bot {
       this.gazeYaw = drawn ? yawTo(o.x - r.x, o.z - r.z) : hand.yaw
       this.gazePitch = drawn ? Math.atan2(o.y + 1 - ey, flatOf(o.x - r.x, o.z - r.z)) : hand.pitch
       this.gazeUntil = now + steps(0.3)
-    } else if (now >= this.gazeUntil) {
-      this.gazeUntil = now + steps(0.7 + this.random() * 1.1)
+      hand.aim(this.gazeYaw, this.gazePitch, 0, 0, 8 * DEG, 1.7)
+      return
+    }
+    if (now >= this.gazeUntil) {
+      this.gazeUntil = now + steps(1.2 + this.random() * 1.4)
       this.scan(ey)
     }
-    hand.aim(this.gazeYaw, this.gazePitch, 0, 0, 8 * DEG, 1.7)
+    this.look(ey, 2.6)
   }
 
-  /** Chooses a direction with a long view. */
-  private scan(ey: number) {
-    const { r, world } = this
-    let best = -1
-    for (let i = 0; i < 5; i++) {
-      const yaw = i === 0 ? this.gazeYaw + Math.PI * (0.5 + this.random()) : this.random() * Math.PI * 2
-      const t = world.space.ray(probe, r.x, ey, r.z, r.x - Math.sin(yaw) * 30, ey, r.z - Math.cos(yaw) * 30, Blocks.sight)
-      const turn = Math.abs(turnTo(this.hand.yaw, yaw))
-      const score = t.t * 30 - Math.max(0, turn - 1.8) * 6 + this.random() * 6
-      if (score > best) { best = score; this.gazeYaw = yaw; this.gazePitch = (this.random() - 0.5) * 0.15 }
+  /** Turns to where the bot wants to look, and hurries past a wall that is right in front of the eyes. */
+  private look(ey: number, most?: number) {
+    const { hand } = this
+    if ((this.world.tick + this.r.slot) % 4 === 0) this.walled = this.view(ey, hand.yaw, hand.pitch) < 3
+    hand.drift(this.gazeYaw, this.gazePitch, this.walled ? 8 : most)
+  }
+
+  /** Metres of free view in a direction, 16 at most. */
+  private view(ey: number, yaw: number, pitch = 0): number {
+    const { r, world } = this, flat = Math.cos(pitch) * 16
+    return world.space.ray(probe, r.x, ey, r.z, r.x - Math.sin(yaw) * flat, ey + Math.sin(pitch) * 16, r.z - Math.cos(yaw) * flat, Blocks.sight).t * 16
+  }
+
+  /**
+   * Whoever runs looks at the furthest place of the way that the eye reaches, up to a dozen metres ahead. Where the way turns out of sight,
+   * somebody could come from there, so the view goes as far around that corner as it is open.
+   */
+  private lookAhead(ey: number) {
+    const { r, path, world } = this, way = yawTo(this.wishX, this.wishZ)
+    let seen = -1
+    for (let i = 0; i < path.length; i += 3) {
+      if (world.space.sees(r.x, ey, r.z, path[i], path[i + 1] + 1.5, path[i + 2])) seen = i
+      else if (seen >= 0) break
     }
+    const to = (i: number) => yawTo(path[i] - r.x, path[i + 2] - r.z), far = seen < 0 ? 0 : flatOf(path[seen] - r.x, path[seen + 2] - r.z)
+    let yaw = far > 1.5 ? to(seen) : way
+    const pitch = far > 1.5 ? Math.max(-0.45, Math.min(0.6, Math.atan2(path[seen + 1] + 1.5 - ey, far))) : 0
+    const bend = seen + 3 < path.length ? Math.max(-1.2, Math.min(1.2, turnTo(yaw, to(seen + 3)))) : 0
+    if (Math.abs(bend) > 0.15) for (const part of [1, 0.75, 0.5, 0.25]) if (this.view(ey, yaw + bend * part, pitch) > 4) { yaw += bend * part; break }
+    if (this.view(ey, yaw, pitch) > 4) { this.gazeYaw = yaw; this.gazePitch = pitch } else this.beside(ey, yaw, bend)
+  }
+
+  /** The nearest direction with an open view, for a look that would meet a wall. `side` is where the way goes on. */
+  private beside(ey: number, yaw: number, side: number) {
+    let most = -Infinity
+    for (let i = -5; i <= 5; i++) {
+      const turn = i * 0.28, at = yaw + turn
+      const worth = Math.min(10, this.view(ey, at)) - Math.abs(turn) * 2.5 - Math.abs(turnTo(this.hand.yaw, at)) * 0.8 + (side * turn > 0 ? 1 : 0)
+      if (worth > most) { most = worth; this.gazeYaw = at }
+    }
+    this.gazePitch = 0
+  }
+
+  /** Chooses a direction with a long view, another one than before, and rather where somebody was seen or heard last. */
+  private scan(ey: number) {
+    const { r, world, senses } = this, from = this.gazeYaw, turn = this.random() * Math.PI
+    let most = -Infinity, last: Contact | undefined
+    for (const c of senses.contacts) if (c.tick > (last ? last.tick : world.tick - steps(8))) last = c
+    const known = last ? yawTo(last.x - r.x, last.z - r.z) : NaN
+    for (let i = 0; i < 12; i++) {
+      const at = turn + i * Math.PI / 6, away = Math.abs(turnTo(this.hand.yaw, at))
+      const worth = this.view(ey, at) - Math.max(0, away - 1.6) * 5 - (Math.abs(turnTo(from, at)) < 0.5 ? 5 : 0) + (Math.abs(turnTo(known, at)) < 0.5 ? 6 : 0) + this.random() * 4
+      if (worth > most) { most = worth; this.gazeYaw = at }
+    }
+    this.gazePitch = (this.random() - 0.5) * 0.1
   }
 
   private engage(foe: Contact, ey: number, now: number) {
@@ -1642,14 +1729,19 @@ export class Bot {
     }
   }
 
+  /** What a tool promises. Beginners cannot tell how well they shoot, so they go more by what a tool is made for. */
+  private likes(tool: number, far: number, grounded: boolean): number {
+    return promise(this.r, tool, far, this.skill, grounded) * (suits(tool, far) ? 1 + Math.min(0.63, 1 - this.skill.combo) : 1)
+  }
+
   private chooseTool(foe: Contact, far: number, now: number) {
     const { r, skill } = this
     if (this.orders) { this.tool = this.orders.tool; if (r.tool !== this.tool) this.cmd.tool = this.tool; return }
     if (now - this.toolAt < 100 - skill.combo * 50 || (now + r.slot) % 6) { if (r.tool !== this.tool) this.cmd.tool = this.tool; return }
-    let best = r.tool, most = promise(r, r.tool, far, skill, foe.grounded) * (1.42 - skill.combo * 0.25)
+    let best = r.tool, most = this.likes(r.tool, far, foe.grounded) * (1.42 - skill.combo * 0.25)
     for (let t = 0; t < 5; t++) {
       if (t === r.tool) continue
-      const value = promise(r, t, far, skill, foe.grounded)
+      const value = this.likes(t, far, foe.grounded)
       if (value > most) { most = value; best = t }
     }
     if (best !== this.tool) { this.tool = best; this.toolAt = now }
@@ -1658,16 +1750,16 @@ export class Bot {
 
   /** Nobody to shoot at. Keeps what is in the hands, unless that is empty or something much better is there. */
   private carry(now: number) {
-    const { r, skill } = this
+    const { r } = this
     if (this.orders) { if (r.tool !== this.tool) this.cmd.tool = this.tool; return }
     if (now - this.toolAt < 60 || (now + r.slot) % 30) return
     this.tool = r.tool
     // Somebody who just went out of sight may be back at once.
     if (now < this.carryAt || (this.foe && now - this.foe.tick < steps(1.5))) return
     this.carryAt = now + steps(1.5 + this.random() * 3)
-    let best = r.tool, most = promise(r, r.tool, 7, skill, true) * 1.6
+    let best = r.tool, most = this.likes(r.tool, 7, true) * 1.6
     for (let t = 0; t < 5; t++) {
-      const value = t === r.tool ? 0 : promise(r, t, 7, skill, true)
+      const value = t === r.tool ? 0 : this.likes(t, 7, true)
       if (value > most) { most = value; best = t }
     }
     if (best !== r.tool) { this.tool = this.cmd.tool = best; this.toolAt = now }

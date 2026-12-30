@@ -35,22 +35,28 @@ export function promise(r: Runner, tool: number, far: number, skill: Ability, gr
   const begin = Math.max(r.toolWait / TICK, r.ready[tool] / TICK - swap) + swap
   const time = horizon - begin
   if (time <= 0) return 0
+  const share = skill.shares[tool]
   const shots = (wait: number) => 1 + time / (wait / TICK) * 0.9
   switch (tool) {
     case Tool.riveter: {
       const { near, far: limit, farDamage, damage, wait } = tools.riveter
       const each = damage + (farDamage - damage) * Math.max(0, Math.min(1, (far - near) / (limit - near)))
-      return each * skill.track * between(steady, far) * time / (wait / TICK)
+      return each * share * between(steady, far) * time / (wait / TICK)
     }
-    case Tool.breaker: return tools.breaker.damage * 9 * skill.single * 0.8 * between(pellets, far) * shots(tools.breaker.wait)
-    case Tool.arc: return far > tools.arc.range - 0.7 ? 0 : tools.arc.damage * skill.track * 1.3 * TICK / tools.arc.wait * time
+    case Tool.breaker: return tools.breaker.damage * 9 * share * between(pellets, far) * shots(tools.breaker.wait)
+    case Tool.arc: return far > tools.arc.range - 0.7 ? 0 : tools.arc.damage * share * TICK / tools.arc.wait * time
     // Easier against somebody on the floor.
     // Very near it hurts its owner as well.
-    case Tool.piledriver: return tools.piledriver.damage * between(blast, far / tools.piledriver.speed) * (grounded ? 1.05 : 0.75) * (far < 3.5 ? 0.6 : 1) * shots(tools.piledriver.wait)
-    case Tool.plumbline: return tools.plumbline.damage * skill.single * between(line, far) * shots(tools.plumbline.wait)
+    case Tool.piledriver: return tools.piledriver.damage * share * between(blast, far / tools.piledriver.speed) * (grounded ? 1.05 : 0.75) * (far < 3.5 ? 0.6 : 1) * shots(tools.piledriver.wait)
+    case Tool.plumbline: return tools.plumbline.damage * share * between(line, far) * shots(tools.plumbline.wait)
     default: return 0
   }
 }
+
+/** From where to where each tool is at its best. Riveter and Piledriver are good almost anywhere. */
+const place = [[0, 0], [0, 3.5], [4, 13.3], [0, 0], [11, 99]] as const
+/** Whether a tool is made for this distance. */
+export const suits = (tool: number, far: number) => far >= place[tool][0] && far < place[tool][1]
 
 /** Range each tool wants. */
 export const wanted = [13, 3.4, 8, 10, 30]
