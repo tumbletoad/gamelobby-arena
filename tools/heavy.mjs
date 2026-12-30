@@ -82,9 +82,14 @@ async function enter(lane, all) {
 await enter(kind === 'light' ? 'light' : 'heavy', kind === 'quiet')
 if (kind === 'quiet') await enter('light', true)
 
+// Whoever just started has not taken its memory yet, so for 20 s every start asks 2 GB more of the next one.
+const starts = join(tmpdir(), 'arena-starts')
+mkdirSync(starts, { recursive: true })
+await sleep(Math.random() * 1500)
 for (const since = Date.now(); ;) {
   let need = spare
-  if (kind === 'heavy') for (const place of places.heavy) if (!taken.has(place) && await busy(place)) need = 2 * spare
+  for (const name of readdirSync(starts)) if (Date.now() - Number(name.split('-')[0]) < 20_000) need += 2; else rmSync(join(starts, name), { force: true })
+  if (kind === 'heavy') for (const place of places.heavy) if (!taken.has(place) && await busy(place)) need += spare
   const free = freemem() / 2 ** 30
   if (free >= need) break
   note(`Waiting for memory: ${free.toFixed(1)} GB free, ${need} needed`)
@@ -93,6 +98,7 @@ for (const since = Date.now(); ;) {
 }
 
 started = true
+writeFileSync(join(starts, `${Date.now()}-${process.pid}`), '')
 setPriority(constants.priority.PRIORITY_BELOW_NORMAL)
 const child = spawn(command, args, { stdio: 'inherit', windowsHide: true })
 child.on('error', error => { console.error(error.message); process.exit(1) })
