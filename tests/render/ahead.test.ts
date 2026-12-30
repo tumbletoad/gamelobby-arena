@@ -1,52 +1,7 @@
 import assert from 'node:assert/strict'
-import { test, type TestContext } from 'node:test'
+import { test } from 'node:test'
 import { createCard } from './card.ts'
-
-const nothing = () => {}
-Object.assign(globalThis, {
-  self: globalThis, window: globalThis, innerWidth: 64, innerHeight: 64, devicePixelRatio: 1, addEventListener: nothing, removeEventListener: nothing,
-  // three.js asks for ticks forever, which must not keep the test alive.
-  requestAnimationFrame: (then: FrameRequestCallback) => setTimeout(() => then(performance.now()), 1).unref(),
-  cancelAnimationFrame: nothing,
-  document: { createElementNS: () => createCard().canvas, addEventListener: nothing, removeEventListener: nothing },
-  ProgressEvent: class { constructor(_: string, what: object) { Object.assign(this, what) } },
-})
-const { BoxGeometry, Mesh, MeshBasicNodeMaterial } = await import('three/webgpu'), { float, vec3 } = await import('three/tsl')
-const { createEngine } = await import('../../src/render/engine.ts')
-
-const THINGS = 30, MARK = 40000, pause = (ms: number) => new Promise(done => setTimeout(done, ms))
-/** On a busy computer a fixed time can be too short. */
-const soon = async (there: () => boolean) => { for (let i = 0; i < 2000 && !there(); i++) await pause(1) }
-/** The real engine with a world of thirty things, each with a program of its own, on a card that does nothing by itself. */
-async function start(t: TestContext, card = createCard(), early = 0) {
-  // three.js and the engine tell their troubles to the console.
-  const told: string[] = []
-  for (const kind of ['error', 'warn'] as const) t.mock.method(console, kind, (...what: unknown[]) => { if (kind === 'error') told.push(what.join(' ')) })
-  const load = async () => new ArrayBuffer(0), fates: string[] = [], steps: number[] = []
-  const engine = await createEngine(card.canvas, { load, map: load, quality: 'low', backend: 'webgl2', onlost: () => fates.push('lost'), onprogress: done => steps.push(done) })
-  const add = (from: number, to: number) => { for (let i = from; i < to; i++) {
-    const material = new MeshBasicNodeMaterial()
-    material.name = 'thing ' + i
-    material.colorNode = vec3(float(MARK + i), 0, 0)
-    engine.still.add(new Mesh(new BoxGeometry(), material))
-  } }
-  let until = Infinity
-  const work = setInterval(() => { if (card.done < Math.min(card.sent, until)) card.done++ }, 1)
-  // Whatever still waits for a program gets it, or it would ask forever.
-  t.after(() => { clearInterval(work); card.done = Infinity; engine.dispose() })
-  add(0, early || THINGS)
-  // The rest of the world arrives while the first programs are on their way.
-  if (early) { engine.warm().catch(nothing); await soon(() => card.sent > 5); add(early, THINGS) }
-  const compiled = engine.compile().then(() => 'ready', (error: Error) => error.message)
-  return { card, engine, told, fates, steps, compiled, stopAt(program: number) { until = program } }
-}
-/** What the loading screen is told: always more, and at the end all but the last word. */
-function counted(steps: number[]) {
-  assert.ok(steps.every((step, i) => step > (steps[i - 1] ?? 0)), 'the progress does not always grow')
-  assert.equal(steps.at(-1), 0.999)
-}
-/** The text of one of the things. */
-const thing = (i: number) => (text: string) => text.includes(`${MARK + i}.0`)
+import { blink, counted, pause, soon, start, thing, THINGS } from './start.ts'
 
 test('programs go off in groups, and the page never waits for one', async t => {
   const { card, engine, told, steps, compiled } = await start(t)
@@ -112,6 +67,54 @@ test('a fence that fails without a lost device does not end the start, only the 
     assert.equal(await compiled, 'ready')
     assert.ok(engine.ready && card.done === card.sent && card.stops > 0)
     assert.deepEqual(told, [])
+  }
+})
+
+test('without buffers for the copy the start only takes longer', async t => {
+  for (const missing of [[1], [2], [1, 2]]) {
+    const { card, engine, told, compiled } = await start(t, createCard({ empty: buffer => missing.includes(buffer) }))
+    assert.equal(card.deleted.length, 2 - missing.length, 'the buffer without a partner stays')
+    assert.ok(!card.bound.get('COPY_WRITE_BUFFER'))
+    assert.equal(await compiled, 'ready')
+    assert.ok(engine.ready && card.idle > 0 && card.done === card.sent)
+    assert.equal(card.stops, 0)
+    assert.deepEqual(card.errors, [])
+    assert.deepEqual(told, [])
+  }
+})
+
+test('a context lost during the wait for a fence ends that wait', async t => {
+  const { card, engine, compiled, stopAt } = await start(t)
+  stopAt(12)
+  await soon(() => card.done === 12)
+  card.lose()
+  await pause(100)
+  const { looks } = card
+  await pause(100)
+  assert.equal(card.looks, looks, 'the page still looks at a fence of the lost context')
+  assert.ok(!engine.ready)
+  stopAt(Infinity)
+  card.restore()
+  assert.equal(await compiled, 'ready')
+  assert.ok(engine.ready && card.idle === 0)
+})
+
+test('a context that is back before anybody looks again belongs to the next renderer', async t => {
+  // Back at once, and back while somebody already waits to see whether it was a loss.
+  for (const seen of [false, true]) {
+    const { card, engine, fates, compiled, stopAt } = await start(t)
+    stopAt(12)
+    await soon(() => card.done === 12)
+    let { looks } = card
+    await soon(() => card.looks > looks + 5)
+    assert.ok(card.sent > 12, 'nobody waits')
+    if (seen) { ({ looks } = card); card.drop(); await soon(() => card.looks > looks) }
+    await blink(card)
+    stopAt(Infinity)
+    assert.equal(await compiled, 'ready')
+    assert.ok(engine.ready)
+    assert.deepEqual([...new Set([...card.dead, ...card.late])], [], 'something from before the loss still works')
+    assert.deepEqual(fates, [])
   }
 })
 
@@ -191,6 +194,17 @@ test('a device lost after the start, while the sounds still load, holds everythi
   void engine.setQuality('medium')
   await engine.settled()
   assert.equal(engine.stats.quality, 'medium')
+})
+
+test('nobody asks for ever how long a picture takes that a loss has ended', async t => {
+  const { card, engine, compiled } = await start(t, createCard(), 0, 'auto')
+  assert.equal(await compiled, 'ready')
+  // Every fourth picture is measured.
+  for (let i = 0; i < 4; i++) engine.render({ x: 0, y: 2, z: 0, yaw: 0, pitch: 0, roll: 0, fov: 1.75, zoom: 1 }, 1 / 60)
+  await blink(card)
+  await engine.settled()
+  assert.ok(engine.ready)
+  assert.deepEqual(card.late, [])
 })
 
 test('without any picture nobody waits for one', async t => {

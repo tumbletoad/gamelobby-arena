@@ -71,20 +71,23 @@ const GROUP = 10
  * that were sent before are done. So they go in groups. A fence behind each group tells when it is done, and only then the page asks for them.
  */
 export function patient(renderer: WebGPURenderer): void {
-  const backend = renderer.backend as any, gl = backend.gl as WebGL2RenderingContext | undefined
+  const backend = renderer.backend as any, gl = backend.guarded as WebGL2RenderingContext | undefined
   if (!gl || backend.parallel) return
   const { createRenderPipeline: create, _completeCompile: complete } = backend, waiting: { send(): void; take(): void }[] = []
   const pause = (time: number) => new Promise(next => setTimeout(next, time))
   // Direct3D leaves a fence lying for more than a second when nothing before it is work for the card. Building programs and filling buffers is none, a copy is.
-  const [from, to] = [0, 1].map(() => {
-    const buffer = gl.createBuffer()
+  // Without both buffers there is no copy, and the answers only take longer.
+  const buffers = [gl.createBuffer(), gl.createBuffer()] as const, [from, to] = buffers, able = from !== null && to !== null
+  for (const buffer of buffers) {
+    if (!able) { gl.deleteBuffer(buffer); continue }
     gl.bindBuffer(gl.COPY_WRITE_BUFFER, buffer)
     gl.bufferData(gl.COPY_WRITE_BUFFER, 4, gl.STATIC_COPY)
-    return buffer
-  })
+  }
+  gl.bindBuffer(gl.COPY_WRITE_BUFFER, null)
   const wake = () => {
-    gl.bindBuffer(gl.COPY_READ_BUFFER, from!)
-    gl.bindBuffer(gl.COPY_WRITE_BUFFER, to!)
+    if (!able) return
+    gl.bindBuffer(gl.COPY_READ_BUFFER, from)
+    gl.bindBuffer(gl.COPY_WRITE_BUFFER, to)
     gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, 0, 0, 4)
     gl.bindBuffer(gl.COPY_READ_BUFFER, null)
     gl.bindBuffer(gl.COPY_WRITE_BUFFER, null)
@@ -115,7 +118,7 @@ export function patient(renderer: WebGPURenderer): void {
     await null
     for (let group; (group = waiting.splice(0, GROUP)).length;) {
       for (const one of group) one.send()
-      // Nobody waits for these any more. The context that comes back belongs to the next renderer.
+      // Nobody waits for these any more.
       if (!await done()) return
       for (const one of group) one.take()
     }

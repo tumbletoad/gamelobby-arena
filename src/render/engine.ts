@@ -20,7 +20,7 @@ import { loadPlace, type Place } from './place.ts'
 import { qualityLevels, type Quality, type QualityLevel, type QualitySettings } from './quality.ts'
 import { tools } from './tools.ts'
 import { note, timed } from './trace.ts'
-import { allowWhole, settleFlips } from './webgl.ts'
+import { allowWhole, mortal, settleFlips } from './webgl.ts'
 
 export type { Environment, Light, LightRig, PictureLook, ProbeGrid, ReflectionSpot } from './light/rig.ts'
 export type { Assets, Load, Model, TextureUse } from './assets.ts'
@@ -119,7 +119,10 @@ export interface Engine {
   render(view: View | (() => View), dt: number): void
   /** Resolves when the new level is on the screen. The picture stands still for the moment that new shadows and reflections take. */
   setQuality(quality: Quality): Promise<void>
-  /** Asks the card how long a frame takes, for `stats.gpu`. Always done on WebGPU. WebGL 2 needs a query for it that some drivers handle badly. */
+  /**
+   * Asks the card how long a frame takes, for `stats.gpu`. Always done on WebGPU. WebGL 2 needs a query for it that some drivers handle badly.
+   * Only for our own measurements. After a lost device its queries may still use the old context of WebGL, which `mortal` does not end.
+   */
   timing: boolean
   /** Measures every part of the frame apart, for development. */
   profile: boolean
@@ -173,6 +176,8 @@ class Renderer implements Engine {
   private sheet: { width: number; height: number } | null = null
   private job: Promise<unknown> = Promise.resolve()
   private measuring = false
+  /** Ends whatever still works with the WebGL context of a lost device. */
+  private end = () => {}
   /** Counts the devices that were lost, so jobs of an old one end quietly. */
   private lost = 0
   /** Fails when the device is lost, because what waits for it then may wait forever. */
@@ -239,6 +244,7 @@ class Renderer implements Engine {
     const read = renderer.readRenderTargetPixelsAsync.bind(renderer)
     renderer.readRenderTargetPixelsAsync = (...what) => Promise.race([read(...what), gone])
     this.timer = new GPUTimer(renderer)
+    this.end = mortal(renderer)
     apart(renderer)
     patient(renderer)
     stubborn(renderer)
@@ -368,7 +374,7 @@ class Renderer implements Engine {
   }
   private async begin(): Promise<void> {
     await this.pose()
-    await timed('early pipelines', this.rehearse(this.settings, (done, all) => this.course.reach('early', done, all)))
+    await timed('early pipelines', Promise.race([this.rehearse(this.settings, (done, all) => this.course.reach('early', done, all)), this.gone]))
   }
   /** Takes over quality and size, and looks at the scene from somewhere. */
   private async pose(): Promise<void> {
@@ -442,7 +448,7 @@ class Renderer implements Engine {
     const start = performance.now(), { renderer, light, scene, stats, sheet } = this
     if (sheet) { renderer.setPixelRatio(1); renderer.setSize(sheet.width, sheet.height, false); this.sheet = null }
     // Without `timing` WebGL 2 only shows how long it takes until the card is done.
-    const { gl } = renderer.backend as unknown as { gl?: WebGL2RenderingContext }, waits = gl && !this.timing
+    const { guarded: gl } = renderer.backend as unknown as { guarded?: WebGL2RenderingContext }, waits = gl && !this.timing
     const timed = !this.measuring && !this.profile && (!waits || this.judge !== null && motion.frame % 4 === 0)
     if (timed) { this.measuring = true; if (!waits) this.timer.begin() }
     renderer.info.reset()
@@ -527,9 +533,13 @@ class Renderer implements Engine {
     this.losses.push(now)
     this.ready = false
     this.measuring = false
-    // Whatever still works with the lost device ends the next time it waits.
+    // Whatever still works with the lost device ends the next time it waits, and three.js before the next thing of a row.
     const { gone, lose } = this
-    Object.assign(this.renderer, { onDeviceLost() {}, render() {}, compileAsync: () => gone })
+    this.end()
+    Object.assign(this.renderer, { onDeviceLost() {}, render() {}, compileAsync: () => gone, _beginPreCompile() { throw reason } })
+    // The canvas, the ticks and every material would keep all of it in memory. A tick of `awake` cannot be called off, so the next one leads nowhere.
+    ;(this.renderer as any)._animation.setContext({ requestAnimationFrame() {}, cancelAnimationFrame() {} })
+    this.renderer.dispose().catch(() => {})
     this.light.show()
     this.jobs = 0
     this.beside = false

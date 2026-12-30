@@ -16,6 +16,29 @@ export function settleFlips(): void {
   }
 }
 
+/**
+ * A context that comes back after a loss is the same object, but it belongs to the next renderer. three.js goes on with the old one wherever it was, so
+ * that has to run into nothing. Whoever calls what this returns gives every part of three.js a context that does nothing, where each wait fails and each
+ * program is done. `backend.guarded` turns into that by itself, for those who keep the context while they wait.
+ */
+export function mortal(renderer: WebGPURenderer): () => void {
+  const backend = renderer.backend as any, { gl, createRenderPipeline: create } = backend
+  if (!gl) return () => {}
+  let over = false
+  const nothing: Record<string, () => unknown> = { isContextLost: () => true, getProgramParameter: () => true, clientWaitSync: () => gl.WAIT_FAILED }
+  const guarded = backend.guarded = new Proxy({}, { get: (_, key: string) => typeof gl[key] !== 'function' ? gl[key] : over ? nothing[key] ?? (() => null) : gl[key].bind(gl) })
+  // three.js waits for the card, and for programs where a browser can say whether they are done, with the context it had when it began.
+  backend.utils.gl = guarded
+  backend.createRenderPipeline = (...what: unknown[]) => {
+    backend.gl = guarded
+    try { create.apply(backend, what) } finally { if (!over) backend.gl = gl }
+  }
+  return () => {
+    over = true
+    for (const part of [backend, ...Object.values(backend)] as any[]) if (part?.gl === gl) part.gl = guarded
+  }
+}
+
 /** Lets three.js draw into a target of whole numbers. */
 export function allowWhole(renderer: WebGPURenderer): void {
   // It gives the colour of a material the type of the target, which would cut off its fraction before it is packed.
