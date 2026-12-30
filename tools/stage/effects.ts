@@ -2,7 +2,8 @@
 // tools/stage/strips.mjs turns the acts into film strips.
 import { Mesh, PlaneGeometry, Vector3, type Object3D, type SkinnedMesh } from 'three/webgpu'
 import { createCast } from '../../src/client/cast.ts'
-import { wear } from '../../src/client/palette.ts'
+import { createCamera } from '../../src/client/camera.ts'
+import { armour, teamColors, wear } from '../../src/client/palette.ts'
 import type { Preferences } from '../../src/client/preferences.ts'
 import { LevelBuilder } from '../../src/map/build.ts'
 import type { MapSim, Target } from '../../src/map/contract.ts'
@@ -57,7 +58,11 @@ const map: MapSim = {
   })
 }
 
-const RUNNERS = 10, ACTOR = 1, VICTIM = 2, WITNESS = 9
+const RUNNERS = 10, ACTOR = 1, WITNESS = 9
+/** Who is hit. Three more of them wear the colours of the teams and the lightest one. */
+const victims = { sky: 2, ember: 6, tide: 7, ivory: 8 } as const
+export type Victim = keyof typeof victims
+let victim: number = victims.sky
 type Point = [number, number, number]
 
 /** What a runner does during one step. Angles come from `at`, the point it aims at. */
@@ -102,16 +107,33 @@ const looks = (tool: number, button: number, at: readonly number[], hold = 1, mo
 /** One runner is hit by another, who stands beside the camera. */
 const wounds = (tool: number, button: number, at: readonly number[], hold = 1, more: Partial<Runner> = {}, act: Partial<Act> = {}): Act => ({
   at, middle: [0, 1.1, 3], from: [20, 4],
-  set(stand, _, [x, y, z]) { stand(ACTOR, x - 2.5, y, z + 9, own(tool)); stand(VICTIM, x, y, z + 3, { yaw: Math.round(ANGLE_STEPS / 2), ...more }) },
-  act: (step, [x, y, z]) => ({ [ACTOR]: { at: [x, y + 1.15, z + 3], buttons: press(button, 0, hold)(step) }, [VICTIM]: { yaw: Math.PI } }), ...act
+  set(stand, _, [x, y, z]) { stand(ACTOR, x - 2.5, y, z + 9, own(tool)); stand(victim, x, y, z + 3, { yaw: Math.round(ANGLE_STEPS / 2), ...more }) },
+  act: (step, [x, y, z]) => ({ [ACTOR]: { at: [x, y + 1.15, z + 3], buttons: press(button, 0, hold)(step) }, [victim]: { yaw: Math.PI } }), ...act
 })
 const pushes = (set: Act['set'], more: Partial<Act> = {}): Act => ({
   at: every(0.008, 0.03), near: 4.5, middle: [0, 1.4, 6], from: [80, 8], set,
   act: (step, [x, y, z]) => ({ [ACTOR]: { at: [x, y + 1.6, z], buttons: press(Button.ram, 0)(step) } }), ...more
 })
 
-const slow = [0.01, 0.03, 0.06, 0.1, 0.18, 0.32, 0.6, 1.1]
+/** A runner who steps to the side and turns a full round per second while firing. What belongs to the mouth of the tool may not stay behind. */
+const GO = 24
+const strafe = (button: number) => (step: number): Order => ({
+  yaw: 1.6 - (step < 1e4 ? step : 0) * 0.05, pitch: Math.sin(step * 0.2) * 0.12, right: 1, buttons: step >= GO && step < 1e4 && (step === GO || button === Button.fire) ? button : 0
+})
+const after = every((GO + 2) / 120, 1 / 60)
+const strafes = (tool: number, button: number): Act => ({
+  at: after, middle: [0, 1.5, 0], first: true, lead: 50,
+  set(stand, _, [x, y, z]) { stand(0, x - 2, y, z + 9, own(tool)) }, act: step => ({ 0: strafe(button)(step) })
+})
+/** The same, seen by somebody who stands beside it. */
+const seen = (tool: number, button: number): Act => ({
+  at: after, middle: [0.4, 1.5, 5.4], from: [-85, 3], near: 2.4,
+  set(stand, _, [x, y, z]) { stand(ACTOR, x - 1, y, z + 6, own(tool)) }, act: step => ({ [ACTOR]: strafe(button)(step) })
+})
+
 export const acts: Record<string, Act> = {
+  ...Object.fromEntries((['riveter', 'breaker', 'arc', 'piledriver', 'plumbline'] as const).flatMap(name => [[name + '-strafe', strafes(Tool[name], Button.fire)], [name + '-strafe-seen', seen(Tool[name], Button.fire)]])),
+  'rivet-strafe': strafes(Tool.riveter, Button.alt), 'puck-strafe': strafes(Tool.breaker, Button.alt),
   riveter: shoots(Tool.riveter, Button.fire, [0.012, 0.03, 0.055, 0.085, 0.14, 0.2, 0.5, 1.4], 40),
   'riveter-first': looks(Tool.riveter, Button.fire, every(0.01, 0.022), 100),
   'riveter-hit': wounds(Tool.riveter, Button.fire, [0.012, 0.03, 0.055, 0.085, 0.14, 0.2, 0.28, 0.4], 40),
@@ -145,31 +167,36 @@ export const acts: Record<string, Act> = {
   charge: shoots(Tool.riveter, Button.charge, [0.05, 0.3, 0.7, 1.1, 1.41, 1.43, 1.5, 1.8], 1, { near: 5, middle: [0, 1, 2.5], from: [40, 8] }),
   ram: pushes((stand, _, [x, y, z]) => { stand(ACTOR, x, y, z + 8) }),
   'ram-wall': pushes((stand, _, [x, y, z]) => { stand(ACTOR, x, y, z + 1.8) }, { middle: [0, 1.4, 1] }),
-  'ram-runner': pushes((stand, _, [x, y, z]) => { stand(ACTOR, x, y, z + 8); stand(VICTIM, x, y, z + 6.2, { yaw: ANGLE_STEPS / 2 }) }),
+  'ram-runner': pushes((stand, _, [x, y, z]) => { stand(ACTOR, x, y, z + 8); stand(victim, x, y, z + 6.2, { yaw: ANGLE_STEPS / 2 }) }),
   'ram-machine': pushes((stand, _, [x, y, z]) => { stand(ACTOR, x, y, z + 21.9) }, { middle: [0, 1.4, 20], act: (step, [x, y, z]) => ({ [ACTOR]: { at: [x, y + 1.5, z + 20], buttons: press(Button.ram, 0)(step) } }) }),
   'ram-first': looks(Tool.riveter, Button.ram, every(0.008, 0.03)),
   'ram-first-wall': looks(Tool.riveter, Button.ram, every(0.008, 0.03), 1, { set(stand, _, [x, y, z]) { stand(0, x, y, z + 1.6) } }),
+  'ram-first-machine': looks(Tool.riveter, Button.ram, every(0.008, 0.03), 1, { set(stand, _, [x, y, z]) { stand(0, x, y, z + 21.8) }, act: (step, [x, y, z]) => ({ 0: { at: [x, y + 1.4, z + 20], buttons: press(Button.ram, 0)(step) } }) }),
   'ram-seen': { ...looks(Tool.riveter, Button.ram, every(0.008, 0.03)), set(stand, _, [x, y, z]) { stand(0, x, y, z + 4); stand(ACTOR, x - 0.3, y, z + 1.8) },
     act: (step, [x, y, z]) => ({ 0: { at: [x - 0.3, y + 1.5, z + 1.8] }, [ACTOR]: { at: [x, y + 1.6, z + 4], buttons: press(Button.ram, 0)(step) } }) },
   shield: wounds(Tool.riveter, Button.fire, [0.012, 0.04, 0.08, 0.13, 0.2, 0.3, 0.42, 0.6], 1, { shield: 90 }),
   'shield-low': wounds(Tool.riveter, Button.fire, [0.012, 0.04, 0.08, 0.13, 0.2, 0.3, 0.42, 0.6], 1, { shield: 24 }, { lead: 40 }),
   'shield-break': wounds(Tool.riveter, Button.fire, [0.012, 0.035, 0.07, 0.12, 0.18, 0.28, 0.45, 0.8], 1, { shield: 5 }),
-  'shield-return': { ...wounds(Tool.riveter, 0, every(0.02, 0.24), 0, { shield: 0, shieldWait: 1 }) },
+  'shield-return': { ...wounds(Tool.riveter, 0, every(0.03, 0.085), 0, { shield: 0, shieldWait: 1 }) },
   spawn: { ...wounds(Tool.riveter, 0, [0.01, 0.05, 0.1, 0.17, 0.25, 0.36, 0.5, 0.8], 0), set() {},
-    act: (step, [x, y, z], world) => { if (!step) { const r = world.runners[VICTIM]!; world.spawn(r); Object.assign(r, { x, y, z: z + 3 }) } return {} } },
-  death: wounds(Tool.piledriver, Button.fire, [0.2, 0.22, 0.25, 0.29, 0.36, 0.5, 0.8, 1.3], 1, { shield: 0, health: 40 }),
-  'death-riveter': wounds(Tool.riveter, Button.fire, slow, 1, { shield: 0, health: 5 }),
-  land: { ...wounds(Tool.riveter, 0, [0.49, 0.52, 0.55, 0.6, 0.68, 0.8, 1, 1.3], 0), middle: [0, 0.6, 3], set(stand, _, [x, y, z]) { stand(VICTIM, x, y + 2.9, z + 3, { yaw: ANGLE_STEPS / 2 }) }, act: () => ({}) },
+    act: (step, [x, y, z], world) => { if (!step) { const r = world.runners[victim]!; world.spawn(r); Object.assign(r, { x, y, z: z + 3 }) } return {} } },
+  death: wounds(Tool.riveter, Button.fire, [0.025, 0.05, 0.08, 0.12, 0.2, 0.34, 0.6, 1.4], 1, { shield: 0, health: 5 }),
+  'death-blast': wounds(Tool.piledriver, Button.fire, [0.2, 0.22, 0.25, 0.29, 0.36, 0.5, 0.8, 1.3], 1, { shield: 0, health: 40 }),
+  /** The own one, seen by the picture that steps back from the body. */
+  'death-own': { at: [0.025, 0.05, 0.1, 0.2, 0.34, 0.5, 0.8, 1.4], middle: [0, 1, 7], first: true, lead: 50,
+    set(stand, _, [x, y, z]) { stand(0, x, y, z + 7, { ...own(Tool.riveter), shield: 0, health: 5 }); stand(ACTOR, x - 3, y, z + 1.5, { ...own(Tool.riveter), yaw: ANGLE_STEPS / 2 }) },
+    act: (step, [x, y, z]) => ({ 0: { at: [x - 3, y + 1.4, z + 1.5] }, [ACTOR]: { at: [x, y + 1.2, z + 7], buttons: press(Button.fire, 0)(step) } }) },
+  land: { ...wounds(Tool.riveter, 0, [0.49, 0.52, 0.55, 0.6, 0.68, 0.8, 1, 1.3], 0), middle: [0, 0.6, 3], set(stand, _, [x, y, z]) { stand(victim, x, y + 2.9, z + 3, { yaw: ANGLE_STEPS / 2 }) }, act: () => ({}) },
   slide: { ...wounds(Tool.riveter, 0, every(0.1, 0.09), 0), middle: [0, 0.7, 5], from: [60, 8],
-    set(stand, _, [x, y, z]) { stand(VICTIM, x, y, z + 9, { vz: -10, grounded: true }) }, act: () => ({ [VICTIM]: { yaw: 0, forward: 1, buttons: Button.slide } }) },
+    set(stand, _, [x, y, z]) { stand(victim, x, y, z + 9, { vz: -10, grounded: true }) }, act: () => ({ [victim]: { yaw: 0, forward: 1, buttons: Button.slide } }) },
   kick: { ...wounds(Tool.riveter, 0, every(0.02, 0.05), 0), middle: [0, 1.8, 0.5], from: [50, 4],
-    set(stand, _, [x, y, z]) { stand(VICTIM, x, y + 1.4, z + 0.36, { grounded: false, jumped: true, airborne: 60, vy: 1, vx: 4 }) }, act: step => ({ [VICTIM]: { yaw: 0, right: 1, buttons: step === 1 ? Button.jump : 0 } }) },
+    set(stand, _, [x, y, z]) { stand(victim, x, y + 1.4, z + 0.36, { grounded: false, jumped: true, airborne: 60, vy: 1, vx: 4 }) }, act: step => ({ [victim]: { yaw: 0, right: 1, buttons: step === 1 ? Button.jump : 0 } }) },
   wade: { ...wounds(Tool.riveter, 0, every(0.1, 0.09), 0), place: [pool.x, -0.9, pool.z + 6.5], middle: [0, 0.7, 0], from: [70, 12],
-    set(stand, _, [x, y, z]) { stand(VICTIM, x, y, z + 2.5, { vz: -5 }) }, act: () => ({ [VICTIM]: { yaw: 0, forward: 1 } }) },
+    set(stand, _, [x, y, z]) { stand(victim, x, y, z + 2.5, { vz: -5 }) }, act: () => ({ [victim]: { yaw: 0, forward: 1 } }) },
   splash: { ...wounds(Tool.riveter, 0, every(0.42, 0.07), 0), place: [pool.x, -0.45, pool.z], middle: [0, 0.6, 0], from: [40, 14],
-    set(stand, _, [x, y, z]) { stand(VICTIM, x, y + 2.2, z) }, act: () => ({}) },
+    set(stand, _, [x, y, z]) { stand(victim, x, y + 2.2, z) }, act: () => ({}) },
   swim: { ...wounds(Tool.riveter, 0, every(0.4, 0.12), 0), place: [pool.x, -0.45, pool.z], middle: [0, -1, 0], from: [60, 2],
-    set(stand, _, [x, y, z]) { stand(VICTIM, x, y - 1.9, z + 2.4) }, act: () => ({ [VICTIM]: { yaw: 0, forward: 1 } }) },
+    set(stand, _, [x, y, z]) { stand(victim, x, y - 1.9, z + 2.4) }, act: () => ({ [victim]: { yaw: 0, forward: 1 } }) },
   'water-shots': { ...shoots(Tool.riveter, Button.fire, [0.012, 0.04, 0.08, 0.14, 0.2, 0.3, 0.45, 0.7], 20), place: [pool.x, -0.45, pool.z], middle: [0, 0.4, 0], from: [30, 14],
     set(stand, _, [x, y, z]) { stand(ACTOR, x - 3, y - 0.45, z + 6, own(Tool.riveter)) }, act: (step, [x, y, z]) => ({ [ACTOR]: { at: [x, y, z], buttons: step < 20 ? Button.fire : 0 } }) },
   'water-blast': { ...shoots(Tool.piledriver, Button.fire, [0.2, 0.25, 0.29, 0.34, 0.42, 0.55, 0.8, 1.2], 1), place: [pool.x, -0.45, pool.z], near: 6, middle: [0, 1, 0], from: [30, 12],
@@ -184,7 +211,7 @@ export const acts: Record<string, Act> = {
   item: { at: [0.01, 0.06, 0.12, 0.2, 0.3, 0.45, 0.7, 1.2], middle: [0, 0.7, 34], from: [20, 10],
     set() {}, act: (step, at, world) => { if (!step) for (const item of world.items) item.wait = 1; return {} } },
   'item-taken': { at: [0.01, 0.06, 0.12, 0.2, 0.3, 0.45, 0.7, 1.2], middle: [0, 0.7, 34], from: [20, 10],
-    set(stand, world, [x, y, z]) { for (const item of world.items) item.wait = 0; stand(VICTIM, x, y, z + 34) }, act: () => ({}) }
+    set(stand, world, [x, y, z]) { for (const item of world.items) item.wait = 0; stand(victim, x, y, z + 34) }, act: () => ({}) }
 }
 
 export interface Take {
@@ -195,6 +222,10 @@ export interface Take {
   motion?: boolean
   /** Puts a runner behind the effect. It has to stay visible through all of it. */
   behind?: boolean
+  /** Colour of the runner that is hit. */
+  victim?: Victim
+  /** Other moments than those of the act, in seconds. */
+  at?: readonly number[]
 }
 
 /** Drives the acts. The page of the stage finds it as `window.effects`. */
@@ -230,8 +261,10 @@ export async function effects(engine: Engine): Promise<StageScene> {
   engine.light.set(lights.coast!)
 
   const slots = Array.from({ length: RUNNERS }, (_, i) => ({ id: String(i), name: 'Runner ' + i, bot: false, team: -1, color: ['ivory', 'copper', 'sky', 'lime', 'violet', 'rose', 'mint', 'amber', 'ivory', 'rose'][i]! }))
-  const cast = await createCast(engine, { slots: slots as any, self: 0, colors: wear(slots), level: map.level })
-  const preferences = { motion: true } as Preferences
+  const colors = wear(slots)
+  colors[victims.ember] = teamColors[0]; colors[victims.tide] = teamColors[1]; colors[victims.ivory] = armour.ivory!
+  const cast = await createCast(engine, { slots: slots as any, self: 0, colors, level: map.level })
+  const preferences = { motion: true, fov: 103 } as Preferences, camera = createCamera(0)
   const view: View = { x: 0, y: 2, z: 10, yaw: 0, pitch: 0, roll: 0, fov: 103 * Math.PI / 180, zoom: 1 }
   let clock = 0, seed = 7
 
@@ -302,13 +335,24 @@ export async function effects(engine: Engine): Promise<StageScene> {
     return { show, orders }
   }
 
-  const eyes = (r: Runner) => Object.assign(view, { x: r.x, y: r.y + r.eye, z: r.z, yaw: r.yaw * ANGLE, pitch: r.pitch * ANGLE, zoom: 1 })
+  /** The eyes of the own runner, and after its death the picture that the game shows. */
+  const eyes = (r: Runner, moment?: ReturnType<ReturnType<typeof open>['show']>) => {
+    if (moment) {
+      for (const e of moment.happened) camera.event(e, true)
+      const seen = camera.update(moment.frame, r, preferences)
+      if (!r.alive) return Object.assign(view, seen)
+    }
+    return Object.assign(view, { x: r.x, y: r.y + r.eye, z: r.z, yaw: r.yaw * ANGLE, pitch: r.pitch * ANGLE, roll: 0, zoom: 1 })
+  }
+  /** three.js moves the bones of a body once per tick of the screen, however often the picture is drawn. */
+  const tick = () => new Promise(requestAnimationFrame)
   const stage: EffectsStage = {
     names: Object.keys(acts),
-    async play({ act: name, bay, distance: wish = 3, motion = true, behind = false }, picture) {
+    async play({ act: name, bay, distance: wish = 3, motion = true, behind = false, victim: color = 'sky', at: moments }, picture) {
       const act = acts[name]!, distance = Math.max(wish, act.near ?? 0), { world, stand, show, events } = open()
       const at: Point = act.place ?? [bays[bay], 0, 0]
       preferences.motion = motion
+      victim = victims[color]
       act.set(stand, world, at)
       const middle = new Vector3(at[0] + act.middle[0], at[1] + act.middle[1], at[2] + act.middle[2])
       if (!act.first) {
@@ -324,18 +368,18 @@ export async function effects(engine: Engine): Promise<StageScene> {
       // The picture settles before anything happens. Aim is set as well, so nobody turns during the first step.
       const still = (step: number) => Object.fromEntries(Object.entries(act.act(step + 1e5, at, world)).map(([slot, wish]) => [slot, { ...wish, buttons: 0, forward: 0, right: 0 }]))
       const calm = name === 'spawn' || name.startsWith('item') || name === 'land' || name === 'splash' || name === 'slide' || name === 'kick' || name === 'wade' || name === 'swim' ? 0 : act.lead ?? 4
-      for (let i = 0; i < calm; i++) { const moment = show(1, still, -calm + i); if (act.first) eyes(world.runners[0]!); moment.draw() }
-      for (let i = 0; i < 16; i++) { if (act.first) eyes(world.runners[0]!); engine.render(view, 0) }
+      for (let i = 0; i < calm; i++) { const moment = show(1, still, -calm + i); if (act.first) eyes(world.runners[0]!, moment); await tick(); moment.draw() }
+      for (let i = 0; i < 16; i++) { engine.render(view, 0) }
       let step = 0
-      for (const [index, second] of act.at.entries()) {
+      for (const [index, second] of (moments ?? act.at).entries()) {
         const until = Math.max(step + 1, Math.round(second * 120))
         while (step < until) {
           const count = Math.min(2, until - step), moment = show(count, i => act.act(i, at, world), step)
           step += count
-          if (act.first) eyes(world.runners[0]!)
+          if (act.first) eyes(world.runners[0]!, moment)
+          await tick()
           moment.draw()
         }
-        for (let i = 0; i < 6; i++) engine.render(view, 0)
         await picture(index)
       }
       return { events: [...new Set(events)], first: act.first ?? false, focus: { x: 0, y: 0 } }
@@ -352,6 +396,8 @@ export async function effects(engine: Engine): Promise<StageScene> {
         const end = performance.now() + seconds * 1000
         for (let step = 0; performance.now() < end; step += 1) {
           const { frame, happened } = show(1, orders, step)
+          // Armour comes off somebody twice a second. They fight on, so the load stays the same.
+          if (step % 60 === 0) happened.push({ type: 'death', tick: step, slot: step / 60 % 7 + 1, attacker: 0, cause: 'riveter', vx: 2, vy: 1, vz: 0, feat: null, run: 1 })
           const before = performance.now()
           if (fresh) for (const e of happened) cast.event(e, frame)
           cast.update(frame, view, preferences)

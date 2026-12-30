@@ -1,10 +1,11 @@
 // What bodies do to the air, the floor and the water, and what happens to their shield.
 import { Vector3 } from 'three/webgpu'
 import type { Frame, VisibleRunner } from '../../net/client.ts'
-import { aim } from '../../sim/math.ts'
+import { aim, ANGLE } from '../../sim/math.ts'
 import { Blocks, createTrace } from '../../sim/solids.ts'
-import { ram as push, vitals } from '../../sim/tuning.ts'
+import { move, ram as push, vitals } from '../../sim/tuning.ts'
 import type { GameEvent } from '../../sim/types.ts'
+import { graphite, painted, type Plate } from './armour.ts'
 import type { BitLook } from './bits.ts'
 import { bubble } from './blasts.ts'
 import type { FrontLook } from './fronts.ts'
@@ -14,7 +15,8 @@ import type { MarkLook } from './marks.ts'
 import { edgeOf } from './shots.ts'
 import { sheet, stamps } from './sheet.ts'
 import type { SpriteLook } from './sprites.ts'
-import { armourDark, dust, spark, splash } from './strike.ts'
+import { dust, spark, splash } from './strike.ts'
+import { face, turnUp } from './tumble.ts'
 
 const glint: SpriteLook = { cells: sheet.flash, life: [0.04, 0.055], size: [0.07, 0.14], from: light('#dcf7fb', 9), fade: 0.8, soft: 0.03 }
 /** The moment the shield gives in. */
@@ -24,6 +26,26 @@ const needle: SpriteLook = { cells: sheet.needle, life: [0.1, 0.2], size: [0.008
 const wound: SpriteLook = { ...dust, life: [0.24, 0.36], size: [0.05, 0.2], from: light('#4d4a48'), cover: 0.5 }
 const plate: BitLook = { shape: [0.05, 0.042, 0.004], life: [0.55, 1.05], drag: 2.6, fall: 9, spin: 4.5, color: light('#9fd6df', 0.5), glow: light('#c6f3fa', 9), shine: 1.2, bounce: 0.35 }
 const shell: BitLook = { shape: [0.07, 0.05, 0.016], life: [1.1, 2], drag: 0.7, fall: 19, spin: 3.6, color: [1, 1, 1], shine: 0.25, bounce: 0.3 }
+/** What a joint gives off when it lets go: short sparks, and dust of graphite. */
+const chip: SpriteLook = { ...spark, life: [0.07, 0.17], size: [0.008, 0.005], from: heat.straw, to: heat.dull, fall: 9 }
+const soot: SpriteLook = { ...dust, cells: sheet.mist, life: [0.09, 0.16], size: [0.04, 0.13], drag: 12, from: light('#303336'), cover: 0.6, erode: 1, soft: 0.08 }
+const wisp: SpriteLook = { ...soot, cells: sheet.curl, life: [0.2, 0.42], size: [0.05, 0.22], cover: 0.6, erode: 1 }
+/** Right of the runner, above the soles and ahead, in metres. */
+const joints = [[0.24, 1.44, 0], [-0.24, 1.44, 0], [0.34, 1.16, 0.08], [-0.34, 1.16, 0.08], [0.13, 0.92, 0], [-0.13, 0.92, 0], [0.12, 0.5, 0.06], [-0.12, 0.5, 0.06]] as const
+/** Plates that come off, where they sit and which way they look: to the right, up, ahead. `head` ones stand on their head. */
+const worn: readonly { plate: Plate; side: number; up: number; ahead: number; out: readonly [number, number, number]; size: number; dark?: boolean; head?: boolean }[] = [
+  { plate: 'shoulder', side: 0.27, up: 1.5, ahead: 0, out: [0.88, 0.47, 0], size: 1 },
+  { plate: 'shoulder', side: -0.27, up: 1.5, ahead: 0, out: [-0.88, 0.47, 0], size: 1 },
+  { plate: 'shoulder', side: -0.1, up: 1.38, ahead: -0.16, out: [-0.2, 0.1, -0.97], size: 0.95 },
+  { plate: 'strip', side: 0.09, up: 1.3, ahead: 0.17, out: [0.2, 0.05, 0.98], size: 1.12 },
+  { plate: 'strip', side: -0.09, up: 1.22, ahead: 0.17, out: [-0.2, 0.05, 0.98], size: 1.05 },
+  { plate: 'strip', side: 0.33, up: 1.1, ahead: 0.14, out: [0.9, 0.1, 0.42], size: 0.85, dark: true },
+  { plate: 'shin', side: 0.13, up: 0.32, ahead: 0.09, out: [0.2, 0.05, 0.98], size: 1 },
+  { plate: 'shin', side: -0.13, up: 0.32, ahead: 0.09, out: [-0.2, 0.05, 0.98], size: 1 },
+  { plate: 'shin', side: 0.15, up: 0.74, ahead: 0.09, out: [0.6, 0.05, 0.8], size: 0.95, head: true },
+  { plate: 'shin', side: -0.15, up: 0.74, ahead: 0.09, out: [-0.6, 0.05, 0.8], size: 0.95, dark: true, head: true },
+  { plate: 'shoulder', side: -0.36, up: 1.12, ahead: 0.1, out: [-0.9, 0.1, 0.42], size: 0.72 },
+]
 const rubble: BitLook = { ...shell, shape: [0.02, 0.014, 0.01] }
 const puff: SpriteLook = { cells: sheet.curl, life: [0.35, 0.55], size: [0.16, 0.62], drag: 6, from: air.plain, cover: 0.65, lit: 1, erode: 1, spin: 0.1, fade: 0.8, soft: 0.3 }
 const lifted: SpriteLook = { ...dust, life: [0.4, 0.6], size: [0.07, 0.34], drag: 5, fall: -0.3, cover: 0.65, soft: 0.25 }
@@ -78,10 +100,10 @@ export class Runners {
       sprites.add(glint, x + nx * 0.06, e.y, z + nz * 0.06, 0, 0, 0, force * 0.8)
       sprites.spray(needle, Math.round(3 + force * 3), x + nx * 0.05, e.y, z + nz * 0.05, nx, 0.15, nz, 2, 8, 1.1)
     } else {
-      const wear = kit.wears[e.slot] ?? air.bright
+      const wear = painted(kit.wears[e.slot] ?? air.bright)
       sprites.add(wound, x + nx * 0.05, e.y, z + nz * 0.05, nx * 1.4, 0.4, nz * 1.4, force)
       sprites.spray(spark, Math.round(4 + force * 4), x + nx * 0.04, e.y, z + nz * 0.04, nx, 0.25, nz, 2, 9, 0.9)
-      bits.spray(shell, e.head ? 7 : 3, x + nx * 0.04, e.y, z + nz * 0.04, nx, 0.4, nz, 1.5, 4.5, 0.8, 0.36, wear, undefined, kit.floor(r.x, r.y + 0.3, r.z))
+      bits.spray(shell, e.head ? 7 : 3, x + nx * 0.04, e.y, z + nz * 0.04, nx, 0.4, nz, 1.5, 4.5, 0.8, 0.2, wear, undefined, kit.floor(r.x, r.y + 0.3, r.z))
       if (e.head) {
         kit.rings.add('air', x, e.y, z, kit.eye.x - x, kit.eye.y - e.y, kit.eye.z - z, 0.05, 0.42, 0.18, 0.022, headLight)
         sprites.add(glint, x + nx * 0.06, e.y, z + nz * 0.06, 0, 0, 0, 1.9, [1.4, 1, 0.75])
@@ -135,20 +157,31 @@ export class Runners {
     kit.shields.drop(e.slot)
     if (!body || !r) return
     body.shield = 0; body.back = -1
-    const wear = kit.wears[e.slot] ?? air.bright, y = r.y + 0.95, floor = kit.floor(r.x, r.y + 0.3, r.z), far = kit.away(r.x, y, r.z), big = Math.min(2, Math.max(1, far / 22))
-    const vx = e.vx * 0.55, vy = Math.max(0, e.vy) * 0.4, vz = e.vz * 0.55
-    // The pressure in the armour lets go at once. Plates in the colour of the runner tell who it was.
-    kit.fronts.add(breakFront, r.x, y, r.z, 1.7, 0, 1, 0, -1.1, 0.45)
-    for (let i = 0; i < 30; i++) {
-      const a = i * 2.39996, h = (i + 0.5) / 30, c = Math.cos(a), d = Math.sin(a), v = 1.8 + random() * 4
-      kit.bits.add(shell, r.x + c * 0.25, r.y + 0.1 + h * 1.6, r.z + d * 0.25, vx + c * v, vy + 1.8 + random() * 4, vz + d * v, big * (0.7 + random() * 0.8), i % 3 ? wear : armourDark, i % 3 ? edgeOf(wear, 1.2) : undefined, floor)
+    const wear = painted(kit.wears[e.slot] ?? air.bright), tall = r.eye / 1.62, yaw = r.yaw * ANGLE, c = Math.cos(yaw), d = Math.sin(yaw)
+    const vx = e.vx * 0.5, vy = Math.max(0, e.vy) * 0.35, vz = e.vz * 0.5, floor = kit.floor(r.x, r.y + 0.3, r.z), big = Math.min(1.3, Math.max(1, kit.away(r.x, r.y + 1, r.z) / 20))
+    // First the pressure leaves through the joints, with sparks and the black dust that greased them.
+    for (const [side, up, ahead] of joints) {
+      const x = r.x + c * side - d * ahead, y = r.y + up * tall, z = r.z - d * side - c * ahead, ox = x - r.x, oy = (up - 0.95) * 0.35, oz = z - r.z
+      kit.sprites.spray(chip, 4, x, y, z, ox, oy + 0.1, oz, 5, 13, 0.16, big, undefined, floor)
+      for (let i = 0; i < 3; i++) kit.sprites.add(i === 1 ? soot : wisp, x, y, z, vx * 0.5 + ox * (10 + i * 5) + (random() - 0.5) * 2, vy * 0.5 + oy * 6 + random() * 1.2, vz * 0.5 + oz * (10 + i * 5) + (random() - 0.5) * 2, big)
     }
-    for (let i = 0; i < 9; i++) {
-      const a = i * 2.39996, c = Math.cos(a), d = Math.sin(a)
-      kit.sprites.add(puff, r.x, r.y + 0.3 + i * 0.16, r.z, vx * 0.6 + c * 3.4, vy + 0.6, vz * 0.6 + d * 3.4, 1.15)
+    // Then the plates come off, each from its own place. They are as heavy as they look.
+    const { eye } = kit, self = e.slot === kit.options.self
+    for (const { plate, side, up, ahead, out: [os, ou, oa], size, dark, head } of worn) {
+      const ox = c * os - d * oa, oz = -d * os - c * oa, x = r.x + c * side - d * ahead, y = r.y + up * tall, z = r.z - d * side - c * ahead
+      const v = 1.5 + random() * 1.9
+      let sx = vx + ox * v + (random() - 0.5) * 1.1, sz = vz + oz * v + (random() - 0.5) * 1.1
+      // None flies at the eye. The own eye steps back from the body, so nothing goes there either.
+      const ex = self ? d : eye.x - x, ez = self ? c : eye.z - z, far = Math.hypot(ex, ez) || 1, at = (sx * ex + sz * ez) / far
+      if (at > 0 && (self || far < 7)) { const less = at * (self ? 1.15 : 0.8); sx -= ex / far * less - ez / far * less * (random() - 0.5); sz -= ez / far * less + ex / far * less * (random() - 0.5) }
+      const b = kit.armour.take(plate, dark ? graphite : wear, size * big * (0.94 + random() * 0.12), 0.02 + random() * 0.035, Math.floor(random() * 64))
+      b.x = x; b.y = y; b.z = z
+      b.vx = sx; b.vy = vy + 1.4 + ou * 1.2 + random() * 2; b.vz = sz
+      face(b, ox, ou, oz, head ? -1 : 1)
+      b.wx = (random() - 0.5) * 20; b.wy = (random() - 0.5) * 6; b.wz = (random() - 0.5) * 20
+      const fall = Math.max(0.1, y - Math.max(floor, y - 4))
+      turnUp(b, (b.vy + Math.sqrt(b.vy * b.vy + 2 * move.gravity * fall)) / move.gravity)
     }
-    kit.sprites.spray(spark, 16, r.x, y, r.z, 0, 0.6, 0, 4, 13, 1.4, 1.3, undefined, floor)
-    kit.flash(r.x, y, r.z, '#ffe9d2', 6, 7, 0.13)
   }
 
   ram(e: Extract<GameEvent, { type: 'ram' }>, frame: Frame): void {
@@ -194,17 +227,18 @@ export class Runners {
         rings.add('air', e.x - dx * 0.35, e.y - dy * 0.35, e.z - dz * 0.35, dx, dy, dz, 0.15, 0.7, 0.16, 0.035, punchLight)
       }
       sprites.spray(needle, 14, e.x - dx * 0.3, e.y - dy * 0.3, e.z - dz * 0.3, -dx * 0.3, 0.1, -dz * 0.3, 5, 13, 1, 1.4)
-      kit.flash(e.x - dx * 0.5, e.y, e.z - dz * 0.5, '#f4f8f8', 4, 5, 0.09)
+      kit.flash(e.x - dx * 0.5, e.y, e.z - dz * 0.5, '#f4f8f8', mine ? 1.3 : 4, 5, 0.09)
     } else if (e.on === 'projectile') {
       // It turns around: two collars, the second one runs ahead with it.
       for (let i = 0; i < 3; i++) rings.add('air', x + dx * (0.9 + i * 0.75), y + dy * (0.9 + i * 0.75), z + dz * (0.9 + i * 0.75), dx, dy, dz, 0.5 - i * 0.13, 0.12, 0.2, 0.035, air.bright, 0, i * 0.03)
       sprites.spray(spark, 12, x + dx, y + dy, z + dz, dx, dy, dz, 9, 22, 0.35, 1.2)
-      kit.flash(x + dx, y + dy, z + dz, '#fff2e0', 3, 5, 0.09)
+      kit.flash(x + dx, y + dy, z + dz, '#fff2e0', mine ? 1 : 3, 5, 0.09)
     } else if (e.on === 'target') {
       // Only the machine answers in yellow.
       rings.add('air', e.x, e.y, e.z, -dx, -dy, -dz, mine ? 0.05 : 0.08, mine ? 0.15 : 0.27, 0.24, mine ? 0.005 : 0.009, machine)
       sprites.spray(spark, 12, e.x - dx * 0.2, e.y - dy * 0.2, e.z - dz * 0.2, -dx, -dy, -dz, 3, 10, 0.9, 1.2)
-      kit.flash(e.x - dx * 0.4, e.y, e.z - dz * 0.4, '#ffd98a', 4, 5, 0.16)
+      // Whoever works the machine stands a metre away from it. Full light would fill that picture.
+      kit.flash(e.x - dx * 0.4, e.y, e.z - dz * 0.4, '#ffd98a', mine ? 1.2 : 4, 5, 0.16)
     }
   }
 

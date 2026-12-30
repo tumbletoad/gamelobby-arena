@@ -2,13 +2,15 @@
 import { BufferAttribute, BufferGeometry, FrontSide, type NodeMaterial } from 'three/webgpu'
 import type { Engine } from '../engine.ts'
 import { clipOf, viewOf, type Air } from './air.ts'
-import { abs, attribute, cameraPosition, exp, float, Fn, mix, normalize, positionGeometry, varyingProperty, vec3, vec4, glass, type N } from './nodes.ts'
+import { abs, attribute, cameraPosition, exp, float, Fn, If, mix, normalize, positionGeometry, varyingProperty, vec3, vec4, glass, type N } from './nodes.ts'
 import { Pool, row } from './pool.ts'
 import type { Light3 } from './looks.ts'
 
 const ROWS = 7, HITS = 3
 /** Seconds a hit can be seen. */
 const HIT = 0.42
+/** Seconds the band takes from the soles to the top. */
+const BAND = 0.7
 
 export class Shields {
   readonly pool: Pool
@@ -46,7 +48,7 @@ export class Shields {
     this.use(slot, HIT)
   }
   /** A band runs up the body when the shield comes back. */
-  back(slot: number): void { this.pool.data[slot * this.pool.stride + 20] = this.now.value; this.use(slot, 0.7) }
+  back(slot: number): void { this.pool.data[slot * this.pool.stride + 20] = this.now.value; this.use(slot, BAND) }
   /** The skin stands for a moment around somebody who has just arrived. */
   arrive(slot: number): void { this.pool.data[slot * this.pool.stride + 21] = this.now.value; this.use(slot, 1.2) }
   /** Nothing is left to see. */
@@ -100,8 +102,10 @@ function shield(air: Air): NodeMaterial {
   const vHits: N[] = [0, 1, 2].map(i => varyingProperty('vec4', 'shieldHit' + i)), vColor: N = varyingProperty('vec4', 'shieldColor'), vTimes: N = varyingProperty('vec4', 'shieldTimes')
   const material = glass('shields', FrontSide)
   material.vertexNode = Fn(() => {
-    const tall = rows[0].w
-    const local = vec3(positionGeometry.x, positionGeometry.y.mul(tall), positionGeometry.z).toConst()
+    const tall = rows[0].w, since = air.now.sub(rows[5].x).toConst()
+    // The band lies on the body itself. The skin only has to be in front of all of it, arms and tool included.
+    const wide = since.greaterThanEqual(0).and(since.lessThan(BAND)).select(float(1.5), float(1))
+    const local = vec3(positionGeometry.x.mul(wide), positionGeometry.y.mul(tall), positionGeometry.z.mul(wide)).toConst()
     const world = rows[0].xyz.add(local).toConst(), view = viewOf(world).toConst()
     vAt.assign(vec4(local, view.z.negate()))
     vNormal.assign(vec4(normalize(attribute('normal', 'vec3')), tall))
@@ -130,12 +134,19 @@ function shield(air: Air): NodeMaterial {
       light.addAssign(front.mul(front).negate().exp().mul(1.1).add(rings.mul(inside).mul(0.4)).add(crack.mul(1.7)).mul(left.mul(left)).add(spot).mul(age.greaterThanEqual(0).select(float(1), float(0))))
       tint.addAssign(inside.mul(left).mul(0.1))
     }
-    const height = vAt.y.div(vNormal.w.max(0.1)).toConst()
-    const back = vTimes.x.div(0.55).toConst(), band = height.sub(back.mul(1.25)).toConst()
-    const rise = band.mul(17).pow(2).negate().exp().mul(1.3).add(band.lessThan(0).select(band.mul(5).exp(), float(0)).mul(0.2)).mul(back.greaterThanEqual(0).and(back.lessThan(1.2)).select(float(1), float(0)))
+    // A thin line of light climbs over the plates, two fainter ones follow it.
+    const back = vTimes.x.div(BAND).toConst(), rise = float(0).toVar()
+    If(back.greaterThanEqual(0).and(back.lessThan(1)), () => {
+      const body = air.frame.position().sub(vWorld.sub(vAt.xyz)).toConst(), tall = vNormal.w.max(0.1)
+      const on = body.xz.length().smoothstep(0.72, 0.6).mul(body.y.smoothstep(0.015, 0.05))
+      const band = body.y.sub(back.mul(tall.add(0.75))).toConst()
+      const lines = [[0, 0.012, 1.3], [0.065, 0.007, 0.4], [0.115, 0.006, 0.2]].map(([behind, thin, power]) => { const off = band.add(behind!).div(thin!).toConst(); return off.mul(off).negate().exp().mul(power!) })
+      const front = lines[0]!.add(lines[1]!).add(lines[2]!), tail = band.lessThan(0).select(band.div(0.15).exp(), float(0)).mul(0.17)
+      rise.assign(front.add(tail).mul(on))
+    })
     const here = vTimes.y.div(1.2).toConst()
     const stand = flat.pow(2.5).mul(0.55).mul(here.greaterThanEqual(0).select(here.clamp(0, 1).oneMinus(), float(0)))
-    const skin = light.mul(flat.mul(0.9).add(0.35)).mul(vTimes.z).add(rise.mul(flat.add(0.25)))
+    const skin = light.mul(flat.mul(0.9).add(0.35)).mul(vTimes.z).add(rise.mul(0.8))
     const shown = air.before(vAt.w, 0.03).mul(vTimes.w).mul(vAt.w.smoothstep(0.35, 0.8)).toConst()
     return vec4(vec3(0.74, 0.95, 1).mul(skin.add(tint.mul(0.3))).mul(1.7).add(vColor.rgb.mul(stand)).mul(shown), 0)
   })()

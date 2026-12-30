@@ -60,11 +60,11 @@ export class Sprites {
     this.pool = new Pool(engine.late, 'sprites', quad, sprite(air, map), capacity, ROWS, 30)
   }
 
-  /** `scale` changes the size, `tint` the colours, `after` delays the birth by seconds, `floor` is a height it bounces off once. */
-  add(look: SpriteLook, x: number, y: number, z: number, vx: number, vy: number, vz: number, scale = 1, tint?: Light3, after = 0, floor = -1e4): void {
+  /** `scale` changes the size, `tint` the colours, `after` delays the birth by seconds, `floor` is a height it bounces off once. Returns its place in the pool. */
+  add(look: SpriteLook, x: number, y: number, z: number, vx: number, vy: number, vz: number, scale = 1, tint?: Light3, after = 0, floor = -1e4): number {
     const birth = this.clock.value + after
     const life = look.life[0] + (look.life[1] - look.life[0]) * random()
-    const at = this.pool.take(birth + life) * this.pool.stride, d = this.pool.data
+    const index = this.pool.take(birth + life), at = index * this.pool.stride, d = this.pool.data
     const vary = look.vary ?? 0.25, size = scale * (1 + (random() * 2 - 1) * vary)
     const from = look.from, to = look.to ?? look.from, tr = tint ? tint[0] : 1, tg = tint ? tint[1] : 1, tb = tint ? tint[2] : 1
     d[at] = x; d[at + 1] = y; d[at + 2] = z; d[at + 3] = birth
@@ -76,6 +76,7 @@ export class Sprites {
     d[at + 22] = look.upright ? 0 : random() * Math.PI * 2; d[at + 23] = (random() * 2 - 1) * (look.spin ?? 0) * Math.PI * 2
     d[at + 24] = look.stretch ?? 0; d[at + 25] = look.erode ?? 0; d[at + 26] = floor; d[at + 27] = look.fade ?? 1
     d[at + 28] = look.soft ?? 0.15; d[at + 29] = look.lit ?? 0; d[at + 30] = random(); d[at + 31] = look.round ?? -1
+    return index
   }
 
   /** Many at once, thrown into a cone around a direction. `spread` 0 is a line, 1 a half sphere, 2 everywhere. */
@@ -123,7 +124,8 @@ function sprite(air: Air, map: Texture): NodeMaterial {
       const angle = r5.z.add(r5.w.mul(went)).toConst()
       const turned = vec2(sin(angle).negate(), cos(angle)), drawn = r6.x.greaterThan(0).and(pace.greaterThan(1e-3))
       const up = drawn.select(across.div(pace.max(1e-3)), turned).toConst(), right = vec2(up.y, up.x.negate()).toConst()
-      const long = pace.mul(r6.x).mul(0.5).min(own.max(0).mul(0.12)).toConst()
+      // A streak is never longer than the way it has come. Otherwise it would begin behind its own source.
+      const long = pace.mul(r6.x.min(went.div(slowed.max(1e-3)))).mul(0.5).min(own.max(0).mul(0.12)).toConst()
       const corner = positionGeometry.xy
       const at = view.xy.add(right.mul(corner.x.mul(wide))).add(up.mul(corner.y.mul(wide.add(long)).sub(long)))
       clip.assign(clipOf(vec3(at, view.z)))

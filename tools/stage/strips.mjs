@@ -1,5 +1,5 @@
 // Film strips of effects: eight moments of one act, against a bright and a dark wall, at the real size in pixels.
-// node tools/stage/strips.mjs --out <folder> [--act riveter ...] [--distance 3 --distance 12] [--bay bright] [--webgl] [--big] [--grey] [--calm] [--behind] [--storm 6] [--flashes 3]
+// node tools/stage/strips.mjs --out <folder> [--act riveter ...] [--distance 3 --distance 12] [--bay bright] [--webgl] [--big] [--grey] [--calm] [--behind] [--victim ember] [--crop 0.4] [--at 0.1 ... eight times] [--storm 6] [--flashes 3]
 import { spawnSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -10,7 +10,7 @@ const input = process.argv.slice(2), inside = input[0] === '--inside'
 const { values: job } = parseArgs({ args: inside ? input.slice(1) : input, options: {
   out: { type: 'string', default: '.audit/effects/strips' }, act: { type: 'string', multiple: true }, bay: { type: 'string', multiple: true }, distance: { type: 'string', multiple: true },
   webgl: { type: 'boolean', default: false }, big: { type: 'boolean', default: false }, grey: { type: 'boolean', default: false }, calm: { type: 'boolean', default: false },
-  behind: { type: 'boolean', default: false }, storm: { type: 'string' }, flashes: { type: 'string' }, size: { type: 'string', default: '1920x1080' }, quality: { type: 'string', default: 'high' }, minutes: { type: 'string', default: '4' }
+  behind: { type: 'boolean', default: false }, victim: { type: 'string', multiple: true }, crop: { type: 'string' }, at: { type: 'string', multiple: true }, storm: { type: 'string' }, flashes: { type: 'string' }, size: { type: 'string', default: '1920x1080' }, quality: { type: 'string', default: 'high' }, minutes: { type: 'string', default: '4' }
 } })
 if (!inside) {
   const run = spawnSync(process.execPath, [fileURLToPath(new URL('../heavy.mjs', import.meta.url)), '--light', job.minutes, '--', process.execPath, fileURLToPath(import.meta.url), '--inside', ...input], { stdio: 'inherit', windowsHide: true })
@@ -48,11 +48,11 @@ try {
   if (!job.storm && !job.flashes) {
     mkdirSync(resolve(job.out), { recursive: true })
     const names = job.act ?? await page.evaluate(() => window.effects.names)
-    for (const act of names) for (const distance of job.distance ?? ['3']) {
+    for (const act of names) for (const distance of job.distance ?? ['3']) for (const victim of job.victim ?? [undefined]) {
       const rows = []
       for (const bay of job.bay ?? ['bright', 'dark']) {
         // The crop keeps the pixels of the player. Far away less of the picture is needed.
-        const crop = job.big ? 1 : Number(distance) > 20 ? 0.16 : Number(distance) > 6 ? 0.25 : 1
+        const crop = job.crop ? Number(job.crop) : job.big ? 1 : Number(distance) > 20 ? 0.16 : Number(distance) > 6 ? 0.25 : 1
         const result = await page.evaluate(async ([take, crop]) => {
           const source = document.querySelector('canvas'), canvas = document.createElement('canvas'), pen = canvas.getContext('2d'), pictures = []
           const w = Math.round(source.width * crop), h = Math.round(source.height * crop)
@@ -63,16 +63,16 @@ try {
             pictures.push(canvas.toDataURL('image/jpeg', 0.94))
           })
           return { ...done, pictures, width: canvas.width, height: canvas.height }
-        }, [{ act, bay, distance: Number(distance), motion: !job.calm, behind: job.behind }, crop])
+        }, [{ act, bay, distance: Number(distance), motion: !job.calm, behind: job.behind, victim, at: job.at?.map(Number) }, crop])
         rows.push(result)
       }
       const { width: w, height: h } = rows[0], across = job.big ? 2 : 4, down = Math.ceil(8 / across)
       const cells = rows.flatMap((row, r) => row.pictures.map((picture, i) => ({ input: Buffer.from(picture.slice(picture.indexOf(',') + 1), 'base64'), left: i % across * (w + 4), top: (r * down + Math.floor(i / across)) * (h + 4) })))
       let sheet = sharp({ create: { width: across * (w + 4) - 4, height: rows.length * down * (h + 4) - 4, channels: 3, background: '#d01090' } }).composite(cells)
       if (job.grey) sheet = sharp(await sheet.png().toBuffer()).greyscale()
-      const file = join(resolve(job.out), `${act}${distance === '3' ? '' : '-' + distance}${job.webgl ? '-webgl' : ''}${job.grey ? '-grey' : ''}${job.calm ? '-calm' : ''}${job.behind ? '-behind' : ''}.jpg`)
+      const file = join(resolve(job.out), `${act}${distance === '3' ? '' : '-' + distance}${victim ? '-' + victim : ''}${job.webgl ? '-webgl' : ''}${job.grey ? '-grey' : ''}${job.calm ? '-calm' : ''}${job.behind ? '-behind' : ''}.jpg`)
       await sheet.jpeg({ quality: 92 }).toFile(file)
-      console.log(`${act} ${distance} m: ${rows[0].events.join(' ')}`)
+      console.log(`${act} ${distance} m ${victim ?? ''}: ${rows[0].events.join(' ')}`)
     }
   }
 } catch (error) {

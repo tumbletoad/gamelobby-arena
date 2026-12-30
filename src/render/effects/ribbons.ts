@@ -27,6 +27,8 @@ export interface RibbonLook {
 }
 
 const ROWS = 6
+/** `along` of a line that stays with its source. A trail counts its metres from 0 instead, and its root goes out while the mouth moves on. */
+const HELD = 64
 
 export class Ribbons {
   readonly pool: Pool
@@ -39,7 +41,7 @@ export class Ribbons {
   }
 
   /** A piece from `a`, passed at time `ta`, to `b`, passed at `tb`. `edge` replaces the colour of the sides. Returns its place for `move`. */
-  add(look: RibbonLook, ax: number, ay: number, az: number, ta: number, bx: number, by: number, bz: number, tb: number, along = 0, edge?: Light3, seed = random()): number {
+  add(look: RibbonLook, ax: number, ay: number, az: number, ta: number, bx: number, by: number, bz: number, tb: number, along = HELD, edge?: Light3, seed = random()): number {
     const index = this.pool.take(Math.max(ta, tb) + look.life), at = index * this.pool.stride, d = this.pool.data
     const side = edge ?? look.edge
     d[at + 8] = look.width[0]; d[at + 9] = look.width[1]; d[at + 10] = look.life; d[at + 11] = kinds[look.kind]
@@ -51,7 +53,7 @@ export class Ribbons {
   }
 
   /** Changes the ends of a piece that is still growing. */
-  move(index: number, ax: number, ay: number, az: number, ta: number, bx: number, by: number, bz: number, tb: number, along = 0): void {
+  move(index: number, ax: number, ay: number, az: number, ta: number, bx: number, by: number, bz: number, tb: number, along = HELD): void {
     const at = index * this.pool.stride
     this.put(at, ax, ay, az, ta, bx, by, bz, tb, along)
     this.pool.touch(index, Math.max(ta, tb) + this.pool.data[at + 10]!)
@@ -72,7 +74,7 @@ export const wave = (x: N): N => { const i = x.floor(), f = x.fract(); return mi
 function ribbon(air: Air): NodeMaterial {
   const [r0, r1, r2, r3, r4, r5]: N[] = Array.from({ length: ROWS }, (_, i) => row(i))
   const vPlace: N = varyingProperty('vec4', 'ribbonPlace'), vCore: N = varyingProperty('vec4', 'ribbonCore'), vEdge: N = varyingProperty('vec4', 'ribbonEdge')
-  const vWorld: N = varyingProperty('vec3', 'ribbonWorld'), vMore: N = varyingProperty('vec4', 'ribbonMore'), vHaze: N = varyingProperty('vec4', 'ribbonHaze'), vShade: N = varyingProperty('vec3', 'ribbonShade')
+  const vWorld: N = varyingProperty('vec3', 'ribbonWorld'), vMore: N = varyingProperty('vec4', 'ribbonMore'), vHaze: N = varyingProperty('vec4', 'ribbonHaze'), vShade: N = varyingProperty('vec4', 'ribbonShade')
   const material = glass('ribbons', DoubleSide)
 
   material.vertexNode = Fn(() => {
@@ -89,18 +91,18 @@ function ribbon(air: Air): NodeMaterial {
       const width = mix(r2.y, r2.x, eased.mul(eased)).toConst()
       // A thing right in front of the eye stays thin, a thing far away stays visible.
       const near = kind.lessThan(1.5).select(own.max(0.05).mul(0.011), float(1e3))
-      const line = kind.sub(1).abs().lessThan(0.5).toConst()
-      const wide = width.min(near).max(own.mul(pixel).mul(line.select(float(1.5), float(0.8)))).toConst()
+      // Lines and covered heat have to be read from their far end too. The dark sides of heat need a pixel of their own.
+      const held = kind.lessThan(0.5).and(r4.w.greaterThan(0)).toConst(), line = kind.sub(1).abs().lessThan(0.5).or(held).toConst()
+      const wide = width.min(near).max(own.mul(pixel).mul(line.select(held.select(float(2.4), float(1.5)), float(0.8)))).toConst()
       const at = view.add(side.div(side.length().max(1e-5)).mul(u.mul(wide))).toConst()
       clip.assign(clipOf(at))
       vWorld.assign(worldOf(at))
       const place = air.haze(p)
       vPlace.assign(vec4(u, mix(r5.x, r5.y, v), q, own))
       vCore.assign(vec4(r3.xyz, r3.w))
-      vShade.assign(vec3(1))
-      If(kind.greaterThan(1.5), () => { vShade.assign(air.ambient(p)) })
+      vShade.assign(vec4(1, 1, 1, age))
+      If(kind.greaterThan(1.5), () => { vShade.xyz.assign(air.ambient(p)) })
       vEdge.assign(r4)
-      // A line has to be read from its far end too.
       vMore.assign(vec4(kind, r5.z.mul(97), r5.w, width.min(near).div(wide).max(line.select(float(0.7), float(0))).min(1)))
       vHaze.assign(vec4(place.light, place.clear))
     })
@@ -116,7 +118,7 @@ function ribbon(air: Air): NodeMaterial {
       // Heat: the middle goes out before the sides.
       const hot = alive.pow(vMore.z).toConst()
       rgb.assign(vCore.rgb.mul(core).mul(hot).add(vEdge.rgb.mul(halo.mul(halo)).mul(alive)))
-      cover.assign(vEdge.a.mul(halo).mul(alive))
+      cover.assign(vEdge.a.mul(halo.smoothstep(0, 0.45)).mul(alive.pow(0.6)))
     }).ElseIf(kind.lessThan(1.5), () => {
       // A line that holds, then falls apart into shorter and shorter dashes.
       const left = q.sub(0.35).div(0.65).clamp(0, 1).toConst()
@@ -130,9 +132,11 @@ function ribbon(air: Air): NodeMaterial {
       const torn = wave(s).mul(0.5).add(wave(s.mul(2.7).add(vPlace.x.mul(1.7))).mul(0.3)).add(wave(s.mul(6.1).sub(vPlace.x.mul(2.3))).mul(0.2)).toConst()
       const body = halo.smoothstep(0, 0.9).mul(torn.add(alive.mul(1.1)).sub(0.7).mul(0.95).clamp(0, 1)).toConst()
       cover.assign(body.mul(vEdge.a).mul(alive.smoothstep(0, 0.35)))
-      rgb.assign(vEdge.rgb.mul(vShade.add(air.sunlight.mul(air.sunny(vWorld)))).mul(cover).add(vCore.rgb.mul(core).mul(alive.pow(vMore.z)).mul(vCore.w.greaterThan(0).select(float(1), float(0)))))
+      rgb.assign(vEdge.rgb.mul(vShade.rgb.add(air.sunlight.mul(air.sunny(vWorld)))).mul(cover).add(vCore.rgb.mul(core).mul(alive.pow(vMore.z)).mul(vCore.w.greaterThan(0).select(float(1), float(0)))))
     })
-    const shown = air.before(vPlace.w, mix(float(0.02), float(0.2), kind.greaterThan(1.5).select(float(1), float(0)))).mul(vMore.w).mul(vPlace.w.smoothstep(0.1, 0.5)).toConst()
+    const shown = air.before(vPlace.w, mix(float(0.02), float(0.2), kind.greaterThan(1.5).select(float(1), float(0)))).mul(vMore.w).mul(vPlace.w.smoothstep(0.1, 0.5))
+      // The root of a trail goes out first, at twenty metres per second.
+      .mul(along.div(vShade.w.mul(20).max(0.01)).smoothstep(0.2, 1)).toConst()
     cover.mulAssign(shown)
     return vec4(rgb.mul(shown).mul(vHaze.w).add(vHaze.rgb.mul(vHaze.w.oneMinus()).mul(cover)), cover)
   })()

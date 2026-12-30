@@ -62,9 +62,11 @@ export async function createEffects(engine: Engine, options: EffectsOptions): Pr
       kit.calm.quiet = kit.lights.quiet = !motion
       flying.update(frame)
       shots.update(frame)
+      kit.mouths.update(frame, view)
       runners.update(frame, frame.dt)
       items.update(frame)
       flying.settle(frame.time)
+      kit.armour.update(frame.space, frame.time, kit.eye, Math.tan(view.fov / 2) * 9 / 8 / view.zoom)
       kit.send()
     },
     dispose() { flying.dispose(); kit.dispose() },

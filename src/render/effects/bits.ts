@@ -1,7 +1,7 @@
 // Solid bits that fly: crumbs of concrete, slivers of tile, plates of a broken shield. Small, so they are lit simply and never throw a shadow.
 import { BufferAttribute, BufferGeometry, FrontSide, type NodeMaterial } from 'three/webgpu'
 import type { Engine } from '../engine.ts'
-import { clipOf, nowhere, viewOf, type Air } from './air.ts'
+import { clipOf, nowhere, pixel, viewOf, type Air } from './air.ts'
 import { cos, cross, exp, float, Fn, If, mix, positionGeometry, sin, varyingProperty, vec3, vec4, glass, attribute, type N } from './nodes.ts'
 import { Pool, row } from './pool.ts'
 import { random, type Light3 } from './looks.ts'
@@ -80,7 +80,7 @@ function chunk(): BufferGeometry {
 
 function bit(air: Air): NodeMaterial {
   const [r0, r1, r2, r3, r4, r5]: N[] = Array.from({ length: ROWS }, (_, i) => row(i))
-  const vColor: N = varyingProperty('vec4', 'bitColor'), vSun: N = varyingProperty('vec3', 'bitSun'), vWorld: N = varyingProperty('vec3', 'bitWorld')
+  const vColor: N = varyingProperty('vec4', 'bitColor'), vSun: N = varyingProperty('vec3', 'bitSun'), vWorld: N = varyingProperty('vec3', 'bitWorld'), vShown: N = varyingProperty('float', 'bitShown')
   const material = glass('bits', FrontSide)
 
   material.vertexNode = Fn(() => {
@@ -100,8 +100,10 @@ function bit(air: Air): NodeMaterial {
       const angle = r2.w.mul(age.min(went.add(0.2))).mul(rest).add(r5.z.mul(60)).toConst(), c = cos(angle).toConst(), s = sin(angle).toConst()
       const turned = (v: N): N => v.mul(c).add(cross(axis, v).mul(s)).add(axis.mul(axis.dot(v)).mul(c.oneMinus()))
       // A piece that passes the eye may not cover the fight.
-      const near = viewOf(p).z.negate().max(0).toConst(), small = near.mul(0.045).div(r2.x.max(1e-3)).min(1).mul(near.smoothstep(0.3, 0.9))
+      const near = viewOf(p).z.negate().max(0).toConst(), small = near.mul(near.smoothstep(1, 2).mul(0.018).add(0.027)).div(r2.x.max(1e-3)).min(1).mul(near.smoothstep(0.3, 0.9))
       const shape = r2.xyz.mul(t.smoothstep(0.75, 1).oneMinus()).mul(small).toConst()
+      // The sharpening of the picture turns a dark piece of one pixel into a black dot, so a piece goes out before it is that small.
+      vShown.assign(shape.x.div(near.mul(pixel).max(1e-4)).smoothstep(0.7, 1.7))
       const world = p.add(turned(positionGeometry.mul(shape))).toConst(), n = turned(attribute('normal', 'vec3').div(r2.xyz.max(1e-4)).normalize()).toConst()
       const view = viewOf(world).toConst()
       clip.assign(clipOf(view))
@@ -118,7 +120,7 @@ function bit(air: Air): NodeMaterial {
     return clip
   })()
   material.fragmentNode = Fn(() => {
-    const shown = air.before(vColor.w, 0.01).toConst()
+    const shown = air.before(vColor.w, 0.01).mul(vShown).toConst()
     return vec4(vColor.rgb.add(vSun.mul(air.sunny(vWorld))).mul(shown), shown)
   })()
   return material

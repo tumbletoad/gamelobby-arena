@@ -7,6 +7,7 @@ import { tools } from '../../sim/tuning.ts'
 import { Tool, type GameEvent } from '../../sim/types.ts'
 import type { BoltLook } from './bolts.ts'
 import type { Kit } from './kit.ts'
+import { CLING } from './mouths.ts'
 import { air, arc, heat, light, random, type Light3 } from './looks.ts'
 import type { RibbonLook } from './ribbons.ts'
 import { sheet } from './sheet.ts'
@@ -23,7 +24,8 @@ const jet: SpriteLook = { cells: sheet.jet, life: [0.16, 0.26], size: [0.04, 0.1
 const vent: SpriteLook = { ...jet, life: [0.12, 0.2], size: [0.02, 0.085], cover: 0.36 }
 const smoke: SpriteLook = { cells: sheet.curl, life: [0.4, 0.7], size: [0.07, 0.26], drag: 4, fall: -0.8, from: light('#c9c6c0'), cover: 0.3, lit: 1, erode: 1, spin: 0.15, fade: 0.8 }
 
-const tracer: RibbonLook = { kind: 'heat', life: 0.055, width: [0.012, 0.004], core: heat.white, edge: heat.copper, share: 0.4, fade: 1.6 }
+/** Dark sides hold the bright middle together. Without them it is lost on a wall in the sun. */
+const tracer: RibbonLook = { kind: 'heat', life: 0.055, width: [0.014, 0.005], core: heat.white, edge: light('#ffb787', 0.55), share: 0.42, cover: 0.72, fade: 1.6 }
 const wake: RibbonLook = { kind: 'fog', life: 0.22, width: [0.006, 0.026], core: [0, 0, 0], edge: air.plain, share: 0, cover: 0.16 }
 const plumb: RibbonLook = { kind: 'line', life: 0.6, width: [0.026, 0.011], core: light('#fdf8ff', 9), edge: air.bright, share: 0.45, cover: 0.5 }
 /** Metres per second of the bright head. Fast enough that the end is reached before the next picture or two. */
@@ -40,25 +42,28 @@ const contact: SpriteLook = { cells: sheet.glow, round: 0.12, life: [0.001, 0.00
 const star: SpriteLook = { cells: sheet.flash, life: [0.03, 0.045], size: [0.07, 0.13], vary: 0.4, from: light('#f3edff', 16), to: light('#b9a4ff', 5), fade: 0.5, soft: 0.04 }
 const arcSpark: SpriteLook = { ...spark, life: [0.12, 0.42], from: light('#f3edff', 16), to: light('#a05a3c', 1.2) }
 
-/** A line of the own tool that has just left. It stays at the mouth for `HOLD` seconds, because the mouth moves on and is close to the eye. */
-interface Held { piece: number; until: number; since: number; there: number; x: number; y: number; z: number }
+/** A line that has just left. It stays at the mouth for `HOLD` seconds, because the mouth moves on. */
+interface Held { slot: number; piece: number; until: number; since: number; there: number; x: number; y: number; z: number }
 const HOLD = 0.08
 /** A beam that stays on while its events keep coming. */
-interface Beam { until: number; far: number; victim: number; surface: Shot['surface']; next: number; seed: number }
+interface Beam { until: number; far: number; victim: number; surface: Shot['surface']; next: number; seed: number; /** The lights at its end, which go where it goes. */ lights: { until: number; move(at: Vector3): void }[] }
+/** Seconds of each of these lights. */
+const SHINE = 0.16
 
 export class Shots {
   private readonly kit: Kit
   private readonly beams: Beam[]
   private readonly tethers: { on: boolean; since: number; next: number; seed: number }[]
-  private readonly held: Held[] = Array.from({ length: 8 }, () => ({ piece: 0, until: -1, since: 0, there: 0, x: 0, y: 0, z: 0 }))
+  private readonly held: Held[] = Array.from({ length: 48 }, () => ({ slot: 0, piece: 0, until: -1, since: 0, there: 0, x: 0, y: 0, z: 0 }))
   private next = 0
   private readonly from = new Vector3()
+  private readonly spot = new Vector3()
   private readonly ahead = { x: 0, y: 0, z: 0 }
   private readonly trace = createTrace()
 
   constructor(kit: Kit) {
     this.kit = kit
-    this.beams = kit.wears.map((_, i) => ({ until: -1, far: 0, victim: -1, surface: null, next: 0, seed: i * 1.37 + 0.2 }))
+    this.beams = kit.wears.map((_, i) => ({ until: -1, far: 0, victim: -1, surface: null, next: 0, seed: i * 1.37 + 0.2, lights: [] }))
     this.tethers = kit.wears.map((_, i) => ({ on: false, since: 0, next: 0, seed: i * 2.11 + 0.7 }))
   }
 
@@ -68,60 +73,54 @@ export class Shots {
   }
 
   fire(e: Fire, frame: Frame): void {
-    const { kit, from, ahead } = this, { sprites, rings, options } = kit
-    const r = this.who(frame, e.slot)
-    if (!r || e.tool === Tool.arc) return
-    options.muzzle(e.slot, from)
-    aim(r.yaw, r.pitch, ahead)
-    const { x: dx, y: dy, z: dz } = ahead, { x, y, z } = from, mine = e.slot === options.self
-    // Right of the runner. Pneumatic tools blow off to the sides.
-    const flat = Math.hypot(dx, dz) || 1, rx = -dz / flat, rz = dx / flat
-    const vx = r.vx, vy = r.vy, vz = r.vz
-    const out = (look: SpriteLook, ahead: number, side: number, up: number, scale: number, after = 0) =>
-      sprites.add(look, x, y, z, vx + dx * ahead + rx * side, vy + dy * ahead + up, vz + dz * ahead + rz * side, scale, undefined, after)
+    const { slot, tool, alt } = e, { kit } = this, { mouths } = kit
+    if (!this.who(frame, slot) || tool === Tool.arc) return
+    mouths.open(slot, frame)
     // The own tool sits so close to its mouth that every shot would light it up white. There the light stands further ahead.
-    const near = mine ? 0.55 : 1, before = mine ? 1 : 0.15
-    switch (e.tool) {
+    const mine = slot === kit.options.self, near = mine ? 0.55 : 1, before = mine ? 1 : 0.15
+    /** Pneumatic tools blow off to both sides. */
+    const vents = (back: number, side: number, up: number, scale: number) => { for (const way of [side, -side]) mouths.sprite(slot, vent, [0, 0, 0], [back, way, up], near * scale, CLING) }
+    switch (tool) {
       case Tool.riveter:
-        if (e.alt) {
-          out(glow, 0, 0, 0, near)
-          for (let i = 0; i < 3; i++) out(jet, 9 - i * 2.5, 0, 0, near * (1.1 + i * 0.25))
-          rings.add('air', x + dx * 0.06, y + dy * 0.06, z + dz * 0.06, dx, dy, dz, 0.03, 0.17 * near + 0.05, 0.16, 0.012, air.bright)
+        if (alt) {
+          mouths.sprite(slot, glow, [0, 0, 0], [0, 0, 0], near)
+          for (let i = 0; i < 3; i++) mouths.sprite(slot, jet, [0, 0, 0], [9 - i * 2.5, 0, 0], near * (1.1 + i * 0.25), CLING)
+          mouths.ring(slot, 0.06, 0.03, 0.17 * near + 0.05, 0.16, 0.012, air.bright)
         } else {
-          sprites.add(flash, x + dx * 0.03, y + dy * 0.03, z + dz * 0.03, vx, vy, vz, near * 0.9)
-          out(jet, 7, 0, 0.1, near)
-          out(vent, 0.5, 3.4, 0.6, near); out(vent, 0.5, -3.4, 0.6, near)
+          mouths.sprite(slot, flash, [0.03, 0, 0], [0, 0, 0], near * 0.9)
+          mouths.sprite(slot, jet, [0, 0, 0], [7, 0, 0.1], near, CLING)
+          vents(0.5, 3.4, 0.6, 1)
         }
-        kit.flash(x + dx * before, y + dy * before, z + dz * before, '#ffd9ac', e.alt ? 0.6 : 0.4, 4, 0.2)
+        mouths.light(slot, before, '#ffd9ac', alt ? 0.6 : 0.4, 4, 0.2)
         break
       case Tool.breaker:
-        if (e.alt) {
-          rings.add('air', x + dx * 0.05, y + dy * 0.05, z + dz * 0.05, dx, dy, dz, 0.05, 0.42 * near, 0.2, 0.022, air.bright)
-          for (let i = 0; i < 4; i++) out(jet, 11 - i * 2, (random() - 0.5) * 2, 0, near * 1.8)
+        if (alt) {
+          mouths.ring(slot, 0.05, 0.05, 0.42 * near, 0.2, 0.022, air.bright)
+          for (let i = 0; i < 4; i++) mouths.sprite(slot, jet, [0, 0, 0], [11 - i * 2, (random() - 0.5) * 2, 0], near * 1.8, CLING)
         } else {
-          for (let i = 0; i < 2; i++) sprites.add(flash, x + dx * (0.05 + i * 0.12), y + dy * (0.05 + i * 0.12), z + dz * (0.05 + i * 0.12), vx + dx * 2, vy + dy * 2, vz + dz * 2, near * (2.4 - i * 0.7))
-          sprites.spray(jet, 6, x, y, z, dx, dy, dz, 6, 14, 0.42, near * 1.7)
-          sprites.spray(spark, mine ? 5 : 9, x, y, z, dx, dy, dz, 7, 18, 0.35, near)
+          for (let i = 0; i < 2; i++) mouths.sprite(slot, flash, [0.05 + i * 0.12, 0, 0], [2, 0, 0], near * (2.4 - i * 0.7))
+          mouths.spray(slot, jet, 6, 6, 14, 0.42, near * 1.7)
+          mouths.spray(slot, spark, mine ? 5 : 9, 7, 18, 0.35, near, 0.02)
         }
-        out(vent, 0.5, 6, 1, near * 2.2); out(vent, 0.5, -6, 1, near * 2.2)
-        sprites.spray(smoke, 2, x, y, z, dx, dy, dz, 1, 2.5, 0.4, near)
-        kit.flash(x + dx * before, y + dy * before, z + dz * before, '#ffd2a0', e.alt ? 1.2 : 3, 7, 0.08)
+        vents(0.5, 6, 1, 2.2)
+        mouths.spray(slot, smoke, 2, 1, 2.5, 0.4, near)
+        mouths.light(slot, before, '#ffd2a0', alt ? 1.2 : 3, 7, 0.08)
         break
       case Tool.piledriver:
-        if (e.alt) break
-        rings.add('air', x + dx * 0.05, y + dy * 0.05, z + dz * 0.05, dx, dy, dz, 0.06, 0.5 * near, 0.22, 0.03, air.bright)
-        rings.add('air', x + dx * 0.3, y + dy * 0.3, z + dz * 0.3, dx, dy, dz, 0.04, 0.3 * near, 0.18, 0.018, air.bright, 0, 0.015)
-        sprites.spray(jet, 7, x, y, z, dx, dy, dz, 5, 15, 0.3, near * 2)
+        if (alt) break
+        mouths.ring(slot, 0.05, 0.06, 0.5 * near, 0.22, 0.03, air.bright)
+        mouths.ring(slot, 0.3, 0.04, 0.3 * near, 0.18, 0.018, air.bright, 0.015)
+        mouths.spray(slot, jet, 7, 5, 15, 0.3, near * 2)
         // The recoil of the hammer leaves at the back.
-        for (const side of [1, -1]) sprites.add(jet, x - dx * 0.75, y - dy * 0.75, z - dz * 0.75, vx - dx * 5 + rx * side * 4, vy - dy * 5 + 0.6, vz - dz * 5 + rz * side * 4, near * 1.6)
-        sprites.spray(smoke, 3, x, y, z, dx, dy, dz, 1, 3, 0.4, near * 1.3)
-        kit.flash(x + dx * before, y + dy * before, z + dz * before, '#ffe6cc', 1.3, 6, 0.08)
+        for (const side of [4, -4]) mouths.sprite(slot, jet, [-0.75, 0, 0], [-5, side, 0.6], near * 1.6, CLING)
+        mouths.spray(slot, smoke, 3, 1, 3, 0.4, near * 1.3)
+        mouths.light(slot, before, '#ffe6cc', 1.3, 6, 0.08)
         break
       case Tool.plumbline:
-        sprites.add(flash, x + dx * 0.06, y + dy * 0.06, z + dz * 0.06, vx, vy, vz, near * 1.5)
-        out(vent, -1, 9, 1.6, near * 2); out(vent, -1, -9, 1.6, near * 2)
-        out(jet, 16, 0, 0, near * 1.4)
-        kit.flash(x + dx * before, y + dy * before, z + dz * before, '#f4efff', 2.4, 7, 0.09)
+        mouths.sprite(slot, flash, [0.06, 0, 0], [0, 0, 0], near * 1.5)
+        vents(-1, 9, 1.6, 2)
+        mouths.sprite(slot, jet, [0, 0, 0], [16, 0, 0], near * 1.4, CLING)
+        mouths.light(slot, before, '#f4efff', 2.4, 7, 0.09)
     }
   }
 
@@ -143,12 +142,12 @@ export class Shots {
     if (e.tool === Tool.riveter) {
       if (way > 1.2) {
         const piece = ribbons.add(tracer, from.x, from.y, from.z, now, e.tx, e.ty, e.tz, now + way / HEAD)
-        if (mine) this.hold(piece, e, now + way / HEAD)
-        ribbons.add(wake, from.x, from.y, from.z, now, e.tx, e.ty, e.tz, now + way / HEAD)
+        this.hold(piece, e, now + way / HEAD)
+        this.hold(ribbons.add(wake, from.x, from.y, from.z, now, e.tx, e.ty, e.tz, now + way / HEAD), e, now + way / HEAD)
       }
     } else {
       const piece = ribbons.add(plumb, from.x, from.y, from.z, now, e.tx, e.ty, e.tz, now, 0, edgeOf(kit.wears[e.slot] ?? air.bright, 5))
-      if (mine) this.hold(piece, e, now)
+      this.hold(piece, e, now)
       // Collars of pressed air give the line a scale. They run away from whoever fired it.
       for (let i = 0, far = mine ? 5 : 1.5; i < 9 && far < way; i++, far += 2.2 + i * 0.7) {
         rings.add('air', from.x + (e.tx - from.x) / way * far, from.y + (e.ty - from.y) / way * far, from.z + (e.tz - from.z) / way * far, dx, dy, dz, 0.03, 0.22, 0.26, 0.012, light3(air.bright, 0.7), 0, i * 0.006)
@@ -170,7 +169,7 @@ export class Shots {
   private hold(piece: number, e: Shot, there: number): void {
     const held = this.held[this.next]!
     this.next = (this.next + 1) % this.held.length
-    held.piece = piece; held.since = this.kit.time; held.until = held.since + HOLD; held.there = there
+    held.slot = e.slot; held.piece = piece; held.since = this.kit.time; held.until = held.since + HOLD; held.there = there
     held.x = e.tx; held.y = e.ty; held.z = e.tz
   }
 
@@ -189,8 +188,8 @@ export class Shots {
   update(frame: Frame): void {
     const { kit, from } = this, now = kit.time
     for (const line of this.held) {
-      if (now >= line.until) continue
-      kit.options.muzzle(kit.options.self, from)
+      if (now >= line.until || !this.who(frame, line.slot)) continue
+      kit.options.muzzle(line.slot, from)
       kit.ribbons.move(line.piece, from.x, from.y, from.z, line.since, line.x, line.y, line.z, line.there)
     }
     this.beams.forEach((beam, slot) => { if (now < beam.until) this.beam(beam, slot, frame) })
@@ -220,10 +219,14 @@ export class Shots {
     const hit = victim !== undefined || trace.t < 1
     sprites.add(contact, x, y, z, 0, 0, 0, mine ? 0.4 : 0.7)
     if (hit) sprites.add(contact, tx - ahead.x * 0.03, ty - ahead.y * 0.03, tz - ahead.z * 0.03, 0, 0, 0, 1)
+    while (beam.lights[0] && beam.lights[0].until <= now) beam.lights.shift()
+    this.spot.set(tx - ahead.x * 0.6, ty - ahead.y * 0.6, tz - ahead.z * 0.6)
+    for (const shine of beam.lights) shine.move(this.spot)
     if (now >= beam.next) {
       beam.next = now + 0.045
       // One steady light. Two for each beam would push every other light out.
-      kit.flash(tx - ahead.x * 0.6, ty - ahead.y * 0.6, tz - ahead.z * 0.6, '#d6ccff', hit ? 1 : 0.4, 5, 0.16)
+      const { move } = kit.flash(tx - ahead.x * 0.6, ty - ahead.y * 0.6, tz - ahead.z * 0.6, '#d6ccff', hit ? 1 : 0.4, 5, SHINE)
+      beam.lights.push({ until: now + SHINE, move })
       if (hit) {
         sprites.add(star, tx - ahead.x * 0.05, ty - ahead.y * 0.05, tz - ahead.z * 0.05, 0, 0, 0, 1)
         const nx = victim ? -ahead.x : trace.nx, ny = victim ? -ahead.y : trace.ny, nz = victim ? -ahead.z : trace.nz

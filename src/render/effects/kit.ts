@@ -5,6 +5,7 @@ import { Blocks, createTrace, type Surface } from '../../sim/solids.ts'
 import type { Space } from '../../sim/space.ts'
 import type { Engine } from '../engine.ts'
 import { Air } from './air.ts'
+import { Armour } from './armour.ts'
 import { Bits } from './bits.ts'
 import { Bolts } from './bolts.ts'
 import { Calm } from './calm.ts'
@@ -12,6 +13,7 @@ import { Fronts } from './fronts.ts'
 import type { EffectsOptions } from './index.ts'
 import { light, type Light3 } from './looks.ts'
 import { Marks } from './marks.ts'
+import { Mouths } from './mouths.ts'
 import { Pins } from './pins.ts'
 import type { Pool } from './pool.ts'
 import { Ribbons } from './ribbons.ts'
@@ -36,6 +38,9 @@ export class Kit {
   readonly marks: Marks
   readonly pins: Pins
   readonly shields: Shields
+  readonly armour: Armour
+  /** Everything that rides on the mouth of a tool. */
+  readonly mouths: Mouths
   readonly eye = new Vector3()
   /** Watches over blasts and shields that break. */
   readonly calm = new Calm(this.eye)
@@ -67,6 +72,8 @@ export class Kit {
     this.marks = new Marks(engine, air, stamps)
     this.pins = new Pins(engine, air)
     this.shields = new Shields(engine, air, this.wears)
+    this.armour = new Armour(engine)
+    this.mouths = new Mouths(this)
     this.pools = [this.sprites, this.ribbons, this.bolts, this.fronts, this.rings, this.bits, this.marks, this.pins, this.shields].map(kind => kind.pool)
   }
 
@@ -102,16 +109,16 @@ export class Kit {
   }
 
   /** A short light on everything around. Strong ones go through the limit for flashes, unless the caller already asked and passes `loud`. */
-  flash(x: number, y: number, z: number, color: string, power: number, radius: number, life: number, loud?: number): void {
+  flash(x: number, y: number, z: number, color: string, power: number, radius: number, life: number, loud?: number): { move(at: Vector3): void } {
     const look = this.flashLook
     this.color.set(color)
     look.radius = radius; look.life = life
     look.power = power * (loud ?? (power >= 2 ? this.lights.allow(x, y, z, this.time) : this.calm.quiet ? 0.5 : 1))
-    this.engine.light.flash(this.at.set(x, y, z), look)
+    return this.engine.light.flash(this.at.set(x, y, z), look)
   }
 
   /** Metres between the eye and a point. */
   away(x: number, y: number, z: number): number { return Math.hypot(x - this.eye.x, y - this.eye.y, z - this.eye.z) }
 
-  dispose(): void { for (const pool of this.pools) pool.dispose() }
+  dispose(): void { this.armour.dispose(); for (const pool of this.pools) pool.dispose() }
 }

@@ -114,8 +114,9 @@ function front(air: Air): NodeMaterial {
     const point = air.frame.position().sub(centre).toConst(), far = point.length().toConst()
     const within = radius.sub(far).toConst()
     const cone = point.div(far.max(1e-3)).dot(vAxis.xyz).smoothstep(vAxis.w, vAxis.w.add(0.05))
-    // As wide as it has to be to be seen from here, and no wider.
-    const wide = vMore.y.min(point.add(centre).sub(cameraPosition).length().mul(pixel).mul(5).clamp(0.02, 0.14)).max(fwidth(within).mul(1.6).min(0.6)).toConst()
+    // As wide as it has to be to be seen from here, and no wider. A surface that lies along the shell would smear it out.
+    const step = fwidth(within).max(1e-5).toConst()
+    const wide = vMore.y.min(point.add(centre).sub(cameraPosition).length().mul(pixel).mul(5).clamp(0.02, 0.14)).min(step.mul(7)).max(step.mul(1.6).min(0.6)).toConst()
     const line = within.smoothstep(0, wide.mul(0.2)).mul(within.div(wide).oneMinus().clamp(0, 1).pow(1.5)).toConst()
     // A trace of light behind the line. More of it would brighten a large part of the picture with every burst.
     const veil = within.smoothstep(0, 0.02).mul(within.div(radius).oneMinus().clamp(0, 1).pow(3)).mul(0.016)
