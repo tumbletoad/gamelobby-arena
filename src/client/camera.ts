@@ -17,7 +17,9 @@ const feel = {
   /** Ways around the body, the straight one first. The picture turns along by `swing`, so the body and the killer share it. */
   ways: [0, 0.7, -0.7, 1.4, -1.4], swing: 0.6,
   /** A longer wait than this is spent with a friend. */
-  watchAfter: 2.4, watchDistance: 3.4, watchTurn: 9,
+  watchAfter: 2.4, watchDistance: 3.4, watchTurn: 9, watchRise: 0.35,
+  /** With less room than this behind the friend the picture looks for another side, but not more often than `watchStay` seconds. */
+  watchLeast: 2.2, watchStay: 0.7, watchWays: [0, 0.7, -0.7, 1.4, -1.4, 2, -2], watchSwing: 0.8,
   /** From behind somebody. A look further up would lower the picture into the floor. */
   upMost: 0.1,
 }
@@ -27,7 +29,7 @@ const nearest = (angle: number) => angle - Math.round(angle / turn) * turn
 export function createCamera(slot: number) {
   const view: View = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, fov: 1.8, zoom: 1 }
   const hit = createTrace(), stood = { x: 0, y: 0, z: 0 }
-  let offset = 0, dip = 0, dipSpeed = 0, roll = 0, away = 0, killer = -1, alive = false, gone = 0, watching = -1, way = 0, dropped = false
+  let offset = 0, dip = 0, dipSpeed = 0, roll = 0, away = 0, killer = -1, alive = false, gone = 0, watching = -1, way = 0, side = 0, stay = 0, dropped = false
 
   function event(e: GameEvent, motion: boolean) {
     if (e.slot !== slot) return
@@ -79,7 +81,7 @@ export function createCamera(slot: number) {
     const other = dropped ? r : killer >= 0 ? frame.runners.find(o => o.slot === killer && o.alive) : undefined
     const dx = other ? other.x - px : 0, dz = other ? other.z - pz : 0, flat = Math.hypot(dx, dz)
     const turning = other !== undefined && flat > 0.5 && preferences.motion, yaw = turning ? Math.atan2(-dx, -dz) : view.yaw
-    if (fell) way = roomiest(frame, px, py, pz, yaw)
+    if (fell) way = roomiest(frame, px, py, pz, yaw, feel.deathDistance, feel.deathRise)
     if (turning) {
       const t = 1 - Math.exp(-feel.deathTurn * dt)
       view.yaw += nearest(yaw + way * feel.swing - view.yaw) * t
@@ -89,12 +91,13 @@ export function createCamera(slot: number) {
     return behind(frame, px, py, pz, away, feel.deathRise, turning ? way * (1 - feel.swing) : way)
   }
 
-  /** The way around the body with the most room, so the step back does not end in the wall behind it. */
-  function roomiest({ space }: Frame, x: number, y: number, z: number, yaw: number) {
+  /** The first way around the body with `enough` metres, or else the one with the most, so the step back does not end in the wall behind it. */
+  function roomiest({ space }: Frame, x: number, y: number, z: number, yaw: number, far: number, rise: number, ways = feel.ways, enough = far) {
     let best = 0, most = 0
-    const up = feel.deathRise - feel.upMost * feel.deathDistance
-    for (const turn of feel.ways) {
-      space.sweep(hit, x, y, z, x + Math.sin(yaw + turn) * feel.deathDistance, y + up, z + Math.cos(yaw + turn) * feel.deathDistance, 0.2, 0.2, 0.2, Blocks.shots)
+    const up = rise - feel.upMost * far
+    for (const turn of ways) {
+      space.sweep(hit, x, y, z, x + Math.sin(yaw + turn) * far, y + up, z + Math.cos(yaw + turn) * far, 0.2, 0.2, 0.2, Blocks.shots)
+      if (hit.t * far >= enough) return turn
       if (hit.t > most + 0.1) { most = hit.t; best = turn }
     }
     return best
@@ -118,12 +121,20 @@ export function createCamera(slot: number) {
   }
 
   function follow(friend: Frame['runners'][number], frame: Frame, dt: number): View {
-    const yaw = friend.yaw * ANGLE, pitch = clamp(friend.pitch * ANGLE, -0.9, 0.7) - 0.1
-    const t = away === 0 ? 1 : 1 - Math.exp(-feel.watchTurn * dt)
-    away = feel.watchDistance
-    view.yaw += nearest(yaw - view.yaw) * t
+    const yaw = friend.yaw * ANGLE, pitch = clamp(friend.pitch * ANGLE, -0.35, 0.7) - 0.1
+    const x = friend.x, y = friend.y + friend.eye, z = friend.z, far = feel.watchDistance, up = feel.watchRise
+    const first = away === 0, t = first ? 1 : 1 - Math.exp(-feel.watchTurn * dt)
+    stay -= dt
+    if (first || (stay < 0 && (way || away < feel.watchLeast))) {
+      const wish = roomiest(frame, x, y, z, yaw, far, up, feel.watchWays, feel.watchLeast + 0.4)
+      if (wish !== way || first) { way = wish; stay = feel.watchStay }
+    }
+    side = first ? way : side + (way - side) * (1 - Math.exp(-feel.deathTurn * dt))
+    view.yaw += nearest(yaw + side * feel.watchSwing - view.yaw) * t
     view.pitch += (pitch - view.pitch) * t
-    return behind(frame, friend.x, friend.y + friend.eye, friend.z, away, 0.35)
+    behind(frame, x, y, z, far, up, side * (1 - feel.watchSwing))
+    away = Math.max(0.01, hit.t * far)
+    return view
   }
 
   return { event, update, view, next, /** Slot of the runner on the picture, or -1 for the own one. */ get watching() { return watching } }

@@ -35,6 +35,7 @@ export const style = `
 .hud .hurt path + path { fill: #ff8466 }
 .rim { --red: rgba(190,24,8,.5); position: absolute; inset: 0; opacity: 0; background: linear-gradient(var(--red), transparent 15vh, transparent calc(100% - 15vh), var(--red)), linear-gradient(90deg, var(--red), transparent 15vh, transparent calc(100% - 15vh), var(--red)) }
 .rim.held { --red: rgba(116,214,240,.45) }
+.rim.wet { background: linear-gradient(transparent 62%, rgba(70,150,170,.6)) }
 .hud .vitals, .hud .carry, .hud .score { text-shadow: none }
 .hud .vitals { left: 1.7em; bottom: 1.6em; padding: .8em 1.7em .95em .9em; background: linear-gradient(225deg, transparent calc(.78em - .5px), var(--plate) calc(.78em + .5px)); display: grid; gap: .75em; --shield: #8fe3f5; --health: #f6f2ea }
 .hud .gauge { display: grid; grid-template-columns: 2.5em auto 1fr; column-gap: .55em; align-items: end; width: 14em; color: var(--shield) }

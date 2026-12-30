@@ -92,7 +92,6 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   }
   const shield = gauge('shield', '<path d="M12 2.2 20.5 5v6.6c0 5-3.4 8.400-8.500 10.200-5.100-1.800-8.500-5.200-8.500-10.200V5z"/><path class="crack" d="M12.400 3 9 9.500 13 12.100 9.700 20.900h1.900L15.300 11.500 11.500 9 14.500 3z"/>')
   const health = gauge('health', '<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>')
-  health.word('Health')
   const extra = scale(element(shield.bar, 'extra', 'i'))
 
   const carry = element(hud, 'carry')
@@ -135,7 +134,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   let killerSlot = -1
   let respawnTotal: number = vitals.respawn, goal = ''
   let readoutAt = 0
-  let troubleSince = 0
+  let troubleSince = 0, wetUntil = 0
   const name = (slot: number) => slots[slot]?.name ?? ''
   const fade = [{ opacity: 1 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }]
 
@@ -162,8 +161,10 @@ export function createHud(root: HTMLElement, options: HudOptions) {
         if (e.attacker === self && e.slot !== self) { aim.hit(e.amount, e.head); if (e.broke) aim.broke() }
         if (e.slot === self && e.attacker >= 0 && e.attacker !== self) point(e, frame)
         if (e.slot === self) {
-          rim.classList.toggle('held', e.shield)
-          rim.animate([{ opacity: Math.min(0.9, 0.2 + e.amount / 110) * (e.shield ? 0.6 : 1) }, { opacity: 0 }], { duration: 320, easing: 'ease-out' })
+          const wet = e.cause === 'water'
+          if (wet) wetUntil = frame.time + 0.8
+          rim.classList.toggle('held', e.shield); rim.classList.toggle('wet', wet)
+          rim.animate([{ opacity: wet ? 0.7 : Math.min(0.9, 0.2 + e.amount / 110) * (e.shield ? 0.6 : 1) }, { opacity: 0 }], { duration: wet ? 900 : 320, easing: 'ease-out' })
           if (!e.shield && preferences.motion) health.box.animate([{ transform: 'translateX(.5em)' }, { transform: 'translateX(-.3em)' }, { transform: 'none' }], 160)
         }
         break
@@ -296,7 +297,10 @@ export function createHud(root: HTMLElement, options: HudOptions) {
     shield.danger(alive && r.shield <= vitals.low)
     const filling = alive && r.shieldWait === 0 && r.shield < 100
     shield.filling(filling); shield.down(r.shield === 0)
-    shield.word(filling ? 'Shield returns' : r.shield === 0 ? 'Shield down' : 'Shield')
+    // Names what takes it, next to the number that falls.
+    const wet = alive && frame.time < wetUntil
+    shield.word(wet && r.shield > 0 ? 'Cold water' : filling ? 'Shield returns' : r.shield === 0 ? 'Shield down' : 'Shield')
+    health.word(wet && r.shield === 0 ? 'Cold water' : 'Health')
 
     toolName(toolLabels[r.tool])
     ammo(r.tool === Tool.riveter ? '∞' : r.ammo[r.tool])

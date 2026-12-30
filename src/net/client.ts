@@ -112,7 +112,7 @@ export function createClient(options: ClientOptions): Client {
   let cues: SoundCue[] = []
   let latest: Snapshot | undefined, previous: Snapshot | undefined
   let spawn: Frame['spawn'] = null
-  let closed = false, delivered = 0, seq = 0, mask = 0, alive = false
+  let closed = false, delivered = 0, seq = 0, mask = 0, alive = false, born = -1
   let start: number | undefined
   let prior = 0, nextSend = 0, sentSeq = 0, fraction = 0
   const sends: number[] = []
@@ -150,6 +150,8 @@ export function createClient(options: ClientOptions): Client {
       if (id <= delivered || arrived.has(id)) continue
       arrived.add(id)
       if (event.type === 'cue') { cues.push(locate(event, s.runners[slot])); continue }
+      // By the time a snapshot shows the new life, an old command may have turned it already.
+      if (event.type === 'spawn' && event.slot === slot && event.tick > born) { born = event.tick; spawn = { yaw: event.yaw, pitch: 0 } }
       const key = predictionKey(event)
       if (event.slot !== slot || !key || !predicted.has(key)) due.push(event)
     }
@@ -164,7 +166,7 @@ export function createClient(options: ClientOptions): Client {
       mask = gap > 32 ? 0 : gap === 32 ? 0x80000000 : ((mask << gap) | (1 << (gap - 1))) >>> 0
     }
     const r = s.runners[slot]
-    if (r.alive && (!alive || (latest && latest.liveFrom !== s.liveFrom))) spawn = { yaw: r.yaw, pitch: r.pitch }
+    if (r.alive && (!alive || (latest && latest.liveFrom !== s.liveFrom))) spawn ??= { yaw: r.yaw, pitch: r.pitch }
     alive = r.alive
     clock.observe(s.tick, latest?.tick ?? 0, now, net)
     latest = s

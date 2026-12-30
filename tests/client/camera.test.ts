@@ -97,6 +97,26 @@ test('A fall off the map is watched from the edge', () => {
   assert.ok(view.pitch < -0.4 && Math.cos(view.yaw + Math.PI / 2) > 0.8, 'towards the fall')
 })
 
+test('A friend with the back to a wall is seen whole, and the picture does not swing to and fro', () => {
+  for (const [x, z] of [[0, -8], [19.5, 0], [19.5, -33], [-15.5, -18], [-59, -59]]) for (let turn = 0; turn < 12; turn++) {
+    const { self, frame, camera } = setup(), friend = Object.assign(createRunner(1, -1), { alive: true, x, z, yaw: Math.floor(ANGLE_STEPS * turn / 12) })
+    frame.runners.push(friend)
+    camera.update(frame, ahead, preferences())
+    Object.assign(self, { alive: false, respawnLeft: 60000 })
+    let turned = 0, before = NaN
+    for (let i = 0; i < 900; i++) {
+      const { yaw } = camera.update(frame, ahead, preferences())
+      if (i > 600) turned += Math.abs(yaw - before)
+      before = yaw
+    }
+    const { view } = camera, dx = x - view.x, dz = z - view.z
+    assert.equal(camera.watching, 1)
+    assert.ok(Math.hypot(dx, dz) > 1.9, `${x} ${z} ${turn}: ${Math.hypot(dx, dz)}`)
+    assert.ok(Math.cos(Math.atan2(-dx, -dz) - view.yaw) > 0.72, 'in the picture')
+    assert.ok(turned < 0.1, String(turned))
+  }
+})
+
 test('Whoever waits for the next round watches friends, and can change to another', () => {
   const runners = [1, 1, 0, 1].map((team, slot) => Object.assign(createRunner(slot, team), { alive: true, x: slot * 6, y: 0, z: 8 }))
   const [self] = runners

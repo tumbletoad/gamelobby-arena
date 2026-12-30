@@ -194,7 +194,7 @@ export class World implements Outside {
     r.x = spot.at[0]; r.y = spot.at[1] + 0.02; r.z = spot.at[2]
     r.yaw = Math.round(((spot.yaw % 360) + 360) % 360 / 360 * (1 << 20)) % (1 << 20)
     settle(r)
-    this.emit(r, { type: 'spawn' })
+    this.emit(r, { type: 'spawn', yaw: r.yaw })
   }
 
   /**
@@ -421,7 +421,7 @@ export class World implements Outside {
       Object.assign(this.pushed[victim.slot], { by: attacker.slot, tick: this.tick })
     }
     this.emit(victim, {
-      type: 'hit', attacker: attacker ? attacker.slot : -1, amount: snap(absorbed + wound), shield: shielded && victim.shield > 0,
+      type: 'hit', attacker: attacker ? attacker.slot : -1, cause, amount: snap(absorbed + wound), shield: shielded && victim.shield > 0,
       broke: shielded && victim.shield === 0, head: head > 1 && wound > 0, x: snap(x), y: snap(y), z: snap(z),
     })
     if (shielded && victim.shield === 0) this.emit(victim, { type: 'shield-break' })

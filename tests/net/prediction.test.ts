@@ -126,6 +126,32 @@ test('a late restart changes the countdown, resets the camera and never blends t
   c.dispose()
 })
 
+test('every new life faces the way of its spawn, whatever the hand did before', () => {
+  const map = { ...course, level: { ...course.level, spawns: course.level.spawns.map((s, i) => ({ ...s, yaw: 10 + i * 30 })) } }
+  const paths = [{ rtt: 0 }, { rtt: 60, jitter: 6 }, { rtt: 140, jitter: 15, loss: .05 }]
+  const wanted: number[][] = [[], [], []], seen: number[][] = [[], [], []]
+  play({
+    map, steps: 3200, paths,
+    // Looking at the floor, and never touching the mouse again.
+    input: () => ({ take: () => idle(1, 123456, -200000) }),
+    afterTick(w) {
+      for (const e of w.events) if (e.type === 'spawn') wanted[e.slot].push(e.yaw)
+      // A restart on an even and on an odd step, an ordinary return, and a restart for whoever waits.
+      w.rules.step = () => {
+        if (w.tick === 700 || w.tick === 1101) w.restart(120)
+        if (w.tick === 1500 || w.tick === 2301) for (const r of w.runners) w.kill(r, null, 'fall')
+        if (w.tick === 2350) w.restart(200)
+      }
+    },
+    picture(i, { spawn }, tick) {
+      if (!spawn || tick < 600) return
+      assert.equal(spawn.pitch, 0, `${i} at ${tick}`)
+      seen[i].push(spawn.yaw)
+    },
+  })
+  for (const [i, list] of seen.entries()) assert.deepEqual(list, wanted[i].slice(-4), String(i))
+})
+
 test('an external displacement fades in the picture only, within 80 ms plus one display frame', t => {
   let first = 0, finished = 0, prior = Infinity
   const { last } = play({
