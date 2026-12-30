@@ -1,0 +1,88 @@
+// Looks at the shipped models: their size, their parts, and that no movement brings them before the crosshair.
+import assert from 'node:assert/strict'
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { test } from 'node:test'
+import { NodeIO, type Document, type Node } from '@gltf-transform/core'
+import { ALL_EXTENSIONS } from '@gltf-transform/extensions'
+import { MeshoptDecoder } from 'meshoptimizer'
+import { Euler, Matrix4, Quaternion, Vector3 } from 'three'
+import type { Grips } from '../../src/client/firstperson/models.ts'
+import { createMotion, type Sense } from '../../src/client/firstperson/motion.ts'
+import { feel } from '../../src/client/firstperson/tuning.ts'
+import { toolNames } from '../../src/sim/types.ts'
+
+const folder = new URL('../../assets/tools/', import.meta.url), deg = Math.PI / 180
+const grips = JSON.parse(readFileSync(new URL('grips.json', folder), 'utf8')) as Grips
+await MeshoptDecoder.ready
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder })
+const open = async (name: string) => io.readBinary(new Uint8Array(readFileSync(new URL(name + '.glb', folder))))
+const node = (doc: Document, name: string) => { const found = doc.getRoot().listNodes().find(n => n.getName() === name); assert.ok(found, 'no node ' + name); return found }
+const triangles = (root: Node) => { let n = 0; root.traverse(at => { for (const p of at.getMesh()?.listPrimitives() ?? []) n += p.getIndices()!.getCount() / 3 }); return n }
+/** Every tenth point of a model at rest, in the frame of the tool. */
+function points(root: Node): Vector3[] {
+  const list: Vector3[] = []
+  root.traverse(at => {
+    const m = new Matrix4().fromArray(at.getWorldMatrix())
+    for (const p of at.getMesh()?.listPrimitives() ?? []) {
+      const a = p.getAttribute('POSITION')!, v = [0, 0, 0]
+      for (let i = 0; i < a.getCount(); i += 10) list.push(new Vector3().fromArray(a.getElement(i, v)).applyMatrix4(m))
+    }
+  })
+  return list
+}
+
+test('All art of the tools stays below 24 MB', () => {
+  const bytes = readdirSync(folder).reduce((sum, file) => sum + statSync(new URL(file, folder)).size, 0)
+  assert.ok(bytes < 24e6, `${bytes / 1e6} MB`)
+})
+
+for (const name of toolNames) test(`${name}: parts, clips and triangles`, async () => {
+  const doc = await open(name), first = triangles(node(doc, 'hands')), clips = doc.getRoot().listAnimations().map(a => a.getName())
+  assert.ok(first >= 20_000 && first <= 45_000, `${first} triangles`)
+  assert.ok(triangles(node(doc, 'lod1')) <= 6600 && triangles(node(doc, 'lod2')) <= 1700)
+  for (const clip of ['fire', 'empty', 'raise']) assert.ok(clips.includes(clip), 'no clip ' + clip)
+  for (const part of ['dial', 'trigger']) node(doc, part)
+})
+
+for (const [slot, name] of toolNames.entries()) test(`${name}: the crosshair stays free through every movement`, async () => {
+  const own = grips.tools[name]!, shape = points(node(await open(name), 'hands')), motion = createMotion()
+  const sense: Sense = { dt: 1 / 60, yaw: 0, pitch: 0, side: 0, up: 0, ahead: 0, grounded: true, sliding: false, tool: slot, zoom: 1, lively: true }
+  const hold = new Quaternion().setFromEuler(new Euler(own.hold.pitch * deg, own.hold.yaw * deg, own.hold.roll * deg, 'YXZ')), turn = new Quaternion(), at = new Vector3(), p = new Vector3()
+  motion.spawn(slot)
+  let closest = Infinity
+  for (let i = 0; i < 60 * 8; i++) {
+    const time = i / 60
+    sense.yaw += Math.sin(time * 9) * 0.2; sense.pitch = Math.sin(time * 7) * 1.2
+    sense.ahead = Math.cos(time * 3) * 14; sense.side = Math.sin(time * 3) * 14; sense.up = Math.sin(time * 5) * 12
+    sense.grounded = Math.sin(time * 5) > 0; sense.sliding = time % 2 > 1.5
+    if (i % 48 === 0) motion.fire(i % 96 === 0)
+    if (i % 70 === 0) motion.land(14)
+    if (i % 211 === 0) motion.startRam()
+    motion.update(sense)
+    if (i % 6) continue
+    const { pose } = motion
+    turn.copy(hold).multiply(new Quaternion().setFromEuler(new Euler(pose.pitch, pose.yaw, pose.roll, 'YXZ')))
+    at.fromArray(own.hold.at).add(p.set(pose.x, pose.y, pose.z))
+    for (const point of shape) {
+      p.copy(point).applyQuaternion(turn).add(at)
+      if (p.z < -0.02) closest = Math.min(closest, Math.hypot(p.x, p.y) / -p.z / Math.tan(feel.view / 2))
+    }
+  }
+  // As a part of half the height of the picture. The largest crosshair takes 0.03.
+  assert.ok(closest > 0.045, `comes as close as ${closest.toFixed(3)}`)
+})
+
+for (const name of toolNames) test(`${name}: lies low and to the right in a wide picture`, async () => {
+  const own = grips.tools[name]!, shape = points(node(await open(name), 'hands')), p = new Vector3()
+  const turn = new Quaternion().setFromEuler(new Euler(own.hold.pitch * deg, own.hold.yaw * deg, own.hold.roll * deg, 'YXZ')), at = new Vector3().fromArray(own.hold.at)
+  const flat = shape.map(q => { p.copy(q).applyQuaternion(turn).add(at); const k = -p.z * Math.tan(feel.view / 2); return [p.x / k / (16 / 9), p.y / k, p.z] as const }).filter(q => q[2] < -0.05)
+  const top = Math.max(...flat.map(q => q[1])), left = flat.filter(q => q[0] < 0.2).length / flat.length
+  // The highest point stays below 66% of the height. Only the front end may lie left of 60% of the width.
+  assert.ok(top <= -0.32, `reaches ${((1 - top) * 50).toFixed(1)}% of the height`)
+  assert.ok(left < 0.3, `${(left * 100).toFixed(0)}% lies left of 60% of the width`)
+})
+
+test('The things in the arena have their parts', { skip: !existsSync(new URL('pickups.glb', folder)) }, async () => {
+  const doc = await open('pickups')
+  for (const name of ['charge', 'charge_fuse', 'health_small', 'health_large', 'shield', 'charges', 'marker', 'marker_ring']) node(doc, name)
+})
