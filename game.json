@@ -1,0 +1,19 @@
+{
+  "id": "arena",
+  "name": "Arena",
+  "protocolVersion": 1,
+  "entryPoint": "index.html",
+  "modes": [
+    "ffa",
+    "teams"
+  ],
+  "minPlayers": 2,
+  "maxPlayers": 8,
+  "input": [
+    "keyboard-mouse"
+  ],
+  "graphics": [
+    "webgl2"
+  ],
+  "networking": "player-hosted"
+}
