@@ -5,7 +5,7 @@ import { follow, spring, swing } from '../../src/client/firstperson/springs.ts'
 import { feel, tools } from '../../src/client/firstperson/tuning.ts'
 import { tools as rules, TICK } from '../../src/sim/tuning.ts'
 
-const still = (more: Partial<Sense> = {}): Sense => ({ dt: 1 / 120, yaw: 0, pitch: 0, side: 0, up: 0, ahead: 0, grounded: true, sliding: false, tool: 0, zoom: 1, lively: true, ...more })
+const still = (more: Partial<Sense> = {}): Sense => ({ dt: 1 / 120, yaw: 0, pitch: 0, side: 0, up: 0, ahead: 0, grounded: true, sliding: false, tool: 0, left: 0, zoom: 1, lively: true, ...more })
 /** Runs for a time at a frame rate. `change` may set the senses for the time of each frame. */
 function run(motion: Motion, seconds: number, rate: number, sense: Sense, change?: (time: number, sense: Sense) => void) {
   sense.dt = 1 / rate
@@ -73,7 +73,8 @@ test('A burst pushes the tool back and lets it come home afterwards, without a j
 
 test('The hands feel the parts that arrive inside a tool', () => {
   for (const [slot, beat] of [[1, 0], [3, -1], [4, -1]] as const) {
-    const motion = ready(slot), sense = still({ tool: slot }), from = tools[slot]!.fire.beats!.at(beat)!.at - 0.03
+    const { beats, lock, wait } = tools[slot]!.fire
+    const motion = ready(slot), sense = still({ tool: slot }), from = beats!.at(beat)!.at * wait! / lock! - 0.03
     motion.fire(false)
     run(motion, from, 120, sense)
     const before = { ...motion.pose }
@@ -105,13 +106,55 @@ test('The tool trails behind a fast turn, comes back when it ends, and lies stil
   assert.ok(Math.abs(motion.pose.yaw) < 0.15 * deg, `${motion.pose.yaw / deg} degrees during careful aim`)
 })
 
-test('The next tool stands ready when the simulation lets it fire', () => {
-  const motion = ready(0), sense = still({ tool: 3 })
-  run(motion, feel.change.down * 0.6, 240, sense)
-  assert.equal(motion.shown, 0, 'the old one goes down first')
-  run(motion, rules.swap / TICK - feel.change.down * 0.6 + 1 / 240, 240, sense)
-  assert.equal(motion.shown, 3)
-  assert.equal(motion.away, 0)
+test('The next tool comes to rest when the simulation lets it fire, not before and not after', () => {
+  const swap = rules.swap / TICK
+  for (const rate of [60, 144, 240]) for (let slot = 0; slot < tools.length; slot++) {
+    const from = slot ? 0 : 3, motion = ready(from), sense = still({ tool: slot })
+    let rests = 0, last = 1
+    run(motion, 0.4, rate, sense, time => {
+      if (time <= feel.change.down * 0.6 + 1 / rate) assert.equal(motion.shown, from, 'the old one goes down first')
+      // More than 2 mm from its place.
+      if (motion.away * Math.abs(feel.change.y) > 0.002) rests = time
+      if (motion.shown === slot) { assert.ok(motion.away <= last); last = motion.away }
+    })
+    assert.equal(motion.shown, slot)
+    assert.equal(motion.away, 0)
+    assert.ok(Math.abs(rests - swap) <= 0.03, `${slot} rests after ${rests} s at ${rate}`)
+  }
+})
+
+test('A slow tool that comes back early goes on with its work and is done when it can fire', () => {
+  const swap = rules.swap / TICK
+  for (const [slot, alt] of [[1, false], [1, true], [3, false], [4, false]] as const) for (const rate of [60, 240]) {
+    const shot = alt ? tools[slot]!.alt : tools[slot]!.fire, { lock, wait } = shot, motion = ready(slot), sense = still({ tool: slot, left: wait! })
+    let raised = motion.raised, begun = 0
+    motion.fire(alt)
+    // Away as soon as the rules allow it, back after one shot of the Riveter.
+    run(motion, wait!, rate, sense, time => {
+      sense.tool = time > 0.35 && time <= 0.35 + swap + 0.01 ? 0 : slot
+      sense.left = sense.tool === slot ? wait! - time : 0
+      if (motion.raised !== raised) { raised = motion.raised; if (motion.shown === slot) begun = time - 1 / rate }
+    })
+    assert.equal(motion.shown, slot)
+    const { clip, at, rate: pace } = motion.work, draw = 0.35 + 2 * swap
+    if (wait! - (0.35 + swap + 0.01 + feel.change.down) <= feel.change.up) assert.equal(clip, 'raise')
+    else {
+      assert.equal(clip, alt ? 'alt' : 'fire')
+      assert.ok(Math.abs(begun + (lock! - at) / pace - wait!) < 0.01 + 1 / rate, `${slot} catches after ${begun + (lock! - at) / pace} of ${wait} s`)
+    }
+    assert.ok(draw < wait!)
+  }
+})
+
+test('A slow tool that comes back rested is drawn like any other', () => {
+  const motion = ready(3), sense = still({ tool: 3, left: 1.15 })
+  motion.fire(false)
+  run(motion, 0.4, 240, sense)
+  sense.tool = 0; sense.left = 0
+  run(motion, 1, 240, sense)
+  sense.tool = 3
+  run(motion, 0.3, 240, sense)
+  assert.equal(motion.work.clip, 'raise')
 })
 
 test('Going back to the first tool half way does not jump', () => {

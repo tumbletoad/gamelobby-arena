@@ -5,10 +5,15 @@ export const style = `
 .hud > * { position: absolute; }
 .hud .hidden { visibility: hidden; opacity: 0 }
 .hud .aim { left: 50%; top: 50%; width: 9em; height: 9em; margin: -4.5em; overflow: visible }
+.hud .aim { width: round(9em, 2px); height: round(9em, 2px); margin: calc(round(9em, 2px) / -2) } /* Its middle lies between two pixels, so lines of two are sharp. */
+.hud .aim.waits { translate: .5px .5px } /* And here lines of one. */
 .hud .aim * { fill: none; vector-effect: non-scaling-stroke }
 .hud .cross { stroke: var(--cross); stroke-width: 2; }
 .hud .cross .dot { fill: var(--cross); stroke: none }
 .hud .edge { stroke: rgba(6,9,10,.75); stroke-width: 4 }
+.hud .waits .edge { stroke-width: 3 }
+.hud .waits .cross { stroke-width: 1; opacity: .8 }
+.hud .waits .cross .dot { fill: none; stroke: var(--cross) }
 .hud .mark, .hud .ramming { stroke: currentColor; stroke-width: 2.6; opacity: 0 }
 .hud .under { stroke: rgba(8,11,13,.8); stroke-width: 5.6 }
 .hud .ramming.wait { opacity: 1 }

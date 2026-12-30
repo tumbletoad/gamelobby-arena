@@ -1,6 +1,7 @@
 import { cutOff, type Frame, type Slot } from '../net/client.ts'
 import { ANGLE } from '../sim/math.ts'
 import { TICK, tools, vitals } from '../sim/tuning.ts'
+import { canFire } from '../sim/hands.ts'
 import { ramReady } from '../sim/runner.ts'
 import { Tool, toolNames, type Cause, type Feat, type GameEvent } from '../sim/types.ts'
 import type { ItemKind } from '../map/contract.ts'
@@ -343,7 +344,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
       slot.on(i === r.toolNext)
     })
     vitalsBox.style.opacity = carry.style.opacity = alive ? '' : watched < 0 ? '.25' : '0'
-    aim.update(ramReady(r), alive && !scores && frame.phase !== 'over', r.tool, r.ready[r.tool] / Math.max(1, tools[toolNames[r.tool]].wait))
+    aim.update(ramReady(r), alive && !scores && frame.phase !== 'over', frame.tick >= frame.liveFrom && canFire(r))
 
     for (let i = wounds.length - 1; i >= 0; i--) {
       const w = wounds[i]

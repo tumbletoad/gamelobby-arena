@@ -41,7 +41,8 @@ The normal maps are the largest part of each file. They keep x in the three colo
 `src/client/firstperson/motion.ts` moves the hands and `tuning.ts` holds every number. A shot throws the tool back within 20 ms. Climb and roll swing out slowly after it, slower for a heavy tool. During a burst the tool stays pushed back a little and comes home when the burst ends. No movement ever delays a shot or turns the aim.
 
 - **Beats** let the hands feel a part that arrives inside the tool, such as the sled of the Breaker or a tooth of the Piledriver's rack. They stand beside the shot in `tuning.ts` at the same times as in `clips.mjs`. Change both together.
-- **Ready** is told by one part of each heavy tool, which comes to rest just before the next shot. The jaws of the Breaker bite, the weight of the Piledriver locks, and the bubble in the level of the Plumbline comes to the middle and lights up. The sound of the pawl falls on the same moment.
+- **Ready** is told by one part of each heavy tool, which catches in the step in which the next shot can leave. The jaws of the Breaker bite, the weight of the Piledriver locks, and the bubble in the level of the Plumbline comes to the middle and lights up. The sound of the pawl falls on the same moment, and the crosshair turns from a hairline into its whole shape. `lock` in `tuning.ts` names the second of the clip at which the part catches, and the clip runs at the rate that brings it to the wait of the rules. A new tool comes to rest and catches when the change is over. One that was put away in the middle of its work comes back at work.
+- Hands and rules may lie 30 ms apart at most. `tests/firstperson/models.test.ts` measures the files, `tests/sim/ready.test.ts` asks the rules.
 
 Look at a change as a film, 24 pictures over the whole action:
 

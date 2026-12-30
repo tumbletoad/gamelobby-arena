@@ -1,7 +1,7 @@
 // How the hands answer to what the runner does. Knows nothing of models or of the engine, so it can be tested alone.
 // It only moves the picture of the tool. The aim goes in and never comes out.
 import { clamp, nudge, push, ramp, settle, spring, swing, type Spring } from './springs.ts'
-import { feel, tools, type Beat, type Recoil } from './tuning.ts'
+import { feel, tools, type Beat, type Recoil, type Shot } from './tuning.ts'
 
 export interface Sense {
   dt: number
@@ -12,11 +12,16 @@ export interface Sense {
   grounded: boolean; sliding: boolean
   /** Slot of the tool in the hands of the simulation. */
   tool: number
+  /** Seconds until that tool can fire again after its last shot. */
+  left: number
   /** Enlargement of the picture, 1 without the lens. */
   zoom: number
   /** False for a player who wants a calm picture. */
   lively: boolean
 }
+
+/** What the parts inside the tool do: a clip, the second in it to start from, and how fast it runs. */
+export interface Work { clip: 'raise' | 'fire' | 'alt'; at: number; rate: number }
 
 export interface Pose { x: number; y: number; z: number; pitch: number; yaw: number; roll: number }
 
@@ -34,10 +39,14 @@ export interface Motion {
   readonly lens: number
   /** Goes up by one each time a tool comes up. */
   readonly raised: number
+  /** What the parts began with the last shot or when the tool came up. */
+  readonly work: Work
   fire(alt: boolean): void
   land(speed: number): void
   /** `side` is the push of the wall to the right of the runner, -1 to 1. */
   kick(side: number): void
+  /** Sets off a slug in the air. The tool gives a jerk and its work goes on. */
+  jerk(): void
   startRam(): void
   stopRam(): void
   throwCharge(): void
@@ -64,6 +73,8 @@ export function createMotion(): Motion {
   const pose: Pose = { x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0 }
   let lastYaw = 0, lastPitch = 0, fresh = true, clock = 0, stride = 0, pace = 0
   let beats: readonly Beat[] = [], beat = 0, beatAge = 0, shots = 0
+  /** `second` says of each slow tool whether its last shot was the second fire. */
+  const work: Work = { clip: 'raise', at: 0, rate: 1 }, second = tools.map(() => false)
   let shown = 0, target = 0, change = Infinity, away = 1, from = 1, raised = 0, ramAge = Infinity, throwAge = Infinity, ram = 0, throwing = 0, lens = 0
 
   /** A push on the whole tool. The heavier it is, the slower it swings back. */
@@ -75,25 +86,38 @@ export function createMotion(): Motion {
     push(heave, h, recoil.heave)
   }
   /** Starts the work inside the tool, which the hands feel at its times. */
-  function work(list: readonly Beat[] = []) { beats = list; beat = 0; beatAge = 0 }
-  function rise() { raised++; work(tools[shown]!.raise) }
+  function start(clip: Work['clip'], list: readonly Beat[] = [], rate = 1, at = 0) {
+    work.clip = clip; work.at = at; work.rate = rate
+    beats = list; beatAge = at
+    for (beat = 0; beat < list.length && list[beat]!.at <= at; beat++);
+  }
+  const paced = ({ lock, wait }: Shot) => lock && wait ? lock / wait : 1
+  /** A tool comes up, `late` seconds ago. One that went away in the middle of its work goes on with it, so it never looks ready before it is. */
+  function rise(late = 0, left = 0) {
+    const tool = tools[shown]!, alt = second[shown]!, shot = alt ? tool.alt : tool.fire, { up, lock } = feel.change
+    raised++
+    if (shot.lock && left > up - late) start(alt ? 'alt' : 'fire', shot.beats, paced(shot), Math.max(0, shot.lock - left * paced(shot)))
+    else start('raise', tool.raise, lock / up, late * lock / up)
+  }
 
   return {
     pose,
     get shown() { return shown }, get away() { return away }, get raised() { return raised },
-    get ram() { return ram }, get throwing() { return throwing }, get lens() { return lens },
+    get ram() { return ram }, get throwing() { return throwing }, get lens() { return lens }, work,
     fire(alt) {
       const tool = tools[target]!, r = alt ? tool.alt : tool.fire
       // A tool that fires is up, even if its movement was not over.
       if (r.back > 0.005 && change < Infinity) { change = Infinity; if (shown !== target) { shown = target; raised++ } }
       jolt(r, r.even ? sides[shots++ % sides.length]! : 1)
-      work(r.beats)
+      if (r.lock) second[target] = alt
+      start(alt ? 'alt' : 'fire', r.beats, paced(r))
     },
     land(speed) { nudge(dip, -Math.min(feel.land.most, speed * feel.land.perSpeed), feel.land.rate, feel.land.damping) },
     kick(side) {
       push(shove, side * feel.kick.x, feel.kick.rate)
       push(tilt, -side * feel.kick.roll, feel.kick.rate)
     },
+    jerk() { jolt(tools[target]!.alt) },
     startRam() { ramAge = 0; throwAge = Infinity },
     stopRam() { jolt(feel.ram.jolt) },
     throwCharge() { throwAge = 0 },
@@ -107,24 +131,21 @@ export function createMotion(): Motion {
       pace = stride = 0
       fresh = true
     },
-    update({ dt, yaw: aimYaw, pitch: aimPitch, side, up, ahead, grounded, sliding, tool, zoom, lively }) {
+    update({ dt, yaw: aimYaw, pitch: aimPitch, side, up, ahead, grounded, sliding, tool, left, zoom, lively }) {
       const { sway, bob, lean, land, slide, breath, recoil, change: c, ram: r } = feel
       if (tool !== target) {
         target = tool
         // Back to the tool that was going down: it comes up again from where it is.
         change = shown === tool ? c.down : 0
         from = away
-        work()
+        beats = []
       }
-      const before = change
       change += dt
-      if (change >= c.down && shown !== target) { shown = target; from = 1; rise() }
-      // The hands stop the tool on its way up. It goes on a little and sinks into them.
-      if (before < c.down + c.stop && change >= c.down + c.stop) nudge(dip, c.over, land.rate, land.damping)
+      if (change >= c.down && shown !== target) { shown = target; from = 1; rise(change - c.down, left) }
       if (change < c.down) { const t = change / c.down; away = Math.max(away, t * t) }
       else {
-        const t = clamp((change - c.down) / c.up, 0, 1)
-        away = t >= 1 ? 0 : from * (1 - quick(t))
+        // Slower and slower, so it comes to rest in the step in which it can fire and not before.
+        away = from * (1 - clamp((change - c.down) / c.up, 0, 1)) ** 2
       }
       const weight = tools[shown]!.weight
 
@@ -153,7 +174,7 @@ export function createMotion(): Motion {
       settle(low, sliding ? 1 : 0, slide.rate, dt)
       settle(shove, 0, feel.kick.rate, dt)
       settle(tilt, 0, feel.kick.rate, dt)
-      beatAge += dt
+      beatAge += dt * work.rate
       for (; beat < beats.length && beats[beat]!.at <= beatAge; beat++) jolt(beats[beat]!)
       const slow = 1 / Math.sqrt(tools[target]!.weight)
       settle(back, 0, recoil.back, dt)

@@ -88,22 +88,41 @@ for (const name of toolNames) test(`${name}: parts, clips and triangles`, async 
   for (const part of ['dial', 'trigger']) node(doc, part)
 })
 
+/** Second in a clip at which its last part comes to rest: less than 1 mm, 1.5 degrees or 3 percent from its end. */
+function rests(doc: Awaited<ReturnType<typeof open>>, name: string): number {
+  const clip = doc.getRoot().listAnimations().find(a => a.getName() === name)!
+  return Math.max(...clip.listChannels().map(channel => {
+    if (channel.getTargetNode()!.getName() === 'trigger') return 0
+    const from = channel.getSampler()!, times = from.getInput()!, values = from.getOutput()!, path = channel.getTargetPath(), by = path === 'translation' ? 0.001 : path === 'rotation' ? 0.013 : 0.03, a: number[] = [], end: number[] = []
+    let i = times.getCount() - 1
+    values.getElement(i, end)
+    const same = () => { const sign = path === 'rotation' && values.getElement(i, a).reduce((sum, v, k) => sum + v * end[k]!, 0) < 0 ? -1 : 1; return values.getElement(i, a).every((v, k) => Math.abs(v * sign - end[k]!) <= by) }
+    while (i > 0 && same()) i--
+    return times.getScalar(i)
+  }))
+}
+const soon = (at: number, when: number, what: string) => assert.ok(Math.abs(at - when) <= 0.03, `${what} after ${at.toFixed(3)} s and the tool fires after ${when.toFixed(3)} s`)
+
 for (const name of ['breaker', 'piledriver', 'plumbline'] as const) test(`${name}: the last part comes to rest when the next shot is ready`, async () => {
-  const doc = await open(name), wait = rules[name].wait / TICK
-  const clip = doc.getRoot().listAnimations().find(a => a.getName() === 'fire')!
-  const ends = clip.listChannels().map(channel => {
-    const from = channel.getSampler()!, times = from.getInput()!, values = from.getOutput()!, a = [0, 0, 0, 0], b = [0, 0, 0, 0]
-    for (let i = times.getCount() - 1; i > 0; i--) if (values.getElement(i, a).some((v, k) => Math.abs(v - values.getElement(i - 1, b)[k]!) > 1e-4)) return times.getScalar(i)
-    return 0
-  })
-  const last = Math.max(...ends), beat = feels[toolNames.indexOf(name)]!.fire.beats!.at(-1)!.at
-  assert.ok(last > wait - 0.15 && last <= wait + 0.001, `rests after ${last.toFixed(2)} of ${wait.toFixed(2)} s`)
-  assert.ok(beat > wait - 0.15 && beat < wait, `the hands feel it after ${beat} of ${wait.toFixed(2)} s`)
+  const doc = await open(name), { fire, alt } = feels[toolNames.indexOf(name)]!
+  for (const [clip, shot] of [['fire', fire], ['alt', alt]] as const) {
+    if (!shot.lock) continue
+    const rate = shot.lock / shot.wait!, wait = (clip === 'alt' ? rules.breaker.alt : rules[name]).wait / TICK
+    assert.equal(shot.wait, wait)
+    soon(rests(doc, clip) / rate, wait, `${clip} rests`)
+    soon(shot.beats!.at(-1)!.at / rate, wait, `the hands feel ${clip}`)
+  }
+})
+
+for (const [slot, name] of toolNames.entries()) test(`${name}: its parts catch when the draw is over`, async () => {
+  const { down, up, lock } = feel.change
+  soon(down + rests(await open(name), 'raise') * up / lock, rules.swap / TICK, 'the parts rest')
+  soon(down + feels[slot]!.raise.at(-1)!.at * up / lock, rules.swap / TICK, 'the hands feel it')
 })
 
 for (const [slot, name] of toolNames.entries()) test(`${name}: the crosshair stays free through every movement`, async () => {
   const own = grips.tools[name]!, shape = points(node(await open(name), 'hands')), motion = createMotion()
-  const sense: Sense = { dt: 1 / 60, yaw: 0, pitch: 0, side: 0, up: 0, ahead: 0, grounded: true, sliding: false, tool: slot, zoom: 1, lively: true }
+  const sense: Sense = { dt: 1 / 60, yaw: 0, pitch: 0, side: 0, up: 0, ahead: 0, grounded: true, sliding: false, tool: slot, left: 0, zoom: 1, lively: true }
   const hold = new Quaternion().setFromEuler(new Euler(own.hold.pitch * deg, own.hold.yaw * deg, own.hold.roll * deg, 'YXZ')), turn = new Quaternion(), at = new Vector3(), p = new Vector3()
   motion.spawn(slot)
   let closest = Infinity

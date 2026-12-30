@@ -1,5 +1,4 @@
 import type { Preferences } from '../client/preferences.ts'
-import { Tool } from '../sim/types.ts'
 
 const shapes: Record<Preferences['crosshair'], string> = {
   dot: '<circle class="dot" r="2.2"/>',
@@ -30,7 +29,7 @@ export function crosshair(parent: HTMLElement) {
   const edge = svg.querySelector('.edge')!, cross = svg.querySelector('.cross')!
   const node = Object.fromEntries(Object.keys(marks).map(id => [id, svg.querySelector('.' + id)!])) as Record<keyof typeof marks, Element>
   const ram = svg.querySelector('.ramming')!, line = ram.querySelector<SVGElement>('path:last-child')!
-  let shown = -1, visible = true, wide = false
+  let shown = -1, visible = true, whole = true
 
   function flash(id: keyof typeof marks, size: number, ms: number) {
     node[id].animate([
@@ -54,7 +53,8 @@ export function crosshair(parent: HTMLElement) {
     },
     miss() { flash('miss', 1, 240) },
     clear() { for (const a of svg.getAnimations({ subtree: true })) a.cancel() },
-    update(ready: number, active: boolean, tool: number, wait: number) {
+    /** `ready` is the return of the Ram. `fires` says whether the trigger works. Until then the crosshair is a hairline, in the same place and size. */
+    update(ready: number, active: boolean, fires: boolean) {
       if (active !== visible) svg.style.opacity = (visible = active) ? '' : '0'
       if (Math.abs(ready - shown) > 0.004 || (ready === 1 && shown !== 1)) {
         if (ready === 1 && shown > 0 && active) ram.animate([{ opacity: 1, transform: 'scale(1.12)' }, { opacity: 1, transform: 'none', offset: 0.4 }, { opacity: 0 }], 420)
@@ -62,11 +62,7 @@ export function crosshair(parent: HTMLElement) {
         ram.classList.toggle('wait', ready < 1)
         line.style.strokeDashoffset = String(arcLength * (1 - ready))
       }
-      // Slow tools show their next shot by closing the cross.
-      const open = tool !== Tool.riveter && tool !== Tool.arc && wait > 0
-      if (open || wide) cross.setAttribute('transform', `scale(${1 + wait * 0.7})`)
-      if (open || wide) edge.setAttribute('transform', `scale(${1 + wait * 0.7})`)
-      wide = open
+      if (fires !== whole) svg.classList.toggle('waits', !(whole = fires))
     },
   }
 }

@@ -79,7 +79,7 @@ export async function createFirstPerson(engine: Engine, { load, self, color }: F
   eyeLight(engine, arms.root, feel.eyeLight.arms)
 
   const motion = createMotion()
-  const sense: Sense = { dt: 0, yaw: 0, pitch: 0, side: 0, up: 0, ahead: 0, grounded: true, sliding: false, tool: 0, zoom: 1, lively: true }
+  const sense: Sense = { dt: 0, yaw: 0, pitch: 0, side: 0, up: 0, ahead: 0, grounded: true, sliding: false, tool: 0, left: 0, zoom: 1, lively: true }
   const needle = spring(), finger = spring(), bobPitch = spring(), bobRoll = spring()
   const at = new Vector3(), turn = new Quaternion(), extra = new Quaternion(), euler = new Euler(0, 0, 0, 'YXZ'), right = new Vector3(), left = new Vector3(), leftTurn = new Quaternion(), free = new Quaternion()
   const tip = new Vector3(), palm = new Vector3(), cock = new Vector3(), out = new Vector3(), still = new Quaternion()
@@ -109,7 +109,7 @@ export async function createFirstPerson(engine: Engine, { load, self, color }: F
         case 'fire':
           motion.fire(e.alt)
           if (e.tool === Tool.arc) burning = 0.11
-          else models[e.tool]!.rig.play(e.alt ? 'alt' : 'fire')
+          else models[e.tool]!.rig.play(motion.work.clip, motion.work.rate)
           heat = Math.min(1, heat + feel.heat.perShot * (e.alt ? 3 : 1))
           push(needle, 0.02 * feel.needle.flick, feel.needle.rate)
           break
@@ -133,17 +133,21 @@ export async function createFirstPerson(engine: Engine, { load, self, color }: F
       side = r.vx * cy - r.vz * sy
       ahead = -r.vx * sy - r.vz * cy
       sense.dt = dt; sense.yaw = view.yaw; sense.pitch = view.pitch; sense.side = side; sense.up = r.vy; sense.ahead = ahead
-      sense.grounded = r.grounded; sense.sliding = r.sliding; sense.tool = r.tool; sense.zoom = view.zoom; sense.lively = preferences.motion
+      sense.grounded = r.grounded; sense.sliding = r.sliding; sense.tool = r.tool; sense.left = r.ready[r.tool]! * DT; sense.zoom = view.zoom; sense.lively = preferences.motion
       motion.update(sense)
       show(motion.shown)
       clock = (clock + dt) % 1000
       const model = models[shown]!, { rig, grips: own } = model, { pose, lens } = motion
-      if (motion.raised !== raised) { raised = motion.raised; rig.stop(); rig.play('raise') }
+      if (motion.raised !== raised) { raised = motion.raised; rig.stop(); rig.play(motion.work.clip, motion.work.rate, motion.work.at) }
 
       // Working parts.
       const pressed = r.held & ~held
       held = r.held
-      if (shown === Tool.piledriver && pressed & Button.alt) rig.play('alt')
+      if (shown === Tool.piledriver && pressed & Button.alt) {
+        motion.jerk()
+        // While the rack still winds its weight home, that weight shows how long the next shot takes.
+        if (r.ready[Tool.piledriver] === 0) rig.play('alt')
+      }
       settle(finger, r.held & Button.fire ? 1 : 0, feel.arms.trigger.rate, dt)
       burning = Math.max(0, burning - dt)
       if (shown === Tool.arc) { rig.hold('idle', true); rig.hold('fire', burning > 0 && !r.tether); rig.hold('alt', r.tether) }

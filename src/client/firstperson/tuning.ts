@@ -1,12 +1,17 @@
 // Every number that decides how the tools move in the own hands. Metres, seconds and radians, in the axes of the eye: x right, y up, z back.
+import { DT, tools as rules } from '../../sim/tuning.ts'
+
 const deg = Math.PI / 180
 
 /** One push. `back` in metres, the others in radians. `heave` is the slow part that a heavy tool adds. */
 export interface Recoil { back: number; climb: number; roll: number; heave: number }
 /** A part inside the tool strikes, `at` seconds after the start of its clip in tools/forge/tools/clips.mjs. The hands feel it. */
 export interface Beat extends Partial<Recoil> { at: number }
-/** `even` shots come quickly and push to changing sides. */
-interface Shot extends Recoil { even?: boolean; beats?: readonly Beat[] }
+/**
+ * `even` shots come quickly and push to changing sides. A slow tool works until its next shot: its last part catches `lock` seconds into the clip, and
+ * the clip runs at the rate that brings this catch to the step in which it can fire again, `wait` seconds after the shot.
+ */
+export interface Shot extends Recoil { even?: boolean; lock?: number; wait?: number; beats?: readonly Beat[] }
 /** How the left arm carries a tool. The housing of the Ram follows the forearm, so the elbow decides where it hangs. */
 export interface Support {
   /** Moves the hand on its grip, in the frame of the tool, and turns it there: pitch, yaw, roll. */
@@ -48,8 +53,8 @@ export const feel = {
    */
   recoil: { back: 50, climb: 30, roll: 27, swing: 0.55, heave: 9, heaveY: -0.35, heavePitch: 0.9 },
 
-  /** The simulation keeps the hands busy for 0.25 s. The new tool is up when that time is over. `stop` seconds after it starts to rise the hands catch it, and it goes `over`. */
-  change: { down: 0.085, up: 0.165, stop: 0.07, over: 0.009, x: 0.035, y: -0.21, z: 0.05, pitch: -34 * deg, roll: 10 * deg },
+  /** The simulation keeps the hands busy for 0.25 s. The new tool comes to rest when that time is over, and its parts catch then: `lock` seconds into the `raise` clips. */
+  change: { down: 0.085, up: 0.165, lock: 0.21, x: 0.035, y: -0.21, z: 0.05, pitch: -34 * deg, roll: 10 * deg },
 
   /** The Ram. The fist is out after 45 ms, before the push is felt, and gives a little of its way back. The tool makes room for it. `jolt` is what the other hand feels when the fist meets something. */
   ram: { out: 0.045, stay: 0.1, back: 0.29, give: 0.09, jolt: { back: 0.017, climb: 2.2 * deg, roll: -1.6 * deg, heave: 0.007 }, asideRate: 24, x: 0.034, y: -0.034, z: 0.03, yaw: -3 * deg, roll: 8 * deg },
@@ -100,14 +105,14 @@ export const tools: readonly ToolFeel[] = [
     weight: 1.0,
     fire: { back: 0.0105, climb: 1.7 * deg, roll: 0.55 * deg, heave: 0.0024, even: true, beats: [{ at: 0.075, back: -0.0035, climb: -0.5 * deg }] },
     alt: { back: 0.028, climb: 3.0 * deg, roll: -1.3 * deg, heave: 0.010, beats: [{ at: 0.2, back: -0.006, climb: -0.8 * deg }, { at: 0.36, back: 0.0015, roll: 0.6 * deg }] },
-    raise: [{ at: 0.17, back: -0.004, climb: -0.6 * deg }],
+    raise: [{ at: 0.2, back: -0.004, climb: -0.6 * deg }],
     left: { shift: [0, 0.011, -0.01], turn: [0.02, -0.99, -0.51], elbow: [-0.06, -1, 0.15], shoulder: [-0.1, -0.38, 0.3] },
   },
   {
     weight: 1.35,
-    fire: { back: 0.042, climb: 4.6 * deg, roll: 1.7 * deg, heave: 0.018, beats: [{ at: 0.33, back: -0.010, climb: -1.3 * deg, roll: -0.5 * deg }, { at: 0.87, back: -0.0035, climb: -0.6 * deg, roll: 0.3 * deg }] },
-    alt: { back: 0.036, climb: 3.4 * deg, roll: -1.9 * deg, heave: 0.019, beats: [{ at: 0.4, back: -0.010, climb: -1.3 * deg, roll: 0.5 * deg }, { at: 0.62, climb: 0.7 * deg, roll: -0.4 * deg }, { at: 0.87, back: -0.0035, climb: -0.6 * deg, roll: 0.3 * deg }] },
-    raise: [{ at: 0.17, back: -0.003, climb: -0.8 * deg }],
+    fire: { back: 0.042, climb: 4.6 * deg, roll: 1.7 * deg, heave: 0.018, lock: 0.89, wait: rules.breaker.wait * DT, beats: [{ at: 0.33, back: -0.010, climb: -1.3 * deg, roll: -0.5 * deg }, { at: 0.87, back: -0.0035, climb: -0.6 * deg, roll: 0.3 * deg }] },
+    alt: { back: 0.036, climb: 3.4 * deg, roll: -1.9 * deg, heave: 0.019, lock: 0.89, wait: rules.breaker.alt.wait * DT, beats: [{ at: 0.4, back: -0.010, climb: -1.3 * deg, roll: 0.5 * deg }, { at: 0.62, climb: 0.7 * deg, roll: -0.4 * deg }, { at: 0.87, back: -0.0035, climb: -0.6 * deg, roll: 0.3 * deg }] },
+    raise: [{ at: 0.19, back: -0.003, climb: -0.8 * deg }],
     left: { shift: [0, 0.01, -0.009], turn: [-0.46, -0.28, -0.61], elbow: [0.4, -0.91, 0.15], shoulder: [0.08, -0.25, 0.3] },
   },
   {
@@ -115,21 +120,21 @@ export const tools: readonly ToolFeel[] = [
     weight: 1.1,
     fire: { back: 0.0020, climb: 0.16 * deg, roll: 0.30 * deg, heave: 0.0014, even: true },
     alt: { back: 0, climb: 0, roll: 0, heave: 0 },
-    raise: [{ at: 0.18, roll: -0.6 * deg, climb: 0.3 * deg }],
+    raise: [{ at: 0.21, roll: -0.6 * deg, climb: 0.3 * deg }],
     left: { shift: [0, 0.003, -0.01], turn: [-0.45, -0.36, -0.55], elbow: [0.07, -1, 0.15], shoulder: [0.08, -0.25, 0.17] },
   },
   {
     weight: 1.5,
-    fire: { back: 0.038, climb: 3.4 * deg, roll: 1.2 * deg, heave: 0.026, beats: [...teeth(11, 0.26, 1.07, 0.13 * deg, 0.0005), { at: 1.08, back: 0.007, climb: 0.9 * deg, roll: -0.5 * deg }] },
+    fire: { back: 0.038, climb: 3.4 * deg, roll: 1.2 * deg, heave: 0.026, lock: 1.1, wait: rules.piledriver.wait * DT, beats: [...teeth(11, 0.26, 1.07, 0.13 * deg, 0.0005), { at: 1.08, back: 0.007, climb: 0.9 * deg, roll: -0.5 * deg }] },
     alt: { back: 0.006, climb: 0.5 * deg, roll: 0, heave: 0 },
-    raise: [{ at: 0.16, back: 0.006, climb: 0.9 * deg }],
+    raise: [{ at: 0.18, back: 0.006, climb: 0.9 * deg }],
     left: { shift: [0, 0.007, -0.002], turn: [-0.33, 0.08, -0.61], elbow: [0.47, -0.88, 0.15], shoulder: [0.14, -0.27, 0.03] },
   },
   {
     weight: 1.2,
-    fire: { back: 0.031, climb: 3.8 * deg, roll: -1.1 * deg, heave: 0.016, beats: [...teeth(11, 0.5, 1.6, 0.10 * deg, 0.0004), { at: 1.73, back: 0.0045, climb: 0.55 * deg, roll: 0.4 * deg }] },
+    fire: { back: 0.031, climb: 3.8 * deg, roll: -1.1 * deg, heave: 0.016, lock: 1.66, wait: rules.plumbline.wait * DT, beats: [...teeth(11, 0.5, 1.6, 0.10 * deg, 0.0004), { at: 1.65, back: 0.0045, climb: 0.55 * deg, roll: 0.4 * deg }] },
     alt: { back: 0, climb: 0, roll: 0, heave: 0 },
-    raise: [{ at: 0.17, back: 0.002, climb: -0.6 * deg, roll: -0.4 * deg }],
+    raise: [{ at: 0.2, back: 0.002, climb: -0.6 * deg, roll: -0.4 * deg }],
     left: { shift: [0, -0.026, 0.009], turn: [0.33, 0.375, -0.075], elbow: [0.065, -0.89, 0.18], shoulder: [-0.206, -0.222, 0.306] },
   },
 ]

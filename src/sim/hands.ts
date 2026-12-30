@@ -31,6 +31,17 @@ export const pattern: [number, number][] = [
 
 export const has = (r: Runner, tool: number) => (r.owned & (1 << tool)) !== 0 && (tool === Tool.riveter || r.ammo[tool] > 0)
 
+/**
+ * Whether pulling the trigger now fires in the next step. The crosshair says exactly this.
+ * The gaps inside a burst of the Riveter and the Arc do not count, and a slow tool with its trigger held never says it: it fires in the very step in
+ * which it can. Otherwise the sign would flicker with every shot.
+ */
+export function canFire(r: Runner): boolean {
+  if (r.toolWait > 1 || r.toolNext !== r.tool || r.tether || r.blocked & Button.fire || !has(r, r.tool)) return false
+  if (r.tool === Tool.riveter || r.tool === Tool.arc) return true
+  return r.ready[r.tool] <= 1 && !(r.held & (r.tool === Tool.breaker ? Button.fire | Button.alt : Button.fire))
+}
+
 /** Spends one step of the hands of a runner. Runs after it moved. */
 export function useHands(r: Runner, cmd: Command, before: number, out: Outside): void {
   const buttons = cmd.buttons & ~r.blocked

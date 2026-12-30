@@ -5,7 +5,7 @@ import { Mesh, type AnimationClip, type Object3D } from 'three/webgpu'
 const Kind = { move: 0, turn: 1, size: 2, morph: 3 } as const
 interface Track { part: number; kind: number; times: ArrayLike<number>; values: ArrayLike<number>; width: number; at: number }
 interface Part { node: Object3D; rest: Float32Array }
-interface Clip { length: number; loop: boolean; tracks: Track[]; time: number; weight: number; on: boolean }
+interface Clip { length: number; loop: boolean; tracks: Track[]; time: number; rate: number; weight: number; on: boolean }
 
 const value = new Float32Array(4)
 function sample(track: Track, time: number): void {
@@ -43,15 +43,15 @@ export class Rig {
         const kind = path === 'position' ? Kind.move : path === 'quaternion' ? Kind.turn : path === 'scale' ? Kind.size : Kind.morph
         tracks.push({ part, kind, times: track.times, values: track.values, width: track.values.length / track.times.length, at: 0 })
       }
-      this.clips.set(animation.name, { length: animation.duration, loop: loops.includes(animation.name), tracks, time: 0, weight: 0, on: false })
+      this.clips.set(animation.name, { length: animation.duration, loop: loops.includes(animation.name), tracks, time: 0, rate: 1, weight: 0, on: false })
     }
   }
 
-  /** Starts a clip from its beginning. */
-  play(name: string): void {
+  /** Starts a clip, from its beginning if nothing else is asked for. */
+  play(name: string, rate = 1, at = 0): void {
     const clip = this.clips.get(name)
     if (!clip) return
-    clip.time = 0; clip.weight = 1; clip.on = true
+    clip.time = at; clip.rate = rate; clip.weight = 1; clip.on = true
     // The newest lies on top.
     this.clips.delete(name)
     this.clips.set(name, clip)
@@ -76,7 +76,7 @@ export class Rig {
       if (!clip.loop && clip.time >= clip.length) { clip.weight = 0; clip.on = false; continue }
       this.apply(clip)
       // A shot shows its first picture before it moves on.
-      clip.time += dt
+      clip.time += dt * clip.rate
       if (clip.loop) clip.time %= clip.length
     }
   }
