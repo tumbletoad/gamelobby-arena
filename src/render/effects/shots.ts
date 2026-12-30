@@ -217,7 +217,7 @@ export class Shots {
 
   private beam(beam: Beam, slot: number, frame: Frame): void {
     const { kit, from, ahead, trace } = this, now = kit.time, r = this.who(frame, slot)
-    if (!r?.alive) return
+    if (!r?.alive || r.tool !== Tool.arc) return
     kit.options.muzzle(slot, from)
     aim(r.yaw, r.pitch, ahead)
     const ex = r.x, ey = r.y + r.eye, ez = r.z, reach = tools.arc.range

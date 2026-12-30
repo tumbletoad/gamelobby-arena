@@ -25,7 +25,7 @@ test('Whatever burns at the end of the Arc is where the beam ends, in every pict
     },
     bolts: { add() {} }, ribbons: { move() {} }, flash: () => ({ move() {} }),
   }
-  const runner = { slot: 0, alive: true, x: 0, y: 0, z: 0, eye: 1.62, yaw: 0, pitch: 0, tether: false }
+  const runner = { slot: 0, tool: Tool.arc as number, alive: true, x: 0, y: 0, z: 0, eye: 1.62, yaw: 0, pitch: 0, tether: false }
   const space = { ray(out: Trace, _x: number, _y: number, z: number, _tx: number, _ty: number, tz: number) { Object.assign(out, { t: Math.min(1, (-WALL - z) / (tz - z)), nx: 0, ny: 0, nz: 1, inside: false }) } }
   const shots = new Shots(kit as unknown as Kit), frame = { runners: [runner], space } as unknown as Frame
   const rate = 144, frames = 40
@@ -41,4 +41,10 @@ test('Whatever burns at the end of the Arc is where the beam ends, in every pict
   }
   assert.ok(Math.abs(sparks.length - frames / rate * 90) < 4, `${sparks.length} sparks`)
   assert.ok(new Set(sparks.map(({ time }) => time)).size > frames / 2, 'they fly in bursts')
+  // Whoever changes tools takes the beam along at once.
+  const before = sparks.length + sprites.data[star * sprites.stride]!
+  runner.tool = Tool.breaker
+  kit.time += 1 / rate; runner.yaw = 0
+  shots.update(frame)
+  assert.equal(sparks.length + sprites.data[star * sprites.stride]!, before)
 })

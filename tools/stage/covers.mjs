@@ -4,7 +4,7 @@
 // node tools/stage/covers.mjs --sheet <sheet.jpg> <picture ...>             every picture in the cuts of the lobby, on a light and a dark card
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join, relative, resolve, sep } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
@@ -56,6 +56,7 @@ async function take(name) {
     const pixels = await picture.png().toBuffer()
     let quality = 94, bytes
     do bytes = await sharp(pixels).webp({ quality: quality -= 2, effort: 6, smartSubsample: true }).toBuffer(); while (bytes.length > limit && quality > 40)
+    mkdirSync(dirname(join(root, out)), { recursive: true })
     writeFileSync(join(root, out), bytes)
     console.log(`${out} ${Math.round(bytes.length / 1000)} kB, quality ${quality}`)
   }
