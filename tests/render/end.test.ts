@@ -413,6 +413,7 @@ test('a start that breaks off for another reason closes the engine before the lo
     before = all.asked()
     await Promise.all([all.engine.compile(), Promise.reject(new Error('no sound'))])
   })
+  await pause(5)
   const { calls } = all.card
   await blink(all.card)
   await pause(50)
@@ -444,6 +445,8 @@ for (const wait of ['programs', 'whole picture', 'light']) test(`the end while t
   await soon(() => release !== undefined)
   engine.graph.draw = function (...what: unknown[]) { draws++; return draw.apply(this, what) }
   engine.dispose()
+  // Giving back what the card holds is all that may still come.
+  await pause(5)
   const { calls } = card
   release!()
   look()
@@ -457,9 +460,18 @@ test('the end in the middle of a start stops its programs, and the start says so
   stopAt(12)
   await soon(() => card.done === 12)
   engine.dispose()
+  await pause(5)
   const { calls } = card
   stopAt(Infinity)
   assert.match(await compiled, /no picture any more/)
   await pause(100)
   assert.deepEqual([card.calls, engine.ready, told], [calls, false, []])
+})
+
+test('a normal end gives the card all its buffers back', async t => {
+  const { engine, card } = await match(t), made = card.buffers
+  engine.dispose()
+  await pause(5)
+  assert.ok(made > 30)
+  assert.equal(new Set(card.deleted).size, made)
 })

@@ -573,7 +573,9 @@ class Renderer implements Engine {
     this.ready = false
     this.measuring = false
     const { lose } = this
-    this.close(reason)
+    this.end()
+    this.stop(reason)
+    this.renderer.dispose().catch(() => {})
     this.light.show()
     this.jobs = 0
     this.beside = false
@@ -604,14 +606,12 @@ class Renderer implements Engine {
     lose(reason)
     if (this.over) this.options.onlost?.(reason)
   }
-  /** Lets go of the renderer. Whatever still works with it ends the next time it waits, and three.js before the next thing of a row. */
-  private close(reason: Error): void {
+  /** Whatever still works with the renderer ends the next time it waits, and three.js before the next thing of a row. */
+  private stop(reason: Error): void {
     const { gone } = this
-    this.end()
     Object.assign(this.renderer, { onDeviceLost() {}, render() {}, compileAsync: () => gone, _beginPreCompile() { throw reason } })
     // The canvas, the ticks and every material would keep all of it in memory. A tick of `awake` cannot be called off, so the next one leads nowhere.
     ;(this.renderer as any)._animation?.setContext({ requestAnimationFrame() {}, cancelAnimationFrame() {} })
-    this.renderer.dispose().catch(() => {})
   }
   /** Whether nobody asks the card again after this loss. */
   private final(info: Loss): boolean { return this.lost > 0 || HANG.test(`${info.reason} ${info.message}`) }
@@ -635,11 +635,13 @@ class Renderer implements Engine {
     this.over = true
     this.ready = false
     this.halt()
-    this.close(reason)
+    this.stop(reason)
     this.lose(reason)
     this.graph.dispose()
     this.light.dispose()
     this.assets.dispose()
+    // A card that is still there gets everything back before its context leads nowhere.
+    void this.renderer.dispose().catch(() => {}).finally(() => this.end())
   }
 }
 
