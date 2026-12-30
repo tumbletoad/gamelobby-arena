@@ -46,9 +46,18 @@ const arcSpark: SpriteLook = { ...spark, life: [0.12, 0.42], from: light('#f3edf
 interface Held { slot: number; piece: number; until: number; since: number; there: number; x: number; y: number; z: number }
 const HOLD = 0.08
 /** A beam that stays on while its events keep coming. */
-interface Beam { until: number; far: number; victim: number; surface: Shot['surface']; next: number; seed: number; /** The lights at its end, which go where it goes. */ lights: { until: number; move(at: Vector3): void }[] }
+interface Beam {
+  until: number; far: number; victim: number; surface: Shot['surface']; next: number; seed: number
+  /** The lights and the needles at its end, which go where it goes. */
+  lights: { until: number; move(at: Vector3): void }[]
+  star: { index: number; until: number }
+  /** When its last sparks flew, and the part of a spark that is still owed. */
+  sparked: number; owed: number
+}
 /** Seconds of each of these lights. */
 const SHINE = 0.16
+/** Sparks per second at the end of a beam. */
+const SPARKS = 90
 
 export class Shots {
   private readonly kit: Kit
@@ -63,7 +72,7 @@ export class Shots {
 
   constructor(kit: Kit) {
     this.kit = kit
-    this.beams = kit.wears.map((_, i) => ({ until: -1, far: 0, victim: -1, surface: null, next: 0, seed: i * 1.37 + 0.2, lights: [] }))
+    this.beams = kit.wears.map((_, i) => ({ until: -1, far: 0, victim: -1, surface: null, next: 0, seed: i * 1.37 + 0.2, lights: [], star: { index: 0, until: -1 }, sparked: 0, owed: 0 }))
     this.tethers = kit.wears.map((_, i) => ({ on: false, since: 0, next: 0, seed: i * 2.11 + 0.7 }))
   }
 
@@ -132,7 +141,7 @@ export class Shots {
     if (e.tool === Tool.arc) {
       const beam = this.beams[e.slot]
       if (!beam) return
-      if (beam.until < now) beam.next = now
+      if (beam.until < now) { beam.next = beam.sparked = now; beam.owed = 1 }
       beam.until = now + 0.095
       beam.far = size; beam.victim = e.victim; beam.surface = e.surface
       return
@@ -227,11 +236,20 @@ export class Shots {
       // One steady light. Two for each beam would push every other light out.
       const { move } = kit.flash(tx - ahead.x * 0.6, ty - ahead.y * 0.6, tz - ahead.z * 0.6, '#d6ccff', hit ? 1 : 0.4, 5, SHINE)
       beam.lights.push({ until: now + SHINE, move })
-      if (hit) {
-        sprites.add(star, tx - ahead.x * 0.05, ty - ahead.y * 0.05, tz - ahead.z * 0.05, 0, 0, 0, 1)
-        const nx = victim ? -ahead.x : trace.nx, ny = victim ? -ahead.y : trace.ny, nz = victim ? -ahead.z : trace.nz
-        sprites.spray(arcSpark, 4, tx + nx * 0.02, ty + ny * 0.02, tz + nz * 0.02, nx, ny + 0.2, nz, 2, 8, 0.9)
-      }
+      if (hit) { beam.star.index = sprites.add(star, 0, 0, 0, 0, 0, 0, 1); beam.star.until = now + star.life[1] }
+    }
+    if (now < beam.star.until) {
+      const { pool } = sprites, row = beam.star.index * pool.stride
+      pool.data[row] = tx - ahead.x * 0.05; pool.data[row + 1] = ty - ahead.y * 0.05; pool.data[row + 2] = tz - ahead.z * 0.05
+      pool.touch(beam.star.index, pool.until)
+    }
+    // A few sparks in every picture. In bursts they would hang where the beam was, whenever somebody turns.
+    beam.owed = hit ? Math.min(6, beam.owed + (now - beam.sparked) * SPARKS) : 0
+    beam.sparked = now
+    if (beam.owed >= 1) {
+      const count = Math.floor(beam.owed), nx = victim ? -ahead.x : trace.nx, ny = victim ? -ahead.y : trace.ny, nz = victim ? -ahead.z : trace.nz
+      beam.owed -= count
+      sprites.spray(arcSpark, count, tx + nx * 0.02, ty + ny * 0.02, tz + nz * 0.02, nx, ny + 0.2, nz, 2, 8, 0.9)
     }
     if (hit && !victim) {
       // Short arms feel over the surface around the point.

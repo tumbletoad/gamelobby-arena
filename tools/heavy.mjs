@@ -3,6 +3,7 @@
 // Two heavy jobs run at a time. --light has four places of its own, for looks and checks that need little memory. Blender grows while it works, so it is never light.
 // --quiet waits until nothing else runs and keeps it that way. Use it for timing, for a minute at most.
 // Whoever asks first goes first. A quiet job passes only those who came in the last four minutes. Jobs start only while enough memory is free, and run below normal priority.
+// A heavy job beside another one needs twice as much free, because the other one still grows.
 import { spawn, spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createConnection, createServer } from 'node:net'
@@ -19,7 +20,7 @@ if (!(limit > 0) || dash !== '--' || !command) {
   console.error('node tools/heavy.mjs [--light | --quiet] <minutes> -- <command> [args]')
   process.exit(2)
 }
-const spare = (kind === 'light' ? 4 : 6.5) * 2 ** 30
+const spare = kind === 'light' ? 4 : 6.5
 const windows = process.platform === 'win32'
 const what = basename(command)
 let noted = ''
@@ -39,6 +40,8 @@ const holder = place => new Promise(done => {
   leaving.push(() => socket.destroy())
 })
 let leaving = []
+const taken = new Set()
+const busy = place => new Promise(done => { const socket = createConnection(address(place), () => { socket.destroy(); done(true) }).on('error', () => done(false)) })
 
 /** Takes one place of a lane, or all of them. Everybody who waits keeps a file fresh. Its name is the time of arrival, and an old file belongs to a process that is gone. */
 async function enter(lane, all) {
@@ -62,7 +65,7 @@ async function enter(lane, all) {
   for (;;) {
     if (ahead() < (all ? 1 : open.size)) for (const place of [...open]) {
       if (!await take(place)) continue
-      open.delete(place)
+      open.delete(place); taken.add(place)
       if (!all || !open.size) return leave()
     }
     await Promise.race([sleep(3000), ...[...open].map(holder)])
@@ -74,9 +77,13 @@ async function enter(lane, all) {
 await enter(kind === 'light' ? 'light' : 'heavy', kind === 'quiet')
 if (kind === 'quiet') await enter('light', true)
 
-for (const since = Date.now(); freemem() < spare;) {
-  note(`Waiting for memory: ${(freemem() / 2 ** 30).toFixed(1)} GB free, ${spare / 2 ** 30} needed`)
-  if (Date.now() - since > 20 * 60_000) { console.error('Not enough memory for 20 minutes.'); process.exit(1) }
+for (const since = Date.now(); ;) {
+  let need = spare
+  if (kind === 'heavy') for (const place of places.heavy) if (!taken.has(place) && await busy(place)) need = 2 * spare
+  const free = freemem() / 2 ** 30
+  if (free >= need) break
+  note(`Waiting for memory: ${free.toFixed(1)} GB free, ${need} needed`)
+  if (Date.now() - since > 40 * 60_000) { console.error('Not enough memory for 40 minutes.'); process.exit(1) }
   await sleep(1500 + Math.random() * 1500)
 }
 
