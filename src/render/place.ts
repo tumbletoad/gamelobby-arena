@@ -34,6 +34,8 @@ export async function loadPlace({ assets, materials, light, still }: { assets: A
     materials.merge(part)
     light.map(part, picture)
   }
+  // The props come in single pieces too. Copies of one shape stay as they are.
+  materials.merge(props)
   light.spots(spots)
   still.add(world, props)
   return { world, props }
