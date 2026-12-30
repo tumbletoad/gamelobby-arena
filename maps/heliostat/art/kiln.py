@@ -35,12 +35,24 @@ def walls():
     # A course of iron on the edge of the darker brick, and stone on the open top.
     p = Part('kiln_courses')
     for k in range(SIDES):
-        for r, z, sign, open_ in ((OUTER, DADO, 1, DOORS), (INNER, DADO, -1, DOORS), (BALCONY, UPPER + DADO, -1, WINDOWS)):
+        for r, z, sign in ((OUTER, DADO, 1), (INNER, DADO, -1), (OUTER, UPPER + DADO, 1), (BALCONY, UPPER + DADO, -1)):
             m, half = side(k, r, KILN, SIDES)
             if sign < 0:
                 m = m @ turn('Y', 180)
-            if k not in open_:
-                p.box((2 * half + (0.01 if sign > 0 else 0), 0.11, 0.05), (0, z, 0.001), 'glaze_petrol', 0.006, m, skip='-z -x +x')
+            # The line ends at the frames of the doors and the windows. A door takes its whole side, its posts stand on the sides beside it.
+            low, high = -half - 0.005 * (sign > 0), half + 0.005 * (sign > 0)
+            if z == DADO:
+                if k in DOORS:
+                    continue
+                before, after = ((k - 1) % SIDES in DOORS, (k + 1) % SIDES in DOORS)[::sign]
+                parts = [(low + 0.3 * after, high - 0.3 * before)]
+            else:
+                parts = [(low, -1.7), (1.7, high)] if k in WINDOWS else [(low, high)]
+            for x0, x1 in parts:
+                p.box((x1 - x0, 0.11, 0.05), ((x0 + x1) / 2, z, 0.001), 'glaze_petrol', 0.006, m, skip='-z')
+            if len(parts) == 1:
+                for x in (-half / 3, half / 3):
+                    p.box((0.012, DADO - 0.05, 0.004), (x, z - DADO / 2 - 0.02, 0.001), 'joint', 0, m, skip='-z -x +x -y +y')
         q = [compass(a, r * WIDE, 0, KILN) for r, a in ((BALCONY - 0.02, k * 30 - 15), (BALCONY - 0.02, k * 30 + 15), (OUTER + 0.025, k * 30 + 15), (OUTER + 0.025, k * 30 - 15))]
         p.slab([(v.x, v.y) for v in q], 0.14, move(0, 0, HIGH - 0.045), 'limestone', 0.014)
     p.object()
@@ -62,7 +74,7 @@ def doors():
             m, half = side(k, r, KILN, SIDES)
             if sign < 0:
                 m = m @ turn('Y', 180)
-            p.box((2 * half + 0.03, 0.5, 0.036), (0, 3.55, 0.008), 'iron_green', 0.006, m, skip='-z')
+            p.box((2 * half + 0.03, 0.503, 0.036), (0, 3.5485, 0.008), 'iron_green', 0.006, m, skip='-z')
             n = 14 if sign > 0 else 10
             for i in range(n):
                 for y in (3.37, 3.73):

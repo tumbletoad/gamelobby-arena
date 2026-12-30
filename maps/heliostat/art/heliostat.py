@@ -150,7 +150,7 @@ def south(out, samples):
     for o in away:
         o.hide_render = False
     export.pack('texture', s.render.filepath, os.path.join(out, 'south.ktx2'), '--kind', 'hdr')
-    export.pack('texture', soft(s.render.filepath, 16, 2.6), os.path.join(out, 'south_soft.ktx2'), '--kind', 'hdr')
+    export.pack('texture', soft(s.render.filepath, 4, 1.6), os.path.join(out, 'south_soft.ktx2'), '--kind', 'hdr')
     print(f"[heliostat] south.ktx2 {os.path.getsize(os.path.join(out, 'south.ktx2')) / 1e6:.2f} MB in {time.time() - began:.0f} s", flush=True)
 
 

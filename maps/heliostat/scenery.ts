@@ -148,19 +148,23 @@ function glowing({ engine, THREE, TSL }: ViewKit): Material {
 /**
  * The panes of the great mirror. They show one picture of everything in the south, which the recipe took from a point in front of them. Each look is bent to
  * where it would meet the tower, the floor or the edge of the terrace, so the tower stands in the panes where one expects it. The light is computed on top of it.
- * People are never in it, so nobody is betrayed by a pane or misled by one. The lower panes are dusty: a pale film takes the light of the place as stone does,
- * and the picture behind it is out of focus. A runner is a dark figure before them, in sun and in shade. The film thins out up to the transom.
+ * People are never in it, so nobody is betrayed by a pane or misled by one. Below the transom nobody washes the panes. Dust takes the light of the place as
+ * stone does. It lies thin on the middle of a pane, thick along its rim and at the foot of the mirror, and where it is thick the picture behind it is out of
+ * focus. So the lower half is a landscape behind dirty glass, and calm enough that a runner stands out before it.
  * On the low level the thin bars between the panes are drawn here as well. As parts of their own they would sparkle from afar, narrower than a pixel.
  */
 function greatGlass({ TSL, engine }: ViewKit, picture: unknown, blurred: unknown, light: LightView | null): Material {
-  const { attribute, cameraPosition, float, Fn, fwidth, If, max, min, mix, normalWorld, positionWorld, reflect, sin, texture, uniform, vec2, vec3 } = TSL as unknown as Record<string, N>
-  const { at, wide, tall } = place.mirror, south = texture(picture) as N, soft = texture(blurred) as N
+  const { attribute, cameraPosition, float, Fn, fwidth, If, max, min, mix, normalWorld, positionWorld, reflect, sin, texture, uniform, vec2, vec3, vec4 } = TSL as unknown as Record<string, N>
+  const { at, wide, tall } = place.mirror, dust = [0.60, 0.56, 0.50], south = texture(picture) as N, soft = texture(blurred) as N
   const material = engine.materials.lit({ name: 'great mirror', color: '#8d7a60', roughness: 0.75 }) as N
   const sun = uniform(engine.light.towardsSun), clean = attribute('color', 'vec4').r
   const dull = positionWorld.y.lessThan(place.mirror.beam).select(float(1), float(0))
-  /** How much of a pane the film covers. */
-  const film = positionWorld.y.smoothstep(place.mirror.beam, 7).mul(0.7).add(positionWorld.y.smoothstep(6, 4.7).mul(0.14)).mul(clean.mul(-0.16).add(1.08)).mul(dull)
-  const glass = mix(vec3(0.30, 0.25, 0.18).mul(0.03).mul(clean.mul(-1.1).add(1.5)), vec3(0.62, 0.56, 0.47), film)
+  /** How much of a pane the dust covers. `rim` is in metres from its left or right side, from its foot and from its top. */
+  const across_ = attribute('color', 'vec4').yz, [broad, high] = place.mirror.pane as [number, number]
+  const uneven = sin(positionWorld.x.mul(5.1).add(positionWorld.y.mul(1.7))).mul(sin(positionWorld.y.mul(4.3).sub(positionWorld.x.mul(2.3)))).mul(0.3).add(1)
+  const rim = min(across_.x, across_.x.oneMinus()).mul(broad).div(0.16).negate().exp().mul(0.26).add(across_.y.mul(high).div(0.22).negate().exp().mul(0.34)).add(across_.y.oneMinus().mul(high).div(0.08).negate().exp().mul(0.12)).mul(uneven)
+  // Most of it lies behind the runners on the Sill, up to above their heads, so that they stand before something pale and calm.
+  const film = positionWorld.y.smoothstep(place.mirror.beam, 4.7).mul(0.3).add(positionWorld.y.smoothstep(8.2, 5.2).mul(0.24)).add(0.1).add(rim).mul(clean.mul(-0.5).add(1.25)).min(0.82).mul(dull)
   /** How much of a pixel the bars around a pane cover, on the low level only. */
   const barred = (full: () => N, simple: (cover: N) => N): N => Fn((builder: N) => {
     if (!builder.context.simple) return full()
@@ -168,7 +172,7 @@ function greatGlass({ TSL, engine }: ViewKit, picture: unknown, blurred: unknown
     const part = min(off.add(pixel.mul(0.5)), 0.0225).sub(max(off.sub(pixel.mul(0.5)), -0.0225)).div(pixel).clamp(0, 1).toConst()
     return simple(part.x.oneMinus().mul(part.y.oneMinus()).oneMinus().toConst())
   })()
-  material.colorNode = barred(() => glass, cover => mix(glass, vec3(0.05, 0.06, 0.052), cover))
+  /** What comes back from a pane, and in `w` how much more dust it takes so that a dark spot in it does not look like mould. */
   const thrown = Fn(() => {
     const p = positionWorld.toConst(), look = p.sub(cameraPosition).normalize().toConst()
     // No pane of this size is quite flat.
@@ -193,16 +197,21 @@ function greatGlass({ TSL, engine }: ViewKit, picture: unknown, blurred: unknown
     const to = p.add(ray.mul(far)).sub(vec3(...at)).normalize().toConst()
     const uv = vec2(to.x.negate().atan(to.z).mul(180 / Math.PI / wide).add(0.5), to.y.clamp(-1, 1).asin().mul(180 / Math.PI).sub(tall[0]).div(tall[1] - tall[0]))
     const spot = vec2(uv.x, uv.y.oneMinus()).toConst()
-    const seen = mix(south.sample(spot).rgb, soft.sample(spot).rgb, dull.mul(0.86)).toVar()
+    const seen = mix(south.sample(spot).rgb, soft.sample(spot).rgb, film.smoothstep(0.08, 0.5)).toVar()
+    // A dusty pane never looks darker than `least` of the dust itself. What is bright or blue stays as it is, and so does a pane with much dust.
+    const least = 0.55, lit = normalWorld.dot(sun).max(0).mul(dust[0]! * place.environment.sun.power / Math.PI).add(0.2)
+    const more = max(seen.r, seen.g, seen.b).mul(0.8).div(lit).mul(film.oneMinus()).add(film).negate().add(least).max(0).mul(dull).toConst()
     seen.mulAssign(film.oneMinus())
     // The sun itself is small in a pane and stays below the light on the floor.
     const glint = ray.sub(sun).length().toConst()
     seen.addAssign(vec3(1, 0.78, 0.5).mul(glint.smoothstep(0.016, 0.007).mul(2.2).add(glint.div(0.09).pow(2).negate().exp().mul(0.35))).mul(solid.oneMinus()))
     if (light) seen.addAssign(light.mirrored(p, ray, far))
     // Glass over silver is a little green, and dust takes some of it away.
-    return seen.mul(vec3(0.80, 0.86, 0.85)).mul(clean.mul(0.16).add(0.9))
-  })()
-  material.emissiveNode = barred(() => thrown, cover => thrown.mul(cover.oneMinus()))
+    return vec4(seen.mul(vec3(0.80, 0.86, 0.85)).mul(clean.mul(0.16).add(0.9)), more)
+  })().toVar()
+  const glass = mix(vec3(0.30, 0.25, 0.18).mul(0.03).mul(clean.mul(-1.1).add(1.5)), vec3(...dust), film.add(thrown.w))
+  material.colorNode = barred(() => glass, cover => mix(glass, vec3(0.05, 0.06, 0.052), cover))
+  material.emissiveNode = barred(() => thrown.xyz, cover => thrown.xyz.mul(cover.oneMinus()))
   material.urgencyNode = float(0.3)
   return material
 }

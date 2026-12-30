@@ -81,6 +81,39 @@ def stone_or_dado(mat, pale='limewash', high=DADO):
     return lambda s, n, at: pale if abs(n.z) < 0.5 and s.high.z > at.z and below(at) < high and at.z > -0.1 else mat
 
 
+def scribed(p, n, poly, top, cap):
+    """The foot of a wall that is no whole rectangle, for example beside a slope. It gets no panel. The joints and the dark line of the panels are laid
+    on its stone, as far as it reaches."""
+    m, w, h = flat(n, poly)
+    if w < 0.35 or area(poly).length < 0.6:
+        return
+    q, along = [m.inverted() @ v for v in poly], Vector((-n.y, n.x, 0))
+
+    def reach(axis, at):
+        """How far the piece reaches along the other axis where this one is `at`."""
+        found = [a[1 - axis] + (b[1 - axis] - a[1 - axis]) * (at - a[axis]) / (b[axis] - a[axis]) for a, b in zip(q, q[1:] + q[:1]) if min(a[axis], b[axis]) <= at <= max(a[axis], b[axis]) and abs(b[axis] - a[axis]) > 1e-6]
+        return (min(found), max(found)) if len(found) > 1 else (0, 0)
+
+    line = top - m.translation.z
+    has = cap and line <= h / 2 + 0.01
+    if has:
+        # A slope may cut the line, so it ends where its shorter edge ends.
+        (a, b), (c, d) = reach(1, line - 0.002), reach(1, line - 0.09)
+        a, b = max(a, c), min(b, d)
+        if b - a > 0.1:
+            p.box((b - a, 0.09, 0.05), ((a + b) / 2, line - 0.045, 0.002), cap, 0.008, m, skip='-z')
+    # Joints stand at the same places on all pieces of a wall.
+    zero, sign = m.translation.dot(along), 1 if (m.to_3x3() @ Vector((1, 0, 0))).dot(along) > 0 else -1
+    for i in range(math.ceil((zero - w / 2) / 1.8), math.floor((zero + w / 2) / 1.8) + 1):
+        x = (i * 1.8 - zero) * sign
+        if abs(x) > w / 2 - 0.12:
+            continue
+        low, high = reach(0, x)
+        high = min(high, line - 0.09) if has else high
+        if high - low > 0.3:
+            p.box((0.012, high - low, 0.004), (x, (low + high) / 2, 0.001), 'joint', 0, m, skip='-z -x +x -y +y')
+
+
 def dado(faces, foot=None, high=DADO, pale='limewash', cap='glaze_petrol', out=0.016):
     """Smooth panels along the foot of walls under a line of dark glaze, within three centimetres of the collision. Boots, sand and shoulders
     have taken the paint off at the floor and at the corners."""
@@ -94,12 +127,13 @@ def dado(faces, foot=None, high=DADO, pale='limewash', cap='glaze_petrol', out=0
             if not q:
                 continue
             m, w, h = flat(n, q)
-            # Only a whole rectangle that starts at the floor gets a panel. Anything else keeps the pale skin alone.
+            # Only a whole rectangle that starts at the floor gets a panel.
             if w < 0.35 or h < high - 0.05 or abs(w * h - area(q).length / 2) > 0.03 or min(v.z for v in q) > z0 + 0.05:
+                scribed(p, n, q, z0 + high, cap)
                 continue
             corners += [m @ Vector((s_ * w / 2, 0, 0)) for s_ in (-1, 1)]
             tall = h - 0.09
-            p.box((w, tall, 0.05), (0, -0.045, out - 0.025), pale, 0.006, m, skip='-z -y +z')
+            p.box((w - 0.004, tall, 0.05), (0, -0.045, out - 0.025), pale, 0.006, m, skip='-z -y +z')
             # The front is a grid, so that its age can change along it.
             inner = w - 0.012
             k = max(1, math.ceil((inner - 1.0) / 0.9)) if inner > 1.3 else 1
@@ -115,7 +149,7 @@ def dado(faces, foot=None, high=DADO, pale='limewash', cap='glaze_petrol', out=0
                 p.box((0.012, tall - 0.01, 0.004), (w * i / round(w / 1.8) - w / 2, -0.045, out + 0.001), 'joint', 0, m, skip='-z -x +x -y +y')
             if cap:
                 p.box((w + 2 * out - 0.006, 0.09, 0.05), (0, h / 2 - 0.045, 0.002), cap, 0.008, m, skip='-z')
-    if not corners:
+    if not p.bm.faces:
         return
 
     def age(at, n):

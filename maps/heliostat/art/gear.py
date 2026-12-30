@@ -205,6 +205,8 @@ def quadrant(at, n, size):
     m = facing(at, n) @ Matrix.Diagonal(Vector((size, size, 1, 1)))
     r0, r1, k = 0.98, 1.2, 36
     bow = lambda r, a: (r * math.cos(math.radians(a)), r * math.sin(math.radians(a)))
+    # A plate of painted iron behind the hand, so that no joint of the wall looks like a second one. It lies before the panels of a dado.
+    p.slab([(r0 + 0.02, -0.03), *[bow(r0 + 0.02, 180 * i / k) for i in range(k + 1)], (-r0 - 0.02, -0.03)], 0.02, m @ move(0, 0, 0.0102), 'iron_bone', 0.002, back=False)
     p.slab([bow(r1, 180 * i / k) for i in range(k + 1)] + [bow(r0, 180 - 180 * i / k) for i in range(k + 1)], 0.03, m @ move(0, 0, 0.007), 'iron_green', 0.004, back=False)
     p.box((2 * r1 + 0.16, 0.12, 0.03), (0, -0.05, 0.004), 'iron_green', 0.004, m, skip='-z')
     for i in range(37):

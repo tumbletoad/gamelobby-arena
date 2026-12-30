@@ -20,7 +20,8 @@ def terrace():
     names = ('field/', 'west yard/', 'east road/')
     ramps = place.find('field/ramp$')
     place.done.update(('west yard/step', 'west yard/step high', 'east road/block'))
-    faces = place.faces(*names, keep=lambda s, n, at: s.name not in ('west yard/step', 'west yard/step high', 'east road/block') and not (n.z > 0.5 and min(abs(s.high.z - UPPER), abs(s.high.z - TOP)) < 0.01) and not (s in ramps and n.z > 0.5) and at.z > -25)
+    # The sides of the field towards the drop are cut rock, see scarp_cut in far.py.
+    faces = place.faces(*names, keep=lambda s, n, at: not (s.name == 'field/east' and (n.x > 0.3 or n.y < -0.9)) and s.name not in ('west yard/step', 'west yard/step high', 'east road/block') and not (n.z > 0.5 and min(abs(s.high.z - UPPER), abs(s.high.z - TOP)) < 0.01) and not (s in ramps and n.z > 0.5) and at.z > -25)
     dark = lambda at, n: (0, max(0.45 * (1 - at.z / 0.5) if 0 <= at.z < 0.5 else 0, 0.4 * (1 - (at.z - UPPER) / 0.5) if UPPER <= at.z < 5 else 0, 0.2 if abs(n.z) > 0.5 else 0), 0)
     place.skin('terrace', faces, stone_or_dado('limestone_block'), (0.5, DADO, UPPER, 5.0, UPPER + DADO), dark, by_side, texels=6)
     dado(faces)
@@ -45,6 +46,12 @@ def colonnade():
     """Walls of limewash and seven lamps under iron beams. Whoever stands in here is seen from the road."""
     faces = place.faces('colonnade/', keep=lambda s, n, at: n.z < 0.5 and at.z > -25)
     place.skin('colonnade', faces, lambda s, n, at: 'limewash' if at.z > 0 else 'rock_cut', (0.4, 3.0), lambda at, n: (0, 0.35 * max(0, 1 - at.z / 0.4) if at.z >= 0 else 0, 0), by_side, texels=8)
+    p = Part('colonnade_joints')
+    for _, n, q in faces:
+        q = abs(n.z) < 0.3 and cut(q, Z, 0.0)[1]
+        if q and flat(n, q)[1] > 2.6:
+            scribed(p, n, q, 99, None)
+    p.object()
     back = place.faces('field/east$', keep=lambda s, n, at: n.y > 0.9)
     p = Part('colonnade_iron')
     # The wall in the back belongs to the terrace. Its upper half is a band of glaze.
@@ -89,7 +96,7 @@ def crown_edge():
         if h < 0.4 or w < 0.3:
             continue
         p.box((w + 0.03, 0.36, 0.05), (0, h / 2 - 0.3, 0.003), 'iron_green', 0.008, m, skip='-z')
-        p.box((w + 0.04, 0.12, 0.07), (0, h / 2 - 0.062, -0.008), 'limestone', 0.012, m, skip='-z')
+        p.box((w + 0.04, 0.12, 0.07), (0, h / 2 - 0.064, -0.008), 'limestone', 0.012, m, skip='-z')
         p.box((w + 0.04, 0.035, 0.03), (0, h / 2 - 0.14, 0.012), 'brass_brushed', 0.005, m, skip='-z')
         p.box((w, 0.05, 0.34), (0, -h / 2 - 0.01, -0.15), 'iron_green', 0.008, m)
         k = max(1, round(w / 0.62))
@@ -194,4 +201,6 @@ def piers():
     for name in ('crown/stair east', 'crown/stair west'):
         for s in place.find(name):
             cordon(s.name.replace('/', '_').replace(' ', '_'), s, 'limestone', 0.74, 0.02)
-            place.skin('crown_cheeks', [f for f in place.seen(s) if abs(f[1].z) < 0.5], stone_or_dado('limestone_block'), (5.0, UPPER + DADO), grime(UPPER, 9, 0.5, 0), by_side)
+            cheeks = [f for f in place.seen(s) if abs(f[1].z) < 0.5]
+            place.skin('crown_cheeks', cheeks, stone_or_dado('limestone_block'), (5.0, UPPER + DADO), grime(UPPER, 9, 0.5, 0), by_side)
+            dado(cheeks, UPPER)

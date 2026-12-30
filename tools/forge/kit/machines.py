@@ -95,7 +95,7 @@ def coupling(p, r=0.06, paint='iron_green'):
     m = turn('Y', 90)
     for s in (-1, 1):
         q = m if s > 0 else m @ turn('X', 180)
-        p.lathe([(r, 0.12), (r * 1.7, 0.12), (r * 1.75, 0.115), (r * 1.75, 0.05), (r * 3.0, 0.045), (r * 3.05, 0.040), (r * 3.05, 0.004), (r * 3.0, 0.0)], q, paint, 28)
+        p.lathe([(r * 3.0, 0.0), (r * 3.05, 0.004), (r * 3.05, 0.040), (r * 3.0, 0.045), (r * 1.75, 0.05), (r * 1.75, 0.115), (r * 1.7, 0.12), (r, 0.12)], q, paint, 28)
         for i in range(6):
             a = math.radians(60 * i + (0 if s > 0 else 0))
             p.bolt((s * 0.046, math.cos(a) * r * 2.35, math.sin(a) * r * 2.35), (s, 0, 0), 0.020, washer=False)

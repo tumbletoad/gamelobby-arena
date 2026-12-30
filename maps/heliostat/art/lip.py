@@ -1,6 +1,6 @@
 """The Lip: a slab of bare concrete over the drop, on iron struts. Behind it, on a pillar of rock, stands the crane that brought every mirror up here."""
 from works import *
-from far import PLAIN, larger, rock
+from far import PLAIN, rock
 
 CRANE = Vector((43.0, -13.5, -3.2))                                     # beyond the edge of the arena, where no runner gets
 
@@ -30,8 +30,11 @@ def slab():
             stud(p, m @ Vector((-w / 2 + w * (i + 0.5) / max(1, round(w / 0.42)), h / 2 - 0.13, 0.026)), n, 0.045, 'iron_green')
     for s in stops:
         top = next(q for n, q in s.sides if n.z > 0.5)
-        p.slab([(v.x, v.y) for v in top], 0.06, move(0, 0, 1.1 - 0.012), 'iron_green', 0.012)
-    p.object()
+        # The lid stands out by a few millimetres all around.
+        c = middle(top)
+        p.slab([(v.x, v.y) for v in (c + (v - c) * (1 + 0.006 / (v - c).length) for v in top)], 0.06, move(0, 0, 1.1 - 0.012), 'iron_green', 0.012)
+    # Its treads are narrow, at the usual density they took the dark of their undersides.
+    p.object()['texels'] = 8
 
 
 def catwalk():
@@ -76,7 +79,7 @@ def struts():
 
 def crane():
     """A derrick fourteen metres high with a mirror in its slings. It says from afar where the Lip is, and how the mirrors came here."""
-    larger(rock('crane_rock', (CRANE.x, CRANE.y, PLAIN - 1), (6.4, 7.2), CRANE.z - PLAIN + 0.7, 77, 48, 1.5, 'rock_cut', texels=0.7), 2.5)
+    rock('crane_rock', (CRANE.x, CRANE.y, PLAIN - 1), (6.4, 7.2), CRANE.z - PLAIN + 0.7, 77, 48, 1.5, 'rock_cut', texels=0.7, times=2.5)
     p = Part('crane')
     p.frame = Matrix.Translation(CRANE)
     # A platform of iron beams.

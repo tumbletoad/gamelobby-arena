@@ -291,7 +291,9 @@ def shield(s, mat):
 
 def pier():
     s = place.find('great/pier east')[0]
-    place.skin('pier', place.faces(s.name, keep=lambda s, n, at: n.z > -0.5), stone_or_dado('limestone_block', 'ashlar'), (0.0, 0.6, DADO, 4.5, UPPER + DADO, 15), grime(0, 16, 0.5, 0.4))
+    faces = place.faces(s.name, keep=lambda s, n, at: n.z > -0.5)
+    dado(faces, UPPER, pale='ashlar')
+    place.skin('pier', faces, stone_or_dado('limestone_block', 'ashlar'), (0.0, 0.6, DADO, 4.5, UPPER + DADO, 15), grime(0, 16, 0.5, 0.4))
     p = Part('pier_iron')
     straps(p, s, (3.9, 9.0, 15.2))
     p.object()

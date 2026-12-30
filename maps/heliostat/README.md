@@ -58,13 +58,13 @@ A Ram on the wheel of a station calls the light there. The light leaves 3.5 s la
 
 | | 2 runners | 4 runners | 6 runners | 8 runners |
 |---|---|---|---|---|
-| Round, minutes | 2.7 (1.6 to 3.7) | 4.1 (1.9 to 4.9) | 4.7 (3.3 to 6.3) | 5.6 (3.4 to 6.7) |
-| Points from holding | 83% | 63% | 51% | 45% |
-| Holders down per minute | 1.4 | 3.5 | 5.4 | 6.4 |
-| Light empty, held, contested | 41, 54, 5% | 36, 50, 13% | 33, 47, 20% | 29, 45, 26% |
-| Lead changes per round, mean | 2.5 | 5.8 | 5.9 | 7.8 |
-| Wheels turned per minute | 0.8 | 1.2 | 1.4 | 1.8 |
-| Vent rides per runner and minute | 1.7 | 1.6 | 1.2 | 1.3 |
+| Round, minutes | 2.6 (1.8 to 3.6) | 3.7 (2.5 to 5.0) | 4.4 (2.6 to 5.5) | 5.4 (3.5 to 6.4) |
+| Points from holding | 84% | 63% | 49% | 43% |
+| Holders down per minute | 1.3 | 3.7 | 5.8 | 6.9 |
+| Light empty, held, contested | 38, 56, 6% | 33, 53, 14% | 29, 48, 22% | 27, 45, 28% |
+| Lead changes per round, mean | 2.7 | 5.9 | 6.5 | 7.4 |
+| Wheels turned per minute | 0.9 | 1.3 | 1.7 | 2.0 |
+| Vent rides per runner and minute | 1.7 | 1.6 | 1.4 | 1.4 |
 
 No round ran out of time or ended in a draw. In 30 other rounds each, the runner ahead at half time lost 41% with 4 runners, 48% with 6, and 69% with 8.
 
@@ -72,10 +72,10 @@ Whoever is first in the light at a station holds it for this share of all the ti
 
 | | Dish | Lip | Crown | Kiln | Throat |
 |---|---|---|---|---|---|
-| 2 runners | 67% | 59% | 67% | 65% | 75% |
-| 4 runners | 38% | 48% | 45% | 44% | 40% |
-| 6 runners | 32% | 45% | 38% | 33% | 25% |
-| 8 runners | 27% | 45% | 46% | 30% | 22% |
+| 2 runners | 70% | 64% | 66% | 57% | 59% |
+| 4 runners | 38% | 39% | 40% | 38% | 30% |
+| 6 runners | 26% | 36% | 32% | 36% | 22% |
+| 8 runners | 26% | 32% | 34% | 33% | 19% |
 
 Kills grow faster than light time when more runners join. These rules were tried with earlier bots, as the share of points that comes from holding with 4, 6, and 8 runners:
 
@@ -88,7 +88,7 @@ Kills grow faster than light time when more runners join. These rules were tried
 
 The first three rows are recorded rounds that were counted again, 40 per number of runners with hard bots and 14 with regular ones. The last row was played, 40 and 30 rounds. Only the chosen rule gives the same game at both levels of skill.
 
-With 8 runners the stations share the visits as follows: Dish 23%, Lip 23%, Crown 23%, Kiln 18%, and Throat 13%. A Plumbline is picked up 29 times per round and makes 10% of the kills. Bots never visit 2% of the ground that one can reach on foot.
+With 8 runners the stations share the visits as follows: Dish 25%, Lip 22%, Crown 24%, Kiln 18%, and Throat 12%. A Plumbline is picked up 27 times per round and makes 9% of the kills. Bots never visit 2% of the ground that one can reach on foot.
 
 | Seconds on foot, plain jumps | Dish | Lip | Crown | Kiln | Throat |
 |---|---|---|---|---|---|
@@ -104,18 +104,18 @@ The opening in 40 rounds each with hard bots, before and with the light that com
 
 | | 2 runners | 4 runners | 6 runners | 8 runners |
 |---|---|---|---|---|
-| First damage | 7.2, now 10.5 | 4.6, now 8.0 | 2.9, now 7.4 | 2.1, now 7.1 |
-| First death | 11.8, now 15.3 | 7.7, now 12.1 | 5.9, now 11.0 | 5.7, now 10.1 |
-| Somebody in the light | 4.9, now 10.1 | 4.3, now 9.6 | 3.7, now 9.8 | 3.1, now 9.1 |
-| The nearest start is the first to hold it | 73%, now 50% | 68%, now 30% | 55%, now 18% | 44%, now 30% |
-| Deaths in the first 12 s | 0.6, now 0.1 | 2.1, now 0.6 | 3.1, now 1.2 | 4.4, now 1.5 |
+| First damage | 7.2, now 10.6 | 4.6, now 7.7 | 2.9, now 7.3 | 2.1, now 7.2 |
+| First death | 11.8, now 15.0 | 7.7, now 11.5 | 5.9, now 10.4 | 5.7, now 9.6 |
+| Somebody in the light | 4.9, now 8.5 | 4.3, now 7.0 | 3.7, now 7.0 | 3.1, now 8.5 |
+| The nearest start is the first to hold it | 73%, now 48% | 68%, now 25% | 55%, now 10% | 44%, now 20% |
+| Deaths in the first 12 s | 0.6, now 0.2 | 2.1, now 0.7 | 3.1, now 1.3 | 4.4, now 2.1 |
 
-There are 16 starts, 4.5 s away from a station on average and 8.5 s at most. Every start looks at least 12 m far along a way out, with the tower, the mirror, or the light in view. No start of an opening sees another one, neither body nor head. Whoever returns starts out of sight, at a good distance to the nearest enemy, and nearer to the light if there is a choice. `node tools/play/returns.ts --map heliostat` counts how that goes, here in 24 rounds each with hard bots.
+There are 16 starts, 4.6 s away from a station on average and 8.8 s at most. Every start looks at least 12 m far along a way out, with the tower, the mirror, or the light in view. No start of an opening sees another one, neither body nor head. Whoever returns starts out of sight, at a good distance to the nearest enemy, and nearer to the light if there is a choice. `node tools/play/returns.ts --map heliostat` counts how that goes, here in 24 rounds each with hard bots.
 
 | Of all returns | 2 runners | 4 runners | 8 runners |
 |---|---|---|---|
-| Trade damage within 5 s | 45% | 50% | 66% |
-| Hit within 3 s | 10% | 8% | 14% |
-| Start within 12 m of an enemy | 0% | 0% | 2% |
-| Down within 4 s | 0.4% | 0.5% | 1.1% |
-| Metres to the nearest enemy, median | 33 | 32 | 25 |
+| Trade damage within 5 s | 46% | 50% | 67% |
+| Hit within 3 s | 7% | 7% | 12% |
+| Start within 12 m of an enemy | 0% | 0% | 1% |
+| Down within 4 s | 0.5% | 1.6% | 0.9% |
+| Metres to the nearest enemy, median | 33 | 32 | 26 |

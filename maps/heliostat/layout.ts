@@ -285,20 +285,20 @@ export function build(): Level {
   // as many of the three first lights in the picture as the walls around it allow.
   // At the opening the core takes eight of them that do not see each other. Yaw 0 looks north, 90 west.
   b.spawn([-13.3, upper, -28.2], 170)
-  b.spawn([-23.2, upper, -23.7], 260)
+  b.spawn([-24, upper, -21.3], 190)
   b.spawn([16.8, upper, -23.7], 175)
   b.spawn([19.8, 0, -18.2], 95)
-  b.spawn([16.8, upper, -15.2], 142)
-  b.spawn([-26.7, 0, -14.2], 210)
+  b.spawn([15.8, upper, -10.8], 60)
+  b.spawn([-27.1, 0, -15], 215)
   b.spawn([10.8, 0, -9.7], 85)
   b.spawn([-12.7, 0, -8.7], 290)
-  b.spawn([-26.7, 0, -6.7], 270)
-  b.spawn([-18.8, 0, 15.4], 15)
+  b.spawn([-26.7, 0, -6.3], 320)
+  b.spawn([-17.6, 0, 16.2], 20)
   b.spawn([6.8, 0, 15.8], 35)
-  b.spawn([25.3, upper, 20.3], 65)
-  b.spawn([16.8, 0, 20.8], 50)
+  b.spawn([26.5, upper, 23.1], 10)
+  b.spawn([16.8, 0, 17.6], 330)
   b.spawn([-25.2, upper, 23.8], 355)
-  b.spawn([8.8, upper, 28.3], 15)
+  b.spawn([7.6, upper, 25.5], 340)
   b.spawn([17.8, upper, 28.3], 60)
 
   // Names for rules, bots, sound and art.

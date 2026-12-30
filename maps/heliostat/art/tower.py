@@ -41,12 +41,12 @@ def courses():
         for k in range(8):
             m, half = side(k, r)
             m = m @ turn('Y', 180)
-            hole = holes.get(k, 0) / 2
-            for x0, x1 in ((-half, -hole - 0.3), (hole + 0.3, half)) if hole else ((-half, half),):
+            hole, frame = holes.get(k, 0) / 2, 0.3 if z0 == 0 else 0.2
+            for x0, x1 in ((-half, -hole - frame), (hole + frame, half)) if hole else ((-half, half),):
                 w = x1 - x0
                 if w < 0.5:
                     continue
-                low, high = 0.27 if z0 == 0 else 0.0, DADO - 0.09
+                low, high = 0.27, DADO - 0.09
                 mid = (low + high) / 2
                 p.box((w, 0.012, 0.004), ((x0 + x1) / 2, z0 + mid, 0.001), 'joint', 0, m, skip='-z -x +x -y +y')
                 n = max(1, round(w / 1.3))
@@ -55,6 +55,10 @@ def courses():
                         x = x0 + w * (i + shift) / n
                         if x0 + 0.1 < x < x1 - 0.1:
                             p.box((0.012, (high - low) / 2, 0.004), (x, z0 + y, 0.001), 'joint', 0, m, skip='-z -x +x -y +y')
+                if z0:
+                    # The same foot and the same dark line as on the floor below, see gates().
+                    p.box((w, 0.3, 0.045), ((x0 + x1) / 2, z0 + 0.12, 0), 'limestone', 0.012, m, skip='-z -y')
+                    p.box((w, 0.09, 0.045), ((x0 + x1) / 2, z0 + DADO - 0.045, -0.002), 'glaze_petrol', 0.006, m, skip='-z')
     p.object()
 
 
@@ -81,7 +85,7 @@ def gates():
                         for x in (0.07, 0.23):
                             stud(p, m @ Vector((s * (wide + x), 0.2 + 3.1 * i / 12, 0.023)), m.to_3x3() @ Z, 0.036, 'iron_green')
             if wide:
-                p.box((2 * wide + 0.6, 0.5, 0.036), (0, 3.75, 0.008), 'iron_green', 0.006, m, skip='-z')
+                p.box((2 * wide + 0.6, 0.51, 0.036), (0, 3.755, 0.008), 'iron_green', 0.006, m, skip='-z')
                 for i in range(17):
                     for y in (3.58, 3.92):
                         stud(p, m @ Vector((-wide - 0.2 + (2 * wide + 0.4) * i / 16, y, 0.025)), m.to_3x3() @ Z, 0.036, 'iron_green')
@@ -91,6 +95,7 @@ def gates():
             wide = GATES[k] / 2
             for s in (-1, 1):
                 p.box((0.02, 3.53, 1.42), (s * (wide - 0.004), 1.735, 0), 'iron_green', 0.004, m, grain='y', skip='-y ' + ('+x' if s > 0 else '-x'))
+                clad(p, m @ move(s * (wide - 0.014), 1.735, 0) @ turn('Y', -90 * s), 1.38, 3.49, 'iron_green', 0.13, 0.01, (1, 3), 0.24, 0.032)
             p.box((2 * wide, 0.02, 1.42), (0, 3.496, 0), 'iron_green', 0.004, m, skip='+y')
     p.object()
     surface.mark(q.object(), lambda at, n: (0, max(0, 0.7 * (1 - at.z / 0.6)), 0))
@@ -113,7 +118,7 @@ def belts():
             for i in range(n):
                 for y in (y0 + 0.07, y1 - 0.07):
                     stud(p, m @ Vector((-half + 2 * half * (i + 0.5) / n, y, out)), m.to_3x3() @ Z, 0.034, 'iron_green')
-        p.box((2 * half + 0.02, 0.05, 0.03), (0, 4.475, 0.028), 'brass_brushed', 0.004, m, skip='-z -x +x')
+        p.box((2 * half + 0.02, 0.05, 0.03), (0, 4.477, 0.028), 'brass_brushed', 0.004, m, skip='-z -x +x')
         # Angles on the corners.
         c = compass(k * 45 + 22.5, 7.5 / math.cos(math.pi / 8), 0, TOWER)
         n = (c - TOWER).normalized(); n.z = 0
@@ -164,17 +169,17 @@ def ring():
     # A dark ring lies flush in the plates where the light ends, so that its edge shows up here as well. It is a little wider than the rim and the line of the holder.
     band(p, TOWER, LIGHT - 0.12, 0.48, UPPER, 'steel_dark', 96, 0.002)
     p.object()
-    # Frames in the openings.
+    # Frames in the openings. They stand out of the stone by three millimetres on the inside.
     p = Part('ring_frames')
     for k, wide in WINDOWS.items():
         for r, flip_ in ((7.5, 0), (6.7, 180)):
             m, half = side(k, r)
             m = m @ turn('Y', flip_)
             for s in (-1, 1):
-                p.box((0.2, 3.4, 0.032), (s * (wide / 2 + 0.1), 6.2, 0.008), 'iron_green', 0.005, m, grain='y', skip='-z')
+                p.box((0.203, 3.397, 0.032), (s * (wide / 2 + 0.0985), 6.1985, 0.008), 'iron_green', 0.005, m, grain='y', skip='-z')
                 for i in range(11):
                     stud(p, m @ Vector((s * (wide / 2 + 0.1), 4.7 + 3.0 * i / 10, 0.024)), m.to_3x3() @ Z, 0.036, 'iron_green')
-            p.box((wide + 0.4, 0.2, 0.032), (0, 8.0, 0.008), 'iron_green', 0.005, m, skip='-z')
+            p.box((wide + 0.4, 0.203, 0.032), (0, 7.9985, 0.008), 'iron_green', 0.005, m, skip='-z')
     p.object()
 
 
@@ -215,9 +220,10 @@ def gallery():
         # Where two decks meet only a sliver of the side shows.
         if h < 0.2 or n.dot((TOWER - middle(poly)).normalized()) > 0.9 and 'gallery' in s.name:
             continue
-        p.box((w + 0.01, h, 0.03), (0, 0, -0.008), 'iron_green', 0.005, m, skip='-x +x')
+        # Floors and their undersides end at the same heights, so the iron keeps two millimetres away from both.
+        p.box((w + 0.01, h - 0.004, 0.03), (0, 0, -0.008), 'iron_green', 0.005, m, skip='-x +x')
         p.box((w + 0.01, 0.045, 0.05), (0, h / 2 - 0.02, -0.012), 'brass_brushed', 0.004, m, skip='-x +x')
-        p.box((w + 0.01, 0.04, 0.10), (0, -h / 2 + 0.02, -0.05), 'iron_green', 0.004, m, skip='-x +x')
+        p.box((w + 0.01, 0.04, 0.10), (0, -h / 2 + 0.018, -0.05), 'iron_green', 0.004, m, skip='-x +x')
         k = max(1, round(w / 0.24))
         for i in range(k):
             stud(p, m @ Vector((-w / 2 + w * (i + 0.5) / k, -h / 2 + 0.1, 0.007)), n, 0.034, 'iron_green')
@@ -312,7 +318,9 @@ def stairs():
     for name in ('tower/stair low', 'court/stair$'):
         for s in place.find(name):
             cordon(s.name.replace('/', '_'), s)
-            place.skin('stair_cheeks', [f for f in place.seen(s) if abs(f[1].z) < 0.5], stone_or_dado('limestone_block', 'ashlar'), (0.5, DADO), grime(0, 4.5, 0.45, 0))
+            cheeks = [f for f in place.seen(s) if abs(f[1].z) < 0.5]
+            place.skin('stair_cheeks', cheeks, stone_or_dado('limestone_block', 'ashlar'), (0.5, DADO), grime(0, 4.5, 0.45, 0))
+            dado(cheeks, 0.0, pale='ashlar')
     for s in place.find('tower/stair high'):
         cordon('stair_high', s, 'steel_tread', 0.5, 0.02)
         flight(s)
