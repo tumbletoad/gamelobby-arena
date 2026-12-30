@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: tumbletoad/gamelobby
-          ref: 2fd8aca655a91057752fc1961656a1e22bb51008
+          ref: a83476684b73861715eb4cc92d969e420a44da4e
           path: gamelobby
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -35,4 +35,4 @@ jobs:
         run: node tools/shaders.mjs --map all --check
       - name: Play a short round on each map and recover a lost connection
         working-directory: gamelobby
-        run: npm run test:soak -- --players=4 --seconds=10
+        run: npm run test:soak -- --players=4 --delay=0,25,55,90 --seconds=10
