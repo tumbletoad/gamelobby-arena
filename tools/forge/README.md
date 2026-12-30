@@ -7,7 +7,7 @@ node tools/forge/blender.mjs tools/forge/example.py .audit/forge/example   # den
 node tools/forge/pack.mjs report assets                                    # size of every file
 ```
 
-`blender.mjs [--minutes 20] [--light] <script.py> [args]` runs a script with `tools/forge` on the import path, in its turn of `tools/heavy.mjs`. `--light` takes one of four light places, for short jobs and pictures that need less than 2 GB. Two heavy jobs run at a time. A script reads its arguments after `--` in `sys.argv`. Never start `blender.mjs` or `heavy.mjs` from inside a script that already has its turn. It would wait for itself.
+`blender.mjs [--minutes 20] [--light] [--processor] <script.py> [args]` runs a script with `tools/forge` on the import path, in its turn of `tools/heavy.mjs`. `--light` takes one of four light places, for short jobs and pictures that need less than 2 GB. `--processor` is for jobs that never use the graphics card: they do not wait for browsers, and Cycles does not see the card. Two heavy jobs run at a time. A script reads its arguments after `--` in `sys.argv`. Never start `blender.mjs` or `heavy.mjs` from inside a script that already has its turn. It would wait for itself.
 
 ## Conventions
 

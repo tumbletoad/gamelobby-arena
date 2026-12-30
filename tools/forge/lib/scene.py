@@ -19,6 +19,9 @@ def reset():
 
 
 def gpu():
+    if os.environ.get('ARENA_CARD') == 'none':
+        bpy.context.scene.cycles.device = 'CPU'
+        return 'CPU'
     prefs = bpy.context.preferences.addons['cycles'].preferences
     for kind in ('OPTIX', 'CUDA', 'METAL', 'HIP'):
         try:

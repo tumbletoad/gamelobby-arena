@@ -57,8 +57,8 @@ const ask = place => new Promise(done => {
   socket.on('data', text => { socket.destroy(); done(String(text)) })
 })
 
-/** What a job does with the card, empty when it does not need it. Only bakes share it with each other. */
-const card = /blender/i.test(command) ? 'bake' : !args.some(arg => /typescript/.test(arg)) && args.some(arg => /browser|chrome|capture/i.test(arg) || /\.m?[jt]s$/.test(arg) && existsSync(arg) && /playwright/.test(readFileSync(arg, 'utf8'))) ? 'draw' : ''
+/** What a job does with the card, empty when it does not need it. Only bakes share it with each other. For `blender.mjs --processor` the card is `none`. */
+const card = /blender/i.test(command) ? process.env.ARENA_CARD === 'none' ? '' : 'bake' : !args.some(arg => /typescript/.test(arg)) && args.some(arg => /browser|chrome|capture/i.test(arg) || /\.m?[jt]s$/.test(arg) && existsSync(arg) && /playwright/.test(readFileSync(arg, 'utf8'))) ? 'draw' : ''
 /**
  * Waits until everybody who came earlier and does not share is done. The file stays until this process ends.
  * A bake gets the place of a job that gave it up with ARENA_PLACE, the time in that job's file. Only while somebody before that place is still there, because then no browser behind it runs.
@@ -86,7 +86,7 @@ async function takeCard() {
   while (earlier()) { note('Waiting for the card: others came first'); await sleep(1000) }
 }
 // A job inside another one that has the card would wait for itself.
-if (card && !process.env.ARENA_CARD) await takeCard()
+if (card && !['bake', 'draw'].includes(process.env.ARENA_CARD)) await takeCard()
 
 /** Takes one place of a lane, or all of them. Everybody who waits keeps a file fresh. Its name is the time of arrival, and an old file belongs to a process that is gone. */
 async function enter(lane, all) {
