@@ -375,7 +375,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
     if (frame.net.loss < 0.15) lossSince = frame.time
     // Long enough to be read, and one sign instead of two when the line comes back in jerks.
     if (cutOff(frame.net)) cutUntil = frame.time + 0.6
-    troubleText(readout.picture ? 'Connection problem' : 'The picture is coming back')
+    troubleText(readout.picture ? 'Connection problem' : 'The graphics stopped. Starting them again.')
     showTrouble(readout.picture && (frame.phase === 'over' || frame.time >= cutUntil && frame.time - lossSince < 0.7))
   }
 

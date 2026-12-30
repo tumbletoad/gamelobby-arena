@@ -181,10 +181,10 @@ test('a lost device holds the start until there is a picture again', async t => 
   assert.equal(steps.length, before, 'the progress goes on after the loss')
 })
 
-test('a device that is lost again and again ends the start', async t => {
+test('a device that is lost twice ends the start', async t => {
   const { card, engine, fates, compiled, stopAt } = await start(t)
   stopAt(12)
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 2; i++) {
     await pause(100)
     card.lose()
     await pause(20)

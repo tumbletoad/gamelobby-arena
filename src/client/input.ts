@@ -29,6 +29,7 @@ export class Input {
   /** True while the score table is wanted. */
   scores = false
   zoomed = false
+  private dark = false
   private yaw = 0
   private pitch = 0
   private readonly queue: Change[] = []
@@ -51,14 +52,15 @@ export class Input {
     this.owned = { tool: runner.tool, toolNext: runner.toolNext, owned: runner.owned, ammo: runner.ammo }
   }
 
-  request(tool: number): void { this.pendingTool = tool }
+  request(tool: number): void { if (!this.dark) this.pendingTool = tool }
 
-  turn(at: number, dx: number, dy: number): void { this.queue.push({ at, dx, dy }) }
+  turn(at: number, dx: number, dy: number): void { if (!this.dark) this.queue.push({ at, dx, dy }) }
 
   /** `code` is KeyboardEvent.code, Mouse0..4, WheelUp or WheelDown. Returns whether the game uses it. */
   press(at: number, code: string, down: boolean): boolean {
     const action = this.preferences.actions.get(code)
     if (!action) return false
+    if (this.dark) return true
     if (action === 'scores') this.scores = down
     else this.queue.push({ at, action, down })
     return true
@@ -72,6 +74,17 @@ export class Input {
     this.queue.length = 0
     this.down.clear()
     this.scores = false
+  }
+
+  /**
+   * True while the player has no picture. It lets go of everything, and nothing moves the aim or fires. What is still held when the picture comes back
+   * counts only after a new press.
+   */
+  set blind(value: boolean) {
+    if (value === this.dark) return
+    this.dark = value
+    this.release()
+    this.pendingTool = -1
   }
 
   /** The newest aim, including movement that no step has used yet. */

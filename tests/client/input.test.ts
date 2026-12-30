@@ -72,6 +72,43 @@ test('keys can be bound anew and releasing the mouse lets go of everything', () 
   assert.deepEqual({ ...input.take(3), yaw: 0, pitch: 0 }, { yaw: 0, pitch: 0, forward: 0, right: 0, buttons: 0, tool: -1 })
 })
 
+test('without a picture nobody runs, turns or fires, and what is held counts again only after a new press', () => {
+  const input = create({ sensitivity: 1 }), idle = { forward: 0, right: 0, buttons: 0, tool: -1 }
+  const rest = (at: number) => { const { yaw, pitch, ...wish } = input.take(at); assert.deepEqual(wish, idle); return [yaw, pitch] }
+  input.carry({ ...createRunner(0, -1), owned: 0b10101, ammo: [0, 0, 50, 0, 3] })
+  input.press(1, 'KeyW', true); input.press(1, 'Mouse0', true); input.press(1, 'Tab', true)
+  input.turn(2, 100, 50)
+  const { forward, buttons } = input.take(8), { yaw, pitch } = input.take(8.5)
+  assert.deepEqual([forward, buttons & Button.fire, input.scores], [1, Button.fire, true])
+  // The last moments before the loss are dropped with the rest.
+  input.turn(9, 300, 0); input.press(9, 'Space', true); input.request(2)
+  input.blind = true
+  assert.deepEqual(rest(16), [yaw, pitch])
+  assert.ok(!input.scores)
+  for (let at = 17; at < 60; at += 8) {
+    input.blind = true
+    input.turn(at, 500, 200); input.press(at, 'WheelDown', true); input.press(at, 'WheelDown', false); input.request(4)
+    // The page around the game still gets none of it.
+    assert.ok(input.press(at, 'KeyD', true) && input.press(at, 'Tab', true) && input.press(at, 'Mouse2', true))
+    assert.deepEqual([...rest(at + 8), input.scores], [yaw, pitch, false])
+  }
+  input.blind = false
+  assert.deepEqual(rest(80), [yaw, pitch])
+  input.press(81, 'KeyW', false); input.press(81, 'Mouse0', false)
+  assert.deepEqual(rest(88), [yaw, pitch])
+  input.press(89, 'KeyW', true); input.press(89, 'Mouse0', true); input.turn(89, 100, 0)
+  const again = input.take(96)
+  assert.deepEqual([again.forward, again.buttons & Button.fire], [1, Button.fire])
+  assert.notEqual(input.take(104).yaw, yaw)
+})
+
+test('a spawn during that time still sets the aim', () => {
+  const input = create()
+  input.blind = true
+  input.face(1234, 56)
+  assert.deepEqual(input.aim(), { yaw: 1234, pitch: 56 })
+})
+
 /** A page with a mouse the browser may or may not hand over. */
 function page(lock: (doc: EventTarget & { pointerLockElement: unknown }, canvas: EventTarget) => unknown) {
   const doc = Object.assign(new EventTarget(), { pointerLockElement: null as unknown, exitPointerLock() {} })

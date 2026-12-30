@@ -95,6 +95,8 @@ export async function play(session: GameSession, map: MapPackage): Promise<void>
     const dt = before ? (now - before) / 1000 : 0
     before = now
     if (dt > 0) fps += (1 / dt - fps) * Math.min(1, dt * 3)
+    // The match goes on while the graphics start again, and nobody runs or fires blind meanwhile.
+    input.blind = !engine.ready
     frame = client.frame(now, input)
     if (!frame) { engine.render(camera.view, dt); return }
     // Only the camera knows of a death before it is certain.
