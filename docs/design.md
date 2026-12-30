@@ -62,9 +62,9 @@ One map is one complete way to play. It brings its place, its machine and its sc
 
 ### Sluice, two teams
 
-A tidal lock on a cold coast. Each team starts in its own chamber, with a pump hall between them. **The water level is the score.** Ram the wheel of a pump to close it. Ram it again to open it for your side. Every pump you hold moves water from your chamber into theirs. When a chamber is full to the red line, that team has lost. When time runs out, the drier side wins.
+A tidal lock on a cold coast. Each team starts in its own chamber, with a pump hall between them. **The water level is the score.** Ram the wheel of a pump to close it. Ram it again to open it for your side. Every pump you hold moves water from your chamber into theirs. When a chamber is full to the red line, that team has lost this flood. The water runs back and everybody starts again. Two floods win the match. The pumps speed up while a flood lasts, so none of them drags on.
 
-The water changes the map. A drained chamber opens the culverts under the wall, a fast way into the enemy side. A flooded chamber lifts its pontoons level with the upper gallery, which gives the losing side the high route. Being behind changes how you play.
+The water changes the map. A drained chamber opens the culvert under the wall, a covered way into the hall. A flooded chamber lifts its stair up to the balcony, which gives the losing side the fast high route. Being behind changes how you play.
 
 ### Heliostat, free for all
 
