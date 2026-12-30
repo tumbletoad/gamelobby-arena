@@ -7,7 +7,7 @@ const yellow = '#ffcf5c'
 
 arena({
   sim,
-  async view({ THREE, engine, plain, panel, names, slot, audio }) {
+  async view({ THREE, engine, plain, panel, names, slot, audio, newsLine }) {
     const place = await plain()
     const above: Sign = { x: 0, y: 0, z: 0, color: yellow, full: false, text: 'Column' }
     const turns: Sign[] = wheels.map(([x, y, z]) => ({ x, y: y + 2.4, z, color: yellow, full: false, text: 'Wheel' }))
@@ -22,8 +22,7 @@ arena({
       return ring
     })
     panel.innerHTML = '<div style="padding: .3em .9em; background: var(--plate)"></div>'
-    const line = panel.firstElementChild!
-    let said = '', until = 0
+    const line = panel.firstElementChild!, say = newsLine()
 
     return {
       goal: 'Raise the column with {ram} on a wheel. Be on it when it reaches the top',
@@ -37,7 +36,7 @@ arena({
         for (const sign of turns) sign.hidden = !ready
         for (const ring of rings) ring.rotation.z = Math.min(since, clock.warn) / 120 * 3
         const seconds = Math.ceil((top - since) / 120)
-        const text = frame.time < until ? said : ready ? 'Ram a wheel' : since < clock.warn ? 'The column wakes' : since < top ? `Top in ${seconds}` : 'It sinks'
+        const text = ready ? 'Ram a wheel' : since < clock.warn ? 'The column wakes' : since < top ? `Top in ${seconds}` : 'It sinks'
         if (line.textContent !== text) line.textContent = text
         audio.room('hall')
         // The music of a close end needs the last step and the own lead.
@@ -46,8 +45,7 @@ arena({
       event(e, frame) {
         place.event?.(e, frame)
         if (e.type !== 'map' || e.name !== 'top') return
-        said = `${e.slot === slot ? 'You ride' : names[e.slot] + ' rides'} to the top`
-        until = frame.time + 2
+        say(`${e.slot === slot ? 'You ride' : names[e.slot] + ' rides'} to the top`, e.slot)
       },
       dispose() { place.dispose() },
     }

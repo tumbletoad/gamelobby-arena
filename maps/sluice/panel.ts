@@ -67,7 +67,7 @@ export function createPanel({ panel, newsLine, slot, team, level }: Pick<ViewKit
   const tank = (x: number, side: number) => `<g><rect class="tank" x="${x}" y="1" width="42" height="52" stroke="${colors[side]}"/><rect class="wet" x="${x + 1.5}" y="8" width="39" height="43.5"/><path class="line" d="M${x - 3} 8h48"/><rect class="plate" x="${x - 1}" y="54" width="44" height="15"/><text class="whose" x="${x + 21}" y="65.5" style="color:${colors[side]}">${side === own ? 'Ours' : 'Theirs'}</text></g>`
   const pipe = (i: number, row: number) => { const y = 9 + row * 18; return `<g><path class="pipe" d="M46 ${y}h144"/><path class="way" d="M176 ${y - 4.8}l8 4.8l-8 4.8z"/><text x="118" y="${y + 4.8}">${names[i]}</text></g>` }
   panel.innerHTML = `<style>${style}</style><div class="lock"><svg viewBox="0 0 236 69">${order.map(pipe).join('')}${tank(2, sides[0])}${tank(192, sides[1])}<g class="net"><rect class="plate" x="46" y="54" width="144" height="15"/><path d=""/><text x="118" y="65.8"></text></g></svg></div>`
-  const groups = [...panel.querySelectorAll('g')], tanks = groups.slice(3, 5), net = groups[5], arrow = net.querySelector('path')!, calm = net.querySelector('text')!, wet = [...panel.querySelectorAll<SVGElement>('.wet')], say = newsLine(own, colors)
+  const groups = [...panel.querySelectorAll('g')], tanks = groups.slice(3, 5), net = groups[5], arrow = net.querySelector('path')!, calm = net.querySelector('text')!, wet = [...panel.querySelectorAll<SVGElement>('.wet')], say = newsLine()
   const pools = sides.map(side => level.water.findIndex(w => w.id === ['ember', 'tide'][side] + '/chamber'))
   const drawn = [-1, -1], holders = [-2, -2, -2]
   // Clear of the lamps on the pumps.

@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu'
 import * as TSL from 'three/tsl'
 import type { GameSession } from 'gamelobby-sdk'
 import { createAudio, createHearing, silent, type HearingView } from '../audio/index.ts'
-import { createHud } from '../hud/index.ts'
+import { createHud, readable } from '../hud/index.ts'
 import { createNews } from '../hud/news.ts'
 import type { MapPackage, ViewKit } from '../map/view.ts'
 import { createClient, type Frame } from '../net/client.ts'
@@ -17,7 +17,7 @@ import { Button, Tool, toolNames } from '../sim/types.ts'
 import { createCamera } from './camera.ts'
 import { createCast } from './cast.ts'
 import { Input, listen } from './input.ts'
-import { wear } from './palette.ts'
+import { teamColors, wear } from './palette.ts'
 import { plainView } from './plain.ts'
 import { readPreferences } from './preferences.ts'
 import { createSteady } from './steady.ts'
@@ -57,7 +57,7 @@ export async function play(session: GameSession, map: MapPackage): Promise<void>
   const hud = createHud(screen, { slots, self: slot, colors, teamNames: sim.teams ? teamNames : [], preferences, sound: audio !== silent })
   const kit: ViewKit = {
     THREE, TSL, engine, audio, level: sim.level, file: path => session.asset('map', path),
-    panel: hud.panel, newsLine: (own, colors) => createNews(hud.panel, own, colors), team, slot, names: slots.map(s => s.name), colors, plain: () => plainView(kit),
+    panel: hud.panel, newsLine: () => createNews(hud.panel, team < 0 ? slot : team, (team < 0 ? colors : teamColors).map(readable)), team, slot, names: slots.map(s => s.name), colors, plain: () => plainView(kit),
   }
   const [place, cast] = await Promise.all([
     timed('map', map.view ? map.view(kit) : kit.plain()),

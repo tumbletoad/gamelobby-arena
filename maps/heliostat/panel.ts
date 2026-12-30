@@ -43,7 +43,7 @@ export function lineOf(e: { name: string; value: number; slot: number }, slot: n
 export function createPanel({ panel, newsLine, slot, names: runners, colors }: Pick<ViewKit, 'panel' | 'newsLine' | 'slot' | 'names' | 'colors'>) {
   panel.innerHTML = `<style>${style}</style><div class="sun"><svg viewBox="0 0 40 40"><circle class="rest" cx="20" cy="20" r="15"/><circle class="beat" cx="20" cy="20" r="15"/><circle class="disc" cx="20" cy="20" r="8"/></svg><div><span class="where"></span><span class="who"></span></div><div class="next none"><span>Next</span><b></b></div></div>`
   const part = <T extends Element = HTMLElement>(name: string) => panel.querySelector<T>(name)!
-  const box = part('.sun'), face = part<SVGElement>('svg'), beat = part<SVGElement>('.beat'), disc = part<SVGElement>('.disc'), where = part('.where'), who = part('.who'), next = part('.next'), to = part('.next b'), say = newsLine(slot, colors.map(readable))
+  const box = part('.sun'), face = part<SVGElement>('svg'), beat = part<SVGElement>('.beat'), disc = part<SVGElement>('.disc'), where = part('.where'), who = part('.who'), next = part('.next'), to = part('.next b'), say = newsLine()
   const light: Light = { x: 0, y: 0, z: 0, above: 0, moving: false }
   const here: Sign = { x: 0, y: 0, z: 0, color: sun, full: true, text: '' }, there: Sign = { ...here, full: false, hidden: true }, mark = createMark(slot)
   let holder = -9, owner = -9, place = '', ring = -1, soon = '', own = 0, early = false

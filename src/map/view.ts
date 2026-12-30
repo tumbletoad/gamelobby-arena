@@ -3,7 +3,7 @@ import type { Engine } from '../render/engine.ts'
 import type { GameEvent, Runner } from '../sim/types.ts'
 import type { Level, Machine, MapSim, Target } from './contract.ts'
 
-/** Says one short sentence or two beside the panel: left of it what concerns `own` or everybody, right of it what is about another one. `about` counts in the colours, and -1 is nobody. Only what is about nobody takes `tint`. */
+/** Says one short sentence or two beside the panel. `about` is a team, or a slot where everybody is alone. What is about the own one stands left, what is about another one right, both in their colour. Without it the news concerns everybody and stands left, in `tint` if it has one. */
 export type Say = (message: string, about?: number, tint?: string) => void
 
 /** What the core lends to the visible half of a map package. A map imports only types from the core. */
@@ -17,8 +17,8 @@ export interface ViewKit {
   file(path: string): Promise<ArrayBuffer>
   /** An empty layer of the screen for the state of the machine. Style it from code. */
   panel: HTMLElement
-  /** The line of news beside the panel. Call it once, after the panel has its content. `colors` has one for each team, or for each runner where everybody is alone, and `own` counts in it. */
-  newsLine(own: number, colors: readonly string[]): Say
+  /** The line of news beside the panel. Call it once, after the panel has its content. */
+  newsLine(): Say
   /** Own team, or -1. */
   team: number
   slot: number
