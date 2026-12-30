@@ -27,9 +27,9 @@ const mapShaders = {
   },
 }
 
-// Before the first bundle, because the lobby checks that the game was built with its present SDK.
-const finish = await beginGameBuild()
 const maps = collect(), dist = join(root, 'dist')
+// Before the first bundle, because the lobby checks that the game was built with its present SDK. After `collect`, which may write game.json.
+const finish = await beginGameBuild(root)
 // Include notices in the core, which travels with every map. Some notices
 // contain file globs, so a single block comment would end early.
 const sources = ['LICENSE', 'node_modules/three/LICENSE', 'licenses/graphics.txt']
