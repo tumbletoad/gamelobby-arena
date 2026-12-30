@@ -112,6 +112,8 @@ function rules({ settings, slots }: RulesOptions): Rules {
   let told = 0
   /** Who got into deep water and has not stood since. Whoever hops at the surface is still in it. */
   const adrift = Array<boolean>(slots).fill(false)
+  /** Steps since somebody was in deep water. */
+  const out = Array<number>(slots).fill(0)
   /** Steps that somebody has been adrift since the last bite. It runs back as long as they stand, so nobody gains by stepping in and out. */
   const soaked = Array<number>(slots).fill(0)
   let left: Outcome | null = null
@@ -121,6 +123,7 @@ function rules({ settings, slots }: RulesOptions): Rules {
     warned = false
     told = 0
     adrift.fill(false)
+    out.fill(0)
     soaked.fill(0)
   }
   const count = (world: World, played = false) => {
@@ -271,8 +274,10 @@ function rules({ settings, slots }: RulesOptions): Rules {
     const wet = waterAt(state, tick) + 2
     for (const item of world.items) if (item.y < Math.min(wet, head - 0.5)) item.wait = never
     // Whoever holds Space jumps in the step that finds the floor and never ends one standing. After a jump the time in the air starts right above the coyote time.
+    // The floor must have come after the water: pushing off from the flooded ground is still swimming.
     for (const { slot, alive, water: wet, airborne } of world.runners) {
-      adrift[slot] = alive && (wet >= 2 || adrift[slot] && airborne > move.coyote + 1)
+      out[slot] = wet >= 2 ? 0 : out[slot] + 1
+      adrift[slot] = alive && (wet >= 2 || adrift[slot] && (airborne > move.coyote + 1 || out[slot] < 2 * move.coyote))
       soaked[slot] = adrift[slot] ? soaked[slot] + 1 : Math.max(0, soaked[slot] - 1)
     }
     state.ends = countdown(under, tick)

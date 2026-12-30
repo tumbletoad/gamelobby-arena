@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { describe, test } from 'node:test'
 import type { Point } from '../../src/map/contract.ts'
-import { Button, type Command } from '../../src/sim/types.ts'
+import { Button, Tool, type Command } from '../../src/sim/types.ts'
 import { ANGLE_STEPS } from '../../src/sim/math.ts'
 import { createRandom } from '../../src/sim/random.ts'
 import { Blocks, createTrace } from '../../src/sim/solids.ts'
@@ -353,6 +353,22 @@ test('hopping at the surface is swimming, and takes as much as swimming', () => 
     }
     assert.ok(swam && r.alive, `drowned on the dry bridge ${lets ? 'without' : 'with'} Space`)
     assert.equal(state.winner, 0)
+  }
+  // The flooded ground is no floor. Whoever pushes off from it as the water gets deep and hangs on a tether still drowns.
+  for (const wait of [0, 4, 9, 20]) {
+    const world = begin([0, 1]), { state } = world.rules, r = world.runners[0]
+    put(world, 0, -24, 0.01, 1.3, { tool: Tool.arc, toolNext: Tool.arc, owned: 1 | 1 << Tool.arc }); r.ammo[Tool.arc] = 140
+    put(world, 1, ...drumTop)
+    Object.assign(state, { drop: world.tick + 1 })
+    let deep = 0, hung = 0, bitten = 0
+    while (!state.last && r.alive) {
+      if (r.water >= 2) deep ||= world.tick
+      const age = deep ? world.tick - deep : -1
+      world.step([press({ pitch: degrees(85), buttons: (age >= wait ? Button.jump : 0) | (age >= 30 ? Button.alt : 0) }), press()])
+      if (r.tether) hung++
+      if (world.events.some(e => e.type === 'hit' && e.slot === 0)) bitten ||= world.tick - deep
+    }
+    assert.ok(deep && hung > 100 && bitten && bitten < 70, `space after ${wait}: deep at ${deep}, ${hung} steps on the tether, first hit after ${bitten}`)
   }
   // Whoever climbs out loses nothing more.
   const world = begin([0, 1]), { state } = world.rules, r = world.runners[0]

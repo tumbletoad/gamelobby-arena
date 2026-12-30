@@ -77,7 +77,7 @@ export function createPanel({ panel, team, names, level: { marks } }: Pick<ViewK
   const step: Sign = { x: 0, y: 0, z: 0, color: yellow, full: true, text: 'Winch', icon: icons.up, close: true, hidden: true }
   const guide = createGuide()
   /** Whether the own runner got into deep water and has not stood since, as the rules see it, and what this player was told already. */
-  let adrift = false, toldRamp = 0, toldDeep = 0
+  let adrift = false, deepAt = 0, toldRamp = 0, toldDeep = 0
   const drawn: Record<string, unknown> = {}
   /** Touches the page only when something changed. */
   const set = (key: string, value: unknown, apply: () => void) => { if (drawn[key] !== value) { drawn[key] = value; apply() } }
@@ -147,7 +147,8 @@ export function createPanel({ panel, team, names, level: { marks } }: Pick<ViewK
       const there = Math.abs(self.x) <= dry && Math.abs(self.z) <= bridge.wide + 0.3 && self.y > crown - 0.2
       high.hidden = !climb || !!state.over || !!next || close && there
       // As in the rules, whoever hops at the surface is still in the water, until they touch a floor. A picture can miss that step, so a moment longer counts.
-      adrift = self.alive && !!state.fall && (self.water >= 2 || adrift && self.airborne > 2 * move.coyote)
+      if (self.water >= 2) deepAt = tick
+      adrift = self.alive && !!state.fall && (self.water >= 2 || adrift && (self.airborne > 2 * move.coyote || tick - deepAt < 3 * move.coyote))
       const wading = self.alive && !!state.fall && !state.over && (adrift || !state.last && self.water > 0)
       if (adrift && toldDeep !== state.begun) { toldDeep = state.begun; say('Deep water takes your life', yellow) }
       if (next && !climb && state.begun && self.grounded && self.y < sump + 1 && toldRamp !== state.begun) { toldRamp = state.begun; say('A ramp leads up to the winch', yellow) }
