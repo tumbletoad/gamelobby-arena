@@ -9,6 +9,7 @@
 // --card says that a job opens a browser or the desktop app, --no-card that it does not. Without them the queue reads the scripts and what they import or start. What it cannot read, such as a shell, has to say.
 // While somebody plays on the server of GameLobby on its usual port or in its built desktop app, or the file arena-hold in the folder for temporary files names a later time and a reason, no bake, browser or heavy job starts.
 // echo "2027-01-31T19:47+01:00 the owner plays" > "$TEMP/arena-hold"
+// A reason that begins with "card:" holds only what uses the graphics card.
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createConnection, createServer } from 'node:net'
@@ -90,7 +91,7 @@ const served = () => new Promise(done => {
 /** Why this machine is wanted for something else, empty when it is free. */
 async function wanted() {
   const hold = join(tmpdir(), 'arena-hold'), [until, ...why] = existsSync(hold) ? readFileSync(hold, 'utf8').trim().split(' ') : []
-  if (Date.parse(until) > Date.now()) return why.join(' ') + ', until ' + until
+  if (Date.parse(until) > Date.now() && (card || why[0] !== 'card:')) return why.join(' ') + ', until ' + until
   if (await served()) return 'somebody plays on port 4200'
   // The app takes any port, so its process tells. Copies that tests start lie elsewhere.
   const apps = windows ? spawnSync('powershell.exe', ['-NoProfile', '-Command', '(Get-Process GameLobby -ErrorAction SilentlyContinue).Path'], { encoding: 'utf8', windowsHide: true }).stdout : ''
