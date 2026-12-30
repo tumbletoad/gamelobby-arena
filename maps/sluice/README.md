@@ -104,7 +104,7 @@ node tools/forge/blender.mjs --light --minutes 10 maps/sluice/art/sluice.py --lo
 node tools/forge/blender.mjs --minutes 45 maps/sluice/art/sluice.py --bake --final                # what ships, in assets
 ```
 
-Yellow is what a Ram works. A shut wheel is all yellow. One that the others hold has blocks of their colour on its rim, and one Ram strikes them off. The own one wears the own colour and dark arms, without any yellow. Red-orange with a sun, teeth or zigzags belongs to Ember, blue with waves to Tide. Brass and red iron move.
+Yellow is what a Ram works. A shut wheel is all yellow. One that the others hold has blocks of their colour on its rim, and one Ram strikes them off. The own one wears the own colour and dark arms, without any yellow. The hub of the low wheel carries rays in the colour of its holder, swept back against the turn, and none while it is shut. Red-orange with a sun, teeth or zigzags belongs to Ember, blue with waves to Tide. Brass and red iron move.
 
 Every space has one thing people call it by. It stands in view of whoever comes in:
 

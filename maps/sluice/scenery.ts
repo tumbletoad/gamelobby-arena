@@ -133,7 +133,7 @@ function createMachine({ THREE, TSL, engine, audio, level }: ViewKit, part: (nam
    * Zigzags for Ember and waves for Tide run over a band of enamel while a pump works. A closed one shows bare enamel.
    * It is painted iron in the light of the hall, worn at its edges, with a little light of its own so that it reads in the shade too.
    */
-  function lamp(pump: { holder: N; glow: N; run: N }, kind: 'ring' | 'strip' | 'hub', mesh: Mesh) {
+  function lamp(pump: { holder: N; glow: N; run: N }, kind: 'ring' | 'strip', mesh: Mesh) {
     const material = engine.materials.lit({ name: 'lamp', roughness: 0.4 }) as N
     const p = positionLocal.toConst(), flat = kind === 'strip'
     if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox()
@@ -146,7 +146,7 @@ function createMachine({ THREE, TSL, engine, audio, level }: ViewKit, part: (nam
     const band = abs(fract(up.add(shape).sub(pump.run)).sub(0.5)).smoothstep(0.19, 0.25).toConst()
     const team = mix(paint(colors.ember), paint(colors.tide), side).toConst()
     // How far a point is from the frame that holds the plate, in metres.
-    const inside = (kind === 'hub' ? float(max.x).sub(p.xz.length()) : p.y.sub(min.y).min(float(max.y).sub(p.y))).toConst()
+    const inside = p.y.sub(min.y).min(float(max.y).sub(p.y)).toConst()
     const spots = noise(p.mul(17)).mul(0.6).add(noise(p.mul(61)).mul(0.35)).toConst()
     const chipped = spots.add(inside.smoothstep(0.075, 0).mul(0.42)).toConst(), soft = fwidth(chipped).add(0.02).toConst()
     const bare = chipped.sub(0.47).smoothstep(soft.negate(), soft).max(inside.smoothstep(0.026, 0.016)).toConst()
@@ -158,8 +158,34 @@ function createMachine({ THREE, TSL, engine, audio, level }: ViewKit, part: (nam
     material.emissiveNode = mix(enameled, team, held.mul(pulse).clamp(0, 1).mul(0.85)).mul(bare.oneMinus()).mul(glow).mul(near.mul(0.4).add(held.mul(pulse.mul(5).add(0.5))))
     return material
   }
+  /**
+   * The hub of the low wheel is dark iron like its resting arms, with rays in the colour of the holder: teeth for Ember, waves for Tide. The disc turns
+   * with the wheel, and its rays are swept back, so that a glance from above tells the way it turns. A shut one has no rays.
+   */
+  function hub(pump: { holder: N; glow: N }, mesh: Mesh) {
+    const material = engine.materials.lit({ name: 'hub', roughness: 0.55 }) as N, p = positionLocal.toConst(), count = 8, foot = 0.27, tip = 0.9
+    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox()
+    const side = mix(pump.holder.clamp(0, 1), won, held).toConst(), glow = mix(pump.glow, lit, held).toConst()
+    const out = p.xz.length().div(mesh.geometry.boundingBox!.max.x).toConst(), soft = fwidth(out).add(0.004).toConst()
+    // How far a point lies behind the front of its ray, against the turn, in parts of the way to the next front. The two sides turn against each other.
+    const swept = mix(out.mul(0.6), out.mul(out).mul(0.95), side), turn = atan(p.z, p.x).mul(mix(float(1), float(-1), side)).sub(swept).mul(count / (2 * Math.PI))
+    const behind = fract(turn).toConst(), wide = mix(float(0.95), float(0.85), side).mul(out.sub(foot).div(tip - foot).oneMinus().clamp(0, 1)).mul(float(foot).div(out.max(foot)).pow(mix(float(0.6), float(0.45), side))).toConst()
+    // An edge stays one point of the picture wide. It is measured along the circle, for `behind` jumps where a ray begins.
+    const edge = soft.mul(count / (2 * Math.PI)).div(out.max(0.1)).min(0.2).toConst()
+    const ray = behind.smoothstep(0, edge).mul(behind.smoothstep(wide.add(edge), wide)).mul(out.smoothstep(foot, soft.add(foot))).mul(out.smoothstep(tip, soft.negate().add(tip))).toConst()
+    const team = mix(paint(colors.ember), paint(colors.tide), side).toConst(), spots = noise(p.mul(37)).mul(0.5).add(noise(p.mul(140)).mul(0.3)).toConst()
+    // Boots and fists took the paint off the middle and the edge.
+    const chipped = spots.add(out.smoothstep(0.9, 1).mul(0.45)).add(out.smoothstep(0.24, 0.17)).toConst(), chip = fwidth(chipped).add(0.02).toConst(), bare = chipped.sub(0.45).smoothstep(chip.negate(), chip).toConst()
+    const coat = mix(paint('#3f4d44'), team.mul(0.72), ray.mul(glow)).mul(noise(p.mul(80)).mul(0.12).add(1)).toConst()
+    material.colorNode = vec4(mix(coat, paint('#6d655f').mul(noise(p.mul(90)).mul(0.25).add(1)), bare), 1)
+    material.roughnessNode = mix(float(0.6), 0.42, bare)
+    material.metalnessNode = bare.mul(0.75)
+    // As little light of its own as the paint of the wheel. Only the light of a winner lies over it.
+    material.emissiveNode = mix(coat, team, held.mul(pulse).clamp(0, 1).mul(0.85)).mul(bare.oneMinus()).mul(held.mul(glow).mul(pulse.mul(5).add(0.5)).add(0.07))
+    return material
+  }
   const wear = (name: string, make: (mesh: Mesh) => Material, only?: string) => part(name).traverse(o => { if (o instanceof THREE.Mesh && (!only || (o.material as Material).name === only)) o.material = make(o as Mesh) })
-  pumps.forEach((pump, i) => wear('lens_' + i, mesh => lamp(pump, i ? 'ring' : 'hub', mesh)))
+  pumps.forEach((pump, i) => wear('lens_' + i, mesh => i ? lamp(pump, 'ring', mesh) : hub(pump, mesh)))
   wear('lens_0_bridge', mesh => lamp(pumps[0], 'strip', mesh))
   // The collars wear the paint of their side. Only the light of a winner lies over it.
   const collars = teams.map((team, i) => {
@@ -196,7 +222,7 @@ function createMachine({ THREE, TSL, engine, audio, level }: ViewKit, part: (nam
     material.emissiveNode = color.mul(mix(float(0.16), float(0.24), wet)).add(beat).add(paint('#ff3a1e').mul(alarm[i]).mul(positionWorld.y.smoothstep(glass.head - 2.4, glass.head)))
     wear(team + '_level', () => material, 'gauge_' + team)
   })
-  const floats = teams.map(team => part(team + '_float'))
+  const disc = part('lens_0'), floats = teams.map(team => part(team + '_float'))
   const gears = teams.flatMap(team => [['_gear_big', 1], ['_gear_a', -64 / 26], ['_gear_b', -64 / 26]].map(([name, ratio]) => ({ object: part(team + name), ratio: ratio as number })))
   const chambers = teams.map(team => level.water.findIndex(w => w.id === team + '/chamber'))
   // The two stacks of iron in a gable follow the water behind it, and the last part of their way they fall.
@@ -233,6 +259,7 @@ function createMachine({ THREE, TSL, engine, audio, level }: ViewKit, part: (nam
         pump.wheel.rotation.y += pump.speed * dt + recoil(pump.struck) - before
         pump.run.value = (pump.run.value + Math.abs(pump.speed) * dt * 0.42) % 1
       })
+      disc.rotation.y = pumps[0].wheel.rotation.y
       works += (open * 0.11 + race * 2.6 - works) * Math.min(1, dt * (race > 0.1 ? 5 : 1))
       for (const { object, ratio } of gears) object.rotateX(works * ratio * dt)
       chambers.forEach((index, i) => {
