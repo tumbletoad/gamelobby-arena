@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { PerspectiveCamera, Vector3 } from 'three'
-import { part, project } from '../../src/hud/signs.ts'
+import { part, project, under } from '../../src/hud/signs.ts'
 
 const spot = () => ({ x: 0, y: 0, far: 0, out: false, side: 0 })
 const view = (more = {}) => ({ x: 3, y: 1.6, z: -4, yaw: 0, pitch: 0, fov: 1.75, zoom: 1, ...more })
@@ -53,4 +53,13 @@ test('signs in one direction stand beside each other, and only the first keeps i
     assert.ok(Math.hypot(second.x - first.x, second.y - first.y) > 0.0849 && second.y === 0.1 + dy)
   }
   assert.ok(part([{ x: 0, y: 0 }], { x: 0.4, y: 0 }))
+})
+
+test('a place behind the panel stands right below it, and any other stays', () => {
+  const low = 0.42, side = 0.4
+  for (const [x, y, to] of [[0, 0.6, low - 0.062], [0.44, 0.5, low - 0.062], [0.5, 0.6, 0.6], [0, 0.1, 0.1], [-0.3, 0.41, low - 0.062]] as const) {
+    const at = { x, y }
+    under(at, side, low)
+    assert.deepEqual([at.x, +at.y.toFixed(3)], [x, +to.toFixed(3)])
+  }
 })

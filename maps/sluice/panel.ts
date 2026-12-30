@@ -32,6 +32,9 @@ const style = `
 .lock p { margin: .5em 0 0; padding: .2em .7em .25em; background: var(--plate); text-shadow: none; font-size: 1.12em; white-space: nowrap; opacity: 0 }
 `
 
+/** An arrow up, for a way instead of a place. */
+const rise = 'M12 2.5l9 9.5h-5.5v9.5h-7v-9.5h-5.5z'
+
 export function createPanel({ panel, team, level }: Pick<ViewKit, 'panel' | 'team' | 'level'>) {
   const own = Math.max(0, team), sides = [own, 1 - own], order = rows[own]
   const tank = (x: number, side: number) => `<g><rect class="tank" x="${x}" y="1" width="42" height="52" stroke="${colors[side]}"/><rect class="wet" x="${x + 1.5}" y="8" width="39" height="43.5"/><path class="line" d="M${x - 3} 8h48"/><rect class="plate" x="${x - 1}" y="54" width="44" height="15"/><text class="whose" x="${x + 21}" y="65.5" style="color:${colors[side]}">${side === own ? 'Ours' : 'Theirs'}</text></g>`
@@ -47,9 +50,9 @@ export function createPanel({ panel, team, level }: Pick<ViewKit, 'panel' | 'tea
   })
   // The water that drowns a side also lifts its stair to the balcony. Whoever is losing gets shown the way.
   const side = ['ember', 'tide'][own], rafts = ['ember', 'tide'].map(name => level.movers.findIndex(m => m.id === name + '/stair')), [stairX, , stairZ] = level.marks[side + '/stair'].at
-  const climb: Sign = { x: stairX - Math.sign(stairX) * 5.75, y: 0, z: stairZ, color: colors[own], full: true, text: 'Up', hidden: true }
+  const climb: Sign = { x: stairX - Math.sign(stairX) * 5.75, y: 0, z: stairZ, color: colors[own], full: true, text: 'Up', icon: rise, hidden: true }
   // Whoever has not been at a high pump yet does not know which stair goes there. A hollow sign stands over the nearest one.
-  const guide = createGuide(level), hint: Sign = { x: 0, y: 0, z: 0, color: colors[own], full: false, text: 'Up', hidden: true }
+  const guide = createGuide(level), hint: Sign = { x: 0, y: 0, z: 0, color: colors[own], full: false, text: 'Up', icon: rise, hidden: true }
   /** Equal water fills half of the drawing. Half way from there to the red line a normal jump reaches the balcony. */
   const reaches = (of: number) => drawn[sides.indexOf(of)] >= 0.72
   const key = (i: number) => `pump${i}`
@@ -81,7 +84,8 @@ export function createPanel({ panel, team, level }: Pick<ViewKit, 'panel' | 'tea
       climb.y = overRaft(machine.poses[rafts[own]].y)
       climb.hidden = !reaches(own)
       const next = team < 0 || phase === 'over' ? null : guide.next(self, reaches)
-      hint.hidden = !next || next.way.name === 'raft' && next.way.side === own
+      // One way up is enough.
+      hint.hidden = !next || !climb.hidden
       if (next) {
         const { way, pump } = next
         Object.assign(hint, way.sign, { text: `Up to ${names[pump]}` })

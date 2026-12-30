@@ -77,7 +77,7 @@ export function createPanel({ panel, slot, names: runners, colors }: Pick<ViewKi
         face.style.color = color
         who.style.color = owner >= 0 ? color : quiet
         const name = owner === slot ? 'Yours' : owner >= 0 ? runners[owner] : ''
-        who.textContent = early ? 'No harm yet' : left ? `Still worth ${worth.holder}` : split ? name ? name + ', contested' : 'Contested' : !name ? 'Empty' : owner === slot ? 'You hold it' : name
+        who.textContent = early ? 'No harm yet' : left ? `Still worth ${worth.holder}` : split ? name ? 'Contested, ' + (owner === slot ? 'yours' : name) : 'Contested' : !name ? 'Empty' : owner === slot ? 'You hold it' : name
       }
       // The sun beats once for every own point.
       if (points[slot] > own) disc.animate([{ transform: 'scale(1.7)' }, { transform: 'none' }], { duration: 450, easing: 'ease-out' })
@@ -91,7 +91,7 @@ export function createPanel({ panel, slot, names: runners, colors }: Pick<ViewKi
         there.x = light.x; there.y = light.y + 2.6; there.z = light.z
         there.text = names[coming]
       }
-      const text = coming < 0 ? '' : `${names[coming]} ${Math.max(1, Math.ceil((falls || state.go - tick) / TICK))}`
+      const text = coming < 0 ? '' : `${names[coming]} ${Math.max(1, Math.ceil((falls || state.go - tick) / TICK))} s`
       if (text !== soon) {
         if (text) to.textContent = text
         next.classList.toggle('none', !(soon = text))

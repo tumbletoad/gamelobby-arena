@@ -58,15 +58,25 @@ export function part(taken: { x: number; y: number }[], at: { x: number; y: numb
   return free
 }
 
+/** Whatever lies behind the panel of the map stands right below it. `side` and `low` are the half width and the lower edge of the panel, in half screen heights from the middle. */
+export function under(at: { x: number; y: number }, side: number, low: number): void {
+  if (Math.abs(at.x) < side + room.gap && at.y > low - room.gap) at.y = low - room.gap
+}
+
 type Way = '' | 'left' | 'right' | 'up' | 'down'
 
 /** The places of a map that matter, drawn over the picture. What is out of view is a tag at the edge with an arrow, so that nobody takes it for something in front. */
-export function createSigns(parent: HTMLElement) {
+export function createSigns(parent: HTMLElement, panel: HTMLElement) {
   const box = element(parent, 'signs')
+  // Everything else lies over them.
+  parent.prepend(box)
   const shown: { node: HTMLElement; color: string; x: number; y: number; light: number; spot: Spot; way: (v: Way) => void; word: (v: string, icon?: string) => void; full: (v: boolean) => void; named: (v: boolean) => void }[] = []
   const left: number[] = [], right: number[] = [], inside: { x: number; y: number }[] = []
-  let half = innerHeight / 2, wide = innerWidth / 2
-  addEventListener('resize', () => { half = innerHeight / 2; wide = innerWidth / 2 })
+  let half = innerHeight / 2, wide = innerWidth / 2, side = 0, low = 1
+  // Read where the browser has the numbers anyway, never in a picture.
+  const measure = () => { half = innerHeight / 2; wide = innerWidth / 2; side = panel.offsetWidth / 2 / half; low = 1 - (panel.offsetTop + panel.offsetHeight) / half }
+  addEventListener('resize', measure)
+  new ResizeObserver(measure).observe(panel)
 
   function make() {
     const node = element(box, 'sign')
@@ -88,7 +98,7 @@ export function createSigns(parent: HTMLElement) {
     if (++looks > 60) { node.remove(); trial = null }
   }
 
-  /** With `close` they stay on also near by. */
+  /** With `close` all of them stay on also near by. */
   return function update(signs: readonly Sign[] = [], view: View, on: boolean, close = false) {
     while (shown.length < signs.length) shown.push(make())
     if (trial) rehearse(trial)
@@ -99,12 +109,14 @@ export function createSigns(parent: HTMLElement) {
       const sign = signs[i]
       let light = 0
       if (sign && on && !sign.hidden) {
-        const spot = project(sign, view, edgeX, room.y, mark.spot), clear = spot.out || part(inside, spot), { x, y: height, far, out, side } = spot
-        const y = out && side ? place(side < 0 ? left : right, height) : height
-        mark.way(!out ? '' : side < 0 ? 'left' : side ? 'right' : y < 0 ? 'down' : 'up')
+        const spot = project(sign, view, edgeX, room.y, mark.spot)
+        if (!spot.side) under(spot, side, low)
+        const clear = spot.out || part(inside, spot), { x, y: height, far, out, side: turn } = spot
+        const y = out && turn ? place(turn < 0 ? left : right, height) : height
+        mark.way(!out ? '' : turn < 0 ? 'left' : turn ? 'right' : y < 0 ? 'down' : 'up')
         const middle = Math.hypot(x, y)
         // Near by, the thing itself says enough.
-        light = (close ? 1 : Math.min(1, Math.max(0, (far - 6) / 4))) * (out ? 0.65 : middle < 0.1 ? 0.22 : middle < 0.2 ? 0.22 + (middle - 0.1) * 6 : 0.82)
+        light = (close || sign.close ? 1 : Math.min(1, Math.max(0, (far - 6) / 4))) * (out ? 0.65 : middle < 0.1 ? 0.22 : middle < 0.2 ? 0.22 + (middle - 0.1) * 6 : 0.82)
         // On whole pixels the letters stay sharp, and the browser needs no extra shader for soft edges, which it would build during play.
         const grid = devicePixelRatio, px = Math.round((wide + x * half) * grid) / grid - wide, py = Math.round((half - y * half) * grid) / grid - half
         if (px !== mark.x || py !== mark.y) mark.node.style.transform = `translate(${mark.x = px}px,${mark.y = py}px)`

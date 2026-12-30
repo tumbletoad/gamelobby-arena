@@ -88,11 +88,13 @@ export const style = `
 .hud .clock small { display: block; font-size: .72em; line-height: 1.1; opacity: .8; white-space: nowrap }
 .hud .clock.hurry { color: #ff9a80; opacity: 1 }
 .hud .panel { left: 50%; top: 5.6em; transform: translateX(-50%); min-width: 10em; text-align: center }
-.hud .feed { right: 2em; top: 1.6em; text-align: right; display: flex; flex-direction: column; gap: .3em; align-items: flex-end }
-.hud .feed div { padding: .24em .55em; background: var(--plate); text-shadow: none; white-space: nowrap; display: flex }
+.hud .feed { right: 2em; top: 1.6em; max-width: calc(50% - 18.6em); text-align: right; display: flex; flex-direction: column; gap: .3em; align-items: flex-end }
+.hud .feed div { padding: .24em .55em; background: var(--plate); text-shadow: none; white-space: nowrap; max-width: 100%; box-sizing: border-box; display: grid; grid-template-columns: minmax(0, auto) auto minmax(0, auto) }
+.hud .feed div:has(em:first-child) { grid-template-columns: auto minmax(0, auto) }
 .hud .feed span { max-width: 12em; overflow: hidden; text-overflow: ellipsis }
 .hud .feed .own { background: rgba(36,43,47,.94); border-left: .28em solid #f6f2ea }
 .hud .feed em { font-style: normal; opacity: .72; margin: 0 .5em; font-size: .9em }
+@media (max-width: 1100px), (max-aspect-ratio: 5/4) { .hud .feed { top: 5.4em; max-width: calc(50% - 14.8em) } }
 .hud .notice { left: 50%; bottom: 25%; transform: translateX(-50%); text-align: center; font-size: 1.25em; white-space: nowrap }
 .hud .notice b { display: block; font-size: 1.2em }
 .hud .notice, .hud .taken { padding: .3em .8em .35em; background: var(--plate); text-shadow: none; opacity: 0 }

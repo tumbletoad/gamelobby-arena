@@ -35,6 +35,8 @@ export interface Sign {
   text: string
   /** Drawn in the sign instead of the letter: the filled shape of an SVG path in a box of 24 by 24. */
   icon?: string
+  /** It also stays when one is close, for a place that one has to stand on. Otherwise it fades within ten metres. */
+  close?: boolean
   hidden?: boolean
 }
 

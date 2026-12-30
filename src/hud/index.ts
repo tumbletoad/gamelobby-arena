@@ -76,7 +76,6 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   const { slots, self, colors } = options
   element(root, '', 'style').textContent = style
   const rim = element(root, 'rim'), hud = element(root, 'hud')
-  const drawSigns = createSigns(hud)
   const aim = crosshair(hud)
   aim.configure(options.preferences)
   const hurt = element(hud, 'hurt')
@@ -110,7 +109,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
     return { on: toggle(node, 'on'), none: toggle(node, 'none') }
   })
 
-  const score = createScore(hud, options), panel = element(hud, 'panel')
+  const score = createScore(hud, options), panel = element(hud, 'panel'), drawSigns = createSigns(hud, panel)
   const feed = element(hud, 'feed')
   const notice = element(hud, 'notice'), taken = element(hud, 'taken')
   const countBox = element(hud, 'count hidden')
