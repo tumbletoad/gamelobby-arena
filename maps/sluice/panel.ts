@@ -35,7 +35,7 @@ const style = `
 /** An arrow up, for a way instead of a place. */
 const rise = 'M12 2.5l9 9.5h-5.5v9.5h-7v-9.5h-5.5z'
 
-export function createPanel({ panel, team, level }: Pick<ViewKit, 'panel' | 'team' | 'level'>) {
+export function createPanel({ panel, slot, team, level }: Pick<ViewKit, 'panel' | 'slot' | 'team' | 'level'>) {
   const own = Math.max(0, team), sides = [own, 1 - own], order = rows[own]
   const tank = (x: number, side: number) => `<g><rect class="tank" x="${x}" y="1" width="42" height="52" stroke="${colors[side]}"/><rect class="wet" x="${x + 1.5}" y="8" width="39" height="43.5"/><path class="line" d="M${x - 3} 8h48"/><rect class="plate" x="${x - 1}" y="54" width="44" height="15"/><text class="whose" x="${x + 21}" y="65.5" style="color:${colors[side]}">${side === own ? 'Ours' : 'Theirs'}</text></g>`
   const pipe = (i: number, row: number) => { const y = 9 + row * 18; return `<g><path class="pipe" d="M46 ${y}h144"/><path class="way" d="M54 ${y}h32m64 0h31m-8-4.800 8 4.800-8 4.800"/><text x="118" y="${y + 4.8}">${names[i]}</text></g>` }
@@ -110,6 +110,10 @@ export function createPanel({ panel, team, level }: Pick<ViewKit, 'panel' | 'tea
       if (e.name === 'flood' && e.value < 75) { if (ours) say('Our chamber is filling. The stair now reaches the balcony', colors[0]) }
       else if (e.name === 'flood') say(`${ours ? 'Our' : 'Their'} chamber is ${e.value >= 90 ? 'about to flood' : 'nearly full'}`, ours ? colors[0] : '')
       else if (e.name === 'horn') say(e.value === own ? 'Their chamber is flooded' : 'Our chamber is flooded', colors[e.value])
+      else if (e.name.startsWith('valve.') && e.slot === slot) {
+        const pump = names[Number(e.name.split('.')[1])]
+        say(e.value === own ? `${pump} now fills their chamber` : `${pump} is shut. Once more opens it for us`, colors[own])
+      }
       else if (e.name === 'surge') say('All pumps run faster')
       else if (e.name === 'overtime') say('Overtime. The next pump decides')
     },
