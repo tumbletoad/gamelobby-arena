@@ -134,10 +134,10 @@ def belts():
 
 
 def ring():
-    """The upper floor inside: an iron grate around the hole that the light falls through."""
+    """The upper floor inside: iron plates around the hole that the light falls through."""
     from yard import band
     floors = place.faces('tower/ring floor')
-    place.skin('ring_grate', [f for f in floors if f[1].z > 0.5], 'grating', lift=-0.004)
+    deck('ring_deck', floors)
     p = Part('ring_irons')
     for k in range(8):
         inner, half = side(k, 2.7)
@@ -148,20 +148,20 @@ def ring():
         for i in range(n):
             for y in (4.08, 4.42):
                 stud(p, m @ Vector((-half + 2 * half * (i + 0.5) / n, y, 0.028)), m.to_3x3() @ Z, 0.034, 'steel_dark')
-        # Beams run to the wall. Between them one looks through.
+        # Beams run to the wall.
         for t in (-0.92, 0.0):
             a, b = side(k, 2.7), side(k, 6.7)
             p0, p1 = a[0] @ Vector((t * a[1], 0, 0)), b[0] @ Vector((t * b[1], 0, 0))
             d = p1 - p0
             f = Matrix.Translation((p0 + p1) / 2 + Z * 4.24) @ turn('Z', math.degrees(math.atan2(d.y, d.x)))
             p.box((d.length, 0.012, 0.42), (0, 0, 0), 'iron_green', 0, f, skip='-x +x')
-            for z in (-0.2, 0.2):
-                p.box((d.length, 0.14, 0.02), (0, 0, z), 'iron_green', 0.003, f, skip='-x +x')
+            p.box((d.length, 0.14, 0.02), (0, 0, -0.2), 'iron_green', 0.003, f, skip='-x +x')
+            seam(p, p0, p1)
         for r in (4.0, 5.4):
             m, half = side(k, r)
-            p.box((2 * half, 0.3, 0.012), (0, 4.3, 0), 'iron_green', 0, m, skip='-x +x')
-            p.box((2 * half, 0.018, 0.1), (0, 4.45, 0), 'iron_green', 0.003, m, skip='-x +x')
-    # Solid plates lie flush in the grate where the light ends, so that its edge shows up here as well. They are a little wider than the rim and the line of the holder.
+            p.box((2 * half, 0.012, 0.1), (0, 4.05, 0), 'iron_green', 0.003, m, skip='-x +x')
+            p.box((2 * half, 0.06, 0.012), (0, 4.08, 0), 'iron_green', 0, m, skip='-x +x')
+    # A dark ring lies flush in the plates where the light ends, so that its edge shows up here as well. It is a little wider than the rim and the line of the holder.
     band(p, TOWER, LIGHT - 0.12, 0.48, UPPER, 'steel_dark', 96, 0.002)
     p.object()
     # Frames in the openings.
@@ -206,7 +206,7 @@ def ceiling():
 
 def gallery():
     slabs = place.faces('tower/gallery', 'tower/balcony', 'span/deck', 'bellows/landing', 'bellows/span')
-    place.skin('gallery_grate', [f for f in slabs if f[1].z > 0.5], 'grating', lift=-0.004)
+    deck('gallery_deck', slabs)
     p = Part('gallery_irons')
     for s, n, poly in slabs:
         if abs(n.z) > 0.5:
@@ -221,7 +221,7 @@ def gallery():
         k = max(1, round(w / 0.24))
         for i in range(k):
             stud(p, m @ Vector((-w / 2 + w * (i + 0.5) / k, -h / 2 + 0.1, 0.007)), n, 0.034, 'iron_green')
-    # Joists under the gratings, 1.2 metres apart.
+    # Joists under the plates, 1.2 metres apart.
     for name in ('tower/gallery', 'tower/balcony', 'span/deck', 'bellows/landing', 'bellows/span'):
         for s in place.find(name):
             joists(p, s)
@@ -241,7 +241,7 @@ def gallery():
 
 
 def joists(p, s):
-    """Iron below a grate, across its shorter side."""
+    """Iron below a deck, across its shorter side, and the strip on top where two plates meet over it."""
     n, poly = next((n, q) for n, q in s.sides if n.z > 0.5)
     best = max(zip(poly, poly[1:] + poly[:1]), key=lambda e: (e[1] - e[0]).length)
     d = (best[1] - best[0]).normalized()
@@ -257,8 +257,18 @@ def joists(p, s):
         f = Matrix.Translation((a + b) / 2 - Z * (0.05 + deep / 2)) @ turn('Z', math.degrees(math.atan2((b - a).y, (b - a).x)))
         long = (b - a).length - 0.04
         p.box((long, 0.012, deep), (0, 0, 0), 'iron_green', 0, f, skip='-x +x')
-        for z in (-deep / 2, deep / 2):
-            p.box((long, 0.12, 0.018), (0, 0, z), 'iron_green', 0.003, f, skip='-x +x')
+        p.box((long, 0.12, 0.018), (0, 0, -deep / 2), 'iron_green', 0.003, f, skip='-x +x')
+        seam(p, a, b)
+
+
+def seam(p, a, b):
+    """A flat bar over the joint of two plates, held by rivets at its ends."""
+    d = b - a
+    f = Matrix.Translation((a + b) / 2) @ turn('Z', math.degrees(math.atan2(d.y, d.x)))
+    p.box((d.length - 0.06, 0.09, 0.02), (0, 0, -0.006), 'steel_dark', 0.004, f, skip='-z -x +x')
+    for s in (-1, 1):
+        for e in (0.1, 0.32):
+            stud(p, f @ Vector((s * (d.length / 2 - e), 0, 0.004)), Z, 0.032, 'steel_dark')
 
 
 def _crossing(poly, d, at):

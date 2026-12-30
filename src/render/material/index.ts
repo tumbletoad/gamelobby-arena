@@ -11,6 +11,7 @@ import { GlassMaterial, type GlassLook } from './glass.ts'
 import { DECALS, LitMaterial, overlay } from './lit.ts'
 import { RunnerMaterial, type RunnerMaps } from './runner.ts'
 import { Surfaces, type SurfaceLook } from './surface.ts'
+import { giveWay } from './thin.ts'
 
 /** Changes of surfaces by the name of the material in a model. */
 export type Looks = Record<string, SurfaceLook & { surface?: string }>
@@ -102,6 +103,8 @@ export class Materials {
   }
   /** Prepares any node material for `engine.marks`. An unlit one gives its result as `outputNode`, multiplied by its alpha. */
   mark<T extends Material>(material: T): T { return Object.assign(material, overlay, { depthTest: false }) }
+  /** Lets joints and other things narrower than a pixel take on what lies beside them, on the low level. A look does the same with `thin`. */
+  giveWay(...way: Parameters<typeof giveWay>): void { giveWay(...way) }
   /** Draws a mesh as a decal, after the solid world and before its corners and haze. */
   lay(mesh: Object3D): void {
     mesh.layers.set(DECALS)

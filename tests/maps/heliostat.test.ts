@@ -13,7 +13,9 @@ import { TICK } from '../../src/sim/tuning.ts'
 import { World } from '../../src/sim/world.ts'
 import { CONTESTED, NOBODY, clock, courses, facing, landing, landings, lightAt, scenes, sim, worth } from '../../maps/heliostat/sim.ts'
 import { build } from '../../maps/heliostat/layout.ts'
-import { light, mirrors, pane, shutter, stationNames, stations, top, upper, vents, type StationName } from '../../maps/heliostat/plan.ts'
+import { lines } from '../../maps/heliostat/gleam.ts'
+import { staying } from '../../maps/heliostat/light.ts'
+import { light, mirrors, pane, shutter, stationNames, stations, top, upper, vents, ways, type StationName } from '../../maps/heliostat/plan.ts'
 import { press, put } from '../sim/yard.ts'
 import { home, spaceOf, walk } from './walk.ts'
 
@@ -250,6 +252,25 @@ describe('its journey', () => {
       }
     })
     for (const n of visits) assert.ok(n >= 6 && n <= 10, `visits ${visits}`)
+  })
+
+  test('is counted by the gauges on the walls, which stand at zero when it leaves and tell nobody earlier', () => {
+    const { from, to } = { from: id('dish'), to: id('lip') }, come = courses[from][to].steps, state = { from, to, left: 0, next: -1, go: 0 }
+    for (const [stay, called] of [[clock.rest[0], clock.notice], [clock.rest[1], clock.notice], [clock.stay, clock.call]]) {
+      Object.assign(state, { go: come + stay, next: -1 })
+      let share = 0, last = 1
+      for (let tick = come - 60; tick < state.go; tick += 2) {
+        if (tick >= state.go - called) state.next = id('kiln')
+        share = staying(share, state, tick, 2 / TICK)
+        if (tick < come) assert.equal(share, 0)
+        else assert.ok(share <= last && last - share < 0.02, `${share} after ${last}`)
+        // The same in every stay until the next station is known.
+        if (tick >= come && state.next < 0) assert.equal(share, 1 - (tick - come) / clock.rest[1])
+        if (tick >= come) last = share
+      }
+      assert.ok(last < 0.02, `${last} is left`)
+      assert.equal(staying(last, state, state.go, 2 / TICK), 0)
+    }
   })
 
   test('is known to a browser that only has the state from before the start', () => {
@@ -510,6 +531,37 @@ describe('the place', () => {
         assert.ok(look(1.62, 12) === 12, `${look(1.62, 12).toFixed(1)} m from ${[x, y, z]} with the light at the ${name}`)
         assert.ok(look(0.5, 3) === 3, `something low stands before ${[x, y, z]}`)
       }
+    }
+  })
+
+  test('shows every runner at their start a row of brass that leads to the light', () => {
+    const rows = lines(), t = createTrace(), space = spaceOf(sim, scenes[id('dish')].state)
+    // Every row leads to every station, and the way is never shorter than the crow's flight.
+    for (const { from, to, ways } of rows) for (const [i, [start, end]] of ways.entries()) {
+      const goal = stations[stationNames[i]].at, far = (p: Point) => Math.hypot(p[0] - goal[0], p[1] - goal[1], p[2] - goal[2])
+      assert.ok(Number.isFinite(start) && start > far(from) - 0.01 && end > far(to) - 0.01, `${from} to the ${stationNames[i]}`)
+    }
+    for (const { points } of ways) for (const [i, to] of points.slice(1).entries()) {
+      const from = points[i], far = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]), steep = Math.abs(to[1] - from[1]) > 0.5
+      for (let s = 0.2; s < far - 0.2; s += 0.25) {
+        const [x, y, z] = from.map((v, c) => v + (to[c] - v) * s / far)
+        space.ray(t, x, y + 1, z, x, y - 1, z, 1)
+        // Beside the balcony a hand's breadth is open, too narrow for a foot.
+        if (t.t === 1 && Math.abs(x - 8.8) < 0.4) continue
+        assert.ok(Math.abs(1 - t.t * 2) < 0.06, `the floor of a row at ${[x, y, z]}`)
+        const up = steep ? 1.55 : 1.35
+        space.sweep(t, x, y + up, z, x, y + up + 0.01, z, 0.4, 0.85, 0.4, 1)
+        assert.ok(!t.inside || t.solid?.name === 'shutter/pane', `${t.solid?.name} stands on a row at ${[x, y, z]}`)
+      }
+    }
+    // Within twelve metres before their feet.
+    for (const { at: [x, y, z], yaw } of level.spawns) {
+      const ahead = [-Math.sin(yaw * Math.PI / 180), -Math.cos(yaw * Math.PI / 180)]
+      const seen = rows.some(({ from, to, length }) => Array.from({ length: Math.ceil(length) }, (_, s) => from.map((v, c) => v + (to[c] - v) * (s + 0.5) / Math.ceil(length))).some(([px, py, pz]) => {
+        const dx = px - x, dz = pz - z, far = Math.hypot(dx, dz)
+        return far > 2 && far < 14 && dx * ahead[0] + dz * ahead[1] > far * 0.7 && space.sees(x, y + 1.62, z, px, py + 0.05, pz)
+      }))
+      assert.ok(seen, `nothing from ${[x, y, z]}`)
     }
   })
 

@@ -2,9 +2,11 @@
 
 node tools/forge/blender.mjs --minutes 45 maps/heliostat/art/heliostat.py [--look [names]] [--bake] [--final [samples]] [--out folder]
   --look    pictures from Cycles, all cameras or the named ones, in .audit/forge/heliostat/look
+  --cameras another table of cameras, a file
   --holder  the station that the light rests on in these pictures
   --bake    everything that ships into maps/heliostat/assets: the picture for the great mirror, models, light maps and probes, quick unless --final
   --mirror  only that picture, with 256 rays or as many as it says"""
+import json
 import math
 import os
 import sys
@@ -29,8 +31,8 @@ scene.reset()
 import works
 from works import PLACE, flip, turn
 works.materials()
-import bellows, dish, far, great, kiln, lip, moving, rest, south as terrace, tower, yard
-for part in (yard, dish, great, tower, kiln, bellows, lip, terrace, moving, far, rest):
+import bellows, dish, far, gear, great, kiln, lip, moving, rest, south as terrace, tower, yard
+for part in (yard, dish, great, tower, kiln, bellows, lip, terrace, gear, moving, far, rest):
     began = time.time()
     part.build()
     print(f'[heliostat] {part.__name__} built in {time.time() - began:.1f} s')
@@ -70,6 +72,15 @@ def pose():
         scene.link(ob)
     for name in ('mirror', 'shutter', 'shutter_low', 'wheel'):
         bpy.data.objects[name].hide_render = True
+    # The arm on the tower points at the light, the gauges stand in the middle.
+    arm, sight = bpy.data.objects['hand'], bpy.data.objects['sight']
+    d = aim - works.TOWER
+    arm.matrix_world = Matrix.Translation(arm.location) @ turn('Z', math.degrees(math.atan2(d.y, d.x)))
+    sight.matrix_world = arm.matrix_world @ Matrix.Translation((8.85, 0, 0)) @ turn('Y', 50)
+    for one in PLACE['gauges']:
+        ob = scene.link(bpy.data.objects.new('gauge', bpy.data.objects['gauge_hand'].data))
+        ob.matrix_world = Matrix.Translation(flip(one['at'])) @ turn('Z', one['yaw'] + 180) @ Matrix.Diagonal(Vector((one['size'], 1, one['size'], 1))) @ turn('Y', -90)
+    bpy.data.objects['gauge_hand'].hide_render = True
     for name, mark in works.place.level['marks'].items():
         if name.startswith('wheel/'):
             yaw = math.radians(mark['yaw'])
@@ -84,7 +95,8 @@ if '--look' in args:
     pose()
     heaven.light(BAKED)
     out = value('--out', os.path.join(ROOT, '.audit', 'forge', 'heliostat', 'look'))
-    for name, c in PLACE['cameras'].items():
+    views = value('--cameras')
+    for name, c in (json.load(open(views, encoding='utf8')) if views else PLACE['cameras']).items():
         if names and name not in names.split(','):
             continue
         cam = scene.camera(flip(c['eye']), flip(c['at']), c.get('fov', 100))

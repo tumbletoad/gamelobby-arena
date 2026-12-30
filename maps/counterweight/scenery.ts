@@ -68,7 +68,7 @@ export async function scenery(kit: ViewKit): Promise<MapView> {
     water.soak(material)
   }
   const stone = meshes(world).map(mesh => mesh.material as Material).find(material => material.name === 'limestone')
-  if (stone) fadeJoints(stone, kit)
+  if (stone) fadeJoints(stone as LitMaterial, kit)
   let turned = 0, speed = 0
   return {
     update(frame) {

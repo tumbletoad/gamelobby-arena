@@ -164,6 +164,52 @@ def course():
         ribbon('burn_ring', [compass(i * 5, LIGHT, 0, c) for i in range(72)], c.z + 0.35, True, 0.55)
 
 
+def needles():
+    """Brass in the course of the light and on the upper round: a row of needles, each like the needle of a compass. The half towards the light
+    catches the sun, see gleam.ts, which knows the same lines and the same numbers."""
+    half, wide, pitch, clear = 0.34, 0.055, 1.05, 2.1
+    marks = {name[6:]: flip(m['at']) for name, m in place.level['marks'].items() if name.startswith('track/')}
+    p, ways = Part('needles'), []
+    for a, b in LINES:
+        u, v = marks[a], marks[b]
+        d = (v - u).normalized()
+        ways.append((u + d * (clear if a in SUNS else 0), v - d * (clear if b in SUNS else 0)))
+    ways = [(a, b, pitch) for a, b in ways]
+    # The rows beside the course of the light come from layout.ts, point by point.
+    rows = {}
+    for name, m in place.level['marks'].items():
+        if name.startswith('way/'):
+            i, k = map(int, name[4:].split('/'))
+            rows.setdefault(i, {})[k] = flip(m['at']), m['size'][0]
+    for row in rows.values():
+        ways += [(row[k][0], row[k + 1][0], row[k][1]) for k in range(len(row) - 1)]
+    brass = p._slot('brass_brushed')
+    for a, b, pitch in ways:
+        flat_ = (b - a).xy.length
+        n = max(1, math.floor(flat_ / pitch + 0.5))
+        for i in range(n):
+            at = a.lerp(b, (i + 0.5) / n)
+            z, normal = place.ground(at.x, at.y, at.z + 0.35)
+            # Nothing hangs in the air at the draught.
+            if abs(z - at.z) > 0.12:
+                continue
+            # The stones of the long ramp stand out of it.
+            z += 0.018 if normal.z < 0.999 and at.x < 4 and -24 < at.y < -13 else 0
+            x = (b - a) - normal * (b - a).dot(normal)
+            m = Matrix((x.normalized(), normal.cross(x.normalized()), normal)).transposed().to_4x4()
+            m.translation = Vector((at.x, at.y, z))
+            p.slab([(-half - 0.05, 0), (0, -wide - 0.025), (half + 0.05, 0), (0, wide + 0.025)], 0.01, m @ move(0, 0, 0.001), 'steel_dark', 0, back=False)
+            # Four facets that meet in a low ridge.
+            rim = [(half, 0), (0, wide), (-half, 0), (0, -wide)]
+            for (x0, y0), (x1, y1) in zip(rim, rim[1:] + rim[:1]):
+                points = ((x0, y0, 0.0065), (x1, y1, 0.0065), (0, 0, 0.0125))
+                p._face([p.bm.verts.new(m @ Vector(q)) for q in points], [(q[0], q[1]) for q in points], brass)
+    p.object()
+
+
+# The stations with the sun of the builders in their middle.
+SUNS = ('dish', 'crown', 'kiln')
+
 # track.lines of plan.ts, from place to place.
 LINES = (
     ('dish', 'dish/south foot'), ('dish/south foot', 'dish/south'), ('dish/south', 'tower/north'), ('tower/north', 'throat'),
@@ -196,3 +242,4 @@ def build():
     floors()
     vents()
     course()
+    needles()

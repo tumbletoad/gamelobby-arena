@@ -129,6 +129,13 @@ def dado(faces, foot=None, high=DADO, pale='limewash', cap='glaze_petrol', out=0
     surface.mark(p.object(), age)
 
 
+def deck(name, faces, under=0.1):
+    """A floor of iron plates. It stops every shot, so nobody may look through it. Pale plates close it from below as well, near its lower face,
+    where the marks of shots lie, and the joists stand out of them."""
+    place.skin(name, [f for f in faces if f[1].z > 0.5], 'tread_deck', lift=-0.004)
+    sheet(name + '_under', [[v - n * under for v in poly] for s, n, poly in faces if n.z < -0.5], 'iron_bone')
+
+
 def upright(s, n, at):
     return abs(n.z) < 0.5
 

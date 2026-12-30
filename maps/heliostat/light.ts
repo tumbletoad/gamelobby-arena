@@ -7,8 +7,10 @@
 // - the beam that comes down from the head of the tower, seen from the whole map.
 import type { MapView, ViewFrame, ViewKit } from '../../src/map/view.ts'
 import { TICK } from '../../src/sim/tuning.ts'
-import { light as shape, tower, track, upper } from './plan.ts'
-import { CONTESTED, courses, landing, lightAt, lit, type Light } from './sim.ts'
+import { createGleam } from './gleam.ts'
+import { createGround, storeys } from './ground.ts'
+import { light as shape, tower, upper } from './plan.ts'
+import { CONTESTED, clock, courses, landing, lightAt, lit, type Light } from './sim.ts'
 
 // Shader code is untyped, as in the effects of the core.
 type N = any
@@ -41,6 +43,16 @@ export function headOver(x: number, z: number): { x: number; z: number } {
   const dx = x - tower.x, dz = z - tower.z, far = Math.hypot(dx, dz), out = far > 0.01 ? Math.min(arm / far, 0.4) : 0
   return { x: dx * out, z: dz * out }
 }
+/**
+ * How much of its stay the light has left, from 1 to 0, for the gauges on the walls. `before` is what they showed `seconds` ago. Nobody is told when it
+ * leaves before its next station is known. Until then they fall as in the longest stay, from then on as fast as it takes to be at zero in time.
+ */
+export function staying(before: number, state: ViewFrame['state'], tick: number, seconds: number): number {
+  if (!state.go || tick >= state.go && state.next >= 0) return 0
+  const come = tick - state.left - courses[state.from][state.to].steps
+  if (come < 0) return 0
+  return state.next < 0 ? Math.max(0, 1 - come / clock.rest[1]) : before * Math.max(0, 1 - seconds * TICK / Math.max(1, state.go - tick + seconds * TICK))
+}
 /** Where the light belongs. While the first light of a round still falls, this is the place where it will land. */
 export function restOf(state: ViewFrame['state'], tick: number, now: Light): { x: number; y: number; z: number } {
   if (!landing(state, tick)) return now
@@ -55,7 +67,7 @@ export interface LightView extends Pick<MapView, 'update' | 'dispose'> {
 }
 
 export function createLight(kit: ViewKit): LightView {
-  const { THREE, TSL, engine, level, colors } = kit
+  const { THREE, TSL, engine, colors } = kit
   const {
     cameraPosition, cameraProjectionMatrix, cross, dFdx, dFdy, float, Fn, fract, If, int, mix, positionWorld, property, screenSize, screenUV, sign, smoothstep, sqrt, texture,
     uniform, vec2, vec3, vec4,
@@ -68,9 +80,8 @@ export function createLight(kit: ViewKit): LightView {
   const accent: N = color('#ffffff'), warm: N = color(sun), pale: N = color(cool), rich: N = color('#ffb45e')
   /** Colour of the light now. Two or more runners in it make it cool and restless. */
   const tone: N = mix(warm, pale, fight)
-  const grain = texture(noise(THREE)) as N, ground = heights(THREE, level.solids), still = texture(ground.map) as N
+  const grain = texture(noise(THREE)) as N, ground = createGround(kit), { reaches } = ground
   const radius = shape.radius
-  const reaches = (xz: N): N => still.sample(xz.sub(vec2(ground.x, ground.z)).div(vec2(ground.wide, ground.deep))).level(float(0))
   /** How high the floor of the storey that the light rests on reaches at a place. Below it there is another room, where nothing of the light may show. */
   const roof = (xz: N): N => { const tops = reaches(xz).toConst(); return centre.y.lessThan(storeys[0]).select(tops.r, centre.y.lessThan(storeys[1]).select(tops.g, tops.b)) }
 
@@ -242,6 +253,7 @@ export function createLight(kit: ViewKit): LightView {
   const meshes = [
     add(pool, engine.marks), add(curtain, engine.scene), add(beam, engine.scene, narrow * round, radius * round),
   ]
+  const gleam = createGleam(kit, ground, centre)
   const now: Light = { x: 0, y: 0, z: 0, above: 0, moving: false }, at = new THREE.Vector3()
   const lamp = engine.light.flash(at, { radius: 11, color: sun, power: 9, life: Infinity })
   let own = 0, left = 0
@@ -283,70 +295,15 @@ export function createLight(kit: ViewKit): LightView {
       shaft.matrix.set(1, head.value.x - x, 0, x, 0, tower.head - y, 0, y, 0, head.value.z - z, 1, z, 0, 0, 0, 1)
       for (const mesh of meshes) { mesh.matrixWorldNeedsUpdate = true; mesh.frustumCulled = false }
       lamp.move(at.set(now.x, now.y + 3.2, now.z))
+      gleam.update(state.next >= 0 ? state.next : state.to, seconds, dt)
     },
     dispose() {
       lamp.end()
-      ground.map.dispose()
+      gleam.dispose()
+      ground.dispose()
       for (const mesh of meshes) { mesh.removeFromParent(); mesh.geometry.dispose(); (mesh.material as { dispose(): void }).dispose() }
     },
   }
-}
-
-/** A pixel below the first height belongs to the yard, one below the second to the upper round, all others to the gallery and the Crown. */
-const storeys = [upper - 0.55, 8.45] as const
-
-/**
- * Everything that stands still, seen from above. Red, green and blue say how far it reaches up in each storey from the floor on,
- * alpha where the next part begins above the yard. A step belongs to its higher side, so walls count as still as well.
- */
-function heights(THREE: ViewKit['THREE'], solids: ViewKit['level']['solids']) {
-  const cell = 0.125, margin = shape.radius + look.reach + 0.5, places = Object.values(track.places), none = 60
-  const x = Math.min(...places.map(p => p[0])) - margin, z = Math.min(...places.map(p => p[2])) - margin
-  const nx = Math.ceil((Math.max(...places.map(p => p[0])) + margin - x) / cell), nz = Math.ceil((Math.max(...places.map(p => p[2])) + margin - z) / cell)
-  const spans: number[][] = Array.from({ length: nx * nz }, () => [])
-  for (const { planes, faces, min, max, name } of solids) {
-    if (name?.startsWith('clip/')) continue
-    const i1 = Math.min(nx, Math.ceil((max[0] - x) / cell)), j1 = Math.min(nz, Math.ceil((max[2] - z) / cell))
-    for (let j = Math.max(0, Math.floor((min[2] - z) / cell)); j < j1; j++) for (let i = Math.max(0, Math.floor((min[0] - x) / cell)); i < i1; i++) {
-      const px = x + (i + 0.5) * cell, pz = z + (j + 0.5) * cell
-      let low = min[1], high = max[1]
-      for (let k = 0; k < faces * 4 && low < high; k += 4) {
-        const up = planes[k + 1], rest = planes[k + 3] - planes[k] * px - planes[k + 2] * pz
-        if (Math.abs(up) < 1e-6) { if (rest < 0) high = -Infinity } else if (up > 0) high = Math.min(high, rest / up)
-        else low = Math.max(low, rest / up)
-      }
-      if (low < high) spans[j * nx + i].push(low, high)
-    }
-  }
-  const raw = new Float32Array(nx * nz * 4)
-  for (const [n, list] of spans.entries()) {
-    // Where the first free place above `from` begins, and where it ends. What starts at `limit` belongs to the next storey.
-    const free = (from: number, limit: number): [number, number] => {
-      let foot = Infinity
-      for (let k = 0; k < list.length; k += 2) if (list[k + 1] > from && list[k] < limit) foot = Math.min(foot, list[k])
-      let top = from
-      if (foot < Infinity) { top = Math.max(top, foot); for (let more = true; more;) { more = false; for (let k = 0; k < list.length; k += 2) if (list[k] < top + 0.03 && list[k + 1] > top) { top = list[k + 1]; more = true } } }
-      let next = none
-      for (let k = 0; k < list.length; k += 2) if (list[k] >= top + 0.03) next = Math.min(next, list[k])
-      return [top, next]
-    }
-    const [yard, above] = free(-6, storeys[0])
-    raw.set([yard, free(storeys[0], storeys[1])[0], free(storeys[1], none)[0], above], n * 4)
-  }
-  const data = new Uint16Array(raw.length).fill(0)
-  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) for (let c = 0; c < 4; c++) {
-    const own = raw[(j * nx + i) * 4 + c]
-    let value = own
-    for (let v = Math.max(0, j - 1); v < Math.min(nz, j + 2); v++) for (let u = Math.max(0, i - 1); u < Math.min(nx, i + 2); u++) {
-      const other = raw[(v * nx + u) * 4 + c]
-      if (c < 3 ? other > own + 0.3 && other > value : other < own - 0.3 && other < value) value = other
-    }
-    data[(j * nx + i) * 4 + c] = THREE.DataUtils.toHalfFloat(value)
-  }
-  const map = new THREE.DataTexture(data, nx, nz, THREE.RGBAFormat, THREE.HalfFloatType)
-  map.magFilter = map.minFilter = THREE.LinearFilter
-  map.needsUpdate = true
-  return { map, x, z, wide: nx * cell, deep: nz * cell }
 }
 
 /** Soft random values that repeat after 64 steps, for threads of dust. */

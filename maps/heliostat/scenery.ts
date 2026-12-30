@@ -4,7 +4,7 @@ import type { Environment, LitMaterial, SurfaceLook } from '../../src/render/eng
 import type { MapView, ViewKit } from '../../src/map/view.ts'
 import { createAir } from './air.ts'
 import place from './art/place.json' with { type: 'json' }
-import { headOver, restOf, type LightView } from './light.ts'
+import { headOver, restOf, staying, type LightView } from './light.ts'
 import { stationNames, stations, tower } from './plan.ts'
 import { lightAt, type Light } from './sim.ts'
 
@@ -42,9 +42,16 @@ export async function scenery(kit: ViewKit, light: LightView | null): Promise<Ma
   // The great mirror and the petals of the head never move.
   for (const mesh of [...meshes(part('great_glass')), ...meshes(part('petal_glass'))]) mesh.castShadow = false
   for (const mesh of meshes(part('great_glass'))) mesh.material = great
-  engine.still.add(part('great_glass'), part('petal_glass'))
+  const bars = part('great_bars')
+  for (const mesh of meshes(bars)) mesh.castShadow = false
+  engine.still.add(part('great_glass'), part('petal_glass'), bars)
   const boom = part('boom'), eye = part('eye')
-  engine.scene.add(boom, eye)
+  // The arm on the neck of the tower. It points at the station of the light, or already at the next one.
+  const hand = part('hand'), arm = part('sight'), sight = { high: 16.55, out: 8.85, steepest: 62 * Math.PI / 180, yaw: 0, dip: 0.8, set: false }
+  for (const mesh of [...meshes(hand), ...meshes(arm)]) mesh.castShadow = false
+  hand.add(arm)
+  arm.position.set(sight.out, 0, 0)
+  engine.scene.add(boom, eye, hand)
 
   // One draw call for each material of all mirrors, of all shutters and of all wheels.
   const matrix = new THREE.Matrix4()
@@ -77,11 +84,18 @@ export async function scenery(kit: ViewKit, light: LightView | null): Promise<Ma
   ]
   const fans = copies('fan', blow.length), air = createAir(kit)
 
+  // The gauges on the walls. Their hands turn from the right end to the left one while the light stays.
+  const gauges = place.gauges.map(({ at: [x, y, z], yaw, size }) => new THREE.Matrix4().makeRotationY((yaw + 180) * Math.PI / 180).scale(new THREE.Vector3(size, size, 1)).setPosition(x!, y!, z!))
+  const hands = copies('gauge_hand', gauges.length)
+  let stay = 0, shown = 0
+
   const now: Light = { x: 0, y: 0, z: 0, above: 0, moving: false }
   return {
     update(frame) {
       const { machine, state, tick, dt, time } = frame
       air.update(frame)
+      // The low level draws them in the glass, see greatGlass.
+      bars.visible = engine.stats.quality !== 'low'
       blow.forEach((stand, i) => fans.set(i, matrix.copy(stand).multiply(spin.makeRotationZ((time * (2.1 + i * 0.13) + i) % (Math.PI * 2)))))
       slots.forEach((slot, i) => {
         const pose = machine.poses[i]
@@ -98,11 +112,23 @@ export async function scenery(kit: ViewKit, light: LightView | null): Promise<Ma
         const yaw = one.face * Math.PI / 180
         wheel.set(one.index, matrix.makeRotationY(yaw).multiply(spin.makeRotationZ(-one.turned)).multiply(lean).setPosition(one.at[0] - Math.sin(yaw) * 0.13, one.at[1], one.at[2] - Math.cos(yaw) * 0.13))
       }
+      stay = staying(stay, state, tick, dt)
+      shown += (stay - shown) * (1 - Math.exp(-dt * 9))
+      gauges.forEach((stand, i) => hands.set(i, matrix.copy(stand).multiply(spin.makeRotationZ((176 - 172 * shown) * Math.PI / 180))))
+
       lightAt(state, tick, now)
       const rest = restOf(state, tick, now), over = headOver(rest.x, rest.z)
       boom.rotation.y = Math.atan2(-over.z, over.x)
       eye.position.set(tower.x + over.x, tower.head, tower.z + over.z)
       eye.rotation.set(0, boom.rotation.y, 0)
+
+      const [gx, gy, gz] = stations[stationNames[state.next! >= 0 ? state.next! : state.to!]!].at, dx = gx - tower.x, dz = gz - tower.z, way = Math.hypot(dx, dz), ease = sight.set ? 1 - Math.exp(-dt * 2.4) : 1
+      // The Throat lies below the tower itself, so the arm only leans down to it.
+      if (way > 1) sight.yaw += Math.atan2(Math.sin(Math.atan2(-dz, dx) - sight.yaw), Math.cos(Math.atan2(-dz, dx) - sight.yaw)) * ease
+      sight.dip += (Math.min(sight.steepest, Math.atan2(sight.high - gy, Math.max(0.1, way - sight.out))) - sight.dip) * ease
+      sight.set = true
+      hand.rotation.y = sight.yaw
+      arm.rotation.z = -sight.dip
     },
     event(e) {
       if (e.type === 'map' && e.name === 'call') { const one = wheels[e.value]; if (one) one.speed = 9 }
@@ -124,17 +150,26 @@ function glowing({ engine, THREE, TSL }: ViewKit): Material {
  * where it would meet the tower, the floor or the edge of the terrace, so the tower stands in the panes where one expects it. The light is computed on top of it.
  * People are never in it, so nobody is betrayed by a pane or misled by one. The lower panes are dusty: a pale film takes the light of the place as stone does,
  * and the picture behind it is out of focus. A runner is a dark figure before them, in sun and in shade. The film thins out up to the transom.
+ * On the low level the thin bars between the panes are drawn here as well. As parts of their own they would sparkle from afar, narrower than a pixel.
  */
 function greatGlass({ TSL, engine }: ViewKit, picture: unknown, blurred: unknown, light: LightView | null): Material {
-  const { attribute, cameraPosition, float, Fn, If, mix, normalWorld, positionWorld, reflect, sin, texture, uniform, vec2, vec3 } = TSL as unknown as Record<string, N>
+  const { attribute, cameraPosition, float, Fn, fwidth, If, max, min, mix, normalWorld, positionWorld, reflect, sin, texture, uniform, vec2, vec3 } = TSL as unknown as Record<string, N>
   const { at, wide, tall } = place.mirror, south = texture(picture) as N, soft = texture(blurred) as N
   const material = engine.materials.lit({ name: 'great mirror', color: '#8d7a60', roughness: 0.75 }) as N
   const sun = uniform(engine.light.towardsSun), clean = attribute('color', 'vec4').r
   const dull = positionWorld.y.lessThan(place.mirror.beam).select(float(1), float(0))
   /** How much of a pane the film covers. */
   const film = positionWorld.y.smoothstep(place.mirror.beam, 7).mul(0.7).add(positionWorld.y.smoothstep(6, 4.7).mul(0.14)).mul(clean.mul(-0.16).add(1.08)).mul(dull)
-  material.colorNode = mix(vec3(0.30, 0.25, 0.18).mul(0.03).mul(clean.mul(-1.1).add(1.5)), vec3(0.62, 0.56, 0.47), film)
-  material.emissiveNode = Fn(() => {
+  const glass = mix(vec3(0.30, 0.25, 0.18).mul(0.03).mul(clean.mul(-1.1).add(1.5)), vec3(0.62, 0.56, 0.47), film)
+  /** How much of a pixel the bars around a pane cover, on the low level only. */
+  const barred = (full: () => N, simple: (cover: N) => N): N => Fn((builder: N) => {
+    if (!builder.context.simple) return full()
+    const across = attribute('color', 'vec4').yz.toConst(), size = vec2(...place.mirror.pane), pixel = fwidth(across).mul(size).max(1e-4).toConst(), off = min(across, across.oneMinus()).mul(size).toConst()
+    const part = min(off.add(pixel.mul(0.5)), 0.0225).sub(max(off.sub(pixel.mul(0.5)), -0.0225)).div(pixel).clamp(0, 1).toConst()
+    return simple(part.x.oneMinus().mul(part.y.oneMinus()).oneMinus().toConst())
+  })()
+  material.colorNode = barred(() => glass, cover => mix(glass, vec3(0.05, 0.06, 0.052), cover))
+  const thrown = Fn(() => {
     const p = positionWorld.toConst(), look = p.sub(cameraPosition).normalize().toConst()
     // No pane of this size is quite flat.
     const wave = vec3(sin(p.y.mul(2.1).add(p.x.mul(1.3))), sin(p.x.mul(1.9).sub(p.y.mul(1.1))), sin(p.z.mul(2.3).add(p.y))).mul(0.0011)
@@ -167,6 +202,7 @@ function greatGlass({ TSL, engine }: ViewKit, picture: unknown, blurred: unknown
     // Glass over silver is a little green, and dust takes some of it away.
     return seen.mul(vec3(0.80, 0.86, 0.85)).mul(clean.mul(0.16).add(0.9))
   })()
+  material.emissiveNode = barred(() => thrown, cover => thrown.mul(cover.oneMinus()))
   material.urgencyNode = float(0.3)
   return material
 }

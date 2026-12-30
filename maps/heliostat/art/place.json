@@ -21,15 +21,17 @@
     "field_block": { "surface": "limestone_block", "tint": "#e2efff", "brightness": 1.0 },
     "paving": { "surface": "limestone", "tint": "#f0f4f1", "brightness": 1.02 },
     "brass_brushed": { "roughness": 1.4 },
-    "joint": { "surface": "sand", "tint": "#a08c78", "brightness": 0.8 },
+    "joint": { "surface": "sand", "tint": "#a08c78", "brightness": 0.8, "thin": { "width": 0.012, "beside": "#b9ab98" } },
     "sand": { "tint": "#fff4e6", "brightness": 1.1 },
     "glaze_jade": { "tint": "#bfe3e2", "brightness": 1.05, "roughness": 1.9, "relief": 0.55 },
     "glaze_petrol": { "brightness": 1.25, "roughness": 1.7, "relief": 0.55 },
-    "steel_tread": { "brightness": 0.7 }
+    "steel_tread": { "brightness": 0.7 },
+    "tread_deck": { "surface": "steel_tread", "tint": "#fff0dc", "brightness": 1.25 }
   },
   "fans": [{ "at": [20.4, 6.3, -8.5], "yaw": 90 }, { "at": [19.25, 6.55, -4], "yaw": 180 }, { "at": [19.25, 6.55, -13], "yaw": 0 }],
+  "gauges": [{ "at": [-25.1, 1, -15.6], "yaw": 180, "size": 0.7 }, { "at": [22.6, 5.35, 17.5], "yaw": 180, "size": 0.85 }, { "at": [12.6, 5.35, 30], "yaw": 0, "size": 1 }, { "at": [-20.5, 5.35, 30], "yaw": 0, "size": 0.9 }],
   "breath": [26.9, -11.4, -9.85],
-  "mirror": { "at": [-2, 9, -22], "wide": 240, "tall": [-75, 90], "size": [2048, 1408], "beam": 12.24 },
+  "mirror": { "at": [-2, 9, -22], "wide": 240, "tall": [-75, 90], "size": [2048, 1408], "beam": 12.24, "pane": [1.42, 1.476] },
   "cameras": {
     "stair": { "eye": [-27.6, 6.12, -17.4], "at": [-6, 9.2, -15.5], "fov": 100 },
     "dish": { "eye": [-4.5, 0.02, -11.5], "at": [-3, 6.5, -30], "fov": 100 },

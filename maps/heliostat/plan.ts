@@ -63,6 +63,35 @@ export const track: { places: Record<string, Point>; lines: [string, string][] }
   ],
 }
 
+/**
+ * Brass where the light itself never travels: a spoke to every opening of the Ring, the Span, and the ways over the Field, the ledge, the Sill and the
+ * Bellows, so that from everywhere something on the floor says where the light is. Each is a row of needles, `pitch` metres apart. See gleam.ts.
+ */
+const [near, far] = [1.05, 2.1], walk = (degrees: number): Point => [-2 + 41.1 * Math.sin(degrees * Math.PI / 180), upper, 13 - 41.1 * Math.cos(degrees * Math.PI / 180)]
+const corner: Record<string, Point> = {
+  'ring/east': [8.5, upper, 1], 'ring/south': [1, upper, 8.5], 'ring/north': [1, upper, -6.5], 'ring/west': [-1.9, upper, 1], span: [-15, upper, 2],
+  'ramp/foot': [1, 0, 13], 'ramp/head': [1, upper, 24], 'field/turn': [-0.9, upper, 26], 'field/back': [-0.9, upper, 28.8], 'field/corner': [26.6, upper, 27.4],
+  'field/stair': [26.6, upper, 23.5], 'field/front': [26.8, upper, 20.2], 'field/brink': [5.2, upper, 20.2], 'climb/head': [26.9, upper, 17], 'climb/foot': [26.9, 0, 8.5],
+  'ledge/south': [-29.7, upper, 17], 'ledge/kiln': [-27.4, upper, 2], 'ledge/north': [-29.7, upper, -14.5], 'court/head': [-28, upper, -17.6], 'court/foot': [-19.4, 0, -17.6],
+  'pass/south': [7.7, upper, 28.8], 'pass/north': [7.7, upper, 20.2], sill: walk(-3), 'bridge/north': [16, upper, -21.8], 'bridge/roof': [16, upper, -8.5], landing: [13.5, upper, -2.4],
+}
+export const ways: { pitch: number; points: Point[] }[] = [
+  { pitch: near, points: [[3.9, upper, 1], corner['ring/east']!] }, { pitch: near, points: [[1, upper, 3.9], corner['ring/south']!] }, { pitch: near, points: [[1, upper, -1.9], corner['ring/north']!] },
+  { pitch: near, points: [corner['ring/west']!, [-6.4, upper, 1], [-7.4, upper, 2], corner.span!] },
+  { pitch: far, points: [track.places['tower/south']!, corner['ramp/foot']!, corner['ramp/head']!, [-0.9, upper, 24], corner['field/turn']!, corner['field/back']!, corner['pass/south']!, [22.8, upper, 28.8], corner['field/corner']!, corner['field/stair']!, corner['field/front']!, corner['climb/head']!, corner['climb/foot']!] },
+  { pitch: far, points: [corner['field/front']!, corner['pass/north']!, corner['field/brink']!] }, { pitch: far, points: [corner['pass/south']!, corner['pass/north']!] },
+  { pitch: far, points: [corner['field/turn']!, [-8, upper, 28.6], [-17.4, upper, 28.6], [-24.6, upper, 24.6], corner['ledge/south']!, [-29.7, upper, 8.2], [-28.4, upper, 6.3], [-26.7, upper, 5.3], corner['ledge/kiln']!, [-26.7, upper, -1.3], [-28.4, upper, -2.3], [-29.7, upper, -4.2], corner['ledge/north']!, corner['court/head']!, ...[-36, -29, -21.5, -14, -6.7].map(walk), corner.sill!, ...[4, 11.5, 18.8, 23.5].map(walk), corner['bridge/north']!, corner['bridge/roof']!, [16, upper, -4.6], corner.landing!, [10.4, upper, -0.6], corner['ring/east']!] },
+  { pitch: far, points: [corner['court/foot']!, track.places['dish/west']!] }, { pitch: far, points: [[17.6, 0, -17], [8.8, 0, -16.6], [6, 0, -15], track.places['dish/east']!] }, { pitch: far, points: [[14, 0, 20], track.places['draught foot']!] },
+]
+/** How one gets on where no brass lies: over a stair, or with a leap down, which leads one way only. */
+export const links: { from: Point; to: Point; leap?: true }[] = [
+  { from: corner['field/stair']!, to: stations.crown.at }, { from: corner['field/turn']!, to: stations.crown.at }, { from: corner['climb/foot']!, to: stations.lip.at }, { from: corner['court/head']!, to: corner['court/foot']! },
+  ...[[3.9, upper, 1], [1, upper, 3.9], [1, upper, -1.9], corner['ring/west']!].map(from => ({ from: from as Point, to: stations.throat.at, leap: true as const })),
+  { from: corner['ring/east']!, to: track.places['tower/east']!, leap: true }, { from: corner['ring/south']!, to: track.places['tower/south']!, leap: true }, { from: corner['ring/north']!, to: track.places['tower/north']!, leap: true },
+  { from: corner.span!, to: stations.kiln.at, leap: true }, { from: corner['ledge/kiln']!, to: stations.kiln.at, leap: true }, { from: corner.sill!, to: stations.dish.at, leap: true },
+  { from: corner['field/brink']!, to: corner['ramp/foot']!, leap: true }, { from: corner['bridge/roof']!, to: track.places.lane!, leap: true }, { from: corner.landing!, to: track.places['tower/east']!, leap: true },
+]
+
 /** The lit space around the middle of the light. */
 export const light = {
   radius: 4,

@@ -2,20 +2,20 @@
   "heliostat": {
     "moves": { "mirror": "mirror 0", "shutter": "shutter dish 0", "shutter_low": "shutter throat 0" },
     "known": {
-      "through": { "tower/ring floor": 9784, "tower/gallery": 7155, "bellows/span": 1833, "tower/balcony": 1767, "catwalk/climb": 1753, "span/deck": 1496, "bellows/landing": 1230, "catwalk/north": 817, "catwalk/south leg": 487, "catwalk/north leg": 401 },
-      "early": { "tower/ring floor": 8473, "tower/gallery": 6243, "bellows/hood east": 1558, "tower/balcony": 1414, "bellows/span": 1198, "span/deck": 914, "bellows/landing": 621, "bellows/hood south": 308, "bellows/hood north": 230, "catwalk/north": 143, "catwalk/south leg": 106, "catwalk/climb": 94, "catwalk/north leg": 44 },
+      "through": { "tower/gallery": 39, "tower/balcony": 17 },
+      "early": { "bellows/hood east": 1558, "bellows/hood south": 308, "bellows/hood north": 230 },
       "ghost": { "iron_green (iron_green)": 20 },
-      "flush": { "limestone_block and rock_cut, wall": 72, "iron_green and tile_cream, wall": 63, "iron_bone and iron_cream, wall": 30, "iron_bone and iron_green, top at 4.50": 23, "brass_brushed and iron_green, top at 4.50": 17, "iron_green and limestone_block, underside at 7.90": 15, "iron_green and limestone_block, top at 4.00": 13 },
-      "inside": { "rock_cut (rock_cut)": 14022, "breath_duct (iron_bone)": 1463, "breath_duct (iron_green)": 499, "lip_struts (iron_green)": 478, "breath_duct (steel_dark)": 168 },
-      "air": { "tower/gallery": 1131, "catwalk/climb": 735, "tower/ring floor": 466, "catwalk/north": 377, "yard/east": 263, "bellows/span": 255, "catwalk/south leg": 239, "catwalk/north leg": 201, "tower/balcony": 200, "span/deck": 159, "bellows/landing": 136, "bellows/hood south": 134, "bellows/hood north": 77, "bellows/hood east": 24 },
+      "flush": { "iron_green and tile_cream, wall": 63, "iron_bone and iron_green, underside at 4.10": 44, "iron_bone and iron_cream, wall": 27, "limestone_block and rock_cut, wall": 27, "iron_bone and iron_green, top at 4.50": 20, "iron_green and limestone_block, underside at 7.90": 14, "brass_brushed and iron_green, top at 4.50": 13 },
+      "inside": { "rock_cut (rock_cut)": 3217, "breath_duct (iron_bone)": 1717, "breath_duct (iron_green)": 523, "lip_struts (iron_green)": 491, "breath_duct (steel_dark)": 175 },
+      "air": { "yard/east": 259, "bellows/hood south": 137, "bellows/hood north": 78, "tower/gallery": 33, "bellows/hood east": 29, "tower/balcony": 13 },
       "mirror": { "through": 0, "early": 0, "ghost": 0 },
-      "shutter": { "through": 5.87, "early": 10.56, "ghost": 0 },
-      "shutter_low": { "through": 0.33, "early": 25.72, "ghost": 0 }
+      "shutter": { "through": 0.16, "early": 11.85, "ghost": 0.01 },
+      "shutter_low": { "through": 0, "early": 26.7, "ghost": 0 }
     }
   },
   "sluice": {
     "moves": { "tide_raft": "tide/stair", "piston_west": "piston/west" },
-    "still": [ "wheel_0", "wheel_1", "wheel_2", "lens_0", "lens_1", "lens_2" ],
+    "still": [ "wheel_0", "wheel_1", "wheel_2", "lens_0", "lens_1", "lens_2", "ember_level", "tide_level" ],
     "known": {
       "through": { "hall/catwalk": 5760, "hall/bridge": 5254, "hall/gauge": 4771, "balcony": 3922, "hall/front/gable": 797, "hall/front/nave": 509, "hall/stair/upper": 432, "hall/engine/cylinder": 377, "hall/floor/right": 281, "sea-quay/beacon": 136, "hall/pillar": 90, "sea-stair/parapet": 46, "pump/foot": 43, "pump/base": 43, "quay-right/ground": 40, "hall/chest": 39, "apron/right": 27, "hall/cabinet": 24, "hall/switchboard": 23, "hall/stair/lower": 14 },
       "early": { "hall/gallery": 13024, "hall/bridge": 5007, "hall/catwalk": 3663, "hall/bastion": 2106, "hall/gauge": 1690, "balcony": 1652, "pump/base": 1599, "hall/stair/upper": 1295, "hall/front/gable": 757, "hall/engine/cylinder": 496, "hall/floor/right": 395, "hall/floor/middle": 287, "hall/front/nave": 268, "hall/floor/left": 190, "sea-quay/beacon": 177, "hall/pillar": 59, "hall/stair/lower": 42, "pump/foot": 18, "pump/column": 14 },

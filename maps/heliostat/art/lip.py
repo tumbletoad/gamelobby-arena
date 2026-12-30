@@ -35,9 +35,9 @@ def slab():
 
 
 def catwalk():
-    """Gratings between two channels, on arms that come out of the cliff."""
+    """Plates between two channels, on arms that come out of the cliff."""
     faces = place.faces('catwalk/')
-    place.skin('catwalk', [f for f in faces if f[1].z > 0.5], 'grating', lift=-0.004)
+    deck('catwalk_deck', faces, 0.05)
     p = Part('catwalk_iron')
     for s, n, poly in faces:
         if abs(n.z) > 0.5:

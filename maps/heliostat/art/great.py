@@ -20,7 +20,7 @@ def build():
 
 def glass():
     """Six hundred panes, each turned a hair differently, so every one shows its own piece of the sky. scenery.ts gives them their light."""
-    verts, faces = [], []
+    verts, faces, ends = [], [], ((0, 0), (1, 0), (1, 1), (0, 1))
     size = (HIGH - UPPER - FOOT) / ROWS
     for i in range(PARTS):
         m, long = piece(FACE, i)
@@ -36,20 +36,21 @@ def glass():
     me = bpy.data.meshes.new('great_glass')
     me.from_pydata(verts, [], faces)
     me.materials.append(surface.material('mirror'))
-    # Red says how clean a pane is. Some were washed this week.
+    # Red says how clean a pane is. Some were washed this week. Green and blue run from edge to edge.
     layer = surface.colours(me)
     for poly in me.polygons:
         clean = rng.random()
-        for li in poly.loop_indices:
-            layer.data[li].color = (clean, 0, 0, 1)
+        for li, (u, v) in zip(poly.loop_indices, ends):
+            layer.data[li].color = (clean, u, v, 1)
     ob = scene.link(bpy.data.objects.new('great_glass', me))
     surface.box_uv(ob)
     ob['moves'], ob['light'] = 1, 'shade'
 
 
 def frame():
-    """Iron holds the panes. It stays within three centimetres of the face."""
-    p = Part('great_frame')
+    """Iron holds the panes. It stays within three centimetres of the face. The thin bars are parts of their own: on the low level scenery.ts
+    leaves them out and draws them in the glass, where they do not sparkle from afar."""
+    p, bars = Part('great_frame'), Part('great_bars')
     size = (HIGH - UPPER - FOOT) / ROWS
     high = HIGH - UPPER
     for i in range(PARTS):
@@ -61,7 +62,7 @@ def frame():
         for r in range(1, ROWS + 1):
             y = UPPER + FOOT + size * r
             heavy = r % 5 == 0
-            p.box((long, 0.25 if r == 5 else 0.13 if heavy else 0.045, 0.036 if heavy else 0.024), (0, y - (0.065 if r == ROWS else 0), 0), 'iron_green', 0.004, m, skip='-z -x +x')
+            (p if heavy else bars).box((long, 0.25 if r == 5 else 0.13 if heavy else 0.045, 0.036 if heavy else 0.024), (0, y - (0.065 if r == ROWS else 0), 0), 'iron_green', 0.004, m, skip='-z -x +x')
             if r == 5:
                 # The transom below which nobody washes the panes.
                 for e in (-0.1, 0.1):
@@ -70,12 +71,12 @@ def frame():
                     stud(p, m @ Vector((-long / 2 + long * (k + 0.5) / 24, y, 0.018)), m.to_3x3() @ Z, 0.05, 'iron_green')
         for c in range(1, COLS):
             x = -long / 2 + w * c
-            p.box((0.06 if c == 2 else 0.045, high - FOOT, 0.03), (x, UPPER + FOOT + (high - FOOT) / 2, 0), 'iron_green', 0.004, m, grain='y', skip='-z -y +y')
+            bars.box((0.06 if c == 2 else 0.045, high - FOOT, 0.03), (x, UPPER + FOOT + (high - FOOT) / 2, 0), 'iron_green', 0.004, m, grain='y', skip='-z -y +y')
         for c in range(1, COLS):
             for r in range(0, ROWS):
                 x, y = -long / 2 + w * c, UPPER + FOOT + size * r
                 if r:
-                    boss(p, m, x, y, 0.044 if r % 5 else 0.06, 10 if r < 6 else 7)
+                    boss(bars if r % 5 else p, m, x, y, 0.044 if r % 5 else 0.06, 10 if r < 6 else 7)
         for k in range(24):
             stud(p, m @ Vector((-long / 2 + long * (k + 0.5) / 24, UPPER + 0.12, 0.025)), m.to_3x3() @ Z, 0.032, 'iron_green')
     # Posts on the corners between the straight pieces.
@@ -90,6 +91,8 @@ def frame():
                 for s in (-1, 1):
                     stud(p, m @ Vector((s * 0.085, y, 0.037)), n, 0.034, 'iron_green')
     p.object()['light'] = 'probe'
+    ob = bars.object()
+    ob['moves'], ob['light'] = 1, 'shade'
     shell = place.faces('great/mirror', keep=lambda s, n, at: n.z > 0.5 or abs(n.z) < 0.5 and n.dot((GREAT - at).normalized()) < 0.5)
     place.skin('great_back', shell, 'iron_green', texels=1)
 

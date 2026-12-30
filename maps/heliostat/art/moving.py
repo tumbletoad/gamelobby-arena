@@ -78,6 +78,8 @@ def shutter():
         for z in (0.08, h - 0.08):
             p.box((w - 0.32, d, 0.16), (0, 0, z), 'iron_green', 0.012, skip='-x +x')
         p.box((0.12, d - 0.04, h - 0.32), (0, 0, h / 2), 'iron_green', 0.008, grain='z', skip='-z +z')
+        # Dark iron between them. The frame stops every shot, so no slit may show what stands behind it.
+        p.box((w - 0.3, 0.012, h - 0.3), (0, 0, h / 2), 'steel_dark', 0, skip='-x +x -z +z')
         n = 10
         size = (h - 0.32) / n
         for i in range(n):
@@ -96,10 +98,10 @@ def shutter():
             for x in (-1, 1):
                 p.box((0.07, 0.03, h - 0.4), (x * (w / 4 - 0.05), s * (d / 2 - 0.05), h / 2), 'iron_green', 0.006, grain='z', skip='-z +z')
         if mast:
-            p.box((0.28, 0.28, 7.5 - h), (0, 0, (7.5 + h) / 2), 'iron_green', 0.03, grain='z', skip='-z')
+            p.box((0.37, 0.37, 7.5 - h), (0, 0, (7.5 + h) / 2), 'iron_green', 0.03, grain='z', skip='-z')
             for z in (h, 5.2, 7.2):
-                p.box((0.4, 0.4, 0.22), (0, 0, z + 0.11), 'iron_green', 0.02)
-            p.lathe([(0.17, 7.42), (0.2, 7.5), (0.2, 7.56), (0.12, 7.64), (0.12, 7.9), (0.16, 7.94), (0.12, 8.06), (0, 8.14)], None, 'brass_brushed', 16)
+                p.box((0.44, 0.44, 0.22), (0, 0, z + 0.11), 'iron_green', 0.02)
+            p.lathe([(0.21, 7.42), (0.24, 7.5), (0.24, 7.56), (0.13, 7.64), (0.12, 7.9), (0.16, 7.94), (0.12, 8.06), (0, 8.14)], None, 'brass_brushed', 16)
         moving(p, name)
 
 

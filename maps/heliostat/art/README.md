@@ -7,15 +7,17 @@ node tools/forge/blender.mjs --minutes 45 maps/heliostat/art/heliostat.py --look
 node tools/forge/blender.mjs --minutes 45 maps/heliostat/art/heliostat.py --bake --out <folder>          # quick light
 node tools/forge/blender.mjs --minutes 45 maps/heliostat/art/heliostat.py --bake --final --out <folder>  # what ships, about 6 minutes
 node tools/forge/dark.ts heliostat <folder>                                                  # black places that a runner can see
+node tools/forge/cover.ts heliostat <folder>                                                 # what stops shots and does not look like it
 ```
 
-Without `--out` the bake writes straight into `maps/heliostat/assets`. `light.json` is the last file it writes. Bake into a folder of its own, run `dark.ts` on it, look at it, and copy it over then.
+Without `--out` the bake writes straight into `maps/heliostat/assets`. `light.json` is the last file it writes. Bake into a folder of its own, run `dark.ts` and `cover.ts` on it, look at it, and copy it over then.
 
 | Recipe | Makes |
 |---|---|
 | `works.py` | what all share: axes, circles, plain colours |
 | `yard.py`, `rest.py` | the floor of the plateau, all other floors and plain walls |
 | `dish.py`, `kiln.py`, `bellows.py`, `lip.py`, `tower.py`, `south.py` | the stations and the tower |
+| `gear.py` | the cableway, the rails, the shafts, the quadrants on the walls and the arm on the tower |
 | `great.py`, `far.py`, `moving.py` | the great mirror, the land around, everything that moves |
 | `place.json` | sun, sky, air, colours of the surfaces, cameras |
 

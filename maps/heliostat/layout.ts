@@ -3,7 +3,7 @@
 import { LevelBuilder, type Look } from '../../src/map/build.ts'
 import type { Level, Point } from '../../src/map/contract.ts'
 import { Blocks } from '../../src/sim/solids.ts'
-import { bowl, light, mirrors, pane, shutter, stationNames, stations, top, tower, track, upper, vents } from './plan.ts'
+import { bowl, light, mirrors, pane, shutter, stationNames, stations, top, tower, track, upper, vents, ways } from './plan.ts'
 
 type Flat = [number, number]
 
@@ -128,7 +128,7 @@ export function build(): Level {
   const gate = { wide: 4.4, high: 3.5 }
   // Sides: 0 east, 1 south-east, 2 south, 3 south-west, 4 west, 5 north-west, 6 north, 7 north-east.
   ringWall('tower/hearth', tx, tz, 8, 6.1, 7.5, 0, 4, { 0: gate, 1: gate, 2: gate, 3: gate, 4: gate, 6: gate }, { surface: 'concrete' })
-  for (let i = 0; i < 8; i++) prism(`tower/ring floor ${i}`, ringPart(tx, tz, 8, i, 2.7, 7.5), 4, upper, { surface: 'grate' })
+  for (let i = 0; i < 8; i++) prism(`tower/ring floor ${i}`, ringPart(tx, tz, 8, i, 2.7, 7.5), 4, upper, { surface: 'iron' })
   ringWall('tower/ring', tx, tz, 8, 6.7, 7.5, upper, 8.5, { 0: { wide: 3.6, high: 7.9 }, 2: { wide: 3.6, high: 7.9 }, 4: { wide: 3.2, high: 7.9 }, 6: { wide: 3.6, high: 7.9 } }, { surface: 'concrete' })
   const octagon = (r: number): Flat[] => Array.from({ length: 8 }, (_, i) => { const u = turn(22.5 + i * 45), k = r / Math.cos(Math.PI / 8); return [tx + u[0] * k, tz + u[1] * k] })
   prism('tower/shaft', octagon(7.5), 8.5, 13, { surface: 'concrete' })
@@ -144,19 +144,20 @@ export function build(): Level {
   const lowTop = [flatOf(on(northEast, 7.5, 3.1, 0)), flatOf(on(northEast, 11, 3.1, 0))]
   const highFoot = [flatOf(on(southEast, 7.5, -4.1, 0)), flatOf(on(southEast, 11, -4.1, 0))]
   const highTop = [flatOf(on(southEast, 7.5, 3.1, 0)), flatOf(on(southEast, 11, 3.1, 0))]
-  prism('tower/balcony', [...lowTop, ...highFoot, [tx + 11, tz - 4.56], [tx + 11, tz + 4.56]], 4, upper, { surface: 'grate' })
+  // It lies against the whole side of the Ring, up to its corner.
+  prism('tower/balcony', [...lowTop, [tx + 7.5, tz + 7.5 * Math.tan(Math.PI / 8)], ...highFoot, [tx + 11, tz - 4.56], [tx + 11, tz + 4.56]], 4, upper, { surface: 'iron' })
   // It rests on a column in the east crossing, with the wheel of the Lip.
   box('tower/column', [11.1, 0, -2.4], [11.9, 4, -1.2], { surface: 'concrete' })
   // The gallery runs from the head of the stair over the west to a balcony above the Dish.
-  for (const i of [3, 4, 5, 6]) prism(`tower/gallery ${i}`, ringPart(tx, tz, 8, i, 7.5, 11), 8.5, top, { surface: 'grate' })
-  prism('tower/gallery 2', [...ringPart(tx, tz, 8, 2, 7.5, 11), ...highTop], 8.5, top, { surface: 'grate' })
+  for (const i of [3, 4, 5, 6]) prism(`tower/gallery ${i}`, ringPart(tx, tz, 8, i, 7.5, 11), 8.5, top, { surface: 'iron' })
+  prism('tower/gallery 2', [...ringPart(tx, tz, 8, 2, 7.5, 11), ...highTop], 8.5, top, { surface: 'iron' })
   // Waist-high shields on the gallery.
   for (const [i, name] of [[5, 'north west'], [3, 'south west']] as const) {
     const u = turn(i * 45), at = (r: number, t: number): Flat => [tx + u[0] * r - u[1] * t, tz + u[1] * r + u[0] * t]
     prism(`tower/shield ${name}`, [at(10.7, -1.8), at(10.7, 1.8), at(11, 1.8), at(11, -1.8)], top, top + 1.1, { surface: 'iron' })
   }
   // The Span to the Kiln.
-  box('span/deck', [-13.1, 4.1, 0.5], [-6.4, upper, 3.5], { surface: 'grate' })
+  box('span/deck', [-13.1, 4.1, 0.5], [-6.4, upper, 3.5], { surface: 'iron' })
 
   // The Bellows: an iron house with a draught through its roof.
   const iron: Look = { surface: 'iron' }
@@ -187,10 +188,10 @@ export function build(): Level {
   const ridge = (17 + ex) / 2
   wedge('bellows/gable west', [17, 8.6, (nz + sz) / 2], [ridge, 11.6, (nz + sz) / 2], sz - nz, 8.6, iron)
   wedge('bellows/gable east', [ex, 8.6, (nz + sz) / 2], [ridge, 11.6, (nz + sz) / 2], sz - nz, 8.6, iron)
-  box('bellows/landing', [12, 4.1, sz], [17, upper, -0.5], { surface: 'grate' })
+  box('bellows/landing', [12, 4.1, sz], [17, upper, -0.5], { surface: 'iron' })
   box('bellows/screen south', [13, upper, -0.8], [17, 7.1, -0.5], iron)
   // From its roof over the yard to the Sill, with two screens against the west.
-  box('bellows/span', [14.4, 4.1, -23], [17.6, upper, nz], { surface: 'grate' })
+  box('bellows/span', [14.4, 4.1, -23], [17.6, upper, nz], { surface: 'iron' })
   for (const [name, z0, z1] of [['north', -22.4, -19.4], ['south', -16.4, -13]] as const) box(`bellows/screen ${name}`, [14.4, upper, z0], [14.7, 7.1, z1], iron)
   box('bellows/screen roof', [bx, upper, -10], [bx + 0.3, 7.1, -7], iron)
 
@@ -200,10 +201,10 @@ export function build(): Level {
   prism('lip/stop south', [[31, 6.7], [29.2, 8.5], [29, 8.3], [30.8, 6.5]], 0, 1.1, { surface: 'concrete' })
   box('lip/stop west', [23, 0, 7.6], [25.4, 1.1, 8.5], { surface: 'concrete' })
   // The catwalk around the Bellows, broken where the cliff breathes.
-  box('catwalk/north', [edge, -0.25, -18.3], [28, 0, -16], { surface: 'grate' })
-  box('catwalk/north leg', [25.8, -0.25, -16], [28, 0, -12.7], { surface: 'grate' })
-  box('catwalk/south leg', [25.8, -0.25, -7], [28, 0, -2.5], { surface: 'grate' })
-  ramp('catwalk/climb', [26.9, 0, 8.5], [26.9, upper, 17], 2.2, 0.25, { surface: 'grate' })
+  box('catwalk/north', [edge, -0.25, -18.3], [28, 0, -16], { surface: 'iron' })
+  box('catwalk/north leg', [25.8, -0.25, -16], [28, 0, -12.7], { surface: 'iron' })
+  box('catwalk/south leg', [25.8, -0.25, -7], [28, 0, -2.5], { surface: 'iron' })
+  ramp('catwalk/climb', [26.9, 0, 8.5], [26.9, upper, 17], 2.2, 0.25, { surface: 'iron' })
 
   // The edge of the east road and of the terrace above it.
   box('east road/parapet', [edge - 0.4, 0, 9.8], [edge, 1.1, 17], { surface: 'concrete' })
@@ -310,6 +311,8 @@ export function build(): Level {
   mirrors.forEach((p, i) => b.mark('mirror/' + i, p))
   for (const [name, v] of Object.entries(vents)) b.mark('vent/' + name, [v.x, v.low, v.z], { size: [v.radius, v.high - v.low, v.radius] })
   for (const [name, at] of Object.entries(track.places)) b.mark('track/' + name, at)
+  // The rows of brass beside it, for the recipe. The width of a mark is the distance between two needles.
+  ways.forEach(({ pitch, points }, i) => points.forEach((at, k) => b.mark(`way/${i}/${k}`, at, { size: [pitch, 0, 0] })))
   b.mark('tower/head', [tx, tower.head, tz])
   return b.finish(-17)
 }

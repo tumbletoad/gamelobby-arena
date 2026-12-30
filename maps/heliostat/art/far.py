@@ -156,16 +156,55 @@ def plateau():
     larger(surface_of('plateau_cliff', [row[::-1] for row in rows], 'rock_cut', False, texels=0.3), 3)
 
 
+def drop():
+    """The outline of the solid rock along the drop, ten centimetres before it, from the end of the Field to the pier of the great mirror."""
+    corners = [(20.7, -33.1), (24.1, -33.1), (24.1, -22.9), (22.1, -22.9), (22.1, -16.9), (21.6, -16.9), (21.6, 21.96), (23.72, 25.35), (22.4, 26.12), (20.6, 26.12), (19.6, 28.1)]
+    at, out = [], []
+    ways = [np.array([by - ay, ax - bx]) / math.hypot(bx - ax, by - ay) for (ax, ay), (bx, by) in zip(corners, corners[1:])]
+    for i, ((ax, ay), (bx, by)) in enumerate(zip(corners, corners[1:])):
+        n = max(1, round(math.hypot(bx - ax, by - ay) / 1.0))
+        for k in range(n + (i == len(ways) - 1)):
+            at.append((ax + (bx - ax) * k / n, ay + (by - ay) * k / n))
+            # At a corner both walls keep their distance.
+            both = ways[i] + ways[i - 1] if k == 0 and i else 2 * ways[i]
+            out.append(both * 2 / both.dot(both))
+    return np.array(at), np.array(out)
+
+
 def scarp():
-    """The drop in the east. Down to nine metres the wall is as straight as it was cut, below that the rock comes forward and ends in rubble."""
-    turns = np.linspace(math.radians(-58), math.radians(52), 111)
-    inner, c, s = edge_at(turns), np.cos(turns), np.sin(turns)
-    rough, fine = ragged(turns, 4, 0.5), ragged(turns * 3, 6, 0.6)
+    """The drop in the east. As far as somebody falls, the rock stands where the solid one does and shows its layers a hand's breadth deep. Below that it comes
+    forward and ends in rubble."""
+    at, out = drop()
+    turns = np.arctan2(at[:, 1], at[:, 0])
+    away, rough, fine = at / np.hypot(at[:, 0], at[:, 1])[:, None], ragged(turns, 4, 0.5), ragged(turns * 3, 6, 0.6)
     rows = []
-    for z, out in ((-1.2, -0.25), (-6.5, -0.25), (-9.5, 0.15), (-12, 0.7), (-14.5, 1.3), (-15, 2.2), (-19.5, 3.0), (-23, 4.2), (-23.6, 5.6), (-28, 9.0), (-36.5, 22)):
-        q = inner + (out if out < 0 else out * (rough + 0.25 * (fine - 1)))
-        rows.append(np.column_stack([c * q, s * q, z + (0.5 * (rough - 1) if out > 0.5 else 0 * rough)]))
-    larger(surface_of('scarp', [row[::-1] for row in rows], 'rock_cut', False, texels=1.0), 2.5)
+
+    def row(z, far, wave=0.0):
+        # Close to the wall straight away from it, farther out away from the middle of the map.
+        far = np.broadcast_to(far, len(at))
+        t = np.clip((far - 0.3) / 2, 0, 1)[:, None]
+        rows.append(np.column_stack([at + (out * (1 - t) + away * t) * far[:, None], z + wave * (rough - 1)]))
+
+    row(-1.2, -0.25)
+    for i, (top, low) in enumerate(((-6.6, -9.4), (-10.0, -13.1), (-13.6, -17.2))):
+        # Where a layer lies deeper than the cut, the cut shows.
+        stands = np.clip(0.34 * (ragged(turns, 40 + i, 1.1) - 0.75), -0.25, 0.17)
+        row(top, -0.25)
+        row(top - 0.25, stands, 0.2)
+        row(low, np.clip(stands + 0.05, -0.25, 0.17), 0.2)
+        row(low - 0.15, -0.25)
+    for z, far in ((-18.0, 0.17), (-18.6, 1.3), (-20.5, 2.2), (-23, 4.2), (-23.6, 5.6), (-28, 9.0), (-36.5, 22)):
+        row(z, far * (rough + 0.25 * (fine - 1)) if far > 1 else far, 0.5 if far > 1 else 0.0)
+    ob = surface_of('scarp', [line[::-1] for line in rows], 'rock_cut', False, texels=1.0)
+    # The layers of the picture run on along the wall and down over its steps. A picture that follows every face by itself breaks into blocks here.
+    grid = np.array(rows)[:, ::-1]
+    along = np.append(0, np.cumsum(np.hypot(*np.diff(at[::-1], axis=0).T)))
+    down = np.vstack([np.zeros(len(at)), np.cumsum(np.linalg.norm(np.diff(grid, axis=0), axis=2), axis=0)])
+    place_ = np.dstack([np.broadcast_to(-along, down.shape), -down]).reshape(-1, 2)
+    corner = np.empty(len(ob.data.loops), np.int32)
+    ob.data.loops.foreach_get('vertex_index', corner)
+    ob.data.uv_layers['UVMap'].data.foreach_set('uv', place_[corner].astype(np.float32).ravel())
+    larger(ob, 2.5)
     # The upper part is the cut itself.
     larger(place.skin('scarp_cut', [(s_, n, q) for s_, n, q in place.faces('yard/east', 'field/east$', keep=lambda s_, n, at: abs(n.z) < 0.5 and (n.x > 0.3 or n.y < -0.9)) if s_.name == 'yard/east' or min(v.z for v in q) < -5], 'rock_cut', (-10, -4), lambda at, n: (0, 0.5 * max(0, 1 + at.z / 1.5) if at.z < 0.2 else 0, 0), texels=2), 2.5)
 

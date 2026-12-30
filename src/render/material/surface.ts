@@ -9,6 +9,7 @@ import type { Light } from '../light/rig.ts'
 import { either, luminance, noise, rgb, type Scalar, type Vec2, type Vec3, type Vec4 } from '../tsl.ts'
 import { GlassMaterial } from './glass.ts'
 import { LitMaterial, overlay } from './lit.ts'
+import { giveWay } from './thin.ts'
 
 export interface SurfaceLook {
   /** Metres that one repeat covers. The library knows a good value. */
@@ -42,6 +43,8 @@ export interface SurfaceLook {
   wet?: number
   /** Whether vertex colours hold these marks. Their alpha is the part of the light around it that a corner receives. */
   marks?: boolean
+  /** For joints and cover strips: how wide they are, and the colour beside them. Where they fill less than a pixel they give way to it, on the low level. */
+  thin?: { width: number; beside: ColorRepresentation }
 }
 interface Entry { tile: number; maps: Partial<Record<'base' | 'normal' | 'orm' | 'height' | 'mask', string>>; macro?: number; alpha?: boolean; decal?: boolean; look?: SurfaceLook }
 
@@ -197,6 +200,7 @@ function paint(material: LitMaterial, look: SurfaceLook, entry: Entry, maps: Map
     material.colorNode = vec4(color, entry.decal ? base.w : 1) as any
     material.roughnessNode = rough as any
     material.metalnessNode = metalness as any
+    if (look.thin) giveWay(material, look.thin.width, rgb(uniform(new Color(look.thin.beside))))
   }
   material.aoNode = orm.x as any
   material.cornerNode = marks?.w ?? null
