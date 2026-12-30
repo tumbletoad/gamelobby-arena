@@ -12,10 +12,11 @@ type N = any
 /** Metres. The recipe lays its needles by the same numbers. They begin `clear` metres away from the brass sun of a station. `pitch` is for the course of the light. */
 export const needle = { half: 0.34, wide: 0.055, pitch: 1.05, clear: 2.1 }
 const look = {
-  /** What the bright half adds to its metal, and how much it lifts the light that is there. The other half lies in its own shade. */
-  add: 0.16, lift: 0.8, shade: 0.5,
+  /** What the bright half adds to its metal, and how much it lifts the light that is there. The other half lies in its own shade.
+   * In shade it stays darker than the trail of a shot, also while a gleam passes. */
+  add: 0.065, lift: 0.4, shade: 0.5,
   /** The gleam: metres from one to the next, metres of its tail and of its front, and how much brighter it is. */
-  apart: 26, tail: 2.4, front: 0.5, gleam: 2.2,
+  apart: 26, tail: 2.4, front: 0.5, gleam: 1.2,
   /** Metres from the eye at which it begins to fade and at which it is gone. */
   far: [38, 60],
   /** Seconds in which it goes out before it points to another station. */
@@ -76,7 +77,7 @@ export function createGleam({ THREE, TSL, engine }: ViewKit, ground: Ground, lig
   geometry.setAttribute('way', reach)
   geometry.setIndex(index)
 
-  const time: N = uniform(0), shown: N = uniform(0), sun: N = uniform(new THREE.Color('#ffdfae'))
+  const time: N = uniform(0), shown: N = uniform(0), sun: N = uniform(new THREE.Color('#ffd596'))
   const material = engine.materials.mark(new THREE.NodeMaterial()) as N
   material.name = 'Gleam'
   material.side = THREE.DoubleSide
