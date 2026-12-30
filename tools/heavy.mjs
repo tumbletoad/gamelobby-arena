@@ -23,7 +23,7 @@ const windows = process.platform === 'win32'
 
 // The system owns the lane: it ends with the process that holds it, and nobody else can remove it.
 const address = windows ? '\\\\.\\pipe\\' + lane : { host: '127.0.0.1', port: light ? 47117 : 47116 }
-const what = [basename(command), ...args].join(' ').slice(0, 200)
+const what = basename(command)
 const server = createServer(socket => { socket.on('error', () => {}); socket.write(what) })
 const take = () => new Promise(done => {
   const failed = () => done(false)
@@ -38,24 +38,24 @@ let noted = ''
 const note = text => { if (text !== noted) console.error(noted = text) }
 while (!await take()) { await holder(); await sleep(50 + Math.random() * 200) }
 
-// A killed holder can leave its job behind. That job still counts until it ends or its own time is up.
+// Windows ends a job together with a killed holder. Elsewhere it can stay behind, so look before starting the next one.
+// Only this process ends its own job. A leftover is waited for, never stopped.
 const record = join(tmpdir(), lane + '.job')
-function running({ pid, name }) {
-  try { process.kill(pid, 0) } catch { return false }
-  return !windows || spawnSync('tasklist', ['/fi', 'pid eq ' + pid, '/fo', 'csv', '/nh'], { encoding: 'utf8', windowsHide: true }).stdout.toLowerCase().includes(name)
+/** Start of a process in milliseconds, or NaN when it is gone. */
+function started(pid) {
+  const [name, ...query] = windows
+    ? ['powershell', '-NoProfile', '-Command', `([DateTimeOffset](Get-Process -Id ${pid} -ErrorAction Stop).StartTime).ToUnixTimeMilliseconds()`]
+    : ['ps', '-o', 'lstart=', '-p', String(pid)]
+  const text = spawnSync(name, query, { encoding: 'utf8', windowsHide: true }).stdout.trim()
+  return windows ? Number(text || NaN) : Date.parse(text)
 }
-function end(pid) {
-  if (windows) spawnSync('taskkill', ['/pid', String(pid), '/t', '/f'], { windowsHide: true, stdio: 'ignore' })
-  else try { process.kill(pid, 'SIGKILL') } catch {}
+let left
+try { left = JSON.parse(readFileSync(record, 'utf8')) } catch { /* The normal case. */ }
+while (left && Math.abs(started(Number(left.pid)) - left.started) < 2500) {
+  note(`Waiting for process ${left.pid}, a job that lost its holder.`)
+  if (Date.now() > left.until) { console.error(`Process ${left.pid} is past its time. Look at it by hand.`); process.exit(1) }
+  await sleep(2000)
 }
-try {
-  const left = JSON.parse(readFileSync(record, 'utf8'))
-  while (running(left)) {
-    note('Waiting for a job without its holder: ' + left.name + ' ' + left.pid)
-    if (Date.now() > left.until) end(left.pid)
-    await sleep(1000)
-  }
-} catch {}
 
 for (const since = Date.now(); freemem() < spare;) {
   note(`Waiting for memory: ${(freemem() / 2 ** 30).toFixed(1)} GB free, ${spare / 2 ** 30} needed`)
@@ -66,7 +66,12 @@ for (const since = Date.now(); freemem() < spare;) {
 setPriority(constants.priority.PRIORITY_BELOW_NORMAL)
 const child = spawn(command, args, { stdio: 'inherit', windowsHide: true })
 child.on('error', error => { console.error(error.message); process.exit(1) })
-writeFileSync(record, JSON.stringify({ pid: child.pid, name: basename(command).toLowerCase(), until: Date.now() + limit }))
-const timer = setTimeout(() => { console.error('Stopped after ' + minutes + ' minutes.'); end(child.pid) }, limit)
+writeFileSync(record, JSON.stringify({ pid: child.pid, started: Date.now(), until: Date.now() + limit }))
+function stop() {
+  if (child.exitCode !== null) return
+  if (windows) spawnSync('taskkill', ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true, stdio: 'ignore' })
+  else child.kill('SIGKILL')
+}
+const timer = setTimeout(() => { console.error('Stopped after ' + minutes + ' minutes.'); stop() }, limit)
 child.on('exit', code => { clearTimeout(timer); rmSync(record, { force: true }); process.exit(code ?? 1) })
-for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => end(child.pid))
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, stop)
