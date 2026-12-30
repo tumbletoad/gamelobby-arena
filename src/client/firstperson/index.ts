@@ -214,7 +214,7 @@ async function loadArms(engine: Engine, load: Load, color: string): Promise<Arms
   scene.traverse(node => { if (node instanceof Mesh) { node.material = material; node.receiveShadow = true } })
   const state = runnerState(new Color(color))
   // The edge light tells runners apart from the works. Up close it would only wash the sleeves out.
-  state.edge = 0.12
+  state.edge = 0.05
   scene.userData.runner = state
   return new Arms(scene)
 }

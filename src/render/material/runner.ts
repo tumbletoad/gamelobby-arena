@@ -55,8 +55,10 @@ export class RunnerMaterial extends LitMaterial {
     this.colorNode = mix(base, base.mul(color).mul(2), (parts as any).x) as any
 
     // The edge light is brightest from above and never on the side that faces the eye. It lifts a runner off any background.
+    // Joints and the inside of a collar stay dark, or the armour would look lit from within.
+    const open = orm ? ((texture(orm, uv()) as any).x as Scalar).smoothstep(0.35, 0.85) : float(1)
     const facing = normalView.dot(positionViewDirection).clamp(0, 1).toConst()
-    const rim = facing.oneMinus().pow(3.2).mul(normalWorld.y.mul(0.35).add(0.75)).mul(edge)
+    const rim = facing.oneMinus().pow(3.2).mul(normalWorld.y.mul(0.35).add(0.75)).mul(open).mul(edge)
     // A hit runs over the shield as a ring, from the place where it landed.
     const distance = positionWorld.sub(hit).length().toConst()
     const front = hitAge.mul(4.2).toConst(), ring = distance.sub(front).div(hitAge.mul(0.5).add(0.09)).pow(2).negate().exp()
