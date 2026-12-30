@@ -123,13 +123,13 @@ async function enter(lane, all) {
 await enter(kind === 'light' ? 'light' : 'heavy', kind === 'quiet')
 if (kind === 'quiet') await enter('light', true)
 
-// Whoever just started has not taken its memory yet, so for 40 s, or until it ends, every start asks 3 GB more of the next one. A browser with a match takes about that.
+// Whoever just started has not taken its memory yet, so for 40 s, or until it ends, every start asks 3 GB more of the next one. A browser with a match takes about that, a light job without the card less.
 const starts = join(tmpdir(), 'arena-starts')
 mkdirSync(starts, { recursive: true })
 await sleep(Math.random() * 1500)
 for (const since = Date.now(); ;) {
   let need = spare
-  for (const name of readdirSync(starts)) if (Date.now() - Number(name.split('-')[0]) < 40_000) need += 3; else rmSync(join(starts, name), { force: true })
+  for (const name of readdirSync(starts)) if (Date.now() - Number(name.split('-')[0]) < 40_000) need += name.endsWith('-small') ? 2 : 3; else rmSync(join(starts, name), { force: true })
   if (kind === 'heavy') for (const place of places.heavy) if (!taken.has(place)) need += await growth(place)
   // A bake in its first minutes still takes more.
   if (kind === 'light') for (const place of places.heavy) if (/for [0-2] minutes/.test(await ask(place))) need += 2
@@ -145,7 +145,7 @@ for (const since = Date.now(); ;) {
 }
 
 started = Date.now()
-const start = join(starts, `${Date.now()}-${process.pid}`)
+const start = join(starts, `${Date.now()}-${process.pid}${kind === 'light' && !card ? '-small' : ''}`)
 writeFileSync(start, '')
 process.once('exit', () => rmSync(start, { force: true }))
 setPriority(constants.priority.PRIORITY_BELOW_NORMAL)
