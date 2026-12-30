@@ -1,0 +1,17 @@
+import type {} from '../../src/map/view.ts'
+import { createPanel } from './panel.ts'
+import { sim } from './sim.ts'
+import { createMachineSound } from './sound/index.ts'
+
+arena({
+  sim,
+  async view(kit) {
+    const place = await kit.plain(), panel = createPanel(kit), sound = createMachineSound(kit.audio, kit.level, kit.team)
+    return {
+      goal: panel.goal, signs: panel.signs, prompt: panel.prompt,
+      update(frame) { place.update(frame); panel.update(frame); sound.update(frame) },
+      event(e, frame) { place.event?.(e, frame); panel.event(e); sound.event(e, frame) },
+      dispose() { place.dispose(); sound.dispose() },
+    }
+  },
+})
