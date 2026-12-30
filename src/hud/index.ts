@@ -196,6 +196,8 @@ export function createHud(root: HTMLElement, options: HudOptions) {
           : [{ opacity: 0.6 }, { opacity: 1 }], { duration: 380, easing: 'ease-out' })
         break
       case 'death': {
+        // A fall after the end counts for nobody.
+        if (frame.overAt && e.tick > frame.overAt) break
         const line = element(feed, e.slot === self || e.attacker === self ? 'own' : '')
         const how = document.createElement('em')
         how.textContent = causes[e.cause]

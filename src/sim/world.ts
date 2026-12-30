@@ -160,6 +160,11 @@ export class World implements Outside {
       still.buttons = 0
       moveRunner(r, still, this.space, this.emit)
       r.held = cmd.buttons
+      // A fall after the end still ends below the map, but the result stands and nobody gets anything for it.
+      if (this.overAt && r.y < this.map.level.floor) {
+        r.alive = r.tether = false
+        this.emit(r, { type: 'death', attacker: -1, cause: 'fall', vx: r.vx, vy: r.vy, vz: r.vz, feat: null, run: 0 })
+      }
       return false
     }
     // A rider goes along first, or a floor that rises would count as something that ran into them.

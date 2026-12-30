@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Button, Tool, type GameEvent } from '../../src/sim/types.ts'
 import type { World } from '../../src/sim/world.ts'
-import { credit, items, ram, rewind, tools, vitals } from '../../src/sim/tuning.ts'
+import { credit, items, outro, ram, rewind, tools, vitals } from '../../src/sim/tuning.ts'
 import { degrees, pitchDegrees, press, put, start } from './yard.ts'
 
 const seen = (world: World, type: string) => world.events.filter(e => e.type === type)
@@ -313,4 +313,19 @@ test('a charge that lies still from the start bursts like any other', () => {
   world.launch(a, press(), 'charge', 0, 0, 0.13, 1, 0, 0, 0)
   for (let i = 0; i <= tools.charge.life + 1; i++) world.step([])
   assert.ok(b.shield < 100)
+})
+
+test('a fall after the end ends below the map and changes no score', () => {
+  const { world, a, b } = duel()
+  // Pushed by the other one just before.
+  world.hurt(b, 1, a, 'riveter', 0, 1, 0)
+  world.step([])
+  world.overAt = world.tick; world.outcome = { winner: 0 }
+  put(world, 1, 500, 0, 500)
+  const before = JSON.stringify([world.tally, world.rules.points])
+  const told: GameEvent[] = []
+  for (let i = 0; i < outro; i++) { world.step([]); told.push(...seen(world, 'death')) }
+  assert.deepEqual(told.map(e => e.type === 'death' && [e.slot, e.attacker, e.cause]), [[1, -1, 'fall']])
+  assert.ok(!b.alive && a.alive && b.y < world.map.level.floor && b.y > world.map.level.floor - 1)
+  assert.equal(JSON.stringify([world.tally, world.rules.points]), before)
 })
