@@ -12,7 +12,7 @@ A map is a complete way to play. It brings its place, its machine and its own wa
 |---|---|---|
 | [Sluice](maps/sluice) | Two teams | A tidal lock with a pump hall between two chambers. Ram the pumps open for your side and flood the other one to score. The rising water changes the routes. |
 | [Heliostat](maps/heliostat) | Free for all | A solar furnace in the high desert. Stand alone in the moving shaft of sunlight to score, or bring down whoever does. |
-| [Counterweight](maps/counterweight) | Two teams | A hoist in a deep shaft. The living weigh their deck down, so a crew that loses runners rises, and the last crew standing takes the round. |
+| [Counterweight](maps/counterweight) | Two teams | A hoist in a deep shaft. Everybody alive weighs their team's deck down, so a team that loses people rises. The last team standing wins the round. |
 
 ## Controls
 
@@ -25,7 +25,7 @@ Every key can be changed in the lobby under Preferences, also during a round.
 | Space | Jump. Hold it to jump again on landing. Press it beside a wall to kick off. |
 | Left Shift | Slide. Hold it while running. In water it dives. |
 | Left button | Fire |
-| Right button | The second function of the tool |
+| Right button | Second fire of the tool |
 | E | The Ram. Shoves whatever is in front of it: the floor, a wall, a person, a projectile, a valve. |
 | G | Throw a charge |
 | Wheel, 1 to 5, Q | Change tools |

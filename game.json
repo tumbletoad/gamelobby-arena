@@ -31,13 +31,13 @@
     {
       "id": "bots",
       "label": "Fill with bots up to",
-      "description": "Bots bring a smaller team level, even above this number. At 0 there are never any.",
+      "description": "Bots also even out the teams, which can go above this number. At 0 there are no bots.",
       "kind": "number",
       "default": 6,
       "min": 0,
       "max": 8,
       "step": 1,
-      "unit": "runners"
+      "unit": "players"
     },
     {
       "id": "botSkill",
@@ -297,7 +297,7 @@
     },
     {
       "id": "alt",
-      "label": "Second function",
+      "label": "Second fire",
       "kind": "key",
       "default": "Mouse2"
     },
@@ -394,7 +394,7 @@
         {
           "id": "floods",
           "label": "Floods to win",
-          "description": "With 2 a match lasts about 8 minutes.",
+          "description": "The default of 2 takes about 8 minutes.",
           "kind": "number",
           "default": 2,
           "min": 1,
@@ -479,7 +479,7 @@
     {
       "id": "counterweight",
       "name": "Counterweight",
-      "description": "A hoist in a deep shaft. The living weigh their deck down, so a crew that loses runners rises, and the last crew standing takes the round.",
+      "description": "A hoist in a deep shaft. Everybody alive weighs their team's deck down, so a team that loses people rises. The last team standing wins the round.",
       "format": "Two teams",
       "image": "counterweight.webp",
       "minPlayers": 1,
@@ -500,7 +500,7 @@
         {
           "id": "rounds",
           "label": "Rounds to win",
-          "description": "With 5 a match lasts about 7 minutes.",
+          "description": "The default of 5 takes about 7 minutes.",
           "kind": "number",
           "default": 5,
           "min": 3,

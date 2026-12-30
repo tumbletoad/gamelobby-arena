@@ -8,7 +8,7 @@
     {
       "id": "floods",
       "label": "Floods to win",
-      "description": "With 2 a match lasts about 8 minutes.",
+      "description": "The default of 2 takes about 8 minutes.",
       "kind": "number",
       "default": 2,
       "min": 1,
