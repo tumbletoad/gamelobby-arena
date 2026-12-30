@@ -383,6 +383,8 @@ export function createHud(root: HTMLElement, options: HudOptions) {
     panel, event, update, say, watch, prompt, mouse, signs,
     /** The sentence below the countdown. */
     set goal(value: string) { goal = value; writeGoal() },
+    /** The line under the heading of the score table. */
+    set earns(value: string) { table.earns = value },
     configure(next: Preferences) { preferences = next; aim.configure(next); writeGoal() },
     dispose() { root.replaceChildren() },
   }

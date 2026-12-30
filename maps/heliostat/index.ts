@@ -10,7 +10,7 @@ arena({
   async view(kit) {
     const light = createLight(kit), place = await scenery(kit, light), panel = createPanel(kit), sound = createMachineSound(kit.audio, kit.level, kit.team)
     return {
-      goal: panel.goal, signs: panel.signs, prompt: panel.prompt,
+      goal: panel.goal, earns: panel.earns, signs: panel.signs, prompt: panel.prompt,
       update(frame) { place.update(frame); light.update(frame); panel.update(frame); sound.update(frame) },
       event(e, frame) { place.event?.(e, frame); panel.event(e); sound.event(e, frame) },
       dispose() { place.dispose(); light.dispose(); sound.dispose() },

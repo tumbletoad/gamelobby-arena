@@ -65,6 +65,7 @@ export async function play(session: GameSession, map: MapPackage): Promise<void>
     timed('cast', createCast(engine, { slots, self: slot, colors, level: sim.level })).then(cast => { engine.warm().catch(() => {}); return cast }),
   ])
   hud.goal = place.goal ?? ''
+  hud.earns = place.earns ?? ''
   const hearing = createHearing(audio), camera = createCamera(slot), steady = createSteady()
   const ears: HearingView = { self: slot, runners: [] }
 

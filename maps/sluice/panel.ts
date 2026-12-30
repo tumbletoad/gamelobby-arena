@@ -2,7 +2,7 @@ import type { Sign, ViewFrame, ViewKit } from '../../src/map/view.ts'
 import type { GameEvent } from '../../src/sim/types.ts'
 import { TICK } from '../../src/sim/tuning.ts'
 import { high, redLine, water } from './plan.ts'
-import { drier, spare } from './sim.ts'
+import { drier, spare, worth } from './sim.ts'
 import { createGuide, overRaft } from './ways.ts'
 
 // Says how the lock stands: two tanks with the red line, and a pipe between them for every pump. The own side is
@@ -102,6 +102,7 @@ export function createPanel({ panel, newsLine, slot, team, level }: Pick<ViewKit
 
   return {
     goal: 'Open pumps with {ram} and flood their chamber to the red line',
+    earns: `A pump turned is ${worth.wheel} points, a kill ${worth.kill}`,
     // Where two lie in one direction, the first keeps its words. A pump also has its letter.
     signs: [hint, ...signs, climb],
     prompt(target: number, { state }: ViewFrame) {

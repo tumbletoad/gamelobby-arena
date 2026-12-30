@@ -4,7 +4,7 @@ import { element, type HudOptions } from './index.ts'
 /** The score table, held open by the player and shown after the round. */
 export function createTable(parent: HTMLElement, { slots, self, colors, teamNames }: HudOptions) {
   const box = element(parent, 'table hidden')
-  let shown = false, written = '', at = 0
+  let shown = false, written = '', at = 0, earns = ''
 
   function cell(row: HTMLElement, value: string | number, tag = 'td') {
     const node = element(row, '', tag)
@@ -32,6 +32,7 @@ export function createTable(parent: HTMLElement, { slots, self, colors, teamName
     box.replaceChildren()
     const head = element(box, '', 'h2')
     cell(head, left, 'span'); cell(head, right, 'span')
+    if (earns) element(box, 'earns', 'p').textContent = earns
     const table = element(box, '', 'table')
     const first = element(table, '', 'tr')
     // The host keeps the damage of others to itself until the end, because it would tell who fights somewhere else.
@@ -58,6 +59,8 @@ export function createTable(parent: HTMLElement, { slots, self, colors, teamName
   }
 
   return {
+    /** What a runner gets points for, in the words of the map. */
+    set earns(value: string) { earns = value },
     update(frame: Frame, show: boolean) {
       if (show) write(frame)
       if (show !== shown) box.classList.toggle('hidden', !(shown = show))

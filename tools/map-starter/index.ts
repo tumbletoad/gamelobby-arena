@@ -1,7 +1,7 @@
 // What only this map shows. `kit.plain()` draws the bare shape, until the map has art of its own.
 import type { Sign } from '../../src/map/view.ts'
 import { wheels } from './plan.ts'
-import { clock, height, sim, top, whole } from './sim.ts'
+import { clock, height, sim, top, whole, worth } from './sim.ts'
 
 const yellow = '#ffcf5c'
 
@@ -26,6 +26,7 @@ arena({
 
     return {
       goal: 'Raise the column with {ram} on a wheel. Be on it when it reaches the top',
+      earns: `A ride to the top is ${worth.ride} point`,
       signs: [above, ...turns],
       prompt: (_, { state, tick }) => tick < state.called + whole ? null : 'Raise the column',
       update(frame) {

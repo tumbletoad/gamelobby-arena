@@ -9,6 +9,8 @@ import { column, wheels } from './plan.ts'
 /** How long each part of a ride takes, in steps of 1/120 s. */
 export const clock = { warn: 3 * TICK, rise: 3 * TICK, stay: 2 * TICK, sink: 4 * TICK }
 export const top = clock.warn + clock.rise, whole = top + clock.stay + clock.sink
+/** Points of one runner. The score table says them too. */
+export const worth = { ride: 1 }
 const part = (value: number) => Math.min(1, Math.max(0, value))
 
 /** Height of the column's top, `since` steps after the call. */
@@ -50,7 +52,7 @@ function rules({ settings, slots }: RulesOptions): Rules {
       if (world.tick !== state.called + top) return
       for (const r of world.runners) {
         if (!r.alive || !aboard(r, top)) continue
-        points[r.slot]++
+        points[r.slot] += worth.ride
         world.announce('top', points[r.slot], r.x, r.y, r.z, r.slot)
       }
     },

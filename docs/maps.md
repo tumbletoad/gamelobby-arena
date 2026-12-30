@@ -116,6 +116,7 @@ Its pictures in `.audit/play/<id>` show where runners were, fell and saw each ot
 `index.ts` calls `arena({ sim, view })`. `view(kit)` gets three.js, the engine, the sound and an empty `kit.panel` below the score. `kit.plain()` draws the bare shape, so you can play from the first minute. [view.ts](../src/map/view.ts) describes every part. Models, light and sound have [their own page](map-art.md).
 
 - `goal` is one sentence for the countdown. `{ram}` becomes the key of the Ram.
+- `earns` is one short line in the score table that says what gives points, with its numbers from the rules, as `worth` in [Sluice](../maps/sluice/panel.ts).
 - `prompt` says what a Ram would do to a target right now, or `null`.
 - `signs` mark up to six places through walls. The first letter of `text` stands in the sign, or an `icon`. A sign is `full` when somebody has the place. Set `theirs` when that is the other team, and it gets eight sides. Colour alone does not tell everybody whose it is.
 - `kit.newsLine()` returns `say(message, about)`, for one or two short sentences beside the panel. Ask for it once, after the panel has its content. `about` is the team, or the slot in a free for all. News about the own side stands left, about others right. Leave it out when the news concerns everybody. What `say` returns takes the sentence back, for when it stops being true before its time is up. The panel shows how things stand, the news what just happened. Keep the words in a function without a page, as `lineOf` in [Sluice](../maps/sluice/panel.ts), so a test can read them.

@@ -2,7 +2,7 @@ import type { Sign, ViewFrame, ViewKit } from '../../src/map/view.ts'
 import type { GameEvent } from '../../src/sim/types.ts'
 import { move, TICK } from '../../src/sim/tuning.ts'
 import { berth, bridge, crown, deck, dry, head, sump, water, wheel } from './plan.ts'
-import { climbing, clock, heightOf } from './sim.ts'
+import { climbing, clock, heightOf, worth } from './sim.ts'
 import { createGuide } from './ways.ts'
 
 // A small section through the shaft: two decks on one chain, at their real height, with the living on top of them, and the
@@ -133,6 +133,7 @@ export function createPanel({ panel, newsLine, team, names, level: { marks } }: 
 
   return {
     goal: 'Be the last team standing. Every loss lifts your deck',
+    earns: `A kill is ${worth.kill} points, a turned winch ${worth.winch}`,
     signs: [wheelSign, high, step],
     prompt(_target: number, { state, tick }: ViewFrame) {
       return ready(state, tick) ? 'Lift our deck' : null
