@@ -67,4 +67,3 @@ export function fractal(p: Vec3, octaves: number, gain = 0.5): Scalar {
   }
   return sum.div(total)
 }
-

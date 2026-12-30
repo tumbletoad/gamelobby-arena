@@ -4,7 +4,7 @@ import { vec2, float, type N } from './nodes.ts'
 /** Sprite sheet: 16 by 8 pictures. Red and green say where light enters, blue how open it is, alpha how dense. */
 export const sheet = {
   /** Dust thrown off a surface. */
-  burst: [0, 32], 
+  burst: [0, 32],
   /** A short jet of air, moving up the picture. */
   jet: [32, 24],
   /** Smoke that is left behind. */

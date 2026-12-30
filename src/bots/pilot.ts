@@ -248,4 +248,3 @@ export class Pilot {
     return off < 0.1 && Math.abs(Math.atan2(dy, flat) - pitch) < 0.1
   }
 }
-
