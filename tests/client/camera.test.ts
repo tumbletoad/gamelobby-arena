@@ -106,7 +106,7 @@ test('The picture through the eyes of a friend is calm on stairs and in fast tur
   const { view } = camera, eye = () => friend.y + friend.eye
   assert.ok(Math.abs(view.y - eye()) < 0.001 && view.x === friend.x && view.z === friend.z)
   let up = 0, turn = 0
-  for (let i = 0; i < 120; i++) {
+  for (let i = 0; i < 260; i++) {
     if (i === 10) friend.y += 0.4
     if (i === 60) friend.yaw = ANGLE_STEPS / 2
     const { y, yaw } = view
@@ -115,7 +115,7 @@ test('The picture through the eyes of a friend is calm on stairs and in fast tur
     if (i === 50) assert.ok(Math.abs(view.y - eye()) < 0.002, 'up the step')
   }
   assert.ok(up < 0.12, String(up))
-  assert.ok(turn < 0.6, String(turn))
+  assert.ok(turn <= 5.2 / 120 + 1e-9, String(turn))
   assert.ok(Math.cos(view.yaw - Math.PI) > 0.999)
 })
 

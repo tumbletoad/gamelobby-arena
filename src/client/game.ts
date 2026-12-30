@@ -110,10 +110,10 @@ export async function play(session: GameSession, map: MapPackage): Promise<void>
     announce(frame)
     offer(frame)
 
-    const view = camera.update(frame, input.aim(), preferences)
     const firing = (self.held & Button.fire) !== 0
     if (camera.watching >= 0 && firing && !fired) camera.next(frame)
     fired = firing
+    const view = camera.update(frame, input.aim(), preferences)
     hud.watch(camera.watching, camera.watching >= 0 && camera.choices(frame).length > 1)
     place.update(frame)
     cast.update(frame, view, preferences, camera.watching)

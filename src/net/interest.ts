@@ -130,7 +130,7 @@ export class Interest {
 
   filter(w: World, a: Runner, s: Snapshot, events: GameEvent[], shots?: readonly Projectile[]) {
     for (const r of w.runners) if (r.alive) this.lived[r.slot] = w.tick
-    this.eyes = a.alive || a.team === -1 || a.respawnLeft < WATCH ? [a]
+    this.eyes = a.alive || a.team === -1 || a.respawnLeft <= WATCH ? [a]
       : [a, ...w.runners.filter(r => r !== a && r.team === a.team && w.tick - this.lived[r.slot] < LINGER)]
     const mask = s.visible = visibleSlots(w, a, s.rtt, this.runnerWalls, this.eyes)
     for (const r of w.runners) {

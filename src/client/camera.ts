@@ -16,8 +16,8 @@ const feel = {
   deathDistance: 3.1, deathRise: 0.7, deathTurn: 2.6,
   /** Ways around the body, the straight one first. The picture turns along by `swing`, so the body and the killer share it. */
   ways: [0, 0.7, -0.7, 1.4, -1.4], swing: 0.6,
-  /** A longer wait than this is spent with a friend. Their aim jumps, the picture only follows it. */
-  watchAfter: 2.4, watchStay: 1.4, watchTurn: 11, watchStep: 18,
+  /** A longer wait than this is spent with a friend. Their aim jumps. The picture follows it, by `watchSpin` radians a second at most. */
+  watchAfter: 2.4, watchStay: 1.4, watchTurn: 11, watchSpin: 5.2, watchStep: 18,
   /** From behind somebody. A look further up would lower the picture into the floor. */
   upMost: 0.1,
 }
@@ -134,8 +134,9 @@ export function createCamera(slot: number) {
   /** Through the eyes of a friend. A picture from behind them jumps to and fro in rooms, and shows armour instead of the fight. */
   function follow(friend: Frame['runners'][number], dt: number): View {
     const part = (rate: number) => away === 0 ? 1 : 1 - Math.exp(-rate * dt), y = friend.y + friend.eye
-    view.yaw += nearest(friend.yaw * ANGLE - view.yaw) * part(feel.watchTurn)
-    view.pitch += (friend.pitch * ANGLE - view.pitch) * part(feel.watchTurn)
+    const most = away === 0 ? Infinity : feel.watchSpin * dt, turn = (angle: number) => clamp(angle * part(feel.watchTurn), -most, most)
+    view.yaw += turn(nearest(friend.yaw * ANGLE - view.yaw))
+    view.pitch += turn(friend.pitch * ANGLE - view.pitch)
     view.x = friend.x; view.z = friend.z
     view.y = y + clamp((view.y - y) * (1 - part(feel.watchStep)), -0.5, 0.5)
     away = 1
