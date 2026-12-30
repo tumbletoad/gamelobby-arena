@@ -1,6 +1,6 @@
 # Arena
 
-A fast arena shooter for 1 to 8 friends in [GameLobby](https://github.com/tumbletoad/gamelobby), played inside enormous abandoned machines. Everybody starts equal. Bots take the places your friends leave empty.
+A fast arena shooter for 1 to 8 friends in [GameLobby](https://github.com/tumbletoad/gamelobby/tree/playtest/second-edition), played inside enormous abandoned machines. Everybody starts equal. Bots take the places your friends leave empty.
 
 > The second edition is being built on this branch. Three maps, the runners, the tools and the sound have their finished form. Testing and polish go on.
 
@@ -34,15 +34,19 @@ Every key can be changed in the lobby under Preferences, also during a round.
 
 ## Build and play
 
-Use Node.js 22.19 or later. Check out `gamelobby` and `gamelobby-arena` next to each other. In `gamelobby-arena`:
+Use Node.js 22.19 or later and npm. Get both projects from the same playtest branch. Keep their folders next to each other.
 
 ```sh
-npm ci
-npm test
-npm run build
+git clone --branch playtest/second-edition https://github.com/tumbletoad/gamelobby.git
+git clone --branch playtest/second-edition https://github.com/tumbletoad/gamelobby-arena.git
+cd gamelobby
+npm run setup
+npm start
 ```
 
-Then build and start GameLobby as its README describes. It takes Arena from `dist/`.
+Open the printed GameLobby address. Setup installs dependencies, tests both projects and builds the lobby with Arena. For ZIP downloads or the desktop app, see [GameLobby's build guide](https://github.com/tumbletoad/gamelobby/tree/playtest/second-edition#build-from-source).
+
+For changes to Arena, run `npm test` and `npm run build` in `gamelobby-arena`. Stop the lobby and run `npm run build` in `gamelobby` to pick up the new game.
 
 To play a map straight from source, without the lobby:
 
