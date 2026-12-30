@@ -277,12 +277,13 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   /** Names the runner on the picture while the own one waits for the next round. */
   function watch(slot: number) {
     if (slot === watched) return
+    death.classList.toggle('watch', slot >= 0)
     watched = slot
     if (slot < 0) return
     deathWho.textContent = 'Watching'
     deathName.textContent = name(slot)
     deathName.style.color = readable(colors[slot])
-    deathHow.textContent = ''
+    deathHow.textContent = 'You return next round. Fire to watch another'
   }
 
   function update(frame: Frame, yaw: number, scores: boolean, readout: Readout) {
@@ -305,7 +306,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
       slot.none((r.owned & (1 << i)) === 0 || (i > 0 && r.ammo[i] === 0))
       slot.on(i === r.toolNext)
     })
-    vitalsBox.style.opacity = carry.style.opacity = alive ? '' : '.25'
+    vitalsBox.style.opacity = carry.style.opacity = alive ? '' : watched < 0 ? '.25' : '0'
     aim.update(ramReady(r), alive && !scores && frame.phase !== 'over', r.tool, r.ready[r.tool] / Math.max(1, tools[toolNames[r.tool]].wait))
 
     for (let i = wounds.length - 1; i >= 0; i--) {
