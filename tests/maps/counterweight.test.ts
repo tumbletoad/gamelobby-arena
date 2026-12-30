@@ -246,7 +246,7 @@ test('the clock at the top counts to what comes next and is empty when nothing d
   const left = () => state[ends!] && (state[ends!] - world.tick) / TICK
   world.step([])
   assert.ok(Math.abs(left() - wheelTime(4) / TICK) < 0.05)
-  for (let i = 0; i < wheelTime(4) + clock.under + clock.last; i++) { assert.ok(!left() || left() >= 0.5, 'nobody reads that time is over'); world.step([]); if (state.over) break; if (state.fall && world.tick === state.fall + 2) assert.ok(Math.abs(left() - clock.under / TICK) < 0.05) }
+  for (let i = 0; i < wheelTime(4) + clock.under + clock.last; i++) { assert.ok(!left() || left() >= 0.5, 'nobody reads that time is over'); world.step([]); if (state.over) break; if (state.fall && world.tick <= state.fall + 2) assert.ok(Math.abs(left() - clock.under / TICK) < 0.05) }
   assert.equal(left(), 0)
   assert.ok(Math.abs(waterAt(state, state.fall + clock.under) - head) < 0.02, 'it ends when the head goes under')
 })

@@ -200,6 +200,8 @@ function rules({ settings, slots }: RulesOptions): Rules {
       if (!warned && tick >= state.drop - clock.notice) { warned = true; world.announce('creak', clock.notice / TICK, 0, head + 8, 0) }
       if (tick >= state.drop) {
         state.fall = tick
+        // From this step on the clock counts to the water on the head.
+        state.ends = tick + clock.under
         world.announce('drop', 0, 0, head + 8, 0)
         return
       }
