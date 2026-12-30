@@ -51,7 +51,7 @@ export class Materials {
    * another surface. Every other material goes through `adopt`. There only `brightness` counts, for things that glow.
    */
   async dress(root: Object3D, looks: Looks = {}): Promise<void> {
-    const meshes: Mesh[] = [], flat: Mesh[] = [], clear: Mesh[] = []
+    const meshes: Mesh[] = [], flat: Mesh[] = [], clear: Mesh[] = [], far = new Map<Mesh, LitMaterial>()
     root.traverse(object => { if (object instanceof Mesh) meshes.push(object) })
     const find = async (material: Material, mesh: Mesh): Promise<Material> => {
       const { surface = material.name, ...changes } = looks[material.name] ?? {}, found = await this.surfaces.find(surface)
@@ -60,6 +60,7 @@ export class Materials {
       const made = await this.surface(surface, { ...has('uv') && { map: 'uv' as const }, ...has('color') && { marks: true }, ...changes })
       if (found.kind === 'decal') { flat.push(mesh); return this.decal(made) }
       if (found.kind === 'glass') clear.push(mesh)
+      if (made.beyond) far.set(mesh, made.beyond)
       return made
     }
     await Promise.all(meshes.map(async mesh => {
@@ -67,6 +68,15 @@ export class Materials {
     }))
     this.adopt(root, true)
     for (const mesh of flat) this.lay(mesh)
+    for (const [mesh, material] of far) {
+      const veil = new Mesh(mesh.geometry, material)
+      veil.name = mesh.name
+      veil.applyMatrix4(mesh.matrix)
+      // After water, which would cover it.
+      veil.renderOrder = 2
+      mesh.parent?.add(veil)
+      clear.push(veil)
+    }
     for (const mesh of clear) mesh.castShadow = false
   }
   /** A lamp is far brighter than a wall in the sun. Models only say its colour. */

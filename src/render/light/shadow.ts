@@ -7,7 +7,7 @@ import {
 } from 'three/webgpu'
 import { float, Fn, If, screenCoordinate, texture, vec2, vec4 } from 'three/tsl'
 import { stirred } from '../frame/motion.ts'
-import { shared, type Scalar, type Vec2, type Vec3 } from '../tsl.ts'
+import { either, shared, type Scalar, type Vec2, type Vec3 } from '../tsl.ts'
 
 export class SunShadow {
   readonly camera = new OrthographicCamera()
@@ -26,6 +26,8 @@ export class SunShadow {
   private readonly material = new NodeMaterial()
   /** For gratings. Every other point of the map stays open, which the soft edge turns into half a shadow. */
   private readonly thin = new NodeMaterial()
+  /** Moving things with a smaller radius than this, in metres, throw no shadow. */
+  least = 0
   private reversed = false
   private size = 2048
 
@@ -78,7 +80,7 @@ export class SunShadow {
     renderer.transparent = false
     const own = renderer.renderObject as (...args: unknown[]) => void
     renderer.setRenderObjectFunction((object, ...rest) => {
-      if (!(object as Mesh).castShadow) return
+      if (!(object as Mesh).castShadow || (which === 'moving' && this.least && radius(object as Mesh) < this.least)) return
       scene.overrideMaterial = ((object as Mesh).material as { sheer?: boolean }).sheer ? this.thin : this.material
       own.call(renderer, object, ...rest)
     })
@@ -93,6 +95,9 @@ export class SunShadow {
 
   /** How much of the sun reaches a surface, 0 to 1. `normal` is the normal of the triangle, without a normal map. */
   visibility(position: Vec3, normal: Vec3, towardsSun: Vec3): Scalar {
+    return either(() => this.soft(position, normal, towardsSun), () => this.quick(position, normal, towardsSun))
+  }
+  private soft(position: Vec3, normal: Vec3, towardsSun: Vec3): Scalar {
     return Fn(() => {
       const facing = normal.dot(towardsSun).toConst()
       const lit = float(0).toVar()
@@ -102,7 +107,7 @@ export class SunShadow {
         const radius = this.softness.mul(0.05).div(this.texel).max(1.5).toConst()
         const step = this.texel.mul(radius.add(0.8)).mul(slope.add(0.15))
         const at = this.matrix.mul(vec4(position.add(normal.mul(step)), 1)).xyz.toConst()
-        const depth = at.z.add(this.texel.mul(0.75).mul(this.depthScale)).toConst()
+        const depth = this.offset(at.z)
         lit.assign(disc(this.still.depthTexture!, at.xy, depth, radius.div(this.stillSize), this.turn))
         If(lit.greaterThan(0), () => {
           const free = tent3(this.moving.depthTexture!, at.xy, depth, this.movingSize).toConst()
@@ -114,10 +119,30 @@ export class SunShadow {
     })()
   }
 
+  /** Edges of one width from few lookups. They have no grain, which only the smoothing over time could hide. */
+  private quick(position: Vec3, normal: Vec3, towardsSun: Vec3): Scalar {
+    return Fn(() => {
+      const facing = normal.dot(towardsSun).toConst(), lit = float(0).toVar()
+      If(facing.greaterThan(0), () => {
+        const at = this.matrix.mul(vec4(position.add(normal.mul(this.texel.mul(facing.oneMinus().mul(1.8).add(0.6)))), 1)).xyz.toConst()
+        const depth = this.offset(at.z)
+        // Both maps have one size, so they share their places.
+        const read = tent(at.xy, this.stillSize)
+        lit.assign(read(this.still.depthTexture!, depth))
+        If(lit.greaterThan(0), () => { lit.mulAssign(read(this.moving.depthTexture!, depth)) })
+      })
+      return lit
+    })()
+  }
+
+  /** The depth to compare, a little off the surface. Land outside the bounds lies past the ends of the map. It takes the end, where nothing throws a shadow. */
+  private offset(depth: Scalar): Scalar { return depth.add(this.texel.mul(0.75).mul(this.depthScale)).clamp(0, 1).toConst() as unknown as Scalar }
+
   /** One hard lookup without a surface, for light in the air. */
   free(position: Vec3): Scalar {
     const at = this.matrix.mul(vec4(position, 1)).xyz.toConst()
-    return compare(this.still.depthTexture!, at.xy, at.z).mul(compare(this.moving.depthTexture!, at.xy, at.z))
+    const depth = at.z.clamp(0, 1).toConst()
+    return compare(this.still.depthTexture!, at.xy, depth).mul(compare(this.moving.depthTexture!, at.xy, depth))
   }
 
   dispose(): void {
@@ -128,6 +153,10 @@ export class SunShadow {
   }
 }
 
+function radius({ geometry, matrixWorld }: Mesh): number {
+  if (!geometry.boundingSphere) geometry.computeBoundingSphere()
+  return geometry.boundingSphere!.radius * matrixWorld.getMaxScaleOnAxis()
+}
 function target(name: string): RenderTarget {
   const depth = new DepthTexture(1, 1, FloatType)
   depth.name = 'Shadow ' + name
@@ -152,14 +181,15 @@ function disc(map: DepthTexture, at: Vec2, depth: Scalar, radius: Scalar, turn: 
   return lit
 }
 // A tent filter from few hardware lookups. It gives a smooth edge without noise, for things that move. After Ignacio Castaño, "Shadow Mapping Summary".
-function tent3(map: DepthTexture, at: Vec2, depth: Scalar, size: Scalar): Scalar {
+function tent3(map: DepthTexture, at: Vec2, depth: Scalar, size: Scalar): Scalar { return tent(at, size)(map, depth) }
+function tent(at: Vec2, size: Scalar): (map: DepthTexture, depth: Scalar) => Scalar {
   const p = at.mul(size).toConst(), base = p.add(0.5).floor().toConst(), f = p.add(0.5).sub(base).toConst()
   const origin = base.sub(0.5).div(size).toConst()
-  const weights = [f.mul(-2).add(3), f.mul(2).add(1)]
+  const weights = [f.mul(-2).add(3).toConst(), f.mul(2).add(1).toConst()]
   const offsets = [f.negate().add(2).div(weights[0]!).sub(1), f.div(weights[1]!).add(1)]
-  let sum: Scalar = float(0)
-  for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) {
-    sum = sum.add(compare(map, origin.add(vec2(offsets[x]!.x, offsets[y]!.y).div(size)), depth).mul(weights[x]!.x).mul(weights[y]!.y))
-  }
-  return sum.div(16)
+  const taps: { place: Vec2; weight: Scalar }[] = []
+  for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) taps.push({
+    place: origin.add(vec2(offsets[x]!.x, offsets[y]!.y).div(size)).toConst() as Vec2, weight: weights[x]!.x.mul(weights[y]!.y).div(16).toConst()
+  })
+  return (map, depth) => taps.map(({ place, weight }) => compare(map, place, depth).mul(weight) as Scalar).reduce((sum, one) => sum.add(one))
 }

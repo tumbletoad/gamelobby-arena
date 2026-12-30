@@ -20,7 +20,9 @@ test('the first guess leaves room for a fight', () => {
   assert.equal(guess(angle('NVIDIA GeForce RTX 3060'), 2560 * 1440).level, 'high')
   assert.equal(guess(angle('Intel(R) Iris(R) Xe Graphics'), HD).level, 'low')
   assert.equal(guess('', HD).level, 'medium')
-  assert.ok(guess(angle('Intel(R) UHD Graphics 620'), HD).scale < 1)
+  assert.deepEqual(guess(angle('Intel(R) UHD Graphics 620'), HD), { level: 'low', scale: 0.5 })
+  const { level, scale } = guess(angle('AMD Radeon(TM) Graphics'), HD)
+  assert.ok(level === 'low' && scale > 0.5 && scale < 1)
 })
 
 test('the correction ignores frames that somebody else made slow', () => {
@@ -32,6 +34,13 @@ test('the correction ignores frames that somebody else made slow', () => {
   assert.equal(judge.advise('medium', 1), null)
   for (let i = 0; i < 240; i++) judge.add(2, 7)
   assert.equal(judge.advise('medium', 1), null, 'it does not go back up')
+})
+
+test('nothing goes into the simple way or leaves it during play', () => {
+  const slow = new Judge(), quick = new Judge()
+  for (let i = 0; i < 240; i++) { slow.add(20, 21); quick.add(2, 17) }
+  assert.deepEqual(slow.advise('medium', 1), { level: 'medium', scale: 0.85 })
+  assert.equal(quick.advise('low', 1), null)
 })
 
 test('a card that saves power is not taken for a slow one', () => {

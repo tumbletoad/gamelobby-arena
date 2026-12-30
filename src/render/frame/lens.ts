@@ -73,6 +73,8 @@ export class Lens {
   }
   /** Copies the lit world, before the first transparent thing is drawn on it. */
   keep(renderer: WebGPURenderer): void { this.copy.draw(renderer, this.lit) }
+  /** What `behind` shows in the simple way: the same copy. */
+  useCopy(): void { this.before.value = this.lit.texture }
   /** Copies the distances, once the solid world is drawn. */
   measure(renderer: WebGPURenderer): void { this.pass.draw(renderer, this.distances) }
 

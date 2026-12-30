@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Box3, BoxGeometry, Group, Mesh, MeshBasicMaterial, Vector3 } from 'three/webgpu'
+import { Box3, BoxGeometry, Group, Mesh, MeshBasicMaterial, PlaneGeometry, Vector3 } from 'three/webgpu'
 import { facesOf } from '../../src/render/material/greybox.ts'
 import { readProbes, writeProbes, type ProbeGrid } from '../../src/render/light/volume.ts'
 import { merge } from '../../src/render/merge.ts'
@@ -66,4 +66,20 @@ test('merging keeps every triangle in its place and leaves other materials alone
     n.fromBufferAttribute(geometry.getAttribute('normal'), geometry.index!.getX(i))
     assert.ok(p[1]!.sub(p[0]!).cross(p[2]!.sub(p[0]!)).dot(n) > 0)
   }
+})
+
+test('a large mesh is cut into blocks that hold every triangle once', () => {
+  const root = new Group(), material = new MeshBasicMaterial(), plane = new PlaneGeometry(80, 40, 200, 100)
+  root.add(new Mesh(plane, material))
+  merge(root)
+  const meshes = root.children as Mesh[], seen = new Set<string>()
+  assert.ok(meshes.length > 2)
+  for (const { geometry } of meshes) {
+    const index = geometry.index!, position = geometry.getAttribute('position'), point = new Vector3()
+    assert.equal(position, meshes[0]!.geometry.getAttribute('position'), 'all blocks read the same corners')
+    assert.ok(index.count / 3 <= 16_000)
+    for (let i = 0; i < index.count; i += 3) seen.add([0, 1, 2].map(k => index.getX(i + k)).join())
+    for (let i = 0; i < index.count; i++) assert.ok(geometry.boundingSphere!.distanceToPoint(point.fromBufferAttribute(position, index.getX(i))) < 1e-3)
+  }
+  assert.equal(seen.size, 40_000)
 })

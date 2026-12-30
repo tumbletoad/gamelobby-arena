@@ -22,11 +22,10 @@ export const motion = {
 const between = (now: Vec4, before: Vec4): Vec2 => now.xy.div(now.w).sub(before.xy.div(before.w)).mul(vec2(0.5, -0.5))
 /** For the sky, which is infinitely far away. */
 export const skyTravel = between(varying(motion.now.mul(vec4(positionLocal, 0))) as unknown as Vec4, varying(motion.before.mul(vec4(positionLocal, 0))) as unknown as Vec4)
-const objectTravel = (() => {
-  const previousModel = uniform(new Matrix4()).onObjectUpdate(({ object }: any, self: any) => self.value.copy(placeOf(object).before))
-  return between(varying(motion.now.mul(modelWorldMatrix).mul(vec4(positionLocal, 1))) as unknown as Vec4,
-    varying(motion.before.mul(previousModel).mul(vec4(positionPrevious, 1))) as unknown as Vec4)
-})()
+/** Where an object stood in the last picture. */
+export const previousModel = uniform(new Matrix4()).onObjectUpdate(({ object }: any, self: any) => self.value.copy(placeOf(object).before))
+const objectTravel = between(varying(motion.now.mul(modelWorldMatrix).mul(vec4(positionLocal, 1))) as unknown as Vec4,
+  varying(motion.before.mul(previousModel).mul(vec4(positionPrevious, 1))) as unknown as Vec4)
 /** A material may say itself how it moves. */
 export const travel = Fn((builder: any) => builder.material.travelNode ?? objectTravel)() as unknown as Vec2
 

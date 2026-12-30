@@ -33,22 +33,29 @@ export class Contacts implements Boxes {
   private readonly eye = new Vector3()
   private readonly root: Object3D
   private count = 0
+  private readonly lens: Lens
+  private readonly materials: { full: NodeMaterial; simple?: NodeMaterial }
 
   constructor(lens: Lens, marks: Group, root: Object3D) {
     this.root = root
+    this.lens = lens
+    this.materials = { full: shade(lens, false) }
     const cube = new BoxGeometry(2, 2, 2)
     this.geometry.index = cube.index
     this.geometry.setAttribute('position', cube.attributes.position!)
     this.buffer.setUsage(DynamicDrawUsage)
     for (let i = 0; i < ROWS; i++) this.geometry.setAttribute('row' + i, new InterleavedBufferAttribute(this.buffer, 4, i * 4))
     this.geometry.instanceCount = 1
-    this.mesh = new Mesh(this.geometry, shade(lens))
+    this.mesh = new Mesh(this.geometry, this.materials.full)
     this.mesh.name = 'Contacts'
     this.mesh.frustumCulled = this.mesh.matrixAutoUpdate = false
     // Last, so what lies on the floor gets darker too.
     this.mesh.renderOrder = 100
     marks.add(this.mesh)
   }
+
+  /** The simple way draws on the finished picture, where the light from all sides is no longer apart. */
+  set simple(on: boolean) { this.mesh.material = on ? this.materials.simple ??= shade(this.lens, true) : this.materials.full }
 
   /** Lets an object write its own boxes in every frame in which it is visible. Returns a function that ends it. */
   add(object: Object3D, write: (boxes: Boxes) => void): () => void {
@@ -116,7 +123,8 @@ export class Contacts implements Boxes {
   dispose(): void {
     this.mesh.removeFromParent()
     this.geometry.dispose()
-    ;(this.mesh.material as NodeMaterial).dispose()
+    this.materials.full.dispose()
+    this.materials.simple?.dispose()
   }
 }
 const spot = new Vector3()
@@ -134,7 +142,7 @@ function measured(object: Object3D): Box3 {
   return box
 }
 
-function shade(lens: Lens): NodeMaterial {
+function shade(lens: Lens, simple: boolean): NodeMaterial {
   const row = (i: number) => attribute<'vec4'>('row' + i, 'vec4') as unknown as Vec4
   const [middle, up, side, more] = [row(0), row(1), row(2), row(3)]
   const vMiddle = varying(middle) as unknown as Vec4, vUp = varying(up) as unknown as Vec4, vSide = varying(side) as unknown as Vec4, vMore = varying(more) as unknown as Vec4
@@ -182,8 +190,11 @@ function shade(lens: Lens): NodeMaterial {
     dark.lessThan(0.004).discard()
     return dark
   })()
-  // Light from one side stays, and so do gloss, direction and movement.
-  material.outputNode = vec4(0)
-  material.mrtNode = mrt({ ambient: vec4(0, 0, 0, taken) })
+  if (simple) material.outputNode = vec4(0, 0, 0, taken.mul(0.85))
+  else {
+    // Light from one side stays, and so do gloss, direction and movement.
+    material.outputNode = vec4(0)
+    material.mrtNode = mrt({ ambient: vec4(0, 0, 0, taken) })
+  }
   return material
 }

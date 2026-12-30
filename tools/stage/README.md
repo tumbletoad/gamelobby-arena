@@ -53,6 +53,32 @@ Each capture prints one line of JSON with the GPU that was used, the size in met
 
 A scene is a function that fills an engine and returns named cameras. Add it to `scenes.ts`.
 
+## Covers
+
+The pictures that the lobby shows are moments of the game, taken in its own engine: the real map with its rules, water and machine, runners who follow orders in the real simulation, and the effects of what they do. There is no HUD and no own hands. After a new bake one command takes them all again and writes `art/arena.webp` and `maps/<id>/lobby.webp`, 1600x900 and below 300 kB:
+
+```sh
+node tools/stage/covers.mjs                 # all
+node tools/stage/covers.mjs sluice          # one
+```
+
+It also writes `.audit/covers/sheet.jpg`, which shows every cover in the cuts of the lobby on a light and a dark card: 600x238, 283x320, 339x208, 144x88 and 64x44. Look at it before a commit. The maps have to be told apart in the smallest one.
+
+The recipes stand in `covers.json`, and `Cover` in `covers.ts` names every field. A recipe has a map, the state of its rules, a camera, runners with orders and the moment of the picture in seconds. To look for a better one, put variants into a file of your own. `moment` may be a list there and gives a picture for each. Tries are small and take a few seconds:
+
+```sh
+node tools/stage/covers.mjs --try tries.json .audit/covers/tries
+node tools/stage/covers.mjs --sheet .audit/covers/tries.jpg .audit/covers/tries/*.jpg
+```
+
+- With `own` a recipe looks through the eyes of a runner, with hands, tool and muzzle flash. That is no cover, but it shows any tool at any place of a real map.
+- `light` changes sun, sky, haze or picture for one cover. The baked light holds sky and bounced light only and does not follow the sun, so look at the shaded sides when you turn it.
+- Whoever starts inside a wall dies before the picture. Runners with their life at the end stand in the output of a try.
+- The lobby fills boxes between 283x320 and 300x119, centres the picture and cuts off what does not fit. The middle half of the width and the middle 70% of the height are always there, so whole heads belong inside them.
+- Every map has a main colour and one large shape. At 64x44 the colour does most of the work. The game is dark green and red, Sluice teal and sand, Heliostat late gold with teal, Counterweight cold morning light with dark red iron and oak. The game has a runner in front of the gear window, so no cover of a map shows that ring large.
+- An edge that is nearly white or nearly black fades into the card of one of the themes.
+- A new map needs one entry in `covers.json`, with `out` set to `maps/<id>/lobby.webp`.
+
 ## Times
 
 `measured.gpu` runs from the first pass of a frame to the last, with the gaps between them. `measured.parts` times every pass alone, so their sum is what the card really worked. On WebGL 2 the parts are the better number, because the browser puts other work in the gaps.
@@ -73,10 +99,15 @@ Three rules keep a start short. Nothing waits for a picture tick, because Chrome
 
 ```sh
 node tools/stage/fight.mjs --crowd --quiet        # every pass on every quality level, eight runners in front of the camera
+node tools/stage/fight.mjs --crowd --quiet --size 1920x1080,2560x1440,3840x1600   # several sizes in one match
 node tools/stage/fight.mjs --watch 45 --players 2 # what quality `auto` does over time
+node tools/stage/fight.mjs --worst 60 --quiet --levels ultra   # the slowest single pictures of a minute, and what was new in them
+node tools/stage/fight.mjs --weak --levels low   # on the slowest chip of the computer, such as the one inside the processor, which stands in for a simple laptop
 ```
 
 Bots play a real match and one of them holds the camera. `--quiet` takes the whole machine, so use it for numbers that decide something and leave it out for a look.
+
+`--worst` also names what the browser built beside a late picture. Chrome draws the HTML of the game with shaders of its own and builds each kind when it shows for the first time, and every picture waits for that. Blurs, masks and round or conic gradients cost most, up to 200 ms together. So a kind of look in the HUD that is not there from the start should show once, too faint to see, before the round begins.
 
 ## Light of a map
 
@@ -101,6 +132,16 @@ Changes the size of the picture, the quality and the resolution scale many times
 `src/render/frame/temporal.ts` collects each picture over many frames, and keeps lines thinner than a pixel where nothing moved. What moves has to say so, or its edges stay behind as scratches. Everything made with `engine.materials` does that by itself, at any speed, with its shadow. A material that writes its own `urgency` above 0.03 keeps no lines either, as the water does.
 
 Look for scratches with the picture enlarged, right after something moved, over a plain floor of about its own brightness. On a busy floor they hide.
+
+## Contact shadows
+
+The light of a place is baked, so in the shade nothing dark lies under what moves. `src/render/frame/contacts.ts` adds it. Runners have it already (`src/render/footing.ts`). A solid thing gets it with one call, which returns a function that ends it:
+
+```ts
+engine.contacts.follow(object)
+```
+
+It helps up to about half a metre above a floor. What floats higher, or stands above its own dark plate as the pickups do, gains nothing. Only the light from all sides gets darker, so it never adds to the shadow of the sun. Things that never move have theirs in the bake.
 
 ## Which GPU
 

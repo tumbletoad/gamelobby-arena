@@ -72,14 +72,19 @@ export class Volume {
     this.inverseRange.value.set(1 / (nx * spacing[0]), 1 / (ny * spacing[1]), 1 / (nz * spacing[2]))
   }
 
-  /** Brightness of the mean light around a point, from the nearest probe and for the processor. Infinity as long as a place has no probes. */
-  level(x: number, y: number, z: number): number {
+  /** The mean light around a point, from the nearest probe and for the processor. Null as long as a place has no probes. */
+  mean(x: number, y: number, z: number): [red: number, green: number, blue: number] | null {
     const { origin: { value: from }, inverseRange: { value: part }, size: { value: size } } = this
-    if (size.x * size.y * size.z === 1) return Infinity
+    if (size.x * size.y * size.z === 1) return null
     const { data } = this.map.value.image as { data: Uint16Array }, cell = (at: number, count: number) => Math.min(count - 1, Math.max(0, Math.floor(at * count)))
     const index = ((cell((z - from.z) * part.z, size.z) + 1) * size.y + cell((y - from.y) * part.y, size.y)) * size.x + cell((x - from.x) * part.x, size.x)
-    const color = (size.z + 2) * size.y * size.x, mean = (c: number) => DataUtils.fromHalfFloat(data[(c * color + index) * 4]!)
-    return 0.2126 * mean(0) + 0.7152 * mean(1) + 0.0722 * mean(2)
+    const color = (size.z + 2) * size.y * size.x, one = (c: number) => DataUtils.fromHalfFloat(data[(c * color + index) * 4]!)
+    return [one(0), one(1), one(2)]
+  }
+  /** Brightness of the same. Infinity as long as a place has no probes. */
+  level(x: number, y: number, z: number): number {
+    const mean = this.mean(x, y, z)
+    return mean ? 0.2126 * mean[0] + 0.7152 * mean[1] + 0.0722 * mean[2] : Infinity
   }
 
   /** The probes around a point. `normal` moves the lookup off the surface, away from probes behind it. */

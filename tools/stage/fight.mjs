@@ -4,6 +4,7 @@
 // --crowd puts all eight runners in front of the camera, which is the most that a picture can ask for.
 // node tools/stage/fight.mjs --watch 40 [--players 2]   What quality `auto` picks and when it changes, with that many players on one card.
 // node tools/stage/fight.mjs --worst 60 [--levels ultra]   The slowest single pictures of a match of that many seconds, and what was new in them.
+// --weak draws on the slowest chip of the computer, such as the one inside the processor. Nobody else uses that one, so it needs no --quiet.
 // The pass times need the whole card, so numbers for a decision need --quiet. Without it other jobs make them larger.
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -15,7 +16,7 @@ const { values: options } = parseArgs({
   options: {
     webgpu: { type: 'boolean', default: false }, webgl: { type: 'boolean', default: false }, map: { type: 'string', default: 'sluice' }, size: { type: 'string', default: '1920x1080' },
     levels: { type: 'string', default: 'low,medium,high,ultra' }, seconds: { type: 'string', default: '4' }, entry: { type: 'string' }, quiet: { type: 'boolean', default: false },
-    watch: { type: 'string' }, players: { type: 'string', default: '1' }, worst: { type: 'string' }, crowd: { type: 'boolean', default: false },
+    watch: { type: 'string' }, players: { type: 'string', default: '1' }, worst: { type: 'string' }, crowd: { type: 'boolean', default: false }, weak: { type: 'boolean', default: false },
   },
 })
 if (!inside) {
@@ -28,7 +29,7 @@ const { startMatch } = await import('../match/server.mjs')
 const sizes = options.size.split(',').map(size => size.split('x').map(Number)), [[width, height]] = sizes, levels = options.levels.split(',')
 const server = await startMatch({ map: options.map, entry: options.entry })
 
-const flags = webgl => ['--enable-unsafe-webgpu', '--enable-webgpu-developer-features', '--mute-audio', '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', ...webgl ? ['--disable-features=WebGPU'] : []]
+const flags = webgl => ['--enable-unsafe-webgpu', '--enable-webgpu-developer-features', '--mute-audio', '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', ...webgl ? ['--disable-features=WebGPU'] : [], ...options.weak ? ['--use-webgpu-power-preference=force-low-power', '--force_low_power_gpu'] : []]
 async function open(browser, webgl, level, problems) {
   const page = await browser.newPage({ viewport: { width, height } })
   page.setDefaultTimeout(150_000)

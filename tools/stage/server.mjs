@@ -19,7 +19,7 @@ export async function startStage({ files = {}, port = 0 } = {}) {
     // KTX2Loader resolves its default decoder path while it loads. The engine never uses that path.
     define: { 'import.meta.url': '"https://stage.invalid/"' }
   })
-  const page = '<!doctype html><meta charset="utf-8"><title>Stage</title><link rel="icon" href="data:,"><style>html,body{margin:0;background:#111;overflow:hidden}canvas{display:block}</style><canvas></canvas><script src="/stage.js"></script>'
+  const page = '<!doctype html><meta charset="utf-8"><title>Stage</title><link rel="icon" href="data:,"><style>html,body{margin:0;background:#111;overflow:hidden}canvas{display:block;width:100vw;height:100vh}</style><canvas></canvas><script src="/stage.js"></script>'
 
   async function read(path) {
     if (path === '/') return [page, 'text/html']

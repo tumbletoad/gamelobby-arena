@@ -1,15 +1,14 @@
 // Surfaces from the library in assets/surfaces: concrete, tile, iron and so on. One material can cover a whole hall without showing its repeat.
 import { Color, DoubleSide, Vector2, type ColorRepresentation, type Texture } from 'three/webgpu'
 import {
-  attribute, bitangentView, cameraViewMatrix, dFdx, dFdy, float, Fn, fwidth, mix, modelNormalMatrix, normalGeometry, normalLocal, normalViewGeometry, normalWorldGeometry,
+  attribute, bitangentView, cameraViewMatrix, dFdx, dFdy, float, Fn, frontFacing, fwidth, mix, modelNormalMatrix, normalGeometry, normalLocal, normalViewGeometry, normalWorldGeometry,
   positionGeometry, positionViewDirection, positionWorld, tangentView, texture, uniform, uv, vec2, vec3, vec4
 } from 'three/tsl'
 import type { Assets } from '../assets.ts'
 import type { Light } from '../light/rig.ts'
-import { grain } from '../light/shadow.ts'
-import { luminance, noise, rgb, type Scalar, type Vec2, type Vec3, type Vec4 } from '../tsl.ts'
+import { either, luminance, noise, rgb, type Scalar, type Vec2, type Vec3, type Vec4 } from '../tsl.ts'
 import { GlassMaterial } from './glass.ts'
-import { LitMaterial } from './lit.ts'
+import { LitMaterial, overlay } from './lit.ts'
 
 export interface SurfaceLook {
   /** Metres that one repeat covers. The library knows a good value. */
@@ -46,8 +45,11 @@ export interface SurfaceLook {
 }
 interface Entry { tile: number; maps: Partial<Record<'base' | 'normal' | 'orm' | 'height' | 'mask', string>>; macro?: number; alpha?: boolean; decal?: boolean; look?: SurfaceLook }
 
-/** Bar gratings for far away, as a sheet with holes. How deep the bars are and how far apart, in metres. */
-const GRATING = { depth: 0.035, pitch: 1 / 30 }
+/**
+ * Bar gratings for far away, as a sheet with holes. How deep the bars are and how far apart, in metres. Where a pixel covers more than `bars` metres
+ * they are drawn as a veil, and from `tone` on that veil is even.
+ */
+const GRATING = { depth: 0.035, pitch: 1 / 30, bars: 0.005, tone: 0.012 }
 
 export class Surfaces {
   private readonly assets: Assets
@@ -80,30 +82,42 @@ export class Surfaces {
       read(entry.maps.base, 'color'), read(entry.maps.normal, 'data'), read(entry.maps.orm, 'data'), read(list.macro?.maps.mask, 'data'),
       look.detail ? read(list[look.detail.surface]?.maps.normal, 'data') : null
     ])
-    const material = (await this.find(name))!.kind === 'glass' ? new GlassMaterial(this.rig) : new LitMaterial(this.rig)
-    material.name = name
-    paint(material, look, entry, { base: base!, normal, orm, macro, fine })
-    if (name === 'grating') this.pierce(material, base!)
+    const start = (): LitMaterial => {
+      const material = glass ? new GlassMaterial(this.rig) : new LitMaterial(this.rig)
+      material.name = name
+      paint(material, look, entry, { base: base!, normal, orm, macro, fine })
+      return material
+    }
+    const glass = (await this.find(name))!.kind === 'glass', material = start()
+    if (name === 'grating') pierce(material, material.beyond = start(), base!)
     return material
   }
+}
 
-  /**
-   * Holes in a grating. Far away a pixel covers several bars, so it takes the part of the light that they stop, as a grain that the smoothing over time
-   * evens out. Seen from the side the bars stand in front of each other, and the sheet closes as the real grating does.
-   */
-  private pierce(material: LitMaterial, base: Texture): void {
-    const at = uv() as unknown as Vec2, bars = (texture(base, at as any) as any).a.toConst() as Scalar
-    const pixel = fwidth(at).length().toConst(), near = bars.sub(0.5).div(fwidth(bars).max(1e-3)).add(0.5).clamp(0, 1)
-    const eye = positionViewDirection as unknown as Vec3
-    const side = eye.dot(tangentView as unknown as Vec3).abs().div(eye.dot(normalViewGeometry as unknown as Vec3).abs().max(0.05))
-    const far = bars.add(side.mul(GRATING.depth / GRATING.pitch)).min(1)
-    material.maskNode = mix(near, far, pixel.smoothstep(0.001, 0.005)).greaterThan(grain().add(this.rig.shadow.turn).fract()) as any
-    material.sheer = true
-    // A walkway is seen from below too. Its sheet often lies in the plane of the beams that carry it, and gives way to them.
-    material.side = DoubleSide
-    material.polygonOffset = true
-    material.polygonOffsetFactor = 1
-    material.polygonOffsetUnits = 4
+/**
+ * Holes in a grating. Close by its bars are solid. Far away a pixel covers several of them, and it takes the part of the light that they stop. That part is
+ * a clear veil, which stays calm however one moves. Seen from the side the bars stand in front of each other, and the veil closes as the real grating does.
+ */
+function pierce(material: LitMaterial, veil: LitMaterial, base: Texture): void {
+  const at = uv() as unknown as Vec2, bars = (texture(base, at as any) as any).a.toConst() as Scalar
+  const pixel = fwidth(at).length().toConst(), close = pixel.lessThan(GRATING.bars)
+  material.maskNode = close.and(bars.greaterThan(0.5)) as any
+  material.sheer = true
+  const near = bars.sub(0.5).div(fwidth(bars).max(1e-3)).add(0.5).clamp(0, 1), eye = positionViewDirection as unknown as Vec3
+  const side = eye.dot(tangentView as unknown as Vec3).abs().div(eye.dot(normalViewGeometry as unknown as Vec3).abs().max(0.05))
+  const far = bars.add(side.mul(GRATING.depth / GRATING.pitch)).min(1)
+  veil.maskNode = close.not() as any
+  veil.opacityNode = mix(near, far, pixel.smoothstep(GRATING.bars, GRATING.tone)) as any
+  Object.assign(veil, overlay, { forceSinglePass: true })
+  for (const part of [material, veil]) {
+    // A walkway is seen from below too, where most of the light on its sheet does not reach. The sheet often lies in the plane of the beams that carry it,
+    // and gives way to them.
+    const { rgb, a } = part.colorNode as unknown as Vec4 & { rgb: Vec3; a: Scalar }
+    part.colorNode = vec4(rgb.mul((frontFacing as any).select(1, 0.35)), a) as any
+    part.side = DoubleSide
+    part.polygonOffset = true
+    part.polygonOffsetFactor = 1
+    part.polygonOffsetUnits = 4
   }
 }
 
@@ -143,7 +157,8 @@ function paint(material: LitMaterial, look: SurfaceLook, entry: Entry, maps: Map
   let flat: Scalar = float(0)
   if (thick) {
     // Two slow patterns at sizes that never line up with the repeat.
-    const slow = maps.macro ? mix(all(maps.macro, float(23)), all(maps.macro, float(7.3)), 0.35).toConst() : vec4(0.5)
+    const { macro } = maps, wide = () => all(macro!, float(23))
+    const slow = macro ? either(() => mix(wide(), all(macro, float(7.3)), 0.35), () => mix(vec4(0.5), wide(), 0.8)).toConst() : vec4(0.5)
     const strength = number((look.variation ?? 1) * (entry.macro ?? 0.1))
     color = color.mul(slow.x.sub(0.5).mul(2).mul(strength).add(1))
     roughness = roughness.add(slow.z.sub(0.5).mul(1.2).mul(strength))
@@ -169,7 +184,8 @@ function paint(material: LitMaterial, look: SurfaceLook, entry: Entry, maps: Map
       const wet = number(look.wet ?? 0), water = marks ? marks.z.max(wet) : wet, uneven = slow.y.sub(0.5).mul(0.45)
       const level = water.add(uneven.mul(water.min(1).mul(4).min(1))).add(crumbs.sub(0.4).mul(-0.25)).toConst()
       const damp = level.smoothstep(0.05, 0.45).mul(metalness.oneMinus()), pool = level.smoothstep(0.52, 0.62).toConst()
-      color = color.mul(mix(vec3(1), color.pow(vec3(0.35)).mul(0.6), damp))
+      const plain = color, rich = either(() => plain.pow(vec3(0.35)).mul(0.6), () => plain.sqrt().mul(0.72))
+      color = color.mul(mix(vec3(1), rich, damp))
       roughness = mix(mix(roughness, roughness.mul(0.6), damp), float(0.045), pool)
       flat = pool.mul(0.97).toConst()
     }
@@ -191,7 +207,8 @@ function paint(material: LitMaterial, look: SurfaceLook, entry: Entry, maps: Map
     let sum: Vec3 | null = null
     for (const { at, right, up, share } of sheets) {
       let slope = read(maps.normal!, at.add(offset).div(tile), look.scatter ?? false).xy.mul(2).sub(1).mul(depth) as unknown as Vec2
-      if (maps.fine) slope = slope.add(read(maps.fine, at.div(fineTile), false).xy.mul(2).sub(1).mul(fineDepth)) as unknown as Vec2
+      const { fine } = maps
+      if (fine) slope = slope.add(either(() => read(fine, at.div(fineTile), false).xy.mul(2).sub(1).mul(fineDepth), () => vec2(0))) as unknown as Vec2
       const lean = slope.mul(flat.oneMinus()).toConst()
       const tilt = right.mul(lean.x).add(up.mul(lean.y)).mul(sheets.length > 1 ? share : float(1)) as unknown as Vec3
       sum = sum ? sum.add(tilt) : tilt

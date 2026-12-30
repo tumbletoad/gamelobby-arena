@@ -21,7 +21,7 @@ export function speedOf(card: string): number | null {
   if (found(/\bArc\b.*\b[AB]\d{3}\b/i)) return 0.35
   if (found(/\bArc\b/i)) return 0.1
   if (found(/iris/i)) return 0.05
-  if (found(/intel/i)) return 0.025
+  if (found(/intel/i)) return 0.022
   // Graphics inside a processor.
   if (found(/radeon.*\b\d{3}M\b/i)) return 0.07
   if (found(/radeon.*graphics/i)) return 0.04
@@ -31,14 +31,16 @@ export function speedOf(card: string): number | null {
 }
 
 /** Milliseconds of a frame in a fight on that RTX 3090: a fixed part and a part per million pixels. */
-const cost = (level: QualityLevel, millions: number) => 0.6 + millions * { low: 0.5, medium: 0.6, high: 0.8, ultra: 0.9 }[level]
+const cost = (level: QualityLevel, millions: number) => level === 'low' ? 0.2 + millions * 0.33 : 0.6 + millions * { medium: 0.6, high: 0.8, ultra: 0.9 }[level]
+/** The smallest part of the width and height that is drawn. With less, nobody in the distance can be made out. */
+const LEAST = 0.5
 
 export function guess(card: string, pixels: number): { level: QualityLevel; scale: number } {
   const speed = speedOf(card) ?? 0.2, millions = pixels / 1e6
   for (const [level, limit] of [['ultra', 6], ['high', 8.3], ['medium', 10]] as const) if (cost(level, millions) / speed <= limit) return { level, scale: 1 }
   // The slowest cards draw fewer pixels.
   const room = (13 * speed - cost('low', 0)) / (cost('low', millions) - cost('low', 0))
-  return { level: 'low', scale: Math.round(Math.min(1, Math.max(0.55, Math.sqrt(Math.max(room, 0)))) * 20) / 20 }
+  return { level: 'low', scale: Math.round(Math.min(1, Math.max(LEAST, Math.sqrt(Math.max(room, 0)))) * 20) / 20 }
 }
 
 /** Watches what the card needs for a frame of play. Other programs can only make a frame slower, so the fast quarter tells what the game itself costs. */
@@ -62,12 +64,13 @@ export class Judge {
     const pace = [...this.paces].sort((a, b) => a - b)[this.paces.length >> 1]!, limits = typical > pace * 0.75
     if (limits && typical > (at > 1 ? 9 : 14)) {
       this.lowered = true
-      if (at > 0) next = { level: order[at - 1]!, scale }
-      else if (scale > 0.55) next = { level, scale: Math.max(0.55, scale - 0.15) }
+      // `low` has shaders of its own, which take seconds. Nothing goes there or leaves it during play.
+      if (at > 1) next = { level: order[at - 1]!, scale }
+      else if (scale > LEAST) next = { level, scale: Math.max(LEAST, scale - 0.15) }
     } else if (typical < 3.5 && !this.lowered) {
       // A step up, once the smaller one turned out to be easy. It never swings back up after a step down.
       if (scale < 1) next = { level, scale: Math.min(1, scale + 0.15) }
-      else if (at < 3) next = { level: order[at + 1]!, scale }
+      else if (at > 0 && at < 3) next = { level: order[at + 1]!, scale }
     }
     if (next) this.times.length = this.paces.length = 0
     return next

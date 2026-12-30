@@ -8,6 +8,7 @@ import { lively, stirred, travel } from '../frame/motion.ts'
 import { pack } from '../frame/packed.ts'
 import { ambientPart, glossPart, RigNode, SplitLightingModel, type Light } from '../light/rig.ts'
 import type { Scalar, Vec3, Vec4 } from '../tsl.ts'
+import { gatherNumbers, watch } from './steady.ts'
 
 /** 0 to 1. A high value makes temporal smoothing follow quickly, for things a player aims at. Above zero it keeps no lines of the past. */
 export const urgency = property('float', 'urgency') as unknown as Scalar
@@ -23,6 +24,8 @@ export class LitMaterial extends MeshStandardNodeMaterial {
   cornerNode: Scalar | null = null
   /** Has holes, so its shadow is a thin one. */
   sheer = false
+  /** What stands for it far away and lets light through. `dress` draws both. */
+  beyond: LitMaterial | null = null
   private readonly rig: Light
   /**
    * three.js looks for nodes among the properties of a material. Without one it takes a still object for unchanged and leaves its textures as they were,
@@ -36,6 +39,11 @@ export class LitMaterial extends MeshStandardNodeMaterial {
   }
   /** three.js makes the copy without arguments, which would leave it without light. */
   override clone(): this { return new (this.constructor as new (rig: Light) => this)(this.rig).copy(this) }
+  override setup(builder: NodeBuilder): void {
+    gatherNumbers(this)
+    super.setup(builder)
+  }
+  override setupObserver(builder: NodeBuilder) { return watch(super.setupObserver(builder)) }
   override setupLightingModel() { return new SplitLightingModel() }
   override setupMaterialLightings(builder: NodeBuilder) {
     if (this.urgencyNode) urgency.assign(this.urgencyNode)

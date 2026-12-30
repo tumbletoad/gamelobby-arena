@@ -12,6 +12,7 @@ import { Bloom } from './bloom.ts'
 import { Composite } from './composite.ts'
 import { Contacts } from './contacts.ts'
 import { Corners } from './corners.ts'
+import { Finish } from './finish.ts'
 import { FIRST, Lens } from './lens.ts'
 import { Mirror } from './mirror.ts'
 import { motion } from './motion.ts'
@@ -67,6 +68,8 @@ export class Frame {
   private readonly copy: Pass
   /** Part of the way between two frames that smears, 0 to 1. */
   readonly blur = uniform(0)
+  /** The end of the simple way. */
+  private readonly finish: Finish
   private readonly steps: Record<'world' | 'decals' | 'first' | 'marks' | 'glass' | 'firstGlass' | 'late', Step>
   private readonly light: Light
   private readonly camera: PerspectiveCamera
@@ -91,6 +94,7 @@ export class Frame {
     this.composite = new Composite(this.lens, direct, ambient, this.corners, this.mirror, light.air)
     this.temporal = new Temporal(this.lens, this.picture.texture, velocity)
     this.output = new Output(curve)
+    this.finish = new Finish(this.picture.texture, this.output)
     this.copySource = texture(this.finished.texture)
     this.copy = new Pass('Copy', smear(this.lens, this.copySource, texture(velocity), this.blur as unknown as Scalar))
 
@@ -124,10 +128,10 @@ export class Frame {
   }
 
   /** `drawn` is the size of the world, `full` that of the finished picture. */
-  resize(renderer: WebGPURenderer, drawn: { width: number; height: number }, full: { width: number; height: number }): void {
+  resize(renderer: WebGPURenderer, drawn: { width: number; height: number }, full: { width: number; height: number }, simple: boolean): void {
     const { width, height } = drawn
-    const sharing = [this.world, this.picture, ...this.packed ? [this.packed.target] : []]
-    for (const target of sharing) target.setSize(width, height)
+    const all = [this.world, this.picture, ...this.packed ? [this.packed.target] : []], sharing = simple ? [this.picture] : all
+    for (const target of all) target.setSize(width, height)
     this.walls.resize(renderer, width, height)
     this.lens.resize(width, height)
     this.corners.resize(width, height)
@@ -135,6 +139,7 @@ export class Frame {
     this.finished.setSize(full.width, full.height)
     this.temporal.resize(full.width, full.height)
     this.bloom.resize(full.width, full.height)
+    this.finish.resize(width, height)
     // Before its first use three.js clears the depth of a target. That has to happen before the world is drawn into it.
     for (const target of [...sharing, this.walls.target]) {
       renderer.setRenderTarget(target)
@@ -163,10 +168,11 @@ export class Frame {
   /** Every pass of a frame. The smoothing has one for each half of its history. */
   rehearse(renderer: WebGPURenderer, settings: QualitySettings): void {
     this.draw(renderer, settings, 0, 0)
-    this.temporal.draw(renderer)
+    if (!settings.simple) this.temporal.draw(renderer)
   }
 
   draw(renderer: WebGPURenderer, settings: QualitySettings, frame: number, sharpen: number): void {
+    if (settings.simple) return this.drawSimple(renderer, sharpen)
     const { lens, steps, measure, light } = this
     const detailed = settings.occlusion[0] > 0 || settings.shafts > 0
     light.shadow.turn.value = frame % 64 * 0.618034 % 1
@@ -210,6 +216,28 @@ export class Frame {
     if (settings.bloom) measure('bloom', () => this.bloom.draw(renderer, done.texture))
     this.output.set(light.picture)
     measure('output', () => this.output.draw(renderer, done.texture, settings.bloom ? this.bloom.texture : null, sharpen))
+  }
+  /** Everything into one picture, with its light and haze already in it. */
+  private drawSimple(renderer: WebGPURenderer, sharpen: number): void {
+    const { lens, picture: target, measure } = this, plain = (step: Step): Step => ({ ...step, target, layers: null })
+    const { world, first, decals, marks, glass, firstGlass, late } = this.steps
+    lens.align(true)
+    lens.clear.value = 0
+    let empty: Empty = 'all'
+    measure('walls', () => { if (this.walls.draw(renderer, this.camera)) empty = 'colour' })
+    if (first.needed()) measure('hands', () => { this.run(renderer, plain(first), empty); empty = 'nothing' })
+    measure('world', () => this.run(renderer, plain(world), empty))
+    measure('decals', () => { this.run(renderer, plain(decals)); lens.measure(renderer) })
+    if (marks.needed()) measure('marks', () => this.run(renderer, plain(marks)))
+    measure('glass', () => { this.run(renderer, plain(glass)); this.run(renderer, plain(firstGlass)) })
+    if (late.needed()) measure('late', () => {
+      // Dense air shows a bent copy of what lies behind it.
+      lens.keep(renderer)
+      lens.useCopy()
+      this.run(renderer, plain(late))
+    })
+    this.output.set(this.light.picture)
+    measure('output', () => this.finish.draw(renderer, sharpen))
   }
   forget(): void { this.temporal.forget() }
   /** Resolves when the card has finished everything before it. */
@@ -256,7 +284,7 @@ export class Frame {
   }
 
   dispose(): void {
-    for (const part of [this.world, this.picture, ...this.packed ? [this.packed] : [], this.walls, this.contacts, this.lens, this.finished, this.corners, this.mirror, this.composite, this.temporal, this.bloom, this.output, this.copy]) part.dispose()
+    for (const part of [this.world, this.picture, ...this.packed ? [this.packed] : [], this.walls, this.contacts, this.lens, this.finished, this.corners, this.mirror, this.composite, this.temporal, this.bloom, this.output, this.finish, this.copy]) part.dispose()
   }
 }
 

@@ -2,7 +2,7 @@
 import { Color, DataTexture, NodeMaterial, QuadMesh, Vector4, type Texture, type WebGPURenderer } from 'three/webgpu'
 import { clamp, float, Fn, fract, ivec2, mix, screenCoordinate, texture, uniform, uv, vec3, vec4 } from 'three/tsl'
 import type { PictureLook } from '../light/rig.ts'
-import { highest, luminance, rgb, type Scalar, type Vec2, type Vec3 } from '../tsl.ts'
+import { highest, luminance, rgb, type Scalar, type Vec2, type Vec3, type Vec4 } from '../tsl.ts'
 
 export type Curve = 'arena' | 'agx' | 'neutral'
 
@@ -18,11 +18,13 @@ export class Output {
   private readonly highlights = uniform(new Color(1, 1, 1))
   /** Size of the source and strength of the sharpening. */
   private readonly size = uniform(new Vector4(1, 1, 0, 0))
+  private readonly curve: Curve
 
   constructor(curve: Curve = 'arena') {
+    this.curve = curve
     const material = this.quad.material as NodeMaterial
     material.name = 'Output'
-    material.fragmentNode = this.picture(curve)
+    material.fragmentNode = this.picture()
   }
 
   set(look: PictureLook): void {
@@ -41,26 +43,36 @@ export class Output {
     this.quad.render(renderer as any)
   }
 
-  private picture(curve: Curve) {
+  private picture() {
     return Fn(() => {
       const at = uv() as unknown as Vec2
       const color = this.sharp(at).toVar()
       color.assign(mix(color, this.glow.sample(at).rgb, this.bloom.mul(this.size.w)))
-      const edge = at.sub(0.5).length()
-      color.mulAssign(this.exposure.mul(edge.mul(edge).mul(-0.28).add(1)))
-      const film = curves[curve](color).toVar()
-      // Grading happens on the finished tones, so it never brings back what the curve has rolled off.
-      const tone = luminance(film).toConst()
-      film.mulAssign(mix(rgb(this.shadows), rgb(this.highlights), tone.smoothstep(0, 0.7)))
-      film.assign(mix(vec3(tone), film, this.saturation))
-      const coded = film.max(0).pow(vec3(1 / 2.2)).toConst()
-      const pivoted = coded.sub(0.42).mul(this.contrast).add(0.42).clamp(0, 1)
-      // Exact sRGB in place of the 2.2 power that the grading used.
-      const linear = pivoted.pow(vec3(2.2)).toConst()
-      const srgb = mix(linear.mul(12.92), linear.max(1e-5).pow(vec3(1 / 2.4)).mul(1.055).sub(0.055), linear.step(vec3(0.0031308)))
-      const grain = fract(screenCoordinate.x.mul(0.06711056).add(screenCoordinate.y.mul(0.00583715)).fract().mul(52.9829189)).sub(0.5).div(255)
-      return vec4(srgb.add(grain), 1)
+      return vec4(this.grade(color, at).add(dither()), 1)
     })()
+  }
+  /** A picture of the same size with everything but sharpening and glow. Its alpha is the brightness, for the filter that follows. */
+  graded(picture: Texture): Vec4 {
+    return Fn(() => {
+      const color = this.grade(texture(picture).load(ivec2(screenCoordinate.xy)).rgb as unknown as Vec3, uv() as unknown as Vec2, true).toConst()
+      return vec4(color, luminance(color))
+    })() as unknown as Vec4
+  }
+  private grade(light: Vec3, at: Vec2, short = false): Vec3 {
+    const color = light.toVar()
+    const edge = at.sub(0.5).length()
+    color.mulAssign(this.exposure.mul(edge.mul(edge).mul(-0.28).add(1)))
+    const film = curves[this.curve](color).toVar()
+    // Grading happens on the finished tones, so it never brings back what the curve has rolled off.
+    const tone = luminance(film).toConst()
+    film.mulAssign(mix(rgb(this.shadows), rgb(this.highlights), tone.smoothstep(0, 0.7)))
+    film.assign(mix(vec3(tone), film, this.saturation))
+    const coded = film.max(0).pow(vec3(1 / 2.2)).toConst()
+    const pivoted = coded.sub(0.42).mul(this.contrast).add(0.42).clamp(0, 1)
+    // Exact sRGB in place of the 2.2 power that the grading used. The short way comes within half a step of 8 bits.
+    if (short) { const square = pivoted.mul(pivoted).toConst(); return pivoted.mul(square).div(square.add(0.0045)).mul(pivoted.mul(-0.042).add(1.047)).min(1) as unknown as Vec3 }
+    const linear = pivoted.pow(vec3(2.2)).toConst()
+    return mix(linear.mul(12.92), linear.max(1e-5).pow(vec3(1 / 2.4)).mul(1.055).sub(0.055), linear.step(vec3(0.0031308)))
   }
 
   // Sharpens what is soft and leaves strong edges alone. After AMD, "FidelityFX RCAS".
@@ -79,6 +91,9 @@ export class Output {
   }
   dispose(): void { (this.quad.material as NodeMaterial).dispose() }
 }
+
+/** Less than one step of the 8-bit picture, different at every pixel. It hides bands. */
+export const dither = (): Scalar => fract(screenCoordinate.x.mul(0.06711056).add(screenCoordinate.y.mul(0.00583715)).fract().mul(52.9829189)).sub(0.5).div(255) as unknown as Scalar
 
 // A straight middle, a soft toe and a long shoulder. After Hajime Uchimura, "HDR Theory and Practice".
 const film = (x: Vec3): Vec3 => {

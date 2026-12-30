@@ -3,6 +3,11 @@ export type QualityLevel = 'low' | 'medium' | 'high' | 'ultra'
 export type Quality = QualityLevel | 'auto'
 
 export interface QualitySettings {
+  /**
+   * Draws everything into one picture, with fewer reads and shorter sums per pixel and a plain filter for edges. For graphics inside the processor of a laptop.
+   * It has shaders of its own, so a change of it takes a few seconds. `auto` never does that during play.
+   */
+  simple: boolean
   /** Part of the output width and height that is really drawn. */
   scale: number
   /** Occlusion in corners: directions and steps per direction. 0 turns it off. */
@@ -23,8 +28,8 @@ export interface QualitySettings {
   skip: number
 }
 export const qualityLevels: Record<QualityLevel, QualitySettings> = {
-  low: { scale: 1, occlusion: [0, 0], shafts: 0, mirror: 0, bloom: false, refraction: false, shadows: 2048, reflections: 128, anisotropy: 4, skip: 1 },
-  medium: { scale: 1, occlusion: [2, 3], shafts: 0, mirror: 0, bloom: true, refraction: true, shadows: 2048, reflections: 128, anisotropy: 8, skip: 0 },
-  high: { scale: 1, occlusion: [2, 5], shafts: 12, mirror: 14, bloom: true, refraction: true, shadows: 4096, reflections: 256, anisotropy: 8, skip: 0 },
-  ultra: { scale: 1, occlusion: [3, 6], shafts: 20, mirror: 24, bloom: true, refraction: true, shadows: 4096, reflections: 256, anisotropy: 16, skip: 0 }
+  low: { simple: true, scale: 1, occlusion: [0, 0], shafts: 0, mirror: 0, bloom: false, refraction: false, shadows: 2048, reflections: 128, anisotropy: 4, skip: 1 },
+  medium: { simple: false, scale: 1, occlusion: [2, 3], shafts: 0, mirror: 0, bloom: true, refraction: true, shadows: 2048, reflections: 128, anisotropy: 8, skip: 0 },
+  high: { simple: false, scale: 1, occlusion: [2, 5], shafts: 12, mirror: 14, bloom: true, refraction: true, shadows: 4096, reflections: 256, anisotropy: 8, skip: 0 },
+  ultra: { simple: false, scale: 1, occlusion: [3, 6], shafts: 20, mirror: 24, bloom: true, refraction: true, shadows: 4096, reflections: 256, anisotropy: 16, skip: 0 }
 }

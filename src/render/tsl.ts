@@ -18,6 +18,11 @@ export function shared(value: any): any {
   return uniform(value).setGroup(renderGroup)
 }
 
+/** Whether a shader is made in the simple way, for graphics inside the processor of a laptop. The engine says so in the context of all shaders. */
+export const simply = (builder: any): boolean => !!builder.context.simple
+/** Two ways to a value. Only the one that the quality level asks for gets into the shader. */
+export const either = <T>(full: () => T, simple: () => T): T => (Fn as any)((builder: any) => simply(builder) ? simple() : full())() as T
+
 /** A colour uniform as a plain vector. The types of three.js keep the two apart. */
 export const rgb = (color: unknown): Vec3 => vec3(color as Vec3)
 export const luminance = (color: Vec3): Scalar => color.dot(vec3(0.2126, 0.7152, 0.0722))

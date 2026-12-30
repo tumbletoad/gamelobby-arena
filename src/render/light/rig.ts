@@ -1,10 +1,13 @@
 // All light of one place: sun, sky, haze, probes, reflections and flashes. Every material reads it through one lighting node.
 // There are no three.js lights in the scene, so the number of lights never changes a shader.
-import { Box3, Color, LightingNode, PhysicalLightingModel, Vector3, type ColorRepresentation, type NodeBuilder, type Object3D, type Scene, type Texture, type WebGPURenderer } from 'three/webgpu'
-import { cameraViewMatrix, cameraWorldMatrix, If, int, Loop, mix, normalView, normalWorld, normalWorldGeometry, positionViewDirection, positionWorld, property, roughness, specularColor, vec3 } from 'three/tsl'
+import { Box3, Color, LightingModel, LightingNode, PhysicalLightingModel, Vector3, type ColorRepresentation, type NodeBuilder, type Object3D, type Scene, type Texture, type WebGPURenderer } from 'three/webgpu'
+import {
+  cameraPosition, cameraViewMatrix, cameraWorldMatrix, diffuseContribution, Fn, If, int, Loop, mix, normalView, normalWorld, normalWorldGeometry, positionViewDirection, positionWorld, property, roughness, specularColor,
+  specularColorBlended, vec3, vec4
+} from 'three/tsl'
 import { packGloss } from '../frame/mirror.ts'
 import { tools } from '../tools.ts'
-import { luminance, rgb, shared, type Scalar, type Vec3 } from '../tsl.ts'
+import { luminance, rgb, shared, simply, type Scalar, type Vec3 } from '../tsl.ts'
 import { Air, type AirLook } from './air.ts'
 import { Flashes } from './flashes.ts'
 import { gather, gridOf, type GatherArea } from './gather.ts'
@@ -69,6 +72,8 @@ export interface LightRig {
   readonly towardsSun: Readonly<Vector3>
 }
 
+/** From a surface to the camera, in the space of the world. */
+const towardsEye = (Fn(() => cameraPosition.sub(positionWorld).normalize()) as any).once()().toVar('towardsEye') as Vec3
 /** Strength and roughness of the reflection, packed. Zero where a pixel mirrors nothing. */
 export const glossPart = property('float', 'glossPart') as unknown as Scalar
 /** The part of the outgoing light that small-scale occlusion may darken. Written by lit materials, read by the frame. */
@@ -92,6 +97,8 @@ export class Light implements LightRig {
   /** Set until the light of the place has been collected. */
   private area: { area: GatherArea; bounces: number } | null = null
 
+  /** Moves the eye. */
+  aim(eye: { x: number; y: number; z: number }): void { this.air.aim(eye); this.reflections.aim(eye) }
   get towardsSun(): Vector3 { return this.direction.value }
   /** Places inside the map, for measuring. */
   get standpoints(): readonly [number, number, number][] { return this.places.map(({ at }) => at) }
@@ -135,9 +142,9 @@ export class Light implements LightRig {
     this.outside(renderer, still)
     this.shadow.draw(renderer, scene, still, 'still')
     this.shadow.draw(renderer, scene, still, 'moving')
-    const show = only(scene, this.sky.mesh, still)
+    this.only(scene, this.sky.mesh, still)
     this.reflections.draw(renderer, scene, 0)
-    show()
+    this.show()
   }
   /** The sky, and how the sun looks at the place. */
   private outside(renderer: WebGPURenderer, still: Object3D): Color {
@@ -159,17 +166,17 @@ export class Light implements LightRig {
     this.sky.discColor.value.set(0, 0, 0)
 
     // The sky comes first. The haze and every open place use it.
-    let show = only(scene, this.sky.mesh)
+    this.only(scene, this.sky.mesh)
     this.reflections.use(1)
     const sky = await this.reflections.take(renderer, scene, 0)
-    show()
-    show = only(scene, this.sky.mesh, still)
+    this.show()
+    this.only(scene, this.sky.mesh, still)
     // Collected light starts from darkness, where only the sun and the sky itself shine.
     if (!this.hasProbes) this.volume.set({ size: [1, 1, 1], origin: [0, 0, 0], spacing: [1000, 1000, 1000], data: this.area ? new Uint16Array(12) : sky })
     // Each round adds one more bounce of light.
     if (this.area) {
       let grid!: ProbeGrid
-      for (let bounce = 0; bounce < this.area.bounces; bounce++) this.volume.set(grid = await gather(renderer, scene, this.area.area, (x, y, z) => this.air.eye.value.set(x, y, z)))
+      for (let bounce = 0; bounce < this.area.bounces; bounce++) this.volume.set(grid = await gather(renderer, scene, this.area.area, (x, y, z) => this.aim({ x, y, z })))
       this.hasProbes = true
       this.area = null
       const { probes } = tools()
@@ -177,13 +184,23 @@ export class Light implements LightRig {
       else console.warn('This place collects its light at every start, which takes seconds. node tools/stage/probes.mjs writes it to a file.')
     }
     for (const [index, spot] of this.places.entries()) {
-      this.air.eye.value.set(...spot.at)
+      const [x, y, z] = spot.at
+      this.aim({ x, y, z })
       await this.reflections.take(renderer, scene, index + 1, spot)
     }
     this.reflections.use(this.places.length + 1)
-    show()
+    this.show()
     this.sky.discColor.value.set(disc.r, disc.g, disc.b)
   }
+
+  private hidden: Object3D[] = []
+  /** Hides everything else in the scene until `show`. */
+  private only(scene: Scene, ...kept: Object3D[]): void {
+    this.hidden = scene.children.filter(child => child.visible && !kept.includes(child))
+    for (const child of this.hidden) child.visible = false
+  }
+  /** Shows what `prepare` has hidden, also when it could not finish. */
+  show(): void { for (const child of this.hidden.splice(0)) child.visible = true }
 
   dispose(): void {
     this.shadow.dispose()
@@ -192,15 +209,38 @@ export class Light implements LightRig {
   }
 }
 
-/** Hides everything else in the scene until the returned function is called. */
-function only(scene: Scene, ...kept: Object3D[]): () => void {
-  const hidden = scene.children.filter(child => child.visible && !kept.includes(child))
-  for (const child of hidden) child.visible = false
-  return () => { for (const child of hidden) child.visible = true }
-}
-
-/** Keeps the part of the light that occlusion may darken apart, when the frame asks for it. */
+/**
+ * Keeps the part of the light that occlusion may darken apart, when the frame asks for it.
+ * The simple way takes shorter sums for highlights and reflections. After Brian Karis, "Physically Based Shading on Mobile".
+ */
 export class SplitLightingModel extends PhysicalLightingModel {
+  /** Part of the surroundings that the surface mirrors. */
+  private mirrored: Vec3 | null = null
+
+  override start(builder: NodeBuilder): void {
+    if (!simply(builder)) return super.start(builder)
+    const facing = normalWorld.dot(towardsEye).clamp(0, 1)
+    const r = roughness.mul(vec4(-1, -0.0275, -0.572, 0.022)).add(vec4(1, 0.0425, 1.04, -0.04)).toConst()
+    const a = r.x.mul(r.x).min(facing.mul(-9.28).exp2()).mul(r.x).add(r.y).toConst()
+    this.mirrored = rgb(specularColorBlended).mul(a.mul(-1.04).add(r.z)).add(a.mul(1.04).add(r.w)).toConst()
+    LightingModel.prototype.start.call(this, builder)
+  }
+  override direct(light: any, builder: NodeBuilder): void {
+    if (!simply(builder)) return (super.direct as any)(light, builder)
+    // Here directions stay in the space of the world, which saves turning them.
+    const { lightDirection, lightColor, reflectedLight } = light
+    const arrives = normalWorld.dot(lightDirection).clamp(0, 1).mul(lightColor).div(Math.PI).toConst()
+    const across = normalWorld.dot(towardsEye.add(lightDirection).normalize()).clamp(0, 1), square = roughness.pow2().pow2().toConst()
+    const spread = across.mul(across).mul(square.sub(1)).add(1)
+    reflectedLight.directDiffuse.addAssign(arrives.mul(diffuseContribution))
+    reflectedLight.directSpecular.addAssign(arrives.mul(rgb(specularColorBlended)).mul(roughness.mul(0.25).add(0.25)).mul(square).div(spread.mul(spread)))
+  }
+  override indirect(builder: NodeBuilder): void {
+    if (!simply(builder)) return super.indirect(builder)
+    const { ambientOcclusion, irradiance, radiance, reflectedLight } = builder.context as any
+    reflectedLight.indirectDiffuse.addAssign(irradiance.mul(diffuseContribution).div(Math.PI).mul(ambientOcclusion))
+    reflectedLight.indirectSpecular.addAssign(radiance.mul(this.mirrored!).mul(ambientOcclusion))
+  }
   override finish(builder: NodeBuilder): void {
     super.finish(builder)
     if (!builder.renderer.getMRT()?.has('ambient')) return
@@ -233,10 +273,10 @@ export class RigNode extends LightingNode {
     const context = builder.context as any
     const { lightingModel, reflectedLight, irradiance, radiance } = context
     const face = normalWorldGeometry.toConst(), normal = normalWorld.toConst()
-    const direct = (lightDirection: Vec3, lightColor: Vec3) => lightingModel.direct({ lightDirection, lightColor, reflectedLight, lightNode: this }, builder)
+    const simple = simply(builder), turned = (direction: Vec3): Vec3 => simple ? direction : cameraViewMatrix.transformDirection(direction).toConst()
+    const direct = (direction: Vec3, lightColor: Vec3) => lightingModel.direct({ lightDirection: turned(direction), lightColor, reflectedLight, lightNode: this }, builder)
 
-    const sun = cameraViewMatrix.transformDirection(rig.direction).toConst()
-    direct(sun, rgb(rig.color).mul(rig.shadow.visibility(positionWorld, face, vec3(rig.direction))).toConst())
+    direct(vec3(rig.direction), rgb(rig.color).mul(rig.shadow.visibility(positionWorld, face, vec3(rig.direction))).toConst())
 
     Loop({ start: int(0), end: int(rig.flashes.count), type: 'int', condition: '<' }, ({ i }) => {
       const place = rig.flashes.row(i.mul(2)).toConst()
@@ -244,14 +284,16 @@ export class RigNode extends LightingNode {
       const reach = distance.mul(place.w).toConst()
       If(reach.lessThan(1), () => {
         const fade = reach.pow(4).oneMinus().pow(2).div(distance.mul(distance).add(0.05))
-        direct(cameraViewMatrix.transformDirection(way.div(distance.max(1e-3))).toConst(), rig.flashes.row(i.mul(2).add(1)).xyz.mul(fade).toConst())
+        direct(way.div(distance.max(1e-3)).toConst(), rig.flashes.row(i.mul(2).add(1)).xyz.mul(fade).toConst())
       })
     })
 
-    const around = rig.volume.sample(positionWorld, face)
-    const probe = around.irradiance(normal).toConst()
+    // The simple way leaves the probes out where a light map is, and lets the relief take its light from above.
+    const around = this.baked && simple ? null : rig.volume.sample(positionWorld, face)
+    const probe = around ? around.irradiance(normal).toConst() : vec3(0)
     let indirect: Vec3 = probe
-    if (this.baked) {
+    if (this.baked && !around) indirect = this.baked.mul(Math.PI).mul(normal.sub(face).dot(vec3(0.3, 0.75, 0.4)).add(1).clamp(0.4, 1.6)).toConst()
+    else if (this.baked && around) {
       // A light map knows how much light arrives. The probes know from where, which brings out the normal map.
       const relief = luminance(probe).div(luminance(around.irradiance(face)).max(1e-4)).clamp(0.4, 1.8)
       indirect = this.baked.mul(Math.PI).mul(relief).toConst()
@@ -260,9 +302,9 @@ export class RigNode extends LightingNode {
     if (this.occlusion) context.ambientOcclusion.mulAssign(this.occlusion)
     if (this.corner && !this.baked) context.ambientOcclusion.mulAssign(this.corner)
 
-    const reflected = positionViewDirection.negate().reflect(normalView).transformDirection(cameraWorldMatrix)
-    const mirror = mix(reflected, normal, roughness.pow(4)).normalize().toConst()
-    const ambient: Scalar = luminance(this.baked ?? around.mean).max(1e-4)
+    const reflected = simple ? towardsEye.negate().reflect(normal) : positionViewDirection.negate().reflect(normalView).transformDirection(cameraWorldMatrix)
+    const towards = mix(reflected, normal, roughness.pow2().pow2()), mirror = (simple ? towards : towards.normalize()).toConst()
+    const ambient: Scalar = luminance(this.baked ?? around!.mean).max(1e-4)
     const reflection = rig.reflections.sample(positionWorld, mirror, roughness as unknown as Scalar, ambient)
     radiance.addAssign(this.corner && this.baked ? reflection.mul(this.corner) : reflection)
     return null
