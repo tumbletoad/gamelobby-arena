@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Button, Tool } from '../../src/sim/types.ts'
+import { Button, Tool, type GameEvent } from '../../src/sim/types.ts'
 import type { World } from '../../src/sim/world.ts'
-import { items, ram, rewind, tools, vitals } from '../../src/sim/tuning.ts'
+import { credit, items, ram, rewind, tools, vitals } from '../../src/sim/tuning.ts'
 import { degrees, pitchDegrees, press, put, start } from './yard.ts'
 
 const seen = (world: World, type: string) => world.events.filter(e => e.type === type)
@@ -190,6 +190,35 @@ test('friends cannot hurt each other, and nobody is hurt just after returning', 
   other.b.safeLeft = 60
   other.world.step([press({ buttons: Button.fire, pitch: pitchDegrees(-3) })])
   assert.equal(other.b.shield, 100)
+})
+
+test('a kill tells what was special about it', () => {
+  const death = (world: World) => world.events.find(e => e.type === 'death') as Extract<GameEvent, { type: 'death' }>
+  const plain = duel()
+  plain.world.hurt(plain.b, 1000, plain.a, 'riveter', 0, 0, 0)
+  assert.deepEqual([death(plain.world).feat, death(plain.world).run], [null, 1])
+
+  const air = duel()
+  air.b.airborne = 80
+  air.world.hurt(air.b, 1000, air.a, 'plumbline', 0, 0, 0)
+  assert.equal(death(air.world).feat, 'air')
+
+  // A push and a fall soon after belong together. Later it is a fall like any other.
+  for (const [late, attacker, feat, kills] of [[credit - 1, 0, 'drop', 1], [credit + 1, -1, null, 0]] as const) {
+    const { world, a, b } = duel()
+    world.hurt(b, 20, a, 'ram', 5, 3, 0)
+    world.tick += late
+    world.kill(b, null, 'fall')
+    assert.deepEqual([death(world).attacker, death(world).feat, world.tally[0].kills], [attacker, feat, kills])
+  }
+
+  const run = duel()
+  for (let i = 1; i <= 3; i++) {
+    run.world.events = []
+    Object.assign(run.b, { alive: true, health: 1, shield: 0 })
+    run.world.hurt(run.b, 10, run.a, 'arc', 0, 0, 0)
+    assert.equal(death(run.world).run, i)
+  }
 })
 
 test('the dead return with the same kit as everybody else', () => {

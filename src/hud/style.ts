@@ -54,6 +54,7 @@ export const style = `
 .hud .feed .own { box-shadow: inset 0 0 0 1px rgba(246,242,234,.55) }
 .hud .feed em { font-style: normal; opacity: .72; margin: 0 .5em; font-size: .9em }
 .hud .notice { left: 50%; bottom: 25%; transform: translateX(-50%); text-align: center; font-size: 1.25em; white-space: nowrap }
+.hud .notice b { display: block; font-size: 1.3em }
 .hud .taken { left: 50%; bottom: 12.5%; transform: translateX(-50%); text-align: center; opacity: 0 }
 .hud .count { left: 0; right: 0; top: 24%; text-align: center; font-size: 6.5em; font-weight: 600; line-height: 1 }
 .hud .count small { display: block; font-size: .24em; font-weight: 500; margin-top: .5em }

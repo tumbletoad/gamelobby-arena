@@ -85,7 +85,7 @@ export interface Projectile {
   id: number
   kind: ProjectileKind
   owner: number
-  /** Command that fired it, so its owner can match the predicted one. */
+  /** Command that fired it, so its owner can match the predicted one. -1 after a Ram sent it back. */
   seq: number
   index: number
   x: number; y: number; z: number
@@ -104,6 +104,10 @@ export interface Item { kind: ItemKind; x: number; y: number; z: number; /** Ste
 
 export type Cause = ToolName | 'charge' | 'ram' | 'fall' | 'machine'
 
+/** What made a kill worth a word: with a returned shot, off a wall, out of the air, on the tether, with little health left, by a push over an edge, against a long streak. */
+export const feats = ['return', 'bounce', 'air', 'tether', 'edge', 'drop', 'end'] as const
+export type Feat = typeof feats[number]
+
 /** Things worth hearing or seeing. `seq` is set when a player's own command caused it, so predictions are not shown twice. */
 export type GameEvent = { tick: number; slot: number; seq?: number } & (
   | { type: 'fire'; tool: number; alt: boolean }
@@ -113,7 +117,7 @@ export type GameEvent = { tick: number; slot: number; seq?: number } & (
   | { type: 'explode'; kind: ProjectileKind; x: number; y: number; z: number; radius: number }
   | { type: 'hit'; attacker: number; amount: number; shield: boolean; head: boolean; x: number; y: number; z: number }
   | { type: 'shield-break' | 'shield-return' | 'spawn' | 'throw' | 'slide' }
-  | { type: 'death'; attacker: number; cause: Cause; vx: number; vy: number; vz: number }
+  | { type: 'death'; attacker: number; cause: Cause; vx: number; vy: number; vz: number; feat: Feat | null; /** Which kill of its killer this is within a few seconds, from 1. */ run: number }
   | { type: 'jump' | 'splash' }
   | { type: 'kick'; nx: number; nz: number }
   | { type: 'land'; speed: number; surface: Surface | null }

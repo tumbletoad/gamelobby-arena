@@ -1,5 +1,5 @@
 import type { ItemKind } from '../map/contract.ts'
-import type { GameEvent, ProjectileKind, Cause } from '../sim/types.ts'
+import { feats, type GameEvent, type ProjectileKind, type Cause } from '../sim/types.ts'
 import type { Surface } from '../sim/solids.ts'
 import { GRID } from '../sim/math.ts'
 import type { Bits } from './bits.ts'
@@ -45,6 +45,7 @@ export function writeEvent(b: Bits, e: GameEvent, tick: number, self: number) {
     case 'death':
       b.uint(4, e.attacker + 1); b.uint(4, causes.indexOf(e.cause))
       b.delta(e.vx, 0, GRID); b.delta(e.vy, 0, GRID); b.delta(e.vz, 0, GRID)
+      b.uint(3, e.feat ? feats.indexOf(e.feat) + 1 : 0); b.uint(3, e.run)
       break
     case 'land': b.delta(e.speed, 0, GRID); break
     case 'step': b.delta(e.rise, 0, GRID); break
@@ -75,7 +76,7 @@ export function readEvent(b: Bits, tick: number): GameEvent {
     case 'hit': return { ...base, type, ...position(), attacker: b.uint(4) - 1, amount: grid(), shield: b.flag(), head: b.flag() }
     case 'shield-break': case 'shield-return': case 'spawn': case 'throw': case 'slide': case 'jump': case 'splash':
       return { ...base, type }
-    case 'death': return { ...base, type, attacker: b.uint(4) - 1, cause: causes[b.uint(4)], vx: grid(), vy: grid(), vz: grid() }
+    case 'death': return { ...base, type, attacker: b.uint(4) - 1, cause: causes[b.uint(4)], vx: grid(), vy: grid(), vz: grid(), feat: feats[b.uint(3) - 1] ?? null, run: b.uint(3) }
     case 'kick': return { ...base, type, nx: grid(), nz: grid() }
     case 'land': return { ...base, type, surface: surfaces[b.uint(4)], speed: grid() }
     case 'step': return { ...base, type, rise: grid() }

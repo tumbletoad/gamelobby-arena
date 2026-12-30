@@ -7,10 +7,10 @@ import { eyeHeight, free, moveRunner, settle } from './move.ts'
 import { take, useHands, type Outside } from './hands.ts'
 import { createRunner, equip, idle } from './runner.ts'
 import { gap, meetRunner, type Meeting } from './shapes.ts'
-import { body, countdown, items, outro, push, ram, rewind, tools, vitals } from './tuning.ts'
+import { body, countdown, credit, items, outro, push, ram, rewind, tools, vitals } from './tuning.ts'
 import {
   Tool, toolNames,
-  type Cause, type Command, type EventBody, type GameEvent, type Item, type Projectile, type ProjectileKind, type Runner,
+  type Cause, type Command, type EventBody, type Feat, type GameEvent, type Item, type Projectile, type ProjectileKind, type Runner,
 } from './types.ts'
 
 export interface WorldOptions {
@@ -55,6 +55,10 @@ export class World implements Outside {
   /** While hands act, damage and launches wait here, so nobody is faster because of a slot number. */
   private blows: Blow[] | null = null
   private readonly launched: Projectile[] = []
+  /** Who last pushed each runner, and when. */
+  private readonly pushed: { by: number; tick: number }[]
+  /** The latest kill of each runner, and how many came shortly after one another. */
+  private readonly runs: { tick: number; count: number }[]
 
   constructor(map: MapSim, options: WorldOptions) {
     this.map = map
@@ -65,6 +69,8 @@ export class World implements Outside {
     this.tally = options.teams.map(() => ({ kills: 0, deaths: 0, damage: 0, shots: 0, hits: 0, streak: 0, best: 0 }))
     this.items = map.level.items.map(spot => ({ kind: spot.kind, x: spot.at[0], y: spot.at[1], z: spot.at[2], wait: 0 }))
     this.past = this.runners.map(() => [])
+    this.pushed = this.runners.map(() => ({ by: -1, tick: 0 }))
+    this.runs = this.runners.map(() => ({ tick: 0, count: 0 }))
     this.lastSpawn = map.level.spawns.map(() => -100000)
     this.liveFrom = options.countdown ?? countdown
     this.rules = map.rules({ settings: options.settings, slots: options.teams.length, level: map.level, random: options.random })
@@ -363,8 +369,8 @@ export class World implements Outside {
     settle(r)
   }
 
-  hurt(victim: Runner, amount: number, attacker: Runner | null, cause: Cause, vx: number, vy: number, vz: number, head = 1, x = victim.x, y = victim.y + 1, z = victim.z): void {
-    if (this.blows) { this.blows.push({ args: [victim, amount, attacker, cause, vx, vy, vz, head, x, y, z], seq: this.seq }); return }
+  hurt(victim: Runner, amount: number, attacker: Runner | null, cause: Cause, vx: number, vy: number, vz: number, head = 1, x = victim.x, y = victim.y + 1, z = victim.z, shot: 'return' | 'bounce' | 'direct' | null = null): void {
+    if (this.blows) { this.blows.push({ args: [victim, amount, attacker, cause, vx, vy, vz, head, x, y, z, shot], seq: this.seq }); return }
     if (!victim.alive || this.overAt) return
     this.throwBack(victim, vx, vy, vz)
     if (victim.safeLeft > 0) return
@@ -378,22 +384,31 @@ export class World implements Outside {
     const wound = rest * (rest > 0 ? head : 1)
     const dealt = Math.min(victim.health, wound) + absorbed
     victim.health = snap(Math.max(0, victim.health - wound))
-    if (attacker && attacker !== victim) this.tally[attacker.slot].damage += dealt
+    if (attacker && attacker !== victim) {
+      this.tally[attacker.slot].damage += dealt
+      Object.assign(this.pushed[victim.slot], { by: attacker.slot, tick: this.tick })
+    }
     this.emit(victim, {
       type: 'hit', attacker: attacker ? attacker.slot : -1, amount: snap(absorbed + wound), shield: shielded && victim.shield > 0,
       head: head > 1 && wound > 0, x: snap(x), y: snap(y), z: snap(z),
     })
     if (shielded && victim.shield === 0) this.emit(victim, { type: 'shield-break' })
-    if (victim.health <= 0) this.kill(victim, attacker, cause)
+    if (victim.health <= 0) this.kill(victim, attacker, cause, shot)
   }
 
-  kill(victim: Runner, attacker: Runner | null, cause: Cause): void {
+  kill(victim: Runner, attacker: Runner | null, cause: Cause, shot: 'return' | 'bounce' | 'direct' | null = null): void {
     if (!victim.alive) return
+    const last = this.pushed[victim.slot]
+    // Whoever hit somebody shortly before a fall gets the kill.
+    const dropped = !attacker && last.by >= 0 && this.tick - last.tick < credit
+    if (dropped) attacker = this.runners[last.by]
+    last.by = -1
     victim.alive = false
     victim.health = 0; victim.shield = 0
     victim.tether = false
     victim.respawnLeft = this.rules.respawn?.(victim, this) ?? vitals.respawn
-    const score = this.tally[victim.slot]
+    const score = this.tally[victim.slot], streak = score.streak
+    let feat: Feat | null = null, count = 0
     score.deaths++
     score.streak = 0
     if (attacker && attacker !== victim) {
@@ -401,8 +416,14 @@ export class World implements Outside {
       mine.kills++
       mine.streak++
       mine.best = Math.max(mine.best, mine.streak)
+      const run = this.runs[attacker.slot]
+      count = run.count = run.count && this.tick - run.tick < credit ? Math.min(7, run.count + 1) : 1
+      run.tick = this.tick
+      const picked = shot === 'direct' || cause === 'plumbline'
+      feat = shot === 'return' ? 'return' : dropped ? 'drop' : shot === 'bounce' ? 'bounce' : attacker.alive && attacker.tether ? 'tether'
+        : picked && victim.airborne >= 60 ? 'air' : streak >= 5 ? 'end' : attacker.alive && attacker.health <= 15 ? 'edge' : null
     }
-    this.emit(victim, { type: 'death', attacker: attacker ? attacker.slot : -1, cause, vx: victim.vx, vy: victim.vy, vz: victim.vz })
+    this.emit(victim, { type: 'death', attacker: attacker ? attacker.slot : -1, cause, vx: victim.vx, vy: victim.vy, vz: victim.vz, feat, run: count })
     for (const p of this.projectiles) if (p.stuck === victim.slot) p.stuck = -1
     this.rules.died?.(victim, attacker && attacker !== victim ? attacker : null, this)
   }
@@ -478,7 +499,8 @@ export class World implements Outside {
     const damage = p.kind === 'fragment' ? tools.breaker.damage : tools.breaker.alt.damage
     const force = damage * push.damage * (p.kind === 'puck' ? 1 : 0.7)
     this.remove(p)
-    this.hurt(victim, damage, owner, 'breaker', ux * force, uy * force, uz * force, 1, p.x, p.y, p.z)
+    this.hurt(victim, damage, owner, 'breaker', ux * force, uy * force, uz * force, 1, p.x, p.y, p.z,
+      p.seq < 0 ? 'return' : p.bounces ? 'bounce' : p.kind === 'puck' ? 'direct' : null)
     return true
   }
 
@@ -494,7 +516,7 @@ export class World implements Outside {
     if (direct) {
       const speed = Math.sqrt(p.vx * p.vx + p.vy * p.vy + p.vz * p.vz) || 1
       const force = tools.piledriver.damage * push.damage / speed
-      this.hurt(direct, tools.piledriver.damage, by, cause, p.vx * force, p.vy * force + 1.5, p.vz * force, 1, x, y, z)
+      this.hurt(direct, tools.piledriver.damage, by, cause, p.vx * force, p.vy * force + 1.5, p.vz * force, 1, x, y, z, p.seq < 0 ? 'return' : 'direct')
     }
     for (const r of this.runners) {
       if (!r.alive || r === direct || (r !== by && !this.enemies(by, r))) continue
@@ -508,7 +530,7 @@ export class World implements Outside {
       const size = Math.sqrt(ux * ux + uy * uy + uz * uz) || 1
       ux /= size; uy /= size; uz /= size
       const force = amount * push.damage
-      this.hurt(r, snap(amount), by, cause, ux * force, uy * force, uz * force, 1, x, y, z)
+      this.hurt(r, snap(amount), by, cause, ux * force, uy * force, uz * force, 1, x, y, z, p.seq < 0 ? 'return' : null)
     }
     // One burst sets off the rivets and charges near it.
     for (const other of [...this.projectiles]) {

@@ -54,7 +54,7 @@ test('After a death the picture stays inside the room', () => {
   const { self, frame, camera } = setup()
   camera.update(frame, ahead, preferences())
   self.alive = false
-  camera.event({ tick: 1, slot: 0, type: 'death', attacker: -1, cause: 'fall', vx: 0, vy: 0, vz: 0 }, true)
+  camera.event({ tick: 1, slot: 0, type: 'death', attacker: -1, cause: 'fall', vx: 0, vy: 0, vz: 0, feat: null, run: 0 }, true)
   for (let i = 0; i < 240; i++) {
     const view = camera.update(frame, ahead, preferences())
     assert.ok(Math.hypot(view.x - self.x, view.y - self.y, view.z - self.z) < 5)

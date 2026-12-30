@@ -2,7 +2,7 @@ import type { Frame, Slot } from '../net/client.ts'
 import { ANGLE } from '../sim/math.ts'
 import { TICK, tools, vitals } from '../sim/tuning.ts'
 import { ramReady } from '../sim/runner.ts'
-import { Tool, toolNames, type Cause, type GameEvent } from '../sim/types.ts'
+import { Tool, toolNames, type Cause, type Feat, type GameEvent } from '../sim/types.ts'
 import type { ItemKind } from '../map/contract.ts'
 import type { Preferences } from '../client/preferences.ts'
 import { crosshair } from './crosshair.ts'
@@ -18,6 +18,11 @@ const causes: Record<Cause, string> = {
   riveter: 'Riveter', breaker: 'Breaker', arc: 'Arc', piledriver: 'Piledriver', plumbline: 'Plumbline',
   charge: 'Charge', ram: 'Ram', fall: 'Fall', machine: 'Machine',
 }
+
+const feats: Record<Feat, string> = {
+  return: 'Returned to sender', bounce: 'Off the wall', air: 'Out of the air', tether: 'On the line', edge: 'Last breath', drop: 'Over the edge', end: 'Streak ended',
+}
+const runs = ['', '', 'Double', 'Triple', 'Four in a row', 'Five in a row', 'Six in a row', 'Seven in a row']
 
 /** Colours of runners as text: lighter, so names stay readable on dark. */
 const readable = (color: string) => `color-mix(in oklab, ${color} 72%, white)`
@@ -121,8 +126,14 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   const name = (slot: number) => slots[slot]?.name ?? ''
   const fade = [{ opacity: 1 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }]
 
-  function say(message: string, ms = 1500) {
+  /** `praise` names what was special about it. */
+  function say(message: string, ms = 1500, praise = '') {
     notice.textContent = message
+    if (praise) {
+      const word = element(notice, '', 'b')
+      word.textContent = praise
+      word.animate([{ transform: 'scale(1.35)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 140, easing: 'cubic-bezier(.2,.8,.3,1)' })
+    }
     notice.animate(fade, { duration: ms, fill: 'forwards' })
   }
   function named(slot: number) {
@@ -154,7 +165,11 @@ export function createHud(root: HTMLElement, options: HudOptions) {
         else line.append(how, named(e.slot))
         while (feed.children.length > 5) feed.firstElementChild!.remove()
         line.animate(fade, { duration: 5500 }).onfinish = () => line.remove()
-        if (e.attacker === self && e.slot !== self) { aim.hit(100, false, true); say('You took out ' + name(e.slot)) }
+        if (e.attacker === self && e.slot !== self) {
+          aim.hit(100, false, true)
+          const praise = [runs[e.run], e.feat && feats[e.feat]].filter(Boolean).join(', ')
+          say('You took out ' + name(e.slot), praise ? 2200 : 1500, praise)
+        }
         if (e.slot === self) {
           respawnTotal = Math.max(1, frame.self.respawnLeft)
           const by = e.attacker >= 0 && e.attacker !== self

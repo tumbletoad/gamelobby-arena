@@ -93,7 +93,7 @@ test('every event, including a named moving objective, survives a packet with ot
     { type: 'impact', ...at, ...contact, kind: 'rivet' }, { type: 'bounce', kind: 'charge', ...at, ...contact },
     { type: 'explode', ...at, kind: 'slug', radius: 3.4 }, { type: 'hit', ...at, amount: 82, shield: false, head: true, attacker: 0 },
     { type: 'shield-break' }, { type: 'shield-return' }, { type: 'spawn' }, { type: 'throw' }, { type: 'slide' },
-    { type: 'death', attacker: 0, cause: 'fall', vx: 9, vy: -22, vz: 0 }, { type: 'jump' }, { type: 'splash' },
+    { type: 'death', attacker: 0, cause: 'fall', vx: 9, vy: -22, vz: 0, feat: 'drop', run: 3 }, { type: 'death', attacker: -1, cause: 'machine', vx: 0, vy: 0, vz: 0, feat: null, run: 0 }, { type: 'jump' }, { type: 'splash' },
     { type: 'kick', nx: 1, nz: 0 }, { type: 'land', speed: 9, surface: null }, { type: 'step', rise: .125 },
     { type: 'ram', ...at, on: 'projectile' }, { type: 'tether', ...at, on: true },
     { type: 'pickup', item: 12, kind: 'arc' }, { type: 'return', item: 13, kind: 'plate' },

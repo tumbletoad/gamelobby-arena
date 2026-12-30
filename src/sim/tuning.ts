@@ -146,6 +146,8 @@ export const items = {
   charges: { wait: steps(20), amount: 2 },
 }
 
+/** This long after a hit, a fall still counts for the one who hit, and one more kill still belongs to the same run. */
+export const credit = steps(4)
 /** The authority looks back at most this far when it checks a shot. */
 export const rewind = steps(0.15)
 export const countdown = steps(4)
