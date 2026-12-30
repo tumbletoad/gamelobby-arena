@@ -26,15 +26,15 @@ const nearest = (angle: number) => angle - Math.round(angle / turn) * turn
 
 export function createCamera(slot: number) {
   const view: View = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, fov: 1.8, zoom: 1 }
-  const hit = createTrace()
-  let offset = 0, dip = 0, dipSpeed = 0, roll = 0, away = 0, killer = -1, alive = false, gone = 0, watching = -1, way = 0
+  const hit = createTrace(), stood = { x: 0, y: 0, z: 0 }
+  let offset = 0, dip = 0, dipSpeed = 0, roll = 0, away = 0, killer = -1, alive = false, gone = 0, watching = -1, way = 0, dropped = false
 
   function event(e: GameEvent, motion: boolean) {
     if (e.slot !== slot) return
     if (e.type === 'step') offset -= e.rise
     else if (e.type === 'land' && motion) dipSpeed -= Math.min(feel.dipMost, e.speed * feel.dipPerSpeed) * feel.dipRate * Math.E
     else if (e.type === 'kick' && motion) roll += Math.sign(e.nx * Math.cos(view.yaw) - e.nz * Math.sin(view.yaw)) * -feel.kickRoll
-    else if (e.type === 'death') killer = e.attacker !== slot ? e.attacker : -1
+    else if (e.type === 'death') { killer = e.attacker !== slot ? e.attacker : -1; dropped = e.cause === 'fall' }
     else if (e.type === 'spawn') { offset = dip = dipSpeed = roll = away = 0; killer = -1 }
   }
 
@@ -44,6 +44,7 @@ export function createCamera(slot: number) {
     view.fov = preferences.fov * Math.PI / 180
     if (r.alive) {
       alive = true; watching = -1
+      if (r.grounded) { stood.x = r.x; stood.y = r.y; stood.z = r.z }
       offset = clamp(offset * Math.exp(-dt / feel.settle), -0.7, 0.7)
       // Exact critically damped spring, the same at every frame rate.
       const e = Math.exp(-feel.dipRate * dt), push = dipSpeed + feel.dipRate * dip
@@ -73,8 +74,9 @@ export function createCamera(slot: number) {
       const friend = frame.runners.find(o => o.slot === watching)
       if (friend) return follow(friend, frame, dt)
     }
-    const px = r.x, py = r.y + 1.1, pz = r.z
-    const other = killer >= 0 ? frame.runners.find(o => o.slot === killer && o.alive) : undefined
+    // Whoever fell off the map sees it from the edge, not from down there.
+    const body = dropped ? stood : r, px = body.x, py = body.y + 1.1, pz = body.z
+    const other = dropped ? r : killer >= 0 ? frame.runners.find(o => o.slot === killer && o.alive) : undefined
     const dx = other ? other.x - px : 0, dz = other ? other.z - pz : 0, flat = Math.hypot(dx, dz)
     const turning = other !== undefined && flat > 0.5 && preferences.motion, yaw = turning ? Math.atan2(-dx, -dz) : view.yaw
     if (fell) way = roomiest(frame, px, py, pz, yaw)

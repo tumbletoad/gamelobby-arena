@@ -83,6 +83,20 @@ test('A second after a death the body lies in the picture, also in a corner unde
   assert.equal(near, 0, 'never inside the body')
 })
 
+test('A fall off the map is watched from the edge', () => {
+  const { self, frame, camera } = setup()
+  Object.assign(self, { x: 59, grounded: true })
+  camera.update(frame, ahead, preferences())
+  Object.assign(self, { x: 66, y: -21, grounded: false })
+  camera.update(frame, ahead, preferences())
+  self.alive = false; self.respawnLeft = 200
+  camera.event({ tick: 1, slot: 0, type: 'death', attacker: -1, cause: 'fall', vx: 0, vy: 0, vz: 0, feat: null, run: 0 }, true)
+  for (let i = 0; i < 200; i++) camera.update(frame, ahead, preferences())
+  const { view } = camera
+  assert.ok(view.x < 59 && view.y > 1, 'behind the edge')
+  assert.ok(view.pitch < -0.4 && Math.cos(view.yaw + Math.PI / 2) > 0.8, 'towards the fall')
+})
+
 test('Whoever waits for the next round watches friends, and can change to another', () => {
   const runners = [1, 1, 0, 1].map((team, slot) => Object.assign(createRunner(slot, team), { alive: true, x: slot * 6, y: 0, z: 8 }))
   const [self] = runners
