@@ -2,17 +2,17 @@
 import { Scene, type Camera, type Object3D, type WebGPURenderer } from 'three/webgpu'
 
 /**
- * Runs drawing code without drawing. Every picture it would take only asks for its pipelines, all of them at the same time.
- * Because this is the real drawing code, it cannot forget a pipeline that the first frame needs.
- * With `beside` pictures of play go on meanwhile. Then all the work forms one row, of which each picture gets a few milliseconds.
+ * Runs drawing code without drawing. Every picture it would take only asks for its pipelines. Because this is the real drawing code, it cannot forget
+ * a pipeline that the first frame needs. All the work forms one row, and after a few milliseconds of it the page gets its turn. So the loading screen
+ * stays alive, and pictures of play may go on meanwhile.
  */
-export async function rehearse(renderer: WebGPURenderer, draw: () => void, progress: (done: number) => void = () => {}, beside = false): Promise<void> {
+export async function rehearse(renderer: WebGPURenderer, draw: () => void, progress: (done: number) => void = () => {}): Promise<void> {
   const jobs: Promise<void>[] = [], stage = renderer as any, { depth } = stage, row: unknown[] = []
-  let done = 0, camera!: Camera
+  let camera!: Camera
   // A pass over the whole screen has its corners only while it is drawn. What gets built later still needs them, or it is built once more with the first picture.
   const corners = new Map<any, unknown>()
-  // three.js puts each thing that needs a pipeline into the row of its own call.
-  if (beside) stage._createObjectPipeline = function (...what: unknown[]) {
+  // three.js puts each thing that needs a pipeline into the row of its own call, and builds the first of every row at once.
+  stage._createObjectPipeline = function (...what: unknown[]) {
     const { _compilationPromises: own } = this
     this._compilationPromises = row
     Object.getPrototypeOf(this)._createObjectPipeline.apply(this, what)
@@ -26,19 +26,96 @@ export async function rehearse(renderer: WebGPURenderer, draw: () => void, progr
     // three.js compiles for its own `depth` instead of the depth of the target, and leaves out the function that picks objects.
     if (target) stage.depth = target.depthBuffer
     if (filter) stage.renderObject = filter
-    try { jobs.push(renderer.compileAsync(scene, camera).then(() => progress(++done / jobs.length))) } finally {
+    try { jobs.push(renderer.compileAsync(scene, camera)) } finally {
       stage.depth = depth
       if (filter) delete stage.renderObject
     }
   }
   try { draw() } finally { delete stage.render; delete stage._createObjectPipeline }
   for (const [material, node] of corners) material.vertexNode = node
-  if (beside) {
-    const all = new Scene()
-    all.onBeforeRender = () => { stage._compilationPromises.push(...row) }
-    jobs.push(renderer.compileAsync(all, camera))
-  }
+  const all = new Scene()
+  all.onBeforeRender = () => { stage._compilationPromises.push(...row) }
+  jobs.push(renderer.compileAsync(all, camera, null, ({ loaded, total }) => progress(loaded / total)))
   try { await Promise.all(jobs) } finally { for (const material of corners.keys()) material.vertexNode = null }
+}
+
+const broken = (backend: any, pipeline: any): boolean => {
+  const { gl } = backend, { pipeline: made, error } = backend.get(pipeline)
+  return Boolean(error || gl && made && gl.getProgramParameter(made, gl.LINK_STATUS) === false)
+}
+/** The names of all programs that could not be built. The picture has holes in their place. */
+export function holes(renderer: WebGPURenderer): string[] {
+  const { backend, _pipelines: { caches } } = renderer as any
+  return [...caches.values()].filter(pipeline => pipeline.fragmentProgram && broken(backend, pipeline)).map(pipeline => pipeline.fragmentProgram.name || 'without a name')
+}
+/** Asks once more for a program that could not be built, from its text on. What fails twice stays a hole, and three.js says so. Without the last pass there is no picture at all. */
+export function stubborn(renderer: WebGPURenderer): void {
+  const backend = renderer.backend as any, { createRenderPipeline: create } = backend
+  backend.createRenderPipeline = (object: any, promises: Promise<unknown>[] | null) => {
+    if (!promises) return create.call(backend, object, promises)
+    const { pipeline } = object, build = () => { const jobs: Promise<unknown>[] = []; create.call(backend, object, jobs); return Promise.all(jobs) }
+    promises.push(build().then(async () => {
+      if (object.pipeline !== pipeline || !broken(backend, pipeline)) return
+      for (const program of [pipeline.vertexProgram, pipeline.fragmentProgram]) backend.createProgram(program)
+      backend.get(pipeline).error = false
+      await build()
+      if (object.context.textures === null && broken(backend, pipeline)) throw new Error('The last pass of the picture could not be built')
+    }))
+  }
+}
+
+/** How many programs are under way at the same time. The compiler takes them one after another, and should not run dry while the page writes the next. */
+const GROUP = 10
+/**
+ * Lets the browser build programs of WebGL while the page goes on. Firefox cannot say whether one is ready, and asking for it stops the page until all
+ * that were sent before are done. So they go in groups. A fence behind each group tells when it is done, and only then the page asks for them.
+ */
+export function patient(renderer: WebGPURenderer): void {
+  const backend = renderer.backend as any, gl = backend.gl as WebGL2RenderingContext | undefined
+  if (!gl || backend.parallel) return
+  const { createRenderPipeline: create, _completeCompile: complete } = backend, waiting: { send(): void; take(): void }[] = []
+  /** False when the context was lost. */
+  const done = async (): Promise<boolean> => {
+    const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+    if (!fence) return false
+    // The first look also sends off what still waits in the page.
+    let answer: number
+    while ((answer = gl.clientWaitSync(fence, gl.SYNC_FLUSH_COMMANDS_BIT, 0)) === gl.TIMEOUT_EXPIRED) await new Promise(next => setTimeout(next, 2))
+    gl.deleteSync(fence)
+    return answer !== gl.WAIT_FAILED
+  }
+  let busy = false
+  const work = async () => {
+    if (busy) return
+    busy = true
+    // Whatever is asked for in the same turn goes along, and three.js counts a program as used only after asking for it.
+    await null
+    for (let group; (group = waiting.splice(0, GROUP)).length;) {
+      for (const one of group) one.send()
+      // Nobody waits for these any more. The context that comes back belongs to the next renderer.
+      if (!await done()) return
+      for (const one of group) one.take()
+    }
+    busy = false
+  }
+  backend.createRenderPipeline = (object: any, promises: Promise<void>[] | null) => {
+    if (!promises) return create.call(backend, object, promises)
+    // The object may get another material before its turn comes.
+    const { pipeline } = object, bindings = object.getBindings(), asked = { pipeline, getBindings: () => bindings }
+    promises.push(new Promise((built, refuse) => {
+      // What was thrown away meanwhile needs no program any more.
+      const step = (work: () => void) => { try { if (pipeline.usedTimes > 0) work() } catch (error) { refuse(error) } }
+      waiting.push({
+        send: () => step(() => {
+          // three.js would ask right after sending.
+          backend._completeCompile = () => {}
+          try { create.call(backend, asked, null) } finally { backend._completeCompile = complete }
+        }),
+        take: () => { step(() => complete.call(backend, asked, pipeline)); built() },
+      })
+    }))
+    void work()
+  }
 }
 
 /**

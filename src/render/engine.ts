@@ -1,7 +1,7 @@
 // The renderer of the game. It draws one world and the tool in the player's hands, on WebGPU or WebGL 2.
 import { Color, ColorManagement, GPUTimer, Group, LOD, NoToneMapping, PerspectiveCamera, WebGPURenderer, type Object3D, type Scene } from 'three/webgpu'
 import { context } from 'three/tsl'
-import { apart, forgetful, rehearse } from './ahead.ts'
+import { apart, forgetful, holes, patient, rehearse, stubborn } from './ahead.ts'
 import { awake } from './awake.ts'
 import { Assets, type Load } from './assets.ts'
 import { shareBuffers } from './buffers.ts'
@@ -228,6 +228,8 @@ class Renderer implements Engine {
     renderer.readRenderTargetPixelsAsync = (...what) => Promise.race([read(...what), gone])
     this.timer = new GPUTimer(renderer)
     apart(renderer)
+    patient(renderer)
+    stubborn(renderer)
     forgetful(renderer)
     shareBuffers(renderer)
     this.stats.backend = 'isWebGPUBackend' in renderer.backend ? 'webgpu' : 'webgl2'
@@ -290,7 +292,7 @@ class Renderer implements Engine {
     let pipelines: Promise<void>
     try {
       take(simple)
-      pipelines = this.rehearse(qualityLevels[simple ? 'low' : 'ultra'], () => {}, true)
+      pipelines = this.rehearse(qualityLevels[simple ? 'low' : 'ultra'])
     } finally { take(!simple) }
     this.beside = true
     try { await Promise.race([pipelines, gone]) } finally { if (lost === this.lost) this.beside = false }
@@ -363,15 +365,17 @@ class Renderer implements Engine {
     progress(0.9)
     await timed('light', this.prepare())
     this.assets.rest()
+    const missing = holes(renderer)
+    if (missing.length) console.error(`The picture has holes. ${missing.length} programs could not be built: ${missing.join(', ')}`)
     this.ready = true
     progress(1)
   }
-  private rehearse(settings: QualitySettings, progress: (done: number) => void, beside = false): Promise<void> {
+  private rehearse(settings: QualitySettings, progress?: (done: number) => void): Promise<void> {
     const { renderer } = this
     return this.revealed(() => rehearse(renderer, () => {
       this.light.rehearse(renderer, this.scene, this.still)
       this.graph.rehearse(renderer, settings)
-    }, progress, beside))
+    }, progress))
   }
   /**
    * Does something while everything is shown. Hidden things and versions for far away need their pipelines and buffers too, or the first shot would wait for them.
