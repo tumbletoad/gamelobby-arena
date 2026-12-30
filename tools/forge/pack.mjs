@@ -283,7 +283,9 @@ export async function glb(source, target, { textures: mode = 'none', maxSize = 0
     // Blender works in metres. The engine counts repeats of the shared surface.
     const surfaces = JSON.parse(await readFile(new URL('surfaces/surfaces.json', import.meta.url), 'utf8'))
     for (const mesh of root.listMeshes()) for (const p of mesh.listPrimitives()) {
-      const uv = p.getAttribute('TEXCOORD_0'), spec = surfaces[p.getMaterial()?.getName()]
+      const uv = p.getAttribute('TEXCOORD_0'), material = p.getMaterial()
+      // A material with a name of its own says which surface it was made from.
+      const spec = surfaces[material?.getExtras().surface ?? material?.getName()]
       if (spec?.plain) p.setAttribute('COLOR_0', null)                  // the marks are for surfaces, a plain material would be tinted by them
       if (!uv || !spec) continue
       const [w, h] = spec.size ?? [spec.tile ?? 1, spec.tile ?? 1]

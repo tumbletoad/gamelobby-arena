@@ -72,7 +72,7 @@ def gear(p, r=1.0, teeth=40, width=0.16, paint='iron_green', spokes=6):
     inner = root - 0.055 * r - 0.02
     p.slab(outline, width, m, 'steel_dark', 0.004, [circle(inner, p.sides(56))])
     for s in (-1, 1):
-        p.lathe([(inner - 0.012 * r, 0), (inner + 0.012 * r, 0.012), (root - 0.004, 0.012), (root - 0.004, 0)], m @ move(0, 0, s * width / 2) @ (turn('X', 180) if s < 0 else turn('X', 0)), paint, 56)
+        p.lathe([(root - 0.004, 0), (root - 0.004, 0.012), (inner + 0.012 * r, 0.012), (inner - 0.012 * r, 0)], m @ move(0, 0, s * width / 2) @ (turn('X', 180) if s < 0 else turn('X', 0)), paint, 56)
     p.lathe([(inner + 0.001, width / 2), (inner - 0.02 * r, width * 0.2), (inner - 0.02 * r, -width * 0.2), (inner + 0.001, -width / 2)], m, paint, 56)
     hub = max(0.10, r * 0.17)
     p.lathe([(hub * 0.42, -width * 0.62), (hub, -width * 0.62), (hub * 1.04, -width * 0.58), (hub * 1.04, width * 0.58), (hub, width * 0.62), (hub * 0.42, width * 0.62)], m, paint, 28)

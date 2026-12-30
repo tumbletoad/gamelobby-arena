@@ -51,20 +51,18 @@ The losing side gets the fast high route. That is the comeback, together with a 
 
 ## Measured
 
-Bots play whole matches, half of them with swapped seats. 3 v 3 with hard bots, 100 matches per version, the same seeds and the same bots:
+Bots played 100 whole matches with six runners, half of them with swapped seats:
 
-| | One long round | One round, speeding up, with help for the side behind | Best of three, short floods | Best of three, now | Best of three, majority counts more |
-|---|---|---|---|---|---|
-| Match, median (10% to 90%) | 604 s (279 to 604) | 489 s (335 to 604) | 336 s (226 to 508) | **500 s (320 to 683)** | 531 s (362 to 766) |
-| Lead changes per minute | 0.10 | 0.26 | 0.33 | **0.25** | 0.17 |
-| Last lead change to the end | 390 s | 176 s | 141 s | **207 s** | 232 s |
-| Ahead at one third, lost | 24% | 43% | 40% | **40%** | 35% |
-| Ahead at one half, lost | 15% | 40% | 29% | **29%** | 27% |
-| Results 2:1 | | | 47% | **50%** | 45% |
-| Flood, median (10% to 90%) | | | 126 s (83 to 214) | **185 s (132 to 265)** | 210 s (146 to 293) |
-| First flood lost, match won | | | 26% | **26%** | 22% |
+| | |
+|---|---|
+| Match, median (10% to 90%) | 552 s (362 to 703) |
+| Flood, median | 205 s |
+| Behind at one half, still won | 42% |
+| Matches won per side | 48% and 52% |
+| Kills per minute | 11.2 |
+| Killed within 3 s of a start | nobody |
 
-The side ahead has more floods, or the drier chamber when those are equal. The first two versions had a limit of 10 minutes, the others 15. 4 v 4 with regular bots gives the same picture: 484 s per match, 188 s per flood, 49% of results 2:1, 26% won after a lost first flood. A second run of 400 matches with other seeds, 3 v 3 with hard bots, gives 452 s per match, 183 s per flood, 46% of results 2:1 and 23% won after a lost first flood. Two equal teams in independent floods would come back in 25% of matches, so little or nothing carries over from one flood to the next.
+The side behind has fewer floods, or the wetter chamber when those are equal.
 
 Seconds from the starts of a team, fastest and mean, by its own water:
 
@@ -78,7 +76,7 @@ Seconds from the starts of a team, fastest and mean, by its own water:
 | Sea stair, with the Plumbline | 3.6, 4.8 | 3.7, 4.9 | 3.7, 4.8 |
 | Base of the enemy, fastest | 8.7 | 9.1 | 8.6 |
 
-The sides are even. In the run of 400 matches Ember won 209 and Tide 191. Most fights happen at 4 to 19 m, half of them within 10 m. Of all pairs of places that see each other 87% are less than 30 m apart. The main long lines are 62 to 65 m, through a portal or the balcony and over the water. A few narrow ones from portal to portal and through a sea door reach 81 to 86 m.
+Of all pairs of places that see each other 87% are less than 30 m apart. The main long lines are 62 to 65 m, through a portal or the balcony and over the water. A few narrow ones from portal to portal and through a sea door reach 81 to 86 m.
 
 ## Art
 
@@ -89,11 +87,12 @@ Every model, texture coordinate and light of this map comes from the scripts in 
 | `art/works.py` | The level as clean walls, paving, paint and age. It reads `generated/level.json`, so the picture follows the collision |
 | `art/hall.py` | The pump hall: shell, glass roof, arcades, galleries, the gears in the round windows |
 | `art/machine.py` | Pumps, pistons, the beam and the two sight glasses |
-| `art/lock.py` | Portals, chambers, the floating stair, quays, breakwater and coast |
+| `art/lock.py` | Portals, chambers, the floating stair, quays, breakwater and the conduits out at sea |
 | `art/rooms.py` | The rooms behind the walls, the beacon's hut and the storm gate over each side |
 | `art/sluice.py` | Runs all of them, bakes the light and writes what ships |
 | `art/place.json` | Sun, sky, haze and the places the pictures are taken from |
 | `scenery.ts` | Puts it together in the game and moves the machine |
+| `coast.ts` | The other side of the bay: three ranges in the haze and a house on a rock, computed at the start |
 | `water.ts`, `ripples.ts` | The water, from above and below, and the waves on it. All of its pictures are computed at the start |
 
 ```sh
@@ -117,7 +116,7 @@ Every space has one thing people call it by. It stands in view of whoever comes 
 | Base | The Tide Clock, a dial two floors high. Its hand shows the water of the own chamber |
 | Over each side, from everywhere | The Storm Gate, a red iron leaf drawn up between two towers, with the sign of the side |
 
-Each wall around a lock looks different, so one look tells where one stands: glazed tiles below the hall, limestone below the base, one long pour with water runs below the gallery, dark boards along the breakwater. The rooms are limewashed, which keeps them brighter than the runners in them.
+Each wall around a lock looks different, so one look tells where one stands: glazed tiles below the hall, warm stone below the base, one long pour with water runs below the gallery, dark boards along the breakwater. The rooms are limewashed, which keeps them brighter than the runners in them.
 
 When a flood is won, the gears in the round windows race, the iron weights in the gable of the drowned side fall onto their buffers and the lamps flash in the colour of the winner.
 

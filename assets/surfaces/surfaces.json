@@ -146,6 +146,42 @@
    "orm": "iron_green_orm.ktx2"
   }
  },
+ "iron_ash": {
+  "tile": 2,
+  "look": {
+   "wear": {
+    "color": "#77706a",
+    "roughness": 0.48,
+    "metalness": 0.75
+   },
+   "dirt": {
+    "color": "#8a7560"
+   }
+  },
+  "maps": {
+   "base": "iron_ash_base.ktx2",
+   "normal": "iron_green_normal.ktx2",
+   "orm": "iron_green_orm.ktx2"
+  }
+ },
+ "iron_bone": {
+  "tile": 2,
+  "look": {
+   "wear": {
+    "color": "#77706a",
+    "roughness": 0.48,
+    "metalness": 0.75
+   },
+   "dirt": {
+    "color": "#8a7560"
+   }
+  },
+  "maps": {
+   "base": "iron_bone_base.ktx2",
+   "normal": "iron_green_normal.ktx2",
+   "orm": "iron_green_orm.ktx2"
+  }
+ },
  "steel_galvanised": {
   "tile": 2,
   "look": {
@@ -313,6 +349,71 @@
    "base": "gravel_base.ktx2",
    "normal": "gravel_normal.ktx2",
    "orm": "gravel_orm.ktx2"
+  }
+ },
+ "glaze_jade": {
+  "tile": 2,
+  "macro": 0.05,
+  "look": {
+   "dirt": {
+    "color": "#a08a6c",
+    "stains": 0.15
+   }
+  },
+  "maps": {
+   "base": "glaze_jade_base.ktx2",
+   "normal": "glaze_jade_normal.ktx2",
+   "orm": "glaze_jade_orm.ktx2"
+  }
+ },
+ "glaze_petrol": {
+  "tile": 2,
+  "macro": 0.05,
+  "look": {
+   "dirt": {
+    "color": "#a08a6c",
+    "stains": 0.15
+   }
+  },
+  "maps": {
+   "base": "glaze_petrol_base.ktx2",
+   "normal": "glaze_jade_normal.ktx2",
+   "orm": "glaze_jade_orm.ktx2"
+  }
+ },
+ "rock_strata": {
+  "tile": 6,
+  "macro": 0.12,
+  "look": {
+   "detail": {
+    "surface": "limestone",
+    "tile": 0.8,
+    "strength": 0.6
+   },
+   "dirt": {
+    "color": "#b39a78",
+    "stains": 0.2
+   }
+  },
+  "maps": {
+   "base": "rock_strata_base.ktx2",
+   "normal": "rock_strata_normal.ktx2",
+   "orm": "rock_strata_orm.ktx2"
+  }
+ },
+ "decal_burn": {
+  "tile": 4,
+  "size": [
+   4,
+   1
+  ],
+  "alpha": true,
+  "decal": true,
+  "macro": 0,
+  "maps": {
+   "base": "decal_burn_base.ktx2",
+   "normal": "decal_burn_normal.ktx2",
+   "orm": "decal_burn_orm.ktx2"
   }
  },
  "glass": {

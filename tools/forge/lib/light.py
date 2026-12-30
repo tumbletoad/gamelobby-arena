@@ -119,7 +119,15 @@ class Charts:
                         todo.append(o); mine.append(o)
             self.frames.append(self._frame(corner[mine].reshape(-1, 3), n))
         wide = np.array([f[2] for f in self.frames], F).reshape(-1, 2)
-        own = (wide.min(1) >= 0.02) & (wide.max(1) >= 0.12) if len(wide) else np.zeros(0, bool)
+        # A ring or a strip can be large in its frame and still thinner than a texel. Its mean width is twice its area over its outline.
+        side = np.sort(np.stack([v, np.roll(v, -1, 1)], 2).reshape(-1, 2), 1)
+        length = np.linalg.norm(corner - np.roll(corner, -1, 1), axis=2).ravel()
+        whose = np.repeat(owner, 3)
+        _, back, times = np.unique(np.column_stack([side, whose]), axis=0, return_inverse=True, return_counts=True)
+        rim = (times[back.ravel()] == 1) & (whose >= 0)
+        outline = np.bincount(whose[rim], length[rim], len(wide))
+        thick = np.bincount(owner[owner >= 0], double[owner >= 0], len(wide)) / np.maximum(outline, 1e-9)
+        own = (wide.min(1) >= 0.02) & (wide.max(1) >= 0.12) & (thick >= min(0.6 / texels, 0.08)) if len(wide) else np.zeros(0, bool)
         if not own.any() and len(own):
             own[np.argmax(wide.prod(1))] = True
         self.large = float(sum(double[owner == i].sum() / 2 for i in np.flatnonzero(own) if wide[i].min() > 0.25)) / max(self.area, 1e-9)
@@ -489,9 +497,15 @@ def bake(out, environment, preview=False, density=16, samples=None, bounces=8, s
     # Where a place looks at the back of things, it lies inside a wall. Its light is taken from outside.
     heaven.light(environment, sun=False)
     s.world.node_tree.nodes['Background'].inputs['Strength'].default_value = 0
+    # Lamps of the recipe would count as backs here, and as sun in the mask below.
+    lamps = [ob for ob in s.objects if ob.type == 'LIGHT' and not ob.hide_render]
+    for ob in lamps:
+        ob.hide_render = True
     with _White('inside'):
         buried = [_bake(ob, page, 24, 1)[..., 0] for ob, page in zip(baked, pages)]
         inside = _bake(probes, size, 24, 1)[..., 0]
+    for ob in lamps:
+        ob.hide_render = False
     lap('inside test')
 
     heaven.light(environment, bounce_only=True)
@@ -505,7 +519,11 @@ def bake(out, environment, preview=False, density=16, samples=None, bounces=8, s
             heaven.light(environment)
             s.world.node_tree.nodes['Background'].inputs['Strength'].default_value = 0
             power = environment['sun']['power'] / math.pi
+            for ob in lamps:
+                ob.hide_render = True
             masks = [_bake(ob, page, 64, 0) for ob, page in zip(baked, pages)]
+            for ob in lamps:
+                ob.hide_render = False
             lap('sun mask')
 
     # Light maps
@@ -554,7 +572,7 @@ def bake(out, environment, preview=False, density=16, samples=None, bounces=8, s
     for i, (co, normal, mats, uv, color, lay, _) in enumerate(joined):
         root = scene.link(bpy.data.objects.new(f'light_{i}', None))
         middle = co.reshape(-1, 3, 3).mean(1)
-        key = np.floor(middle[:, :2] / cell).astype(int)
+        key = np.floor(middle[:, :2] / cell + 0.5).astype(int)                 # a cell has its middle at the origin
         for kx, ky in np.unique(key, axis=0):
             here = (key == (kx, ky)).all(1)
             for m in np.unique(mats[here]):
@@ -569,7 +587,7 @@ def bake(out, environment, preview=False, density=16, samples=None, bounces=8, s
     if props:
         cells, meshes, graph = {}, {}, bpy.context.evaluated_depsgraph_get()
         for source, shape, matrix, key in props:
-            k = tuple(np.floor(matrix[:2, 3] / cell).astype(int))
+            k = tuple(np.floor(matrix[:2, 3] / cell + 0.5).astype(int))
             root = cells.get(k) or cells.setdefault(k, scene.link(bpy.data.objects.new(f'props_{k[0]}_{k[1]}', None)))
             if key not in meshes:
                 meshes[key] = source.data if not source.modifiers else bpy.data.meshes.new_from_object(source.evaluated_get(graph), preserve_all_data_layers=True, depsgraph=graph)

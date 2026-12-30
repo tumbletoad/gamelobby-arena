@@ -39,13 +39,18 @@ def make():
     fade = f.noise(17, 0.5, 0.03, 1.6, (0.6, 1.8))
     out = {}
     for name, top, under, primer in (('iron_green', [0.030, 0.052, 0.043], [0.105, 0.125, 0.108], [0.150, 0.060, 0.040]),
-                                     ('iron_red', [0.128, 0.052, 0.040], [0.080, 0.042, 0.035], [0.250, 0.240, 0.212])):
+                                     ('iron_red', [0.128, 0.052, 0.040], [0.080, 0.042, 0.035], [0.250, 0.240, 0.212]),
+                                     # Heliostat: a warm ash for frames, and a sand grey for panels in the sun.
+                                     ('iron_ash', [0.088, 0.080, 0.070], [0.150, 0.138, 0.120], [0.120, 0.082, 0.064]),
+                                     ('iron_bone', [0.330, 0.300, 0.245], [0.200, 0.196, 0.180], [0.150, 0.110, 0.088])):
         c = scale(np.array(top) * np.ones((f.n, f.n, 1), F), 1 + fade * 0.035 + strokes * 0.03 + np.clip(skin, -1, 2) * 0.03)
         c = mix(c, np.array([0.21, 0.20, 0.175]), dust * 0.10)
-        c = mix(c, np.array([0.095, 0.048, 0.027]), np.clip(creep * 0.5 + weep * 0.6, 0, 1))
-        c = mix(c, np.array(under), coat)
-        c = mix(c, np.array(primer), older)
-        c = mix(c, rust, bare)
+        # On pale paint every spot shows, so it is younger there.
+        old = 0.45 if name == 'iron_bone' else 1
+        c = mix(c, np.array([0.095, 0.048, 0.027]), np.clip(creep * 0.5 + weep * 0.6, 0, 1) * old)
+        c = mix(c, np.array(under), coat * old)
+        c = mix(c, np.array(primer), older * old)
+        c = mix(c, rust, bare * old)
         out[name] = dict(base=f.even(c, 0.3, 0.4))
     rough = 0.34 + fade * 0.018 + strokes * 0.015 + dust * 0.16 + creep * 0.15 + weep * 0.2
     rough = mix(rough, 0.62 + corrode * 0.02, coat)
