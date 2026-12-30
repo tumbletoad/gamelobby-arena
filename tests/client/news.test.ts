@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { news } from '../../src/hud/news.ts'
+import { createNews, news } from '../../src/hud/news.ts'
 import { lineOf as sluice } from '../../maps/sluice/panel.ts'
 import { lineOf as heliostat } from '../../maps/heliostat/panel.ts'
 import { lineOf as counterweight } from '../../maps/counterweight/panel.ts'
 import type { ViewFrame } from '../../src/map/view.ts'
+import { Page } from './page.ts'
 
 const teams = ['ember', 'tide'], event = (name: string, value = 0, slot = -1) => ({ name, value, slot })
 
@@ -20,6 +21,21 @@ test('news of the own side stands on its side and in its colour, for both teams,
 test('each sentence begins its own row, and a number stays whole', () => {
   assert.deepEqual(news('Both struck Middle at once. Nobody got it', 0, teams).rows, ['Both struck Middle at once.', 'Nobody got it'])
   assert.deepEqual(news('Holder down, +5', 0, teams).rows, ['Holder down, +5'])
+})
+
+test('a line taken back goes at once, and leaves alone what has been said since', () => {
+  const running = new Set<object>(), panel = new Page()
+  for (const side of ['us', 'them']) panel.querySelector('.news.' + side).animate = () => { const one = { cancel() { running.delete(one) } }; running.add(one); return one }
+  const say = createNews(panel as never, 0, teams), first = say('We did', 0), theirs = say('They did', 1)
+  assert.equal(running.size, 2)
+  first()
+  assert.equal(running.size, 1)
+  theirs()
+  assert.equal(running.size, 0)
+  const old = say('We did', 0)
+  say('All of us')
+  old()
+  assert.equal(running.size, 1)
 })
 
 test('in Sluice the words, the side and the colour agree about whose chamber it is, for both teams', () => {

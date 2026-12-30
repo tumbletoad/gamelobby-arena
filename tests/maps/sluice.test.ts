@@ -42,10 +42,10 @@ function ramPump(world: World, slot: number, pump: number) {
   const commands: Command[] = []
   commands[slot] = press({ yaw: 0, pitch: down, buttons: Button.ram })
   world.step(commands)
-  const heard = names(world)
+  const heard = names(world), { events } = world
   commands[slot] = press()
   world.step(commands)
-  return { r, heard }
+  return { r, heard, events: events.concat(world.events) }
 }
 
 test('the generated level is the one that layout.ts describes', () => {
@@ -376,13 +376,58 @@ test('host and panel agree at every whole number of units around equal water, an
   assert.deepEqual(least, [full / 100, full / 100])
 })
 
+test('a line about a pump goes at once when the pump changes hands, and never contradicts the offer', () => {
+  for (const own of [0, 1]) {
+    const world = begin({}, [0, 1, 0, 1]), { state } = world.rules, page = new Page(), me = own, mate = own + 2, enemy = 1 - own
+    let shown = ''
+    page.querySelectorAll = () => Array.from({ length: 6 }, () => new Page()) as never
+    const newsLine = () => (message: string) => { shown = message; return () => { if (shown === message) shown = '' } }
+    const panel = createPanel({ panel: page as never, newsLine, slot: me, team: own, level })
+    // As the client does it: first what happened, then how things stand.
+    const look = (events: typeof world.events) => {
+      const frame = { state, machine: world.space.machine, phase: 'live', time: world.tick / TICK, tick: world.tick, teamPoints: [0, 0], self: world.runners[me] } as unknown as ViewFrame
+      for (const e of events) panel.event(e)
+      panel.update(frame)
+      return [shown, panel.prompt(0, frame)]
+    }
+    const ram = (slot: number, pump = 0) => look(ramPump(world, slot, pump).events)
+    const wait = (steps = tie + 1) => { let last = look([]); for (let i = 0; i < steps; i++) { world.step([]); last = look(world.events) } return last }
+    const shut = 'Middle is shut. Once more opens it for us', ours = 'Middle now fills their chamber', bare = 'No pump works for us. Ram a yellow wheel'
+    // Nobody stands so near that the opening is called later.
+    const apart = () => world.runners.forEach((_, i) => put(world, i, level.marks['pump/1'].at[0], high, level.marks['pump/1'].at[2] + 2.2))
+
+    apart(); ram(enemy); wait(); apart()
+    assert.deepEqual(ram(me), [shut, 'Open the pump'])
+    assert.deepEqual(ram(mate, 1), [shut, 'Open the pump'], 'another pump changes nothing about it')
+    assert.deepEqual(wait(), [shut, 'Open the pump'])
+    assert.deepEqual(ram(enemy), ['', 'Close their pump'])
+    wait(); ram(me); wait(); apart()
+    assert.deepEqual(ram(me), [ours, null], 'the next line is not taken back with the one before')
+    assert.deepEqual(wait(), [ours, null])
+    assert.deepEqual(ram(enemy), ['', 'Open the pump'])
+
+    // Both at once.
+    wait(); ram(me)
+    const tied = ram(enemy)
+    assert.match(String(tied[0]), /^Both struck Middle at once/)
+    assert.deepEqual(wait(), tied)
+    assert.deepEqual(ram(mate), ['', null])
+
+    // Without any pump for long, until a mate opens one.
+    wait(); ram(enemy); ram(enemy, 1); wait(); ram(enemy, 1)
+    assert.deepEqual([state.pump0, state.pump1, state.pump2], [-1, enemy, -1])
+    assert.equal(wait(5 * TICK)[0], bare)
+    assert.deepEqual(ram(mate, 2), ['', 'Open the pump'])
+  }
+})
+
 test('in overtime the last seconds promise no further one', () => {
   for (const team of [0, 1]) for (const overtime of [false, true]) {
     const world = begin(), { state } = world.rules, panel = new Page(), news: string[] = []
     if (overtime) { state.ends = world.tick + 1; world.step([]) }
     assert.equal(state.overtime, Number(overtime))
     panel.querySelectorAll = () => Array.from({ length: 6 }, () => new Page()) as never
-    const { update } = createPanel({ panel: panel as never, newsLine: () => message => news.push(message), slot: team, team, level })
+    const { update } = createPanel({ panel: panel as never, newsLine: () => message => { news.push(message); return () => {} }, slot: team, team, level })
     const look = () => update({ state, machine: world.space.machine, phase: 'live', time: world.tick / TICK, tick: world.tick, teamPoints: [0, 0], self: world.runners[team] } as unknown as ViewFrame)
     // Somebody who joins ten seconds before the end.
     world.tick = state.ends - 10 * TICK

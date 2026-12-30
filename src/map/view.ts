@@ -3,8 +3,8 @@ import type { Engine } from '../render/engine.ts'
 import type { GameEvent, Runner } from '../sim/types.ts'
 import type { Level, Machine, MapSim, Target } from './contract.ts'
 
-/** Says one short sentence or two beside the panel. `about` is a team, or a slot where everybody is alone. What is about the own one stands left, what is about another one right, both in their colour. Without it the news concerns everybody and stands left, in `tint` if it has one. */
-export type Say = (message: string, about?: number, tint?: string) => void
+/** Says one short sentence or two beside the panel. `about` is a team, or a slot where everybody is alone. What is about the own one stands left, what is about another one right, both in their colour. Without it the news concerns everybody and stands left, in `tint` if it has one. Returns what takes it back early, for when it stops being true. */
+export type Say = (message: string, about?: number, tint?: string) => () => void
 
 /** What the core lends to the visible half of a map package. A map imports only types from the core. */
 export interface ViewKit {

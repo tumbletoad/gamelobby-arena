@@ -85,6 +85,8 @@ export function createPanel({ panel, newsLine, slot, team, level }: Pick<ViewKit
   const key = (i: number) => `pump${i}`
   /** Since when the own side holds no pump, in seconds of the match, and when it was last told so. */
   let bare = 0, told = -Infinity
+  /** The last line about pumps: whether it is still true of those who hold them, and how to take it back. */
+  let claim: { holds(held: number[]): boolean; back(): void } | null = null
   /** What the last seconds said about the water, and when. */
   let last = '', named = -Infinity
   /** How many pumps the own side is ahead, and the word for water that stands still. */
@@ -123,9 +125,13 @@ export function createPanel({ panel, newsLine, slot, team, level }: Pick<ViewKit
         Object.assign(hint, way.sign, { text: pump < 0 ? 'Way out' : `Up to ${names[pump]}` })
         if (way.name === 'raft') hint.y = overRaft(machine.poses[rafts[way.side]].y)
       }
-      if (phase !== 'live' || names.some((_, i) => state[key(i)] === own)) bare = time
-      else if (time - bare > 4 && time - told > 20) { told = time; say('No pump works for us. Ram a yellow wheel', own) }
       const held = names.map((_, i) => state[key(i)]), count = (side: number) => held.filter(holder => holder === side).length
+      if (phase !== 'live' || count(own)) bare = time
+      else if (time - bare > 4 && time - told > 20) {
+        told = time
+        claim = { holds: held => !held.includes(own), back: say('No pump works for us. Ram a yellow wheel', own) }
+      }
+      if (claim && !claim.holds(held)) { claim.back(); claim = null }
       // After a flood the water runs back by itself.
       const more = state.over ? 0 : count(own) - count(1 - own)
       drawFlow(more, more || state.over ? '' : count(-1) < 3 ? 'Flow tied' : 'No flow')
@@ -147,8 +153,12 @@ export function createPanel({ panel, newsLine, slot, team, level }: Pick<ViewKit
       }
     },
     event(e: GameEvent) {
-      const line = e.type === 'map' && lineOf(e, own, slot, ['ember', 'tide'].findIndex(side => Math.sign(level.marks[side + '/chamber'].at[0]) === Math.sign(e.x)))
-      if (line) say(...line)
+      if (e.type !== 'map') return
+      const line = lineOf(e, own, slot, ['ember', 'tide'].findIndex(side => Math.sign(level.marks[side + '/chamber'].at[0]) === Math.sign(e.x)))
+      if (!line) return
+      const back = say(...line), [what, which] = e.name.split('.')
+      // A tie leaves the pump shut. Its value is a runner.
+      if (which) claim = { holds: held => held[Number(which)] === (what === 'tie' ? -1 : e.value), back }
     },
   }
 }

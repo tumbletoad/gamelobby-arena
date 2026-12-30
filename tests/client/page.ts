@@ -26,6 +26,6 @@ export class Page {
   all(name: string): Page[] { return [...this.is(name) ? [this] : [], ...this.children.flatMap(node => node.all(name))] }
 }
 Object.assign(globalThis, {
-  document: { createElement: () => new Page(), createElementNS: () => new Page() }, ResizeObserver: class { observe() {} }, addEventListener() {},
+  document: { createElement: () => new Page(), createElementNS: () => new Page() }, ResizeObserver: class { observe() {} }, addEventListener() {}, getComputedStyle: () => ({ color: '' }),
   innerWidth: 1920, innerHeight: 1080, devicePixelRatio: 1,
 })

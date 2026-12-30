@@ -29,6 +29,8 @@ export function createNews(panel: HTMLElement, own: number, colors: readonly str
     node.replaceChildren(...rows.map(row => { const part = document.createElement('span'); part.textContent = row; return part }))
     node.style.color = color
     fades?.cancel()
-    plates[side].fades = node.animate([{ opacity: 0 }, { opacity: 1, offset: 0.06 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }], stay * 1000)
+    const shown = plates[side].fades = node.animate([{ opacity: 0 }, { opacity: 1, offset: 0.06 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }], stay * 1000)
+    // Only its own words: the next ones have a time of their own.
+    return () => shown.cancel()
   }
 }
