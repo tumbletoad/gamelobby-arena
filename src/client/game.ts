@@ -111,9 +111,9 @@ export async function play(session: GameSession, map: MapPackage): Promise<void>
     const firing = (self.held & Button.fire) !== 0
     if (camera.watching >= 0 && firing && !fired) camera.next(frame)
     fired = firing
-    hud.watch(camera.watching)
+    hud.watch(camera.watching, camera.watching >= 0 && camera.choices(frame).length > 1)
     place.update(frame)
-    cast.update(frame, view, preferences)
+    cast.update(frame, view, preferences, camera.watching)
     speed.x = self.vx; speed.y = self.vy; speed.z = self.vz
     audio.listener(view, view.yaw, view.pitch, speed)
     body.health = self.alive ? self.health : 0; body.shield = self.shield; body.water = self.water

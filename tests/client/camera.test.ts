@@ -97,24 +97,26 @@ test('A fall off the map is watched from the edge', () => {
   assert.ok(view.pitch < -0.4 && Math.cos(view.yaw + Math.PI / 2) > 0.8, 'towards the fall')
 })
 
-test('A friend with the back to a wall is seen whole, and the picture does not swing to and fro', () => {
-  for (const [x, z] of [[0, -8], [19.5, 0], [19.5, -33], [-15.5, -18], [-59, -59]]) for (let turn = 0; turn < 12; turn++) {
-    const { self, frame, camera } = setup(), friend = Object.assign(createRunner(1, -1), { alive: true, x, z, yaw: Math.floor(ANGLE_STEPS * turn / 12) })
-    frame.runners.push(friend)
+test('The picture through the eyes of a friend is calm on stairs and in fast turns', () => {
+  const { self, frame, camera } = setup(), friend = Object.assign(createRunner(1, -1), { alive: true, x: 0, y: 0, z: -8 })
+  frame.runners.push(friend)
+  camera.update(frame, ahead, preferences())
+  Object.assign(self, { alive: false, respawnLeft: 60000 })
+  for (let i = 0; i < 400; i++) camera.update(frame, ahead, preferences())
+  const { view } = camera, eye = () => friend.y + friend.eye
+  assert.ok(Math.abs(view.y - eye()) < 0.001 && view.x === friend.x && view.z === friend.z)
+  let up = 0, turn = 0
+  for (let i = 0; i < 120; i++) {
+    if (i === 10) friend.y += 0.4
+    if (i === 60) friend.yaw = ANGLE_STEPS / 2
+    const { y, yaw } = view
     camera.update(frame, ahead, preferences())
-    Object.assign(self, { alive: false, respawnLeft: 60000 })
-    let turned = 0, before = NaN
-    for (let i = 0; i < 900; i++) {
-      const { yaw } = camera.update(frame, ahead, preferences())
-      if (i > 600) turned += Math.abs(yaw - before)
-      before = yaw
-    }
-    const { view } = camera, dx = x - view.x, dz = z - view.z
-    assert.equal(camera.watching, 1)
-    assert.ok(Math.hypot(dx, dz) > 1.9, `${x} ${z} ${turn}: ${Math.hypot(dx, dz)}`)
-    assert.ok(Math.cos(Math.atan2(-dx, -dz) - view.yaw) > 0.72, 'in the picture')
-    assert.ok(turned < 0.1, String(turned))
+    up = Math.max(up, view.y - y); turn = Math.max(turn, Math.abs(view.yaw - yaw))
+    if (i === 50) assert.ok(Math.abs(view.y - eye()) < 0.002, 'up the step')
   }
+  assert.ok(up < 0.12, String(up))
+  assert.ok(turn < 0.6, String(turn))
+  assert.ok(Math.cos(view.yaw - Math.PI) > 0.999)
 })
 
 test('Whoever waits for the next round watches friends, and can change to another', () => {
@@ -129,13 +131,29 @@ test('Whoever waits for the next round watches friends, and can change to anothe
   assert.equal(camera.watching, -1, 'the own fall comes first')
   run(2)
   assert.equal(camera.watching, 1)
-  assert.ok(Math.abs(camera.view.x - 6) < 0.1 && camera.view.z > 9, 'behind the friend')
+  assert.ok(Math.abs(camera.view.x - 6) < 0.1 && Math.abs(camera.view.z - 8) < 0.1, 'through their eyes')
+  assert.deepEqual(camera.choices(frame), [1, 3], 'never an opponent')
   camera.next(frame)
-  assert.equal(camera.watching, 3, 'never an opponent')
-  runners[3].alive = false
+  assert.equal(camera.watching, 3)
+  runners[1].alive = false
   run(0.1)
-  assert.equal(camera.watching, 1)
+  assert.deepEqual([camera.watching, camera.choices(frame)], [3, [3]], 'who dies elsewhere does not change the picture')
+  camera.next(frame)
+  assert.equal(camera.watching, 3, 'nobody else')
+  Object.assign(runners[1], { alive: true }); runners[3].alive = false
+  camera.event({ tick: 1, slot: 3, type: 'death', attacker: 2, cause: 'riveter', vx: 0, vy: 0, vz: 0, feat: null, run: 0 }, true)
+  run(1)
+  const { view } = camera
+  assert.equal(camera.watching, 3, 'a look back at the fallen friend')
+  assert.ok(Math.hypot(view.x - 18, view.z - 8) > 1.4 && Math.cos(view.yaw - Math.PI / 2) > 0.5, 'and at who did it')
+  run(0.5)
+  assert.equal(camera.watching, 1, 'then on to the next')
+  runners[1].alive = false
+  run(5)
+  assert.equal(camera.watching, 1, 'nobody is left, so the picture stays there')
+  assert.ok(Math.hypot(view.x - 6, view.z - 8) < 4)
   self.alive = true
-  run(0.1)
+  camera.update(frame, ahead, preferences())
   assert.equal(camera.watching, -1)
+  assert.deepEqual([view.x, view.z, view.yaw], [self.x, self.z, Math.PI / 2], 'the own eyes in the very first picture')
 })

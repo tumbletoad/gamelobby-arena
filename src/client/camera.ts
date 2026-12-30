@@ -16,10 +16,8 @@ const feel = {
   deathDistance: 3.1, deathRise: 0.7, deathTurn: 2.6,
   /** Ways around the body, the straight one first. The picture turns along by `swing`, so the body and the killer share it. */
   ways: [0, 0.7, -0.7, 1.4, -1.4], swing: 0.6,
-  /** A longer wait than this is spent with a friend. */
-  watchAfter: 2.4, watchDistance: 3.4, watchTurn: 9, watchRise: 0.35,
-  /** With less room than this behind the friend the picture looks for another side, but not more often than `watchStay` seconds. */
-  watchLeast: 2.2, watchStay: 0.7, watchWays: [0, 0.7, -0.7, 1.4, -1.4, 2, -2], watchSwing: 0.8,
+  /** A longer wait than this is spent with a friend. Their aim jumps, the picture only follows it. */
+  watchAfter: 2.4, watchStay: 1.4, watchTurn: 11, watchStep: 18,
   /** From behind somebody. A look further up would lower the picture into the floor. */
   upMost: 0.1,
 }
@@ -29,9 +27,10 @@ const nearest = (angle: number) => angle - Math.round(angle / turn) * turn
 export function createCamera(slot: number) {
   const view: View = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, fov: 1.8, zoom: 1 }
   const hit = createTrace(), stood = { x: 0, y: 0, z: 0 }
-  let offset = 0, dip = 0, dipSpeed = 0, roll = 0, away = 0, killer = -1, alive = false, gone = 0, watching = -1, way = 0, side = 0, stay = 0, dropped = false
+  let offset = 0, dip = 0, dipSpeed = 0, roll = 0, away = 0, killer = -1, alive = false, gone = 0, watching = -1, fallen = 0, way = 0, dropped = false
 
   function event(e: GameEvent, motion: boolean) {
+    if (e.type === 'death' && e.slot === watching) killer = e.attacker !== watching ? e.attacker : -1
     if (e.slot !== slot) return
     if (e.type === 'step') offset -= e.rise
     else if (e.type === 'land' && motion) dipSpeed -= Math.min(feel.dipMost, e.speed * feel.dipPerSpeed) * feel.dipRate * Math.E
@@ -66,22 +65,21 @@ export function createCamera(slot: number) {
     }
 
     // After a death the picture steps back from the body and turns to who did it.
-    const fell = alive
-    if (fell) { alive = false; away = 0; gone = 0 }
+    const died = alive
+    if (died) { alive = false; gone = 0 }
     gone += dt
     view.zoom += (1 - view.zoom) * (1 - Math.exp(-dt / feel.zoomTime))
     view.roll *= Math.exp(-6 * dt)
-    if (gone > feel.watchAfter && (watching >= 0 || r.respawnLeft > TICK)) {
-      if (!frame.runners.some(o => o.slot === watching && o.alive)) next(frame)
-      const friend = frame.runners.find(o => o.slot === watching)
-      if (friend) return follow(friend, frame, dt)
-    }
+    const friend = gone > feel.watchAfter && (watching >= 0 || r.respawnLeft > TICK) ? watched(frame, dt) : undefined
+    if (friend?.alive) return follow(friend, dt)
+    const fell = died || friend !== undefined && fallen === dt
+    if (fell) away = 0
     // Whoever fell off the map sees it from the edge, not from down there.
-    const body = dropped ? stood : r, px = body.x, py = body.y + 1.1, pz = body.z
-    const other = dropped ? r : killer >= 0 ? frame.runners.find(o => o.slot === killer && o.alive) : undefined
+    const body = friend ?? (dropped ? stood : r), px = body.x, py = body.y + 1.1, pz = body.z
+    const other = dropped && !friend ? r : killer >= 0 ? frame.runners.find(o => o.slot === killer && o.alive) : undefined
     const dx = other ? other.x - px : 0, dz = other ? other.z - pz : 0, flat = Math.hypot(dx, dz)
     const turning = other !== undefined && flat > 0.5 && preferences.motion, yaw = turning ? Math.atan2(-dx, -dz) : view.yaw
-    if (fell) way = roomiest(frame, px, py, pz, yaw, feel.deathDistance, feel.deathRise)
+    if (fell) way = roomiest(frame, px, py, pz, yaw)
     if (turning) {
       const t = 1 - Math.exp(-feel.deathTurn * dt)
       view.yaw += nearest(yaw + way * feel.swing - view.yaw) * t
@@ -91,13 +89,12 @@ export function createCamera(slot: number) {
     return behind(frame, px, py, pz, away, feel.deathRise, turning ? way * (1 - feel.swing) : way)
   }
 
-  /** The first way around the body with `enough` metres, or else the one with the most, so the step back does not end in the wall behind it. */
-  function roomiest({ space }: Frame, x: number, y: number, z: number, yaw: number, far: number, rise: number, ways = feel.ways, enough = far) {
+  /** The way around the body with the most room, so the step back does not end in the wall behind it. */
+  function roomiest({ space }: Frame, x: number, y: number, z: number, yaw: number) {
     let best = 0, most = 0
-    const up = rise - feel.upMost * far
-    for (const turn of ways) {
-      space.sweep(hit, x, y, z, x + Math.sin(yaw + turn) * far, y + up, z + Math.cos(yaw + turn) * far, 0.2, 0.2, 0.2, Blocks.shots)
-      if (hit.t * far >= enough) return turn
+    const up = feel.deathRise - feel.upMost * feel.deathDistance
+    for (const turn of feel.ways) {
+      space.sweep(hit, x, y, z, x + Math.sin(yaw + turn) * feel.deathDistance, y + up, z + Math.cos(yaw + turn) * feel.deathDistance, 0.2, 0.2, 0.2, Blocks.shots)
       if (hit.t > most + 0.1) { most = hit.t; best = turn }
     }
     return best
@@ -112,30 +109,38 @@ export function createCamera(slot: number) {
     return view
   }
 
-  /** Looks for the next runner to watch: friends, or anybody where there are none. */
+  /** Slots of whom one may watch: living friends, or anybody where there are no teams. */
+  const choices = ({ self, runners }: Frame) =>
+    runners.filter(o => o.alive && o.slot !== slot && (self.team === -1 || o.team === self.team)).map(o => o.slot).sort((a, b) => a - b)
+
+  /** Goes to the next runner to watch. */
   function next(frame: Frame) {
-    const { self, runners } = frame
-    const all = runners.filter(o => o.alive && o.slot !== slot && (self.team === -1 || o.team === self.team)).map(o => o.slot).sort((a, b) => a - b)
-    const found = all.find(o => o > watching) ?? all[0] ?? -1
+    const all = choices(frame)
+    const found = all.find(o => o > watching) ?? all[0] ?? (frame.runners.some(o => o.slot === watching) ? watching : -1)
     if (found !== watching) { watching = found; away = 0 }
   }
 
-  function follow(friend: Frame['runners'][number], frame: Frame, dt: number): View {
-    const yaw = friend.yaw * ANGLE, pitch = clamp(friend.pitch * ANGLE, -0.35, 0.7) - 0.1
-    const x = friend.x, y = friend.y + friend.eye, z = friend.z, far = feel.watchDistance, up = feel.watchRise
-    const first = away === 0, t = first ? 1 : 1 - Math.exp(-feel.watchTurn * dt)
-    stay -= dt
-    if (first || (stay < 0 && (way || away < feel.watchLeast))) {
-      const wish = roomiest(frame, x, y, z, yaw, far, up, feel.watchWays, feel.watchLeast + 0.4)
-      if (wish !== way || first) { way = wish; stay = feel.watchStay }
-    }
-    side = first ? way : side + (way - side) * (1 - Math.exp(-feel.deathTurn * dt))
-    view.yaw += nearest(yaw + side * feel.watchSwing - view.yaw) * t
-    view.pitch += (pitch - view.pitch) * t
-    behind(frame, x, y, z, far, up, side * (1 - feel.watchSwing))
-    away = Math.max(0.01, hit.t * far)
+  /** Whose picture it is during a long wait. After a fall it stays a moment, and for good if nobody is left. */
+  function watched(frame: Frame, dt: number) {
+    const find = () => frame.runners.find(o => o.slot === watching)
+    const now = find()
+    fallen = now && !now.alive ? fallen + dt : 0
+    if (now && (fallen < feel.watchStay || !choices(frame).length)) return now
+    fallen = 0
+    next(frame)
+    return find()
+  }
+
+  /** Through the eyes of a friend. A picture from behind them jumps to and fro in rooms, and shows armour instead of the fight. */
+  function follow(friend: Frame['runners'][number], dt: number): View {
+    const part = (rate: number) => away === 0 ? 1 : 1 - Math.exp(-rate * dt), y = friend.y + friend.eye
+    view.yaw += nearest(friend.yaw * ANGLE - view.yaw) * part(feel.watchTurn)
+    view.pitch += (friend.pitch * ANGLE - view.pitch) * part(feel.watchTurn)
+    view.x = friend.x; view.z = friend.z
+    view.y = y + clamp((view.y - y) * (1 - part(feel.watchStep)), -0.5, 0.5)
+    away = 1
     return view
   }
 
-  return { event, update, view, next, /** Slot of the runner on the picture, or -1 for the own one. */ get watching() { return watching } }
+  return { event, update, view, next, choices, /** Slot of the runner whose eyes the picture uses, or -1 for the own ones. */ get watching() { return watching } }
 }

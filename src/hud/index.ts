@@ -120,7 +120,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   if (!options.sound) element(grab, '', 'small').textContent = 'This browser plays no sound'
   const showGrab = toggle(grab, 'hidden')
   const death = element(hud, 'death hidden')
-  const deathWho = element(death, '', 'span'), deathName = element(death, '', 'b'), deathHow = element(death, '', 'span')
+  const deathWho = element(death, '', 'span'), deathName = element(death, '', 'b'), deathHow = element(death, '', 'span'), deathNote = text(deathHow)
   const respawn = scale(element(element(death, 'line'), '', 'i'))
   const showDeath = toggle(death, 'hidden')
   const net = element(hud, 'net'), netText = text(net), showNet = toggle(net, 'hidden')
@@ -195,7 +195,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
           killerSlot = by ? e.attacker : -1
           if (by) { killer.text = name(e.attacker); killer.color = readable(colors[e.attacker]) }
           deathName.style.color = by ? readable(colors[e.attacker]) : ''
-          deathHow.textContent = by ? causes[e.cause] : ''
+          deathNote(by ? causes[e.cause] : '')
         }
         break
       }
@@ -276,7 +276,8 @@ export function createHud(root: HTMLElement, options: HudOptions) {
 
   let watched = -1
   /** Names the runner on the picture while the own one waits for the next round. */
-  function watch(slot: number) {
+  function watch(slot: number, more: boolean) {
+    if (slot >= 0) deathNote(more ? 'You return next round. Fire to watch another' : 'You return next round')
     if (slot === watched) return
     death.classList.toggle('watch', slot >= 0)
     watched = slot
@@ -284,7 +285,6 @@ export function createHud(root: HTMLElement, options: HudOptions) {
     deathWho.textContent = 'Watching'
     deathName.textContent = name(slot)
     deathName.style.color = readable(colors[slot])
-    deathHow.textContent = 'You return next round. Fire to watch another'
   }
 
   function update(frame: Frame, yaw: number, scores: boolean, readout: Readout) {

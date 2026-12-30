@@ -68,7 +68,7 @@ export async function createCrew(engine: Engine, { slots, self, colors }: CrewOp
     }
   }
 
-  function draw(r: VisibleRunner, frame: Frame, view: View) {
+  function draw(r: VisibleRunner, frame: Frame, view: View, eyes: number) {
     const one = crew[r.slot]!, { body, input } = one, { state, rig } = body
     if (frame.time - one.seen > GONE) rig.reset()
     one.seen = frame.time
@@ -80,18 +80,18 @@ export async function createCrew(engine: Engine, { slots, self, colors }: CrewOp
     rig.ground = r.alive && (far > NEAR || r.slot === self) ? null : ground
     state.hitAge += frame.dt
     body.update(input, frame.dt, far * Math.tan(view.fov / 2) * 9 / 16 / view.zoom / Math.tan(Math.PI / 6))
-    // The own body is there for the look back after a death. Whoever waits never looks out of somebody's armour.
-    const clear = Math.hypot(r.x - view.x, r.y + 0.8 - view.y, r.z - view.z) > CLEAR
-    body.root.visible = r.slot === self ? !r.alive && clear : frame.self.alive || clear
+    // Whoever's eyes the picture uses has a body only for the look back after a death.
+    body.root.visible = r.slot !== self && r.slot !== eyes || !r.alive && Math.hypot(r.x - view.x, r.y + 0.8 - view.y, r.z - view.z) > CLEAR
   }
 
   return {
     event,
-    update(frame: Frame, view: View) {
+    /** The runner whose `eyes` the picture uses is not drawn. */
+    update(frame: Frame, view: View, eyes = -1) {
       space = frame.space
       for (const { body } of crew) body.root.visible = false
-      for (const r of frame.runners) if (r.slot !== self) draw(r, frame, view)
-      draw(frame.self, frame, view)
+      for (const r of frame.runners) if (r.slot !== self) draw(r, frame, view, eyes)
+      draw(frame.self, frame, view, eyes)
       if (frame.phase === 'over' && !won) {
         won = true
         const winner = frame.outcome?.winner ?? -1

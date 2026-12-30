@@ -16,6 +16,8 @@ Alternating seats receive 60 snapshots/s against acknowledged history, following
 
 Following [Riot’s visibility work](https://www.riotgames.com/en/news/demolishing-wallhacks-valorants-fog-war), the host tests head, feet, chest and sides. It projects both players for RTT plus 50 ms, capped at 250 ms, stopping at walls. At 250 ms RTT a modified client could detect a crossing 117 ms early, or 100 ms early after losing one packet.
 
+A fallen team player with more than 3 s to wait watches friends, so the host adds what living friends see, and those who fell in the last 1.5 s. With a shorter wait, in a new life and in games without teams only the own eyes count.
+
 Hidden sounds carry anonymous cues with 16 bearings, 8 m distance bands and coarse height. Footsteps reach 28 m. Hidden pickups cannot be predicted. Hidden combat totals except kills and deaths wait for visibility or round end. Each listener gets independent projectile IDs.
 
 ## Drawing and shooting

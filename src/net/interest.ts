@@ -3,7 +3,7 @@ import type { World } from '../sim/world.ts'
 import type { Vec } from '../sim/math.ts'
 import { eyeHeight } from '../sim/move.ts'
 import { Blocks, createTrace, type Solid } from '../sim/solids.ts'
-import { body, TICK } from '../sim/tuning.ts'
+import { body, steps, TICK } from '../sim/tuning.ts'
 import { cue, sound, type Cue } from './cues.ts'
 import type { Snapshot } from './snapshot.ts'
 
@@ -52,8 +52,8 @@ function clear(w: World, walls: (Solid | null)[], key: number,
 }
 
 /** Full circle because look direction can change between any two steps. */
-function sight(w: World, a: Runner, b: Runner, seconds: number, walls: (Solid | null)[]) {
-  const key = b.slot * 7, y = a.y + eyeHeight(a), top = b.y + (b.low ? 1.04 : 1.81)
+function sight(w: World, a: Runner, b: Runner, seconds: number, walls: (Solid | null)[], base: number) {
+  const key = base + b.slot * 7, y = a.y + eyeHeight(a), top = b.y + (b.low ? 1.04 : 1.81)
   const chest = top - .53
   if (clear(w, walls, key, a.x, y, a.z, b.x, chest, b.z) ||
       clear(w, walls, key + 1, a.x, y, a.z, b.x, top, b.z) ||
@@ -83,19 +83,26 @@ function reach(e: GameEvent) {
   }
 }
 
-export function visibleSlots(w: World, a: Runner, rttMs: number, walls: (Solid | null)[] = []): number {
+/** Whoever has to wait longer than this watches friends meanwhile. An ordinary return is sooner. */
+const WATCH = steps(3)
+/** A friend who just fell is looked at for a moment longer. */
+const LINGER = steps(1.5)
+/** Every pair of eyes keeps its own hints. */
+const hints = (a: Runner, e: Runner) => e === a ? 0 : (e.slot + 1) * 256
+
+/** Whom a player sees through any of these eyes. */
+export function visibleSlots(w: World, a: Runner, rttMs: number, walls: (Solid | null)[] = [], eyes: readonly Runner[] = [a]): number {
   let mask = 1 << a.slot
   const horizon = Math.min(.25, .05 + rttMs / 1000)
-  observer.y = NaN
-  for (const r of w.runners) {
-    if (r !== a && (!w.enemies(a, r) || sight(w, a, r, horizon, walls))) mask |= 1 << r.slot
+  for (const e of eyes) {
+    observer.y = NaN
+    for (const r of w.runners) {
+      if (!(mask & (1 << r.slot)) && (!w.enemies(a, r) || sight(w, e, r, horizon, walls, hints(a, e)))) mask |= 1 << r.slot
+    }
   }
   return mask
 }
 
-function sees(w: World, a: Runner, p: Vec, h: number, walls: (Solid | null)[], key: number) {
-  return clear(w, walls, key, a.x, a.y + eyeHeight(a), a.z, p.x, p.y + h, p.z)
-}
 
 export function prioritise(a: Runner, list: Projectile[]) {
   if (list.length > 32) list.sort((p, q) =>
@@ -111,6 +118,10 @@ export class Interest {
   private stride = new Float32Array(8)
   private flightAt = new Uint32Array(128)
   private lastFlight = new Uint32Array(128)
+  /** The last tick at which each runner lived. */
+  private lived = new Float64Array(8).fill(-Infinity)
+  /** Through whose eyes the listener sees: the own ones, and those of friends during a long wait. Never more than the team knows already. */
+  private eyes: Runner[] = []
   private nextId = 1
   private readonly flightIds = new Map<number, { id: number; tick: number }>()
   private readonly tell: (e: GameEvent | Cue) => void
@@ -118,10 +129,13 @@ export class Interest {
   constructor(tell: (e: GameEvent | Cue) => void) { this.tell = tell }
 
   filter(w: World, a: Runner, s: Snapshot, events: GameEvent[], shots?: readonly Projectile[]) {
-    const mask = s.visible = visibleSlots(w, a, s.rtt, this.runnerWalls)
+    for (const r of w.runners) if (r.alive) this.lived[r.slot] = w.tick
+    this.eyes = a.alive || a.team === -1 || a.respawnLeft < WATCH ? [a]
+      : [a, ...w.runners.filter(r => r !== a && r.team === a.team && w.tick - this.lived[r.slot] < LINGER)]
+    const mask = s.visible = visibleSlots(w, a, s.rtt, this.runnerWalls, this.eyes)
     for (const r of w.runners) {
       const i = r.slot, swim = r.water >= 2
-      if ((mask & (1 << i)) || !r.alive || r.sliding || !(swim || r.grounded) || distance2(a, r) >= 28 ** 2) {
+      if ((mask & (1 << i)) || !r.alive || r.sliding || !(swim || r.grounded) || !this.near(r, 28)) {
         this.stride[i] = 0
         continue
       }
@@ -134,13 +148,13 @@ export class Interest {
     }
     for (let i = 0; i < w.items.length; i++) {
       const item = w.items[i]
-      s.waits[i] = sees(w, a, item, .4, this.itemWalls, i) ? item.wait : -1
+      s.waits[i] = this.sees(w, a, item, .4, this.itemWalls, i) ? item.wait : -1
     }
     for (const e of events) this.event(w, a, s, e)
     for (const p of shots ?? w.projectiles) {
       const key = p.id & 127
       if (p.stuck >= 0 && !(mask & (1 << p.stuck))) continue
-      if (sees(w, a, p, 0, this.shotWalls, key)) {
+      if (this.sees(w, a, p, 0, this.shotWalls, key)) {
         // Gaps in the world's IDs would reveal launches in other rooms.
         let local = this.flightIds.get(p.id)
         if (!local) {
@@ -149,7 +163,7 @@ export class Interest {
         }
         local.tick = w.tick
         s.projectiles.push({ ...p, id: local.id })
-      } else if (p.stuck === -1 && p.index === 0 && distance2(a, p) < 18 ** 2 &&
+      } else if (p.stuck === -1 && p.index === 0 && this.near(p, 18) &&
           (this.lastFlight[key] !== p.id || w.tick >= this.flightAt[key])) {
         this.lastFlight[key] = p.id
         this.flightAt[key] = w.tick + 36
@@ -159,6 +173,11 @@ export class Interest {
     for (const [id, local] of this.flightIds) if (local.tick !== w.tick) this.flightIds.delete(id)
     prioritise(a, s.projectiles)
   }
+
+  private sees(w: World, a: Runner, p: Vec, h: number, walls: (Solid | null)[], key: number) {
+    return this.eyes.some(e => clear(w, walls, hints(a, e) + key, e.x, e.y + eyeHeight(e), e.z, p.x, p.y + h, p.z))
+  }
+  private near(p: Vec, metres: number) { return this.eyes.some(e => distance2(e, p) < metres * metres) }
 
   private event(w: World, a: Runner, s: Snapshot, e: GameEvent) {
     const visible = (s.visible & (1 << e.slot)) !== 0
@@ -176,7 +195,7 @@ export class Interest {
     let at: Vec
     if (e.type === 'explode' || e.type === 'bounce' || e.type === 'impact') {
       at = e
-      if (w.space.sees(a.x, a.y + eyeHeight(a), a.z, e.x, e.y, e.z)) return this.tell(e)
+      if (this.eyes.some(r => w.space.sees(r.x, r.y + eyeHeight(r), r.z, e.x, e.y, e.z))) return this.tell(e)
     } else if (e.type === 'return' || e.type === 'pickup') {
       at = w.items[e.item]
       if (e.slot === a.slot || (s.waits[e.item] >= 0 && (e.type === 'return' || visible))) return this.tell(e)
@@ -185,7 +204,7 @@ export class Interest {
       at = w.runners[e.slot]
     }
     const radius = reach(e)
-    if (!radius || !at || distance2(a, at) >= radius * radius) return
+    if (!radius || !at || !this.near(at, radius)) return
     const id = sound(e)
     if (id) this.tell(cue(e.tick, id, a, at))
   }

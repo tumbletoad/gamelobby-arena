@@ -35,8 +35,8 @@ export async function createCast(engine: Engine, { slots, self, colors, level }:
 
   return {
     event(event: GameEvent, frame: Frame) { hands.event(event); crew.event(event, frame); effects.event(event, frame) },
-    update(frame: Frame, view: View, preferences: Preferences) {
-      crew.update(frame, view)
+    update(frame: Frame, view: View, preferences: Preferences, eyes = -1) {
+      crew.update(frame, view, eyes)
       // The wait of an item out of sight is not known. It keeps its look until it is.
       frame.items.forEach((item, i) => { if (item.wait >= 0) items[i]?.update(frame.time, item.wait / TICK) })
       hands.update(frame, view, preferences)

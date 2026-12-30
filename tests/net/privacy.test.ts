@@ -113,3 +113,30 @@ test('at 250 ms RTT a crossing arrives before the first visible frame, even losi
   t.diagnostic(JSON.stringify({ first, edge, exposed, leadMs: (edge - first) * 1000 / 120 }))
   assert.ok(first > 0 && first + 2 + 15 < edge && edge - first <= 30 && edge < exposed)
 })
+
+test('whoever waits long sees through the eyes of friends, and with a new life only through the own ones', () => {
+  const w = start([0, 0, 1, 1])
+  const [a, friend, enemy, hidden] = [put(w, 0, 27, .004, 0), put(w, 1, 16, .004, 0), put(w, 2, 13, .004, 0), put(w, 3, 27, .004, 0)]
+  hidden.alive = false
+  const told: string[] = [], interest = new Interest(e => told.push(e.type))
+  const look = () => { const s = capture(w); told.length = 0; interest.filter(w, a, s, [{ type: 'fire', slot: enemy.slot, tick: w.tick, tool: 0, alt: false }]); return s }
+  const seen = () => (look().visible & (1 << enemy.slot)) !== 0
+  assert.ok(!seen(), 'a living runner has only the own eyes')
+  assert.deepEqual([look().waits[0], told], [-1, ['cue']])
+  a.alive = false; a.respawnLeft = 2 * 120
+  assert.ok(!seen(), 'an ordinary return')
+  a.respawnLeft = 600 * 120
+  assert.ok(seen())
+  assert.deepEqual([look().waits[0], told], [w.items[0].wait, ['fire']])
+  friend.alive = false
+  w.tick += 120
+  assert.ok(seen(), 'a moment to see who did it')
+  w.tick += 120
+  assert.ok(!seen(), 'nobody left to watch')
+  friend.alive = true
+  assert.ok(seen())
+  a.alive = true
+  assert.deepEqual([seen(), look().waits[0], told], [false, -1, ['cue']], 'the first snapshot of a new life')
+  a.alive = false; a.team = friend.team = -1
+  assert.ok(!seen(), 'everybody for themselves')
+})
