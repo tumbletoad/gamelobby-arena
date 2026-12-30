@@ -58,3 +58,62 @@ test('a card that saves power is not taken for a slow one', () => {
   for (let i = 0; i < 240; i++) judge.add(16, 16.7)
   assert.deepEqual(judge.advise('ultra', 1), { level: 'high', scale: 1 })
 })
+
+/**
+ * Plays pictures on a screen of `hertz` until a step, with a card that takes `cost(ms)` for each and works one picture ahead of the screen.
+ * Like in the engine only one question is on its way, and its answer comes with the next picture.
+ */
+function play(judge: Judge, hertz: number, cost: (now: number) => number, end: number) {
+  const rhythm = 1000 / hertz
+  let done = 0, now = 0, before = 0, waiting: number | null = null, wanted = 0, pictures = 0
+  while (now < end) {
+    const time = cost(now)
+    done = Math.max(done, before) + time
+    before = now
+    // The next free tick of the screen.
+    now = Math.max(now + rhythm, Math.ceil(done / rhythm - 1e-6) * rhythm)
+    const asks = judge.picture(now - before)
+    pictures++
+    if (asks) wanted++
+    if (waiting !== null) { judge.add(waiting, now - before); waiting = null } else if (asks) waiting = time
+    const next = judge.advise('ultra', 1)
+    if (next) return { at: now, to: next.level, share: wanted / pictures }
+  }
+  return { at: Infinity, to: null, share: wanted / pictures }
+}
+
+test('the card is timed for at most 15 % of the pictures while it keeps up', () => {
+  for (const hertz of [60, 144, 240]) {
+    const { to, share } = play(new Judge(), hertz, () => 4, 300_000)
+    assert.equal(to, null)
+    assert.ok(share > 0.1 && share <= 0.15, `${share} at ${hertz} Hz`)
+  }
+})
+
+test('a slow card is found at the latest a round and a look after it got slow', t => {
+  let most = 0
+  for (const [hertz, cost] of [[60, 15], [60, 17], [60, 20], [60, 34], [60, 50], [75, 15], [144, 12], [240, 25]] as const) for (let at = 0; at < 32_000; at += 430) {
+    const step = play(new Judge(), hertz, now => now < at ? 4 : cost, at + 30_000), late = step.at - at
+    assert.equal(step.to, 'high')
+    // Every other picture is timed, and a look ends with sixty answers.
+    const look = Math.max(2000, 122 * Math.max(cost, 1000 / hertz))
+    assert.ok(late <= 15_000 + look + 100, `${hertz} Hz, ${cost} ms from ${at} on: ${late} ms`)
+    most = Math.max(most, late)
+  }
+  t.diagnostic(`${Math.round(most)} ms at the latest`)
+})
+
+test('a round begins without the answers of the one before, and one of a card that is far too slow lasts until there are enough', () => {
+  const judge = new Judge()
+  for (let i = 0; i < 240; i++) { judge.picture(16); judge.add(4, 16) }
+  // Up to the next round.
+  for (let now = 240 * 16; now + 16 < 15_000; now += 16) judge.picture(16)
+  assert.equal(judge.picture(16), true)
+  for (let i = 0; i < 59; i++) { judge.picture(16); judge.add(16, 16); assert.equal(judge.advise('ultra', 1), null) }
+  judge.add(16, 16)
+  assert.deepEqual(judge.advise('ultra', 1), { level: 'high', scale: 1 })
+  // After a step it starts anew as well.
+  assert.equal(judge.picture(16), true)
+  assert.equal(judge.advise('high', 1), null)
+  assert.equal(play(new Judge(), 60, () => 400, 60_000).to, 'high')
+})

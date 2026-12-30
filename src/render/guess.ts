@@ -43,12 +43,31 @@ export function guess(card: string, pixels: number): { level: QualityLevel; scal
   return { level: 'low', scale: Math.round(Math.min(1, Math.max(LEAST, Math.sqrt(Math.max(room, 0)))) * 20) / 20 }
 }
 
-/** Watches what the card needs for a frame of play. Other programs can only make a frame slower, so the fast quarter tells what the game itself costs. */
+/** Milliseconds of play in a round, and those at its beginning for which the card is timed. */
+const ROUND = 15_000, LOOK = 2000
+/** So many answers tell enough. */
+const ENOUGH = 60
+
+/**
+ * Watches what the card needs for a frame of play. Other programs can only make a frame slower, so the fast quarter tells what the game itself costs.
+ * For every question to the card the browser runs a shader of its own there, so `picture()` lets the engine ask only at the beginning of each round.
+ */
 export class Judge {
   private readonly times: number[] = []
   private readonly paces: number[] = []
   private lowered = false
+  /** Milliseconds of play in this round. */
+  private now = 0
 
+  /** Call it once for every picture, with the milliseconds since the one before. Answers whether to ask the card how long this one takes. */
+  picture(pace: number): boolean {
+    // Nobody draws while the tab is hidden.
+    this.now += Math.min(pace, 1000)
+    // A card that is far too slow gives its answers late, and they count all the same.
+    if (this.now >= ROUND && this.times.length >= ENOUGH) this.anew()
+    return this.now < LOOK || this.times.length < ENOUGH
+  }
+  private anew(): void { this.now = this.times.length = this.paces.length = 0 }
   /** Milliseconds of the card for a picture, and since the picture before. */
   add(milliseconds: number, pace: number): void {
     this.times.push(milliseconds)
@@ -57,7 +76,7 @@ export class Judge {
   }
   /** What fits better, or null. Ask only while nobody fights. */
   advise(level: QualityLevel, scale: number): { level: QualityLevel; scale: number } | null {
-    if (this.times.length < 60) return null
+    if (this.times.length < ENOUGH) return null
     const quarter = (list: number[]) => [...list].sort((a, b) => a - b)[list.length >> 2]!, typical = quarter(this.times), order: QualityLevel[] = ['low', 'medium', 'high', 'ultra'], at = order.indexOf(level)
     let next: { level: QualityLevel; scale: number } | null = null
     // A card with little to do runs slowly to save power, and then looks busy. It only limits the game when it needs most of the time between two pictures.
@@ -72,7 +91,7 @@ export class Judge {
       if (scale < 1) next = { level, scale: Math.min(1, scale + 0.15) }
       else if (at > 0 && at < 3) next = { level: order[at + 1]!, scale }
     }
-    if (next) this.times.length = this.paces.length = 0
+    if (next) this.anew()
     return next
   }
 }

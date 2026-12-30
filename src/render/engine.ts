@@ -123,10 +123,13 @@ export interface Engine {
   /** Resolves when the new level is on the screen. The picture stands still for the moment that new shadows and reflections take. */
   setQuality(quality: Quality): Promise<void>
   /**
-   * Asks the card how long a frame takes, for `stats.gpu`. Always done on WebGPU. WebGL 2 needs a query for it that some drivers handle badly.
+   * Asks the card how long each frame takes, for `stats.gpu`. Otherwise that happens only on WebGPU, while `auto` has a question or somebody watches the
+   * number. WebGL 2 needs a query for it that some drivers handle badly.
    * Only for our own measurements. After a lost device its queries may still use the old context of WebGL, which `mortal` does not end.
    */
   timing: boolean
+  /** Somebody reads `stats.gpu`, so it has to be fresh. Does nothing on WebGL 2. */
+  watched: boolean
   /** Measures every part of the frame apart, for development. */
   profile: boolean
   /** Set to false while somebody fights. Quality `auto` changes only in calm moments. */
@@ -148,6 +151,7 @@ class Renderer implements Engine {
   readonly first = new Group()
   firstFov = 68 * Math.PI / 180
   timing = false
+  watched = false
   profile = false
   calm = true
   readonly assets: Assets
@@ -486,8 +490,10 @@ class Renderer implements Engine {
     const start = performance.now(), { renderer, light, scene, stats, sheet } = this
     if (sheet) { renderer.setPixelRatio(1); renderer.setSize(sheet.width, sheet.height, false); this.sheet = null }
     // Without `timing` WebGL 2 only shows how long it takes until the card is done.
-    const { guarded: gl } = renderer.backend as unknown as { guarded?: WebGL2RenderingContext }, waits = gl && !this.timing
-    const timed = !this.measuring && !this.profile && (!waits || this.judge !== null && motion.frame % 4 === 0)
+    const { guarded: gl } = renderer.backend as unknown as { guarded?: WebGL2RenderingContext }, waits = gl && !this.timing, { judge } = this
+    const asks = waits ? judge !== null && motion.frame % 4 === 0 : judge?.picture(dt * 1000) ?? false
+    // Whoever reads the number needs only some of the pictures.
+    const timed = (asks || !waits && (this.timing || this.watched && motion.frame % 8 === 0)) && !this.measuring && !this.profile
     if (timed) { this.measuring = true; if (!waits) this.timer.begin() }
     renderer.info.reset()
     // Work that does not depend on the view comes first, so the view is as fresh as possible.
@@ -509,7 +515,7 @@ class Renderer implements Engine {
     }) : this.timer.end()).then(result => {
       this.measuring = false
       // Without a timer only the pace of the pictures tells that the card is too slow.
-      this.judge?.add(result ? result.delta : dt > 0.019 ? dt * 1000 : 5, dt * 1000)
+      if (asks) this.judge?.add(result ? result.delta : dt > 0.019 ? dt * 1000 : 5, dt * 1000)
       if (result && !waits) stats.gpu = stats.gpu === null ? result.delta : stats.gpu + (result.delta - stats.gpu) * 0.1
     })
     stats.cpu += (performance.now() - start - stats.cpu) * 0.1
