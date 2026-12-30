@@ -1,6 +1,6 @@
 // The screen of a machine room: thin rules, engraved numerals, nothing in the middle.
 export const style = `
-.hud { position: absolute; inset: 0; font: 500 clamp(12px, 1.55vh, 26px)/1.15 Bahnschrift, "DIN Alternate", "Roboto Condensed", "Arial Narrow", system-ui, sans-serif;
+.hud { position: absolute; inset: 0; margin: 0 auto; max-width: 190vh; font: 500 clamp(12px, 1.55vh, 26px)/1.15 Bahnschrift, "DIN Alternate", "Roboto Condensed", "Arial Narrow", system-ui, sans-serif;
   font-stretch: 88%; font-variant-numeric: tabular-nums; color: #f6f2ea; text-shadow: 0 0 .22em rgba(8,12,14,.85), 0 .06em .08em rgba(8,12,14,.7); }
 .hud > * { position: absolute; }
 .hud .hidden { visibility: hidden; opacity: 0 }
@@ -10,13 +10,13 @@ export const style = `
 .hud .cross .dot { fill: var(--cross); stroke: none }
 .hud .edge { stroke: rgba(6,9,10,.75); stroke-width: 4 }
 .hud .mark { stroke: #fff; stroke-width: 2.5; opacity: 0 }
-.hud .ramming { stroke: ${'#ffd02e'}; stroke-width: 3; opacity: 0; transition: opacity .25s }
+.hud .ramming { stroke: #ffd02e; stroke-width: 3; opacity: 0; transition: opacity .25s }
 .hud .ramming.wait { opacity: .9; transition: none }
 .hud .hurt { left: 50%; top: 50%; width: 0; height: 0 }
 .hud .hurt i { position: absolute; left: -11em; top: -11em; width: 22em; height: 22em; border-radius: 50%;
   background: conic-gradient(from -17deg, transparent 0, #ff5038 9deg, #ff8466 17deg, #ff5038 25deg, transparent 34deg);
   -webkit-mask: radial-gradient(closest-side, transparent 88%, #000 90%, #000 96%, transparent 98%); mask: radial-gradient(closest-side, transparent 88%, #000 90%, #000 96%, transparent 98%); }
-.hud .rim { inset: 0; opacity: 0; box-shadow: inset 0 0 14vh 1vh rgba(190,24,8,.6) }
+.rim { position: absolute; inset: 0; opacity: 0; box-shadow: inset 0 0 14vh 1vh rgba(190,24,8,.6) }
 .hud .vitals { left: 3.2em; bottom: 2.6em; display: flex; gap: 1.5em; align-items: flex-end }
 .hud .gauge { width: 9.4em }
 .hud .gauge b { display: block; font-size: 2.9em; font-weight: 600; line-height: .95; letter-spacing: -.01em }
@@ -25,7 +25,7 @@ export const style = `
 .hud .bar { position: relative; height: .42em; margin-top: .32em; background: rgba(10,14,16,.45); box-shadow: 0 0 0 1px rgba(10,14,16,.35) }
 .hud .bar i { position: absolute; inset: 0; background: #dff3f7; transform-origin: 0 50% }
 .hud .bar i.late { background: #ff5038; opacity: .85; transition: transform .45s cubic-bezier(.3,0,.2,1) .18s }
-.hud .bar i.extra { background: ${'#ffd02e'} }
+.hud .bar i.extra { background: #ffd02e }
 .hud .bar::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(20% - 1.5px), rgba(10,14,16,.6) calc(20% - 1.5px) 20%) }
 .hud .health .bar i:not(.late) { background: #f6f2ea }
 .hud .danger b { color: #ff7a5c }
@@ -42,7 +42,7 @@ export const style = `
 .hud .charges i.on { background: #f6f2ea }
 .hud .panel { left: 50%; top: 1.4em; transform: translateX(-50%); min-width: 10em; text-align: center }
 .hud .feed { right: 2em; top: 1.6em; text-align: right; display: flex; flex-direction: column; gap: .3em; align-items: flex-end }
-.hud .feed div { padding: .24em .55em; background: rgba(12,16,18,.42); text-shadow: 0 1px 2px rgba(0,0,0,.6); white-space: nowrap }
+.hud .feed div { padding: .24em .55em; background: rgba(12,16,18,.62); text-shadow: none; white-space: nowrap }
 .hud .feed .own { box-shadow: inset 0 0 0 1px rgba(246,242,234,.55) }
 .hud .feed em { font-style: normal; opacity: .72; margin: 0 .5em; font-size: .9em }
 .hud .notice { left: 50%; bottom: 25%; transform: translateX(-50%); text-align: center; font-size: 1.25em; white-space: nowrap }

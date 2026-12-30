@@ -19,6 +19,9 @@ const causes: Record<Cause, string> = {
   charge: 'Charge', ram: 'Ram', fall: 'Fall', machine: 'Machine',
 }
 
+/** Colours of runners as text: lighter, so names stay readable on dark. */
+const readable = (color: string) => `color-mix(in oklab, ${color} 72%, white)`
+
 export function element(parent: Element, name: string, tag = 'div'): HTMLElement {
   const node = document.createElement(tag)
   if (name) node.className = name
@@ -53,8 +56,7 @@ export interface Readout { fps: number; gpu: number; backend: string }
 export function createHud(root: HTMLElement, options: HudOptions) {
   const { slots, self, colors } = options
   element(root, '', 'style').textContent = style
-  const hud = element(root, 'hud')
-  const rim = element(hud, 'rim')
+  const rim = element(root, 'rim'), hud = element(root, 'hud')
   const aim = crosshair(hud)
   aim.configure(options.preferences)
   const hurt = element(hud, 'hurt')
@@ -64,10 +66,11 @@ export function createHud(root: HTMLElement, options: HudOptions) {
     const box = element(vitalsBox, 'gauge ' + name)
     const number = text(element(box, '', 'b'))
     const bar = element(box, 'bar')
-    const late = scale(element(bar, 'late', 'i')), now = scale(element(bar, '', 'i')), extra = scale(element(bar, 'extra', 'i'))
-    return { number, late, now, extra, danger: toggle(box, 'danger'), filling: toggle(box, 'filling') }
+    const late = scale(element(bar, 'late', 'i')), now = scale(element(bar, '', 'i'))
+    return { bar, number, late, now, danger: toggle(box, 'danger'), filling: toggle(box, 'filling') }
   }
   const health = gauge('health'), shield = gauge('shield')
+  const extra = scale(element(shield.bar, 'extra', 'i'))
 
   const carry = element(hud, 'carry')
   const toolName = text(element(carry, 'name'))
@@ -112,7 +115,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   function named(slot: number) {
     const node = document.createElement('span')
     node.textContent = name(slot)
-    node.style.color = colors[slot]
+    node.style.color = readable(colors[slot])
     return node
   }
 
@@ -139,7 +142,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
           const by = e.attacker >= 0 && e.attacker !== self
           deathWho.textContent = by ? 'Taken out by' : ''
           deathName.textContent = by ? name(e.attacker) : e.cause === 'fall' ? 'You fell' : e.cause === 'machine' ? 'Caught by the machine' : 'Your own ' + causes[e.cause]
-          deathName.style.color = by ? colors[e.attacker] : ''
+          deathName.style.color = by ? readable(colors[e.attacker]) : ''
           deathHow.textContent = by ? causes[e.cause] : ''
         }
         break
@@ -172,7 +175,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
     health.number(Math.ceil(r.health)); health.now(r.health / 100); health.late(r.health / 100)
     health.danger(alive && r.health <= 35)
     const base = Math.min(1, r.shield / 100)
-    shield.number(Math.ceil(r.shield)); shield.now(base); shield.late(base); shield.extra(Math.max(0, (r.shield - 100) / 100))
+    shield.number(Math.ceil(r.shield)); shield.now(base); shield.late(base); extra(Math.max(0, (r.shield - 100) / 100))
     shield.danger(alive && r.shield <= vitals.low)
     shield.filling(alive && r.shieldWait === 0 && r.shield < 100)
 
