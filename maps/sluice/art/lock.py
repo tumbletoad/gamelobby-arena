@@ -35,6 +35,9 @@ def ground():
         tones(ob, near)
         p = h.part('base_floor')
         paving(p, (40, -14, 46, 13.2), (2, 2), 0)
+        # Its corner behind the duct, and the step of the door to the sea quay.
+        paving(p, (40.6, 13.2, 46, 18), (2, 1.2), 0)
+        paving(p, (41.5, -14.6, 45, -14), (1.75, 0.6), 0)
         paving(p, (40, -21, 46.6, -14.6), (2, 1), 0, bond=True)
         tones(p.object(), lambda at: (0.2, 0))
         p = h.part('duct_floor')
@@ -67,7 +70,7 @@ def basin():
             p.box((going + 0.05, 2.6, rise), (x0 + going / 2 + 0.025, -6.7, DEEP + (i + 0.5) * rise - 0.05), 'concrete_precast', 0.012, skip='-z +x')
             p.box((0.05, 2.5, 0.01), (x0 + 0.035, -6.7, DEEP + (i + 1) * rise - 0.049), 'steel_dark', 0.003, skip='-z')
         p.slab([(26, DEEP), (34, DEEP), (34, -0.10)], 0.02, move(0, -5.412, 0) @ turn('X', 90), 'concrete_board_stained', 0)
-        p.box((1, 2.6, 0.1), (34.5, -6.7, -0.05), 'concrete_precast', 0.015, skip='-z')
+        p.box((1.004, 2.604, 0.1), (34.498, -6.698, -0.05), 'concrete_precast', 0.015, skip='-z')
         ob = p.object()
         surface.mark(ob, lambda at, n: (0, 0.3, max(0, min(1, (-1.0 - at.z) / 2.5)) * 0.5))
         for a, b, n in (((19.0, -8, 0), (35, -8, 0), Y), ((19, 8, 0), (35, 8, 0), -Y), ((19, -1.5, 0), (19, 8, 0), X), ((19, -8, 0), (19, -6.5, 0), X), ((35, -5.4, 0), (35, 8, 0), -X)):
@@ -191,7 +194,7 @@ def facade():
         for y, big in ((-11.4, 1.7), (-9.0, 1.3), (-3.4, 1.5), (0.4, 1.9), (9.6, 1.8), (11.3, 1.4)):
             leak(h, (15.004, y, 12.9 if abs(y) > 9 else 5.4 if y < 0 else 11), X, big)
         for y in (0.4, 9.6):
-            h.put('lamp_bulkhead', (15.03, y, 3.3), -90, lod=1)
+            h.put('lamp_bulkhead', (15.03, y, 3.3), -90, lod=2)
 
 
 def quays():
@@ -235,9 +238,20 @@ def quays():
     for h in HALVES:
         p = h.part('copings')
         for a, b in ((15, 17.5), (21, 26), (29.5, 40)):
-            p.box((b - a, 1.56, 0.03), ((a + b) / 2, -12.75, 3.0), 'concrete_precast', 0.01)
+            p.box((b - a + 0.012, 1.56, 0.03), ((a + b) / 2, -12.75, 3.0), 'concrete_precast', 0.01)
         for a, b in ((19, 23), (26, 33.2), (38, 46)):
-            p.box((b - a, 0.55, 0.03), ((a + b) / 2, -21.25, 1.0), 'concrete_precast', 0.01)
+            p.box((b - a + 0.012, 0.55, 0.03), ((a + b) / 2, -21.25, 1.0), 'concrete_precast', 0.01)
+        # The gaps in the breakwater end in blocks of cast stone, worn by the crates that went through, with a step of steel between them.
+        for a, b in ((17.5, 21), (26, 29.5)):
+            for x, s in ((a, -1), (b, 1)):
+                p.box((0.024, 1.55, 2.98), (x - s * 0.012, -12.75, 1.49), 'concrete_precast', 0.01, skip='-z')
+                for y, t in ((-13.5, -1), (-12.0, 1)):
+                    for i in range(6):
+                        wide = 0.52 if i % 2 else 0.34
+                        p.box((wide, 0.026, 0.48), (x + s * (wide / 2 - 0.024), y + t * 0.013, 0.25 + 0.4966 * i), 'concrete_precast', 0.014, skip='-y' if t > 0 else '+y')
+            p.box((b - a - 0.05, 0.10, 0.012), ((a + b) / 2, -12.05, 0.003), 'steel_dark', 0.004, skip='-z')
+        surface.mark(p.object(), lambda at, n: (0, max(0, 0.85 * (1 - at.z / 0.7)) if at.z < 2.9 and abs(n.z) < 0.5 else 0.15, 0))
+        p = h.part('beacon')
         # The beacon on its hut
         m = move(32.6, -16.8, 0)
         p.lathe([(1.02, 3.2), (1.02, 3.5), (0.98, 3.55), (0.97, 9.4), (1.0, 9.45), (1.0, 9.7), (0.5, 9.7)], m, 'concrete_board_weathered', 40)
@@ -253,7 +267,7 @@ def quays():
             sign(h, emblem(h), on_wall(h, (x, -11.998, 1.6), Y), 1.9, team_paint(h))
         for x in (26.0,):
             sign(h, emblem(h), on_wall(h, (x, 12.498, 2.7), -Y), 3.0, team_paint(h))
-        for x, z, big in ((16.2, 8.5, 1.5), (18.0, 5.3, 1.0), (22.8, 8.5, 1.9), (26.1, 5.3, 1.2), (29.6, 8.5, 1.7), (33.8, 5.3, 1.1), (37.6, 8.5, 1.8), (39.1, 8.5, 1.4)):
+        for x, z, big in ((16.2, 8.5, 1.5), (18.0, 5.3, 1.0), (21.7, 8.5, 1.9), (26.1, 5.0, 1.2), (30.5, 8.5, 1.7), (33.8, 5.0, 1.1), (36.9, 8.5, 1.8), (39.1, 8.5, 1.4)):
             leak(h, (x, 12.496, z), -Y, big)
         for x, big in ((16.3, 0.7), (22.0, 0.9), (25.1, 0.7), (31.2, 0.9), (36.9, 0.8), (38.8, 0.7)):
             leak(h, (x, -11.996, 2.95), Y, big)
@@ -265,35 +279,30 @@ def quays():
         q = h.part('frames')
         for x0, x1, z0, z1 in ((17, 20.5, 5.3, 7.9), (24, 28, 5.3, 7.9), (32, 36, 5.3, 7.9), (18.5, 22, 0, 3.4), (31, 34.5, 0, 3.4)):
             w = 0.22
-            for a, b, c, d in ((x0 - w, x0, z0 - (w if z0 else 0), z1 + w), (x1, x1 + w, z0 - (w if z0 else 0), z1 + w), (x0, x1, z1, z1 + w), *(((x0, x1, z0 - w, z0),) if z0 else ())):
-                q.box((b - a, 0.03, d - c), ((a + b) / 2, 12.49, (c + d) / 2), 'concrete_precast', 0.012, skip='+y')
+            surround(q, False, x0, x1, z0, z1, ((12.5, -1),), w, z0 > 0)
         for y0, y1, z0, z1 in ((-9, -5, 0, 3.4), (3, 7, 0, 3.4), (-13.8, -10.5, 4.5, 7.9), (-6, -2, 4.5, 7.9), (2, 6, 5.3, 7.9), (8.5, 11.5, 4.5, 7.9)):
-            w = 0.24
-            for a, b, c, d in ((y0 - w, y0, z0, z1 + w), (y1, y1 + w, z0, z1 + w), (y0, y1, z1, z1 + w)):
-                q.box((0.03, b - a, d - c), (39.99, (a + b) / 2, (c + d) / 2), 'concrete_precast', 0.012, skip='+x')
-        q.object()
+            surround(q, True, y0, y1, z0, z1, ((40, -1),), 0.24, z0 > 0)
+        # The walls of the court stand on a course of cast stone and are held by flat pilasters. Water leaves its dirt on both.
+        for a, b in ((-14.6, -9.26), (-4.74, 2.74), (7.26, 12.5)):
+            q.box((0.025, b - a, 0.5), (39.9875, (a + b) / 2, 0.25), 'concrete_precast', 0.018, skip='+x -z')
+        for a, b in ((15, 18.26), (22.24, 30.76), (34.74, 40)):
+            q.box((b - a, 0.025, 0.5), ((a + b) / 2, 12.4875, 0.25), 'concrete_precast', 0.018, skip='+y -z')
+        for z, tall in ((2.32, 3.64), (6.5, 4.2)):
+            for y in (-14.33, -9.76, 7.76, 12.2):
+                q.box((0.024, 0.46, tall), (39.988, y, z), 'concrete_precast', 0.012, skip='+x')
+            for x in (15.9, 23.0, 29.5, 37.9):
+                q.box((0.46, 0.024, tall), (x, 12.488, z), 'concrete_precast', 0.012, skip='+y')
+        q.box((25, 0.028, 0.26), (27.5, 12.486, 4.27), 'concrete_precast', 0.01, skip='+y')
+        surface.mark(q.object(), lambda at, n: (0, max(0, 0.85 * (1 - at.z / 0.75), 0.55 * (1 - (8.6 - at.z) / 1.6)) if abs(n.z) < 0.5 else 0.2, 0))
         # Every opening is lined with iron, thin enough for the way through to stay as it is. A stone course parts the storeys.
         q = h.part('linings')
-        def lining(across, a, b, z0, z1, w0, w1, sill):
-            """An opening from a to b in a wall between w0 and w1. across puts the wall on x, otherwise on y."""
-            put = (lambda size, at, **k: q.box((size[1], size[0], size[2]), (at[1], at[0], at[2]), 'iron_green', 0.006, **k)) if across else (lambda size, at, **k: q.box(size, at, 'iron_green', 0.006, **k))
-            deep, mid, t = w1 - w0 + 0.02, (w0 + w1) / 2, 0.024
-            for s, y in ((1, a), (-1, b)):
-                put((t, deep, z1 - z0), (y + s * t / 2, mid, (z0 + z1) / 2))
-                for w in (w0 + 0.12, w1 - 0.12):
-                    for i in range(round((z1 - z0) / 0.45)):
-                        at = (y + s * t, w, z0 + 0.22 + 0.45 * i)
-                        q.rivet((at[1], at[0], at[2]) if across else at, (0, s, 0) if across else (s, 0, 0), 0.045)
-            put((b - a, deep, t), ((a + b) / 2, mid, z1 - t / 2))
-            if sill:
-                put((b - a, deep, 0.018), ((a + b) / 2, mid, z0 + 0.009))
         for y0, y1, z0, z1 in ((-9, -5, 0, 3.4), (3, 7, 0, 3.4), (-13.8, -10.5, 4.5, 7.9), (-6, -2, 4.5, 7.9), (2, 6, 5.3, 7.9), (8.5, 11.5, 4.5, 7.9)):
-            lining(True, y0, y1, z0, z1, 40, 40.6, z0 > 0)
+            lining(q, True, y0, y1, z0, z1, 40, 40.6, z0 > 0)
         for x0, x1, z0, z1 in ((17, 20.5, 5.3, 7.9), (24, 28, 5.3, 7.9), (32, 36, 5.3, 7.9), (18.5, 22, 0, 3.4), (31, 34.5, 0, 3.4)):
-            lining(False, x0, x1, z0, z1, 12.5, 13.2, z0 > 0)
+            lining(q, False, x0, x1, z0, z1, 12.5, 13.2, z0 > 0)
         q.box((0.028, 26.0, 0.26), (39.986, -0.6, 4.27), 'concrete_precast', 0.01, skip='+x')
         q.object()
-        for y, z, big in ((-9.7, 8.5, 1.6), (-1.2, 8.5, 1.9), (1.3, 8.5, 1.3), (7.3, 8.5, 1.8), (12.0, 8.5, 1.3), (-12.9, 4.1, 1.2), (-4.4, 4.1, 1.4), (9.4, 4.1, 1.3), (11.1, 4.1, 0.9)):
+        for y, z, big in ((-8.6, 8.5, 1.6), (-1.2, 8.5, 1.9), (1.3, 8.5, 1.3), (6.9, 8.5, 1.8), (11.4, 8.5, 1.3), (-12.9, 4.1, 1.2), (-4.4, 4.1, 1.4), (9.4, 4.1, 1.3), (11.1, 4.1, 0.9)):
             leak(h, (39.996, y, z), -X, big)
         for s, y0, y1 in ((1, -14.6, 12.5),):
             c = h.part('base_cornice')
@@ -321,16 +330,16 @@ def quays():
 def stair():
     """The floating stair. Hull in red iron, because it moves. Its pivot is the top of the raft."""
     for h in HALVES:
-        p = Part(f'{h.name}_raft')
+        p = Part(f'{h.name}_raft', 1)
         p.frame = turn('Z', 180) if h.ember else Matrix.Identity(4)
-        # Flight from x = 4 up to x = -4.5, and the landing. The red paint of the whole stair is left where nobody walks.
+        # Flight from x = 4 up to x = -4.5, and the landing. The red paint of the whole stair is thinner where people walk, and still there: from far away it is one red shape.
         n = 26
         going, rise = 8.5 / n, 4.6 / n
         for i in range(n):
             x = 4 - (i + 0.5) * going
-            p.box((going + 0.03, 3.86, 0.03), (x, 0, (i + 1) * rise - 0.055), 'tread_red', 0.003)
+            p.box((going + 0.03, 3.852, 0.03), (x, 0, (i + 1) * rise - 0.055), 'tread_red', 0.003)
             p.box((0.05, 3.86, 0.036), (x + going / 2, 0, (i + 1) * rise - 0.054), 'iron_red', 0.008)
-        p.box((2.5, 4.0, 0.03), (-5.75, 0, 4.586), 'tread_red', 0.004)
+        p.box((2.506, 4.006, 0.03), (-5.75, 0, 4.586), 'tread_red', 0.004)
         for y in (-1.5, -0.8, 0.8, 1.5):
             p.cut((0, y, 0), Y)
         # Hull with strakes, riveted, with a brass rubbing band at the water.
@@ -373,14 +382,15 @@ def stair():
         for s in (-1, 1):
             p.box((2.5, 0.10, 0.012), (-5.75, s * 1.94, 4.602), f'enamel_{h.name}', 0.004, skip='-z')
             p.lathe([(0.32, 0), (0.32, 0.05), (0.25, 0.09), (0.235, 0.14), (0.235, 4.0), (0.30, 4.12), (0.30, 4.2)], move(-6, s * 1.7, 0), 'iron_red', 24)
-            p.tube([(-6, s * 1.5, 4.2), (-6, s * 0.7, 3.4)], 0.05, 'iron_red', 10)
-        p.box((0.12, 2.0, 0.12), (-6, 0, 4.14), 'iron_red', 0.01)
+            # A brace from each post up to the beam between them.
+            p.tube([(-6, s * 1.62, 3.30), (-6, s * 0.86, 4.10)], 0.05, 'iron_red', 14)
+        p.box((0.12, 3.2, 0.12), (-6, 0, 4.14), 'iron_red', 0.01)
         ob = p.object()
         def paint(at, n):
             side = abs(at.y)
             if at.z < 0.1 or side > 1.95:
                 return 0, 0, 0
-            return (0.5 if side < 1 else 0.1) if n.z < 0.9 else 0, 0.95 if side > 1.7 else 0.62 if side > 1.2 else 0.3, 0
+            return (0.3 if side < 1 else 0.05) if n.z < 0.9 else 0, 1.0 if side > 1.7 else 0.88 if side > 1.0 else 0.68, 0
         surface.mark(ob, paint)
         ob.matrix_world = h.m @ move(27, 4.5, DEEP + 0.45) @ (turn('Z', 180) if h.ember else Matrix.Identity(4))
         ob.hide_render = False
@@ -392,13 +402,13 @@ def rooms():
     """Lamps under every ceiling behind the walls, so nobody disappears in there."""
     for h in HALVES:
         for x in (18.5, 23, 27.5, 32, 36.5):
-            h.put('lamp_strip', (x, 15.6, 8.7), 0)
+            h.put('lamp_strip', (x, 15.6, 8.7), 0, lod=2)
         for x in (17, 21, 31, 35, 38.5):
-            h.put('lamp_strip', (x, 14.4, 4.1), 0)
+            h.put('lamp_strip', (x, 14.4, 4.1), 0, lod=2)
         for y in (-11.5, -7.5, -3.5, 0.5, 4.5, 8.5, 15):
-            h.put('lamp_strip', (43, y, 8.7), 90)
+            h.put('lamp_strip', (43, y, 8.7), 90, lod=2)
         for y in (-11.5, -7, -2.5, 2, 6.5, 11):
-            h.put('lamp_strip', (41.8, y, 4.1), 90)
+            h.put('lamp_strip', (41.8, y, 4.1), 90, lod=2)
 
 
 def coast():
@@ -411,13 +421,18 @@ def coast():
             _pier(p)
             p.frame = h.m @ move(0, -45 - 22 * i, 0)
             _span(p)
-    p.object()['light'] = 'probe'
+    p.frame = Matrix.Identity(4)
+    ob = p.cut((0, 0, 0.6)).object()
+    surface.mark(ob, tidal)
+    ob['light'] = 'probe'
     pier = share('sluice_pier', _pier)
+    surface.mark(pier(HALVES[1].m @ move(0, -34, 0), light='map', texels=2.0), tidal)
     span = share('sluice_span', _span)
     for h in HALVES:
         for i in range(2):
             y = -34 - 22 * i
-            pier(h.m @ move(0, y, 0), light='map', texels=2.0)
+            if i or h.ember:
+                pier(h.m @ move(0, y, 0), light='map', texels=2.0)
             span(h.m @ move(0, y - 11, 0), light='map', texels=2.0)
         # From the wall of the hall to the first pier. There the pipes turn down through the roof of the aisle, to the pumps.
         span(h.m @ move(0, -26.4, 0) @ Matrix.Diagonal((1, 15.2 / 22, 1, 1)), light='map', texels=2.0)
@@ -425,9 +440,9 @@ def coast():
         for x in (-2.0, 2.0):
             arc = [(x, -17.8 + 2.1 * math.sin(a), 11.25 + 2.1 * math.cos(a)) for a in (math.pi / 2 * k / 9 for k in range(10))]
             p.tube([(x, -18.7, 13.35), *arc, (x, -15.7, 9.95)], 1.75, 'iron_green', 28, caps=False)
-            # Its lower edge follows the sheet iron.
+            # Its lower edge follows the sheet iron. The tube has a second ring close to its end, which has to rise as well.
             for v in p.bm.verts:
-                if v.co.z < 9.96:
+                if v.co.z < 10.06:
                     v.co.z = 10.05 - (abs(v.co.y) - 15.5) * 1.5 / 7
             p.lathe([(1.75, 10.5), (1.98, 10.52), (1.98, 10.74), (1.75, 10.76)], move(x, -15.7, 0), 'iron_green', 32)
             p.lathe([(1.75, -0.16), (1.98, -0.14), (1.98, 0.14), (1.75, 0.16)], facing((x, -18.75, 13.35), Y), 'iron_green', 32)
@@ -437,8 +452,29 @@ def coast():
         p.box((170, 9, 9), (165, -78, -3.4), 'concrete_board_weathered', 0.2, m=turn('Z', -11))
         p.box((170, 2.0, 2.4), (165, -81, 2.0), 'concrete_board_weathered', 0.1, m=turn('Z', -11))
         m = turn('Z', -11) @ move(84, -78, 0)
-        p.lathe([(5.4, -8), (5.4, 1.4), (4.9, 1.6), (3.1, 2.2), (2.2, 20), (2.9, 20.4), (2.9, 21.2), (1.7, 21.3), (1.7, 23.6), (2.1, 23.8), (0.3, 26), (0, 26)], m, 'concrete_board_weathered', 28)
-        p.object()['texels'] = 0.8
+        p.lathe([(5.4, -8), (5.4, -1.2), (5.4, 0.2), (5.4, 1.4), (4.9, 1.6), (3.1, 2.2), (2.2, 19.6), (2.35, 19.8), (2.9, 20.2), (2.9, 20.7), (1.5, 20.75)], m, 'concrete_board_weathered', 28)
+        # The lantern: glass between slim bars under a dark cap, and a gallery with a rail around it.
+        p.lathe([(1.6, 20.7), (1.6, 21.5), (1.42, 21.55)], m, 'iron_green', 20)
+        p.lathe([(1.4, 21.5), (1.4, 23.7)], m, 'dial', 20)
+        for i in range(10):
+            p.box((0.14, 0.12, 2.3), (1.43, 0, 22.6), 'iron_green', 0, m @ turn('Z', 36 * i), skip='-z +z')
+        p.lathe([(1.42, 22.52), (1.5, 22.6), (1.42, 22.68)], m, 'iron_green', 20)
+        p.lathe([(1.3, 23.6), (2.0, 23.6), (2.0, 23.85), (1.5, 24.6), (0.7, 25.3), (0.35, 25.5), (0.35, 26.0), (0.12, 26.2), (0.08, 28.0), (0, 28.0)], m, 'iron_green', 20)
+        for z in (21.3, 21.9):
+            p.lathe([(2.72, z - 0.05), (2.8, z), (2.72, z + 0.05), (2.66, z), (2.72, z - 0.05)], m, 'iron_green', 28)
+        for i in range(14):
+            p.box((0.09, 0.09, 1.25), (2.72, 0, 21.3), 'iron_green', 0, m @ turn('Z', 360 / 14 * i), skip='-z +z')
+        for z in (-1.0, 0.3):
+            p.cut((0, 0, z))
+        ob = p.object()
+        surface.mark(ob, tidal)
+        ob['texels'] = 0.8
+
+
+def tidal(at, n):
+    """The dark and damp foot of everything that stands in the sea."""
+    low = max(0, min(1, (1.5 - at.z) / 1.9))
+    return 0, 0.95 * low, 0.9 * low
 
 
 def _pier(p):
@@ -448,13 +484,16 @@ def _pier(p):
     p.box((9.2, 3.2, 1.5), (0, 0, 10.75), cap, 0.1)
     p.box((5.4, 1.4, 1.0), (0, 0, 4.0), 'concrete_board_weathered', 0.08, skip='-x +x')
     p.box((10.4, 4.2, 3.0), (0, 0, -2.4), foot, 0.25, skip='-z')
+    if p.lod < 2:
+        for z in (-0.4, 1.5):
+            p.cut((0, 0, z))
 
 
 def _span(p):
     # The far ones keep only their shape.
     for s in (-1, 1):
         p.tube([(s * 2.0, -11, 13.35), (s * 2.0, 11, 13.35)], 1.75, 'iron_green', 24, caps=False)
-        for y in (-10.4, -5.2, 0, 5.2, 10.4) if p.lod == 0 else (0,):
+        for y in (-7.4, 0, 7.4) if p.lod == 0 else (0,):
             p.lathe([(1.75, -0.14), (1.95, -0.12), (1.95, 0.12), (1.75, 0.14)] if p.lod == 0 else [(1.75, -0.13), (1.95, 0), (1.75, 0.13)], facing((s * 2.0, y, 13.35), Y), 'iron_green', 24)
         p.box((0.4, 22, 1.0), (s * 3.6, 0, 11.9), 'iron_green', 0.03, skip='-y +y')
     p.box((7.0, 22, 0.25), (0, 0, 11.5), 'iron_green', 0.03, skip='-y +y')

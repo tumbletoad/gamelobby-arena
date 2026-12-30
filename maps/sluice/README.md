@@ -12,7 +12,7 @@ A tidal lock on a cold coast. Each team has a chamber at its end. The pump hall 
 - The last fifth of the way to the red line takes twice as long, so whoever is losing has time for a last try. The way back never slows down.
 - With two runners the water runs one and a half times as fast.
 - Rising water lifts the stair of the losing side to the balcony. A sign shows it from about half way on.
-- The chamber that reaches the red line loses the flood. The horn sounds, the gates open, the water runs back and everybody starts again after 5 s. Two floods win the match.
+- The chamber that reaches the red line loses the flood. The horn sounds, the gates open, the Storm Gate falls, the water runs back and everybody starts again after 6 s. Two floods win the match.
 - At the time limit more floods win, then the drier side. Equal in both means overtime: the next change decides, and after 90 s it is a draw.
 
 ## What the water does
@@ -92,6 +92,8 @@ Every model, texture coordinate and light of this map comes from the scripts in 
 | `art/sluice.py` | Runs all of them, bakes the light and writes what ships |
 | `art/place.json` | Sun, sky, haze and the places the pictures are taken from |
 | `scenery.ts` | Puts it together in the game and moves the machine |
+| `storm.ts`, `gate.ts` | The Storm Gate that falls after a flood, and the sea it throws up. `gate.ts` has the moments, for the picture, the sound and the test |
+| `panel.ts`, `ways.ts` | Tanks and pipes at the top of the screen, the signs, and the way up for whoever does not know it yet |
 | `coast.ts` | The other side of the bay: three ranges in the haze and a house on a rock, computed at the start |
 | `water.ts`, `ripples.ts` | The water, from above and below, and the waves on it. All of its pictures are computed at the start |
 
@@ -118,6 +120,8 @@ Every space has one thing people call it by. It stands in view of whoever comes 
 
 Each wall around a lock looks different, so one look tells where one stands: glazed tiles below the hall, warm stone below the base, one long pour with water runs below the gallery, dark boards along the breakwater. The rooms are limewashed, which keeps them brighter than the runners in them.
 
-When a flood is won, the gears in the round windows race, the iron weights in the gable of the drowned side fall onto their buffers and the lamps flash in the colour of the winner.
+When a flood is won, the lamps go out and the gears in the round windows race. Then the Storm Gate over the drowned side lets go, falls into the sea and trembles once, together with the iron weights in the gable of that side. From the middle of the bridge light in the colour of the winner runs to both ends of the hall within half a second. It takes the collars of both sight glasses on its way and falls down their columns, past the eyes of everybody. The gate is drawn up while everybody waits for the next flood. After the last one it stays down. It hangs 49 m beyond the last place a runner can reach.
+
+As long as a runner has not stood at a high pump in this match, a hollow sign hangs over the nearest way up to it.
 
 The sky one sees is clear. The bake uses a whiter and brighter one (`bake` in `place.json`), so shade stays neutral and runners of both colours stand out in it.

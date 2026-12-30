@@ -5,6 +5,7 @@ import type { MapView, ViewFrame, ViewKit } from '../../src/map/view.ts'
 import place from './art/place.json' with { type: 'json' }
 import { createCoast } from './coast.ts'
 import { redLine, stair, water as depth } from './plan.ts'
+import { createStorm, type Storm } from './storm.ts'
 import { createWater } from './water.ts'
 
 // Shader code is untyped, as in the effects of the core.
@@ -21,6 +22,7 @@ const weight = { rest: 13.55, low: 11.2 }
 /** How surfaces of the library look here, besides what the library says. works.py has the same factors for the bake. */
 const looks: Record<string, SurfaceLook & { surface?: string }> = {
   iron_green: { brightness: 2.4 },
+  iron_pale: { surface: 'iron_green', tint: '#ffe3e2', brightness: 7.1 },
   iron_red: { brightness: 1.4 },
   steel_tread: { brightness: 1.8 },
   steel_dark: { brightness: 1.3 },
@@ -50,7 +52,15 @@ export async function scenery(kit: ViewKit): Promise<MapView> {
   for (const mesh of meshes(moving)) if (nameOf(mesh) === 'wheel') mesh.material = cast
   engine.scene.add(moving)
   // Shadows of things that move cost a draw call in every cascade, so only what is large or turns above a floor has one.
-  for (const mesh of meshes(moving)) mesh.castShadow = /^(iron_red|steel_tread|tread_red|wheel)$/.test(nameOf(mesh))
+  // The shadow of the Storm Gate never comes near the works.
+  for (const mesh of meshes(moving)) mesh.castShadow = /^(iron_red|steel_tread|tread_red|wheel)$/.test(nameOf(mesh)) && !/_(leaf|winch)/.test(mesh.name + mesh.parent?.name)
+
+  // The lighter enamel is the paint of the green iron. Its rust stays as dark as there.
+  for (const mesh of meshes(world)) if (nameOf(mesh) === 'iron_pale') {
+    const material = mesh.material as LitMaterial, color = material.colorNode as N, { mix, vec4 } = kit.TSL as unknown as Record<string, N>
+    material.colorNode = vec4(mix(color.rgb, color.rgb.mul(0.3), color.r.sub(color.g).smoothstep(0, 0.12)), color.a)
+    break
+  }
 
   const water = createWater(kit), coast = createCoast(kit)
   const soaked = new Set<Material>()
@@ -65,7 +75,7 @@ export async function scenery(kit: ViewKit): Promise<MapView> {
     if (!found) throw new Error(`Sluice has no part "${name}"`)
     return found
   }
-  const machine = createMachine(kit, part)
+  const storm = createStorm(kit, part), machine = createMachine(kit, part, storm)
   // The hull of a floating stair rests on a dry floor whose light was baked without it.
   const hull = new THREE.Box3(new THREE.Vector3(-7, -stair.hull, -2.5), new THREE.Vector3(7, 0, 2.5))
   for (const team of teams) engine.contacts.follow(part(team + '_raft'), { box: hull, reach: 1 })
@@ -77,6 +87,7 @@ export async function scenery(kit: ViewKit): Promise<MapView> {
   return {
     update(frame) {
       for (const { index, object } of poses) object.position.y = frame.machine.poses[index].y
+      storm.update(frame)
       machine.update(frame)
       water.update(frame)
     },
@@ -84,11 +95,13 @@ export async function scenery(kit: ViewKit): Promise<MapView> {
       if (e.type === 'explode') water.strike(e.x, e.y, e.z, e.radius, 1)
       else if (e.type === 'map') {
         machine.event(e.name, e.value)
+        if (e.name !== 'horn') return
+        storm.horn(e.value)
         // The chamber that has lost runs over.
-        if (e.name === 'horn') water.strike(e.x, redLine, e.z, 7, 2)
+        water.strike(e.x, redLine, e.z, 7, 2)
       }
     },
-    dispose() { water.dispose(); coast.dispose() },
+    dispose() { water.dispose(); coast.dispose(); storm.dispose() },
   }
 }
 
@@ -116,45 +129,87 @@ async function castPaint({ THREE, TSL, engine }: ViewKit): Promise<LitMaterial> 
 }
 
 /** Wheels, lamps, sight glasses and the gears in the gables. */
-function createMachine({ THREE, TSL, engine, level }: ViewKit, part: (name: string) => Object3D) {
-  const { abs, atan, cameraPosition, float, fract, mix, normalView, positionLocal, positionWorld, sin, uniform, vec3, vec4 } = TSL as unknown as Record<string, N>
+function createMachine({ THREE, TSL, engine, level }: ViewKit, part: (name: string) => Object3D, storm: Storm) {
+  const { abs, atan, cameraPosition, float, fract, fwidth, mix, mx_noise_float: noise, normalView, positionLocal, positionWorld, sin, uniform, vec3, vec4 } = TSL as unknown as Record<string, N>
   const pumps = [0, 1, 2].map(i => ({ holder: uniform(-1), glow: uniform(0), run: uniform(0), speed: 0, wheel: part('wheel_' + i), turn: 0, at: level.marks['pump/' + i].at }))
   const heights = teams.map(() => uniform(glass.foot)), alarm = teams.map(() => uniform(0))
   const paint = (hex: string) => vec3(...new THREE.Color(hex).toArray())
   const enamel = vec3(0.68, 0.68, 0.62), clock = uniform(0)
 
-  /** Zigzags for Ember and waves for Tide run over the glass while a pump works. A closed one shows bare glass. */
-  function lamp(pump: typeof pumps[number], flat: boolean) {
-    const material = engine.materials.lit({ name: 'lamp', roughness: 0.22 }) as N
-    const p = positionLocal
-    const along = flat ? p.z.div(0.62) : atan(p.z, p.x).mul(16 / (2 * Math.PI)), up = p.y.div(flat ? 0.17 : 0.27)
-    // Seen across the hall, and calm for whoever turns the wheel below it.
-    const near = positionWorld.distance(cameraPosition).smoothstep(5, 12).mul(0.55).add(0.45)
-    const v = fract(along).sub(0.5).toConst()
-    const shape = mix(abs(v).mul(1.5), sin(along.mul(2 * Math.PI)).mul(0.24), pump.holder.clamp(0, 1))
-    const band = abs(fract(up.add(shape).sub(pump.run)).sub(0.5)).smoothstep(0.17, 0.27).toConst()
-    const color = mix(paint(colors.ember), paint(colors.tide), pump.holder.clamp(0, 1)).toConst()
-    material.colorNode = vec4(mix(enamel.mul(0.5), color.mul(0.35), pump.glow), 1)
-    material.emissiveNode = mix(color.mul(0.55), mix(color, vec3(1), 0.3).mul(3.4), band).mul(pump.glow).mul(near)
+  /**
+   * After the horn all lamps go out. When the Storm Gate lands, light in the colour of the winner runs out from the middle of the bridge
+   * to both ends of the hall within half a second. On its way it takes the collars of the sight glasses and runs down their columns, past
+   * the eyes of everybody. The lamps stay lit until the next flood is set up.
+   */
+  const held = uniform(0), won = uniform(0), landed = uniform(-1), PACE = 32
+  const reached = landed.sub(positionWorld.xz.length().div(PACE)).toConst(), lit = reached.smoothstep(0, 0.06).toConst()
+  const pulse = lit.mul(reached.max(0).mul(-2.6).exp()).toConst(), victor = mix(paint(colors.ember), paint(colors.tide), won).toConst()
+  /**
+   * Zigzags for Ember and waves for Tide run over a band of enamel while a pump works. A closed one shows bare enamel.
+   * It is painted iron in the light of the hall, worn at its edges, with a little light of its own so that it reads in the shade too.
+   */
+  function lamp(pump: { holder: N; glow: N; run: N }, kind: 'ring' | 'strip' | 'hub', mesh: Mesh) {
+    const material = engine.materials.lit({ name: 'lamp', roughness: 0.4 }) as N
+    const p = positionLocal.toConst(), flat = kind === 'strip'
+    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox()
+    const { min, max } = mesh.geometry.boundingBox!
+    const along = (flat ? p.z.div(0.62) : atan(p.z, p.x).mul(16 / (2 * Math.PI))).toConst(), up = p.y.div(flat ? 0.17 : 0.27)
+    // Calm for whoever turns the wheel below it.
+    const near = positionWorld.distance(cameraPosition).smoothstep(5, 12).mul(0.4).add(0.6)
+    const v = fract(along).sub(0.5).toConst(), side = mix(pump.holder.clamp(0, 1), won, held).toConst(), glow = mix(pump.glow, lit, held).toConst()
+    const shape = mix(abs(v).mul(1.5), sin(along.mul(2 * Math.PI)).mul(0.24), side)
+    const band = abs(fract(up.add(shape).sub(pump.run)).sub(0.5)).smoothstep(0.19, 0.25).toConst()
+    const team = mix(paint(colors.ember), paint(colors.tide), side).toConst()
+    // How far a point is from the frame that holds the plate, in metres.
+    const inside = (kind === 'hub' ? float(max.x).sub(p.xz.length()) : p.y.sub(min.y).min(float(max.y).sub(p.y))).toConst()
+    const spots = noise(p.mul(17)).mul(0.6).add(noise(p.mul(61)).mul(0.35)).toConst()
+    const chipped = spots.add(inside.smoothstep(0.075, 0).mul(0.42)).toConst(), soft = fwidth(chipped).add(0.02).toConst()
+    const bare = chipped.sub(0.47).smoothstep(soft.negate(), soft).max(inside.smoothstep(0.026, 0.016)).toConst()
+    // Soot runs down from the upper edge.
+    const soot = noise(vec3(along.mul(2.3), p.y.mul(1.4), 3)).mul(0.5).add(0.5).mul(p.y.smoothstep(min.y, max.y).mul(0.5).add(0.35)).toConst()
+    const enameled = mix(enamel.mul(0.62), mix(team.mul(0.72), enamel, band), glow).mul(mix(vec3(1), vec3(0.6, 0.56, 0.5), soot)).toConst()
+    material.colorNode = vec4(mix(enameled, vec3(0.022, 0.026, 0.024), bare), 1)
+    material.roughnessNode = mix(float(0.34).add(soot.mul(0.35)), 0.72, bare)
+    material.emissiveNode = mix(enameled, team, held.mul(pulse).clamp(0, 1).mul(0.85)).mul(bare.oneMinus()).mul(glow).mul(near.mul(0.4).add(held.mul(pulse.mul(5).add(0.5))))
     return material
   }
-  const wear = (name: string, material: Material, only?: string) => part(name).traverse(o => { if (o instanceof THREE.Mesh && (!only || (o.material as Material).name === only)) o.material = material })
-  pumps.forEach((pump, i) => wear('lens_' + i, lamp(pump, false)))
-  wear('lens_0_bridge', lamp(pumps[0], true))
+  const wear = (name: string, make: (mesh: Mesh) => Material, only?: string) => part(name).traverse(o => { if (o instanceof THREE.Mesh && (!only || (o.material as Material).name === only)) o.material = make(o as Mesh) })
+  pumps.forEach((pump, i) => wear('lens_' + i, mesh => lamp(pump, i ? 'ring' : 'hub', mesh)))
+  wear('lens_0_bridge', mesh => lamp(pumps[0], 'strip', mesh))
+  // The collars wear the paint of their side. Only the light of a winner lies over it.
+  const collars = teams.map((team, i) => {
+    const ring = new THREE.Mesh(new THREE.CylinderGeometry(1.082, 1.082, 0.38, 48, 1, true))
+    ring.name = team + ' collar'
+    ring.position.set((i ? 1 : -1) * glass.u, 11.345, (i ? 1 : -1) * glass.s)
+    ring.material = lamp({ holder: uniform(0), glow: uniform(0), run: pumps[0].run }, 'ring', ring as Mesh)
+    ring.castShadow = false
+    ring.visible = false
+    engine.scene.add(ring)
+    return ring
+  })
 
   // Behind the glass stands a white column. The water covers it from below, so its edge reads from far away.
   teams.forEach((team, i) => {
     const material = engine.materials.lit({ name: 'gauge', roughness: 0.2 }) as N
     const over = positionWorld.y.sub(heights[i]).toConst(), wet = over.smoothstep(0.012, -0.012).toConst()
     // Light falls in from above and the white shines through where the water is thin, along the sides.
-    const thin = normalView.z.abs().oneMinus().pow(1.6).toConst(), lit = over.mul(0.42).exp().toConst()
+    const thin = normalView.z.abs().oneMinus().pow(1.6).toConst(), shallow = over.mul(0.42).exp().toConst()
     const swirl = sin(positionWorld.y.mul(3.1).add(clock.mul(0.5)).add(sin(atan(positionLocal.z, positionLocal.x).mul(3).add(clock.mul(0.31))).mul(1.4))).mul(0.5).add(0.5)
-    const sea = mix(vec3(0.012, 0.115, 0.098), vec3(0.055, 0.29, 0.235), lit.mul(0.6).add(thin.mul(0.5)).add(swirl.mul(0.07)).clamp(0, 1)).toConst()
+    const sea = mix(vec3(0.012, 0.115, 0.098), vec3(0.055, 0.29, 0.235), shallow.mul(0.6).add(thin.mul(0.5)).add(swirl.mul(0.07)).clamp(0, 1)).toConst()
     const line = abs(over.add(0.03)).smoothstep(0.055, 0.02)
-    const color = mix(mix(enamel, sea, wet), vec3(0.72, 0.9, 0.86), line.mul(0.85)).toConst()
+    // Twenty-four parts, every fourth mark is a strong one.
+    const step = (glass.head - glass.foot) / 24, count = positionWorld.y.sub(glass.foot).div(step).toConst(), mark = count.round().toConst(), soft = fwidth(positionWorld.y).mul(0.7).toConst()
+    const half = mark.mod(4).lessThan(0.5).select(float(0.045), float(0.014)).toConst()
+    const ink = abs(count.sub(mark)).mul(step).smoothstep(half.add(soft), half.sub(soft)).mul(half.div(soft).clamp(0, 1)).mul(mark.greaterThan(0.5).and(mark.lessThan(23.5)).select(float(1), float(0)))
+    // The paint of a winner runs down the column with a bright edge, stays for half a second and drains away the same way.
+    const since = reached.max(0).toConst(), front = positionWorld.y.sub(glass.head).add(since.mul(30)).toConst()
+    const painted = front.smoothstep(0, 0.2).mul(positionWorld.y.sub(glass.head).add(since.sub(0.85).max(0).mul(30)).smoothstep(0.2, 0)).mul(held).mul(lit).toConst()
+    const water = mix(mix(enamel, sea, wet), vec3(0.72, 0.9, 0.86), line.mul(0.85)).toConst()
+    const color = mix(mix(water, victor.mul(0.62), painted.mul(0.92)), paint('#23292b'), ink).toConst()
     material.colorNode = vec4(color, 1)
-    material.emissiveNode = color.mul(mix(float(0.16), float(0.24), wet)).add(paint('#ff3a1e').mul(alarm[i]).mul(positionWorld.y.smoothstep(glass.head - 2.4, glass.head)))
-    wear(team + '_level', material, 'gauge_' + team)
+    const beat = victor.mul(painted).mul(front.max(0).mul(-0.7).exp().mul(2.6).add(0.55)).mul(ink.mul(-0.8).add(1))
+    material.emissiveNode = color.mul(mix(float(0.16), float(0.24), wet)).add(beat).add(paint('#ff3a1e').mul(alarm[i]).mul(positionWorld.y.smoothstep(glass.head - 2.4, glass.head)))
+    wear(team + '_level', () => material, 'gauge_' + team)
   })
   const floats = teams.map(team => part(team + '_float'))
   const gears = teams.flatMap(team => [['_gear_big', 1], ['_gear_a', -64 / 26], ['_gear_b', -64 / 26]].map(([name, ratio]) => ({ object: part(team + name), ratio: ratio as number })))
@@ -164,12 +219,21 @@ function createMachine({ THREE, TSL, engine, level }: ViewKit, part: (name: stri
   // The hand of the tide clock turns around what was Z in the recipe and is Y here: the line that looks out of its wall.
   const hands = teams.map(team => { const object = part(team + '_hand'); return { object, rest: object.quaternion.clone() } }), axis = new THREE.Vector3(0, 1, 0), swing = new THREE.Quaternion()
   let works = 0, race = 0, winner = 0
+  /** Seconds that a stack of iron needs for the rest of its way. It lands together with the gate, as one blow. */
+  const plunge = 0.46
 
   return {
     update({ dt, time, state, machine }: ViewFrame) {
       race *= Math.exp(-dt * 0.45)
       let open = 0
       clock.value = time % 1000
+      held.value = storm.winner < 0 ? 0 : 1
+      if (storm.winner >= 0) {
+        won.value = storm.winner
+        landed.value = storm.landed
+        if (storm.landed > -plunge) weights[1 - storm.winner].fallen = true
+      }
+      for (const ring of collars) ring.visible = storm.winner >= 0 && storm.landed * PACE > glass.u - 1.2
       pumps.forEach((pump, i) => {
         const holder = state['pump' + i]
         if (holder >= 0) { pump.holder.value = holder; open++ }
@@ -203,11 +267,9 @@ function createMachine({ THREE, TSL, engine, level }: ViewKit, part: (name: stri
     },
     event(name: string, value: number) {
       if (name === 'horn') {
-        // A flood is won. Both gables race, the weights over the drowned chamber fall, and the hall takes the colour of the winner for a moment.
+        // A flood is won and both gables race. What follows falls with the gate.
         winner = value
         race = 1
-        weights[1 - value].fallen = true
-        for (const x of [-9, 0, 9]) engine.light.flash(new THREE.Vector3(x, 11, 0), { radius: 20, color: colors[teams[value]], power: 9, life: 1.4 })
         return
       }
       // A lamp that comes on throws its colour over the hall for a moment.

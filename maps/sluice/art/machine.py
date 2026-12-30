@@ -136,7 +136,10 @@ def side_pumps():
             shaft += [(1.08, z0 + 0.02), (1.08, z0 + 0.13), (1.08, z0 + 0.29), (0.965, z0 + 0.32), (0.965, z1)]
             z0 = z1
         shaft += [(1.1, 18.42), (1.1, 18.7), (0.98, 18.74), (0.98, 20.3), (1.12, 20.5), (1.12, 20.9), (0.9, 21.0), (0.86, 20.6)]
-        p.lathe(shaft, m, 'iron_green', 48)
+        # Above the band nobody comes near it.
+        k = next(i for i, (_, z) in enumerate(shaft) if z == 8.6) + 1
+        p.lathe(shaft[:k], m, 'iron_green', 48)
+        p.lathe(shaft[k - 1:], m, 'iron_green', 32)
         p.lathe([(0.0, mouth + 0.10), (0.15, mouth + 0.10), (0.17, mouth + 0.02), (0.27, mouth + 0.02), (0.29, mouth + 0.04), (0.29, mouth + 0.10), (0.36, mouth + 0.12), (0.36, mouth + 0.17)], m, 'brass_brushed', 40)
         for k in range(8):
             a = 2 * math.pi * k / 8
@@ -160,8 +163,8 @@ def side_pumps():
         handwheel(p, 1.39, low + 0.012, 8, 0.105)
         # Smooth where the packing holds it, with a thread that climbs into the bell when the wheel turns.
         p.lathe([(0.105, HIGH + 0.62), (0.105, mouth + 0.12)], None, 'brass_brushed', 24)
-        turns = 14
-        p.tube([(0.104 * math.cos(2 * math.pi * k / 14), 0.104 * math.sin(2 * math.pi * k / 14), low + 0.75 + 0.1 * k / 14) for k in range(14 * turns)], 0.014, 'brass_brushed', 6)
+        turns, steps = 12, 9
+        p.tube([(0.104 * math.cos(2 * math.pi * k / steps), 0.104 * math.sin(2 * math.pi * k / steps), low + 0.75 + 0.1 * 14 / turns * k / steps) for k in range(steps * turns)], 0.016, 'brass_brushed', 5)
         ob = worn(p.object())
         ob.matrix_world = m
         moving(ob, f'wheel_{i}')
@@ -258,11 +261,7 @@ def gauges():
         p.object()
         p = Part(f'{h.name}_level')
         p.lathe([(0.90, FOOT), (0.90, HEAD)], None, f'gauge_{h.name}', 48)
-        for i in range(25):
-            z = FOOT + (HEAD - FOOT) * i / 24
-            long = i % 4 == 0
-            if 0 < i < 24:
-                p.lathe([(0.902, z - (0.045 if long else 0.014)), (0.905, z), (0.902, z + (0.045 if long else 0.014))], None, 'enamel_black', 48)
+        # Its marks are in scenery.ts, a ring of iron for each would be four thousand triangles.
         ob = p.object()
         ob.matrix_world = h.m @ m
         moving(ob, f'{h.name}_level')

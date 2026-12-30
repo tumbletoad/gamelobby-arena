@@ -117,3 +117,5 @@ export const mouths = [
   { pump: 2, u: 24.3, s: 8, way: -1 },
 ] as const
 export const mouthHeight = -1.35
+/** What each of them pours on while the chamber is dry: twice the floor, and the ramp of the slot. */
+export const mouthFloor = [-4.1, -4.1, -3.88]

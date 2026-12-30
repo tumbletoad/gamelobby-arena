@@ -3,7 +3,7 @@
 import type { Material } from 'three/webgpu'
 import type { ViewFrame, ViewKit } from '../../src/map/view.ts'
 import { distance } from './coast.ts'
-import { CELL, field, mouthHeight, mouths, Ripples } from './ripples.ts'
+import { CELL, field, mouthFloor, mouthHeight, mouths, Ripples } from './ripples.ts'
 import { deep, sea } from './plan.ts'
 
 // The exact node types of three.js make long expressions slow to check and full of casts, so shader code here is untyped.
@@ -37,6 +37,8 @@ export function createWater({ THREE, TSL, engine, level }: Pick<ViewKit, 'THREE'
   /** 0 on the low level, which leaves the march for reflections out. */
   const steps = uniform(0, 'int')
   const flows = new Float32Array(6), flowing = uniformArray(Array.from(flows), 'float')
+  /** How far the floor below each mouth is wet, in metres. */
+  const puddles = new Float32Array(6), spreading = uniformArray(Array.from(puddles), 'float')
 
   const picture = new THREE.DataTexture(waves(), GRID, GRID)
   picture.wrapS = picture.wrapT = THREE.RepeatWrapping
@@ -214,7 +216,7 @@ export function createWater({ THREE, TSL, engine, level }: Pick<ViewKit, 'THREE'
   const jets = new THREE.NodeMaterial()
   jets.name = 'Pouring water'
   Object.assign(jets, glass(THREE), { side: THREE.DoubleSide })
-  const spout = attribute('spout', 'vec4'), side = spout.w.greaterThanEqual(3).select(int(1), int(0)), surfaceHere = heights.element(side)
+  const spout = attribute('spout', 'vec4'), side = spout.w.greaterThanEqual(3).select(int(1), int(0)), surfaceHere = heights.element(side).max(attribute('ground', 'float'))
   const fall = float(mouthHeight).add(0.1).sub(surfaceHere).max(0.02).toConst()
   // A mouth under water only stirs it.
   const flow = flowing.element(int(spout.w)).mul(fall.smoothstep(0.12, 0.7)).toConst()
@@ -240,6 +242,30 @@ export function createWater({ THREE, TSL, engine, level }: Pick<ViewKit, 'THREE'
   pouring.frustumCulled = false
   pouring.renderOrder = 2
 
+  // Where it comes down it stands up in a low crown and runs out over the floor as foam. Under water only the crown is left.
+  const splashing = new THREE.NodeMaterial()
+  splashing.name = 'Splash'
+  Object.assign(splashing, glass(THREE), { side: THREE.DoubleSide })
+  const crown = attribute('crown', 'float'), thrownAt = fall.mul(2 / 9.8).sqrt().mul(1.5).mul(flow).add(0.02).toConst()
+  splashing.positionNode = Fn(() => {
+    const far = uv().y.toConst(), angle = uv().x.mul(2 * Math.PI).toConst(), wild = sin(angle.mul(5).add(time.mul(13))).mul(sin(angle.mul(3).sub(time.mul(17)))).toConst()
+    const reach = mix(far.mul(1.45).add(0.12), far.mul(0.42).add(wild.mul(0.05)).add(0.3), crown).mul(flow.mul(0.5).add(0.5))
+    const up = mix(float(0.018), far.mul(0.42).mul(wild.mul(0.3).add(1)), crown)
+    return vec3(spout.x.add(cos(angle).mul(reach).mul(1.15)), surfaceHere.add(up), spout.z.add(out.mul(thrownAt)).add(sin(angle).mul(reach)))
+  })()
+  splashing.fragmentNode = Fn(() => {
+    const far = uv().y.toConst(), runs = vec2(uv().x.mul(mix(float(5), float(3), crown)), far.mul(mix(float(0.95), float(0.5), crown)).sub(time.mul(mix(float(0.8), float(1.5), crown)))).toConst()
+    const strands = texture(picture, runs).w.mul(0.5).add(texture(picture, runs.mul(vec2(2, 1.7))).z.mul(0.35)).add(texture(picture, runs.mul(vec2(3, 2.9))).w.mul(0.25)).toConst()
+    const dry = surfaceHere.sub(attribute('ground', 'float')).smoothstep(0.12, 0.02)
+    const cover = strands.smoothstep(far.mul(0.4).add(0.14), far.mul(0.4).add(0.85)).mul(far.oneMinus().smoothstep(0, 0.55)).mul(mix(dry.mul(0.75), float(0.7), crown)).mul(flow.smoothstep(0.1, 0.5)).toConst()
+    const lit = falling(positionWorld, light.shadow.visibility(positionWorld, up, light.direction)).mul(vec3(0.8, 0.87, 0.87))
+    return vec4(light.air.apply(lit.mul(cover), positionWorld, cover), cover)
+  })()
+  const splashes = new THREE.Mesh(crowns(THREE), splashing)
+  splashes.name = 'Splash'
+  splashes.frustumCulled = false
+  splashes.renderOrder = 2
+
   // Surfaces. A chamber and its slot lie at one height, so they are one mesh.
   const own = surface(false), wide = surface(true)
   const pools = ['ember', 'tide'].map(team => {
@@ -252,7 +278,7 @@ export function createWater({ THREE, TSL, engine, level }: Pick<ViewKit, 'THREE'
   ocean.name = 'Sea'
   ocean.position.y = sea
   for (const mesh of [...pools, ocean]) mesh.renderOrder = -1
-  engine.scene.add(...pools, ocean, pouring, veil)
+  engine.scene.add(...pools, ocean, pouring, splashes, veil)
 
   const chambers = ['ember', 'tide'].map(team => level.water.findIndex(w => w.id === team + '/chamber'))
   const wet = [deep, deep], before = [deep, deep], eye = light.air.eye.value as { x: number; y: number; z: number }
@@ -275,6 +301,17 @@ export function createWater({ THREE, TSL, engine, level }: Pick<ViewKit, 'THREE'
     }
   }
 
+  /** The patches on a dry floor below the mouths, with an edge as uneven as the floor. */
+  const spilt = (run: N): N => {
+    const side = positionWorld.x.lessThan(0).select(float(-1), float(1)), at = positionWorld.xz.mul(side).toConst(), first = positionWorld.x.lessThan(0).select(int(0), int(3))
+    const uneven = texture(picture, at.mul(0.17)).level(float(1)).z.sub(0.5).mul(1.5).add(run.sub(0.5).mul(0.2)).toConst()
+    const patches = mouths.map(({ u, s, way }, i) => {
+      const lands = 1.5 * Math.sqrt((mouthHeight + 0.1 - mouthFloor[i]) * 2 / 9.8), wet = spreading.element(first.add(i)).toConst()
+      return at.sub(vec2(u, s + way * lands)).length().add(uneven.mul(wet.min(1))).smoothstep(wet, wet.mul(0.8).sub(0.15)).mul(wet.smoothstep(0.1, 0.6))
+    })
+    return patches.reduce((a, b) => a.max(b)).mul(positionWorld.y.smoothstep(deep + 0.75, deep + 0.45))
+  }
+
   return {
     update(f) {
       now = f
@@ -292,10 +329,13 @@ export function createWater({ THREE, TSL, engine, level }: Pick<ViewKit, 'THREE'
           const at = i * 3 + pump, open = f.state['pump' + pump] === 1 - i && height >= before[i] - 1e-4 ? 1 : 0
           flows[at] += (open - flows[at]) * Math.min(1, f.dt * (open ? 2.2 : 3.5))
           ;(flowing.array as N)[at] = flows[at]
+          // The floor gets wet fast at first and dries slowly.
+          puddles[at] = flows[at] > 0.3 ? puddles[at] + (3.4 - puddles[at]) * f.dt * 0.22 : Math.max(0, puddles[at] - f.dt * 0.07)
+          ;(spreading.array as N)[at] = puddles[at]
         }
         before[i] = height
       })
-      pouring.visible = flows.some(v => v > 0.02)
+      pouring.visible = splashes.visible = flows.some(v => v > 0.02)
       if (ripples.run(f.dt, stir)) tank.needsUpdate = true
 
       const x = Math.abs(eye.x), team = eye.x < 0 ? 0 : 1, z = team ? eye.z : -eye.z
@@ -315,7 +355,7 @@ export function createWater({ THREE, TSL, engine, level }: Pick<ViewKit, 'THREE'
       const inside = x.sub(4.4).min(float(35.1).sub(x)).min(float(8.1).sub(abs(positionWorld.z))).step(0).oneMinus()
       const run = texture(picture, vec2(positionWorld.x.add(positionWorld.z).mul(0.21), positionWorld.y.mul(0.03))).level(float(1)).z
       const y = positionWorld.y, top = marks.element(team).add(run.mul(0.34)).sub(0.08).toVar(), surfaceNow = heights.element(team)
-      const damp = y.smoothstep(top.add(0.12), top.sub(0.1)).mul(inside).toVar()
+      const damp = y.smoothstep(top.add(0.12), top.sub(0.1)).mul(inside).max(spilt(run)).toVar()
       const under = surfaceNow.sub(y).toVar(), sunk = under.smoothstep(0, 0.12).mul(inside).toVar()
       // Moving light: two layers of the same waves, laid along the way of the sun.
       const cast = positionWorld.xz.add(towards.xz.div(towards.y.max(0.3)).mul(under)).toVar()
@@ -327,7 +367,7 @@ export function createWater({ THREE, TSL, engine, level }: Pick<ViewKit, 'THREE'
       m.roughnessNode = mix(m.roughnessNode, m.roughnessNode.mul(0.32).add(0.04), damp)
     },
     dispose() {
-      for (const part of [picture, tank, own, wide, dive, jets, ocean.geometry, pouring.geometry, veil.geometry, ...pools.map(p => p.geometry)]) part.dispose()
+      for (const part of [picture, tank, own, wide, dive, jets, splashing, ocean.geometry, pouring.geometry, splashes.geometry, veil.geometry, ...pools.map(p => p.geometry)]) part.dispose()
     },
   }
 }
@@ -350,7 +390,7 @@ function flat(THREE: ViewKit['THREE'], areas: number[][]) {
 }
 
 function spouts(THREE: ViewKit['THREE']) {
-  const around = 14, along = 12, place: number[] = [], spot: number[] = [], coords: number[] = [], ways: number[] = [], index: number[] = []
+  const around = 14, along = 12, place: number[] = [], spot: number[] = [], coords: number[] = [], ways: number[] = [], grounds: number[] = [], index: number[] = []
   for (let i = 0; i < 6; i++) {
     const { u, s, way } = mouths[i % 3], sign = i < 3 ? -1 : 1, first = place.length / 3
     for (let k = 0; k <= along; k++) for (let j = 0; j <= around; j++) {
@@ -358,6 +398,7 @@ function spouts(THREE: ViewKit['THREE']) {
       spot.push(u * sign, mouthHeight, s * sign, i)
       coords.push(j / around, k / along)
       ways.push(way * sign)
+      grounds.push(mouthFloor[i % 3])
       if (k === along || j === around) continue
       const a = first + k * (around + 1) + j, b = a + around + 1
       index.push(a, b, a + 1, a + 1, b, b + 1)
@@ -368,6 +409,30 @@ function spouts(THREE: ViewKit['THREE']) {
   geometry.setAttribute('spout', new THREE.BufferAttribute(new Float32Array(spot), 4))
   geometry.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(coords), 2))
   geometry.setAttribute('way', new THREE.BufferAttribute(new Float32Array(ways), 1))
+  geometry.setAttribute('ground', new THREE.BufferAttribute(new Float32Array(grounds), 1))
+  geometry.setIndex(index)
+  return geometry
+}
+
+/** A flat ring and a low crown around the foot of each of the six falls. `uv.x` runs around, `uv.y` from the middle outwards or up. */
+function crowns(THREE: ViewKit['THREE']) {
+  const around = 24, rings = 4, place: number[] = [], spot: number[] = [], coords: number[] = [], ways: number[] = [], kinds: number[] = [], grounds: number[] = [], index: number[] = []
+  for (let i = 0; i < 6; i++) for (const kind of [0, 1]) {
+    const { u, s, way } = mouths[i % 3], sign = i < 3 ? -1 : 1, first = place.length / 3
+    for (let k = 0; k <= rings; k++) for (let j = 0; j <= around; j++) {
+      place.push(u * sign, mouthHeight, s * sign)
+      spot.push(u * sign, mouthHeight, s * sign, i)
+      coords.push(j / around, k / rings)
+      ways.push(way * sign)
+      kinds.push(kind)
+      grounds.push(mouthFloor[i % 3])
+      if (k === rings || j === around) continue
+      const a = first + k * (around + 1) + j, b = a + around + 1
+      index.push(a, b, a + 1, a + 1, b, b + 1)
+    }
+  }
+  const geometry = new THREE.BufferGeometry()
+  for (const [name, values, size] of [['position', place, 3], ['spout', spot, 4], ['uv', coords, 2], ['way', ways, 1], ['crown', kinds, 1], ['ground', grounds, 1]] as const) geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(values), size))
   geometry.setIndex(index)
   return geometry
 }

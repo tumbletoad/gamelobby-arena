@@ -68,8 +68,67 @@ export function createCoast(kit: Pick<ViewKit, 'THREE' | 'TSL' | 'engine'>) {
     engine.scene.add(mesh)
     return mesh as unknown as Mesh
   }
-  const parts = [pair('Coast', mountains(THREE), land), pair('Far house', station(THREE), house)]
+  const parts = [pair('Coast', mountains(THREE), land), pair('Far house', station(THREE), house), pair('Surf', surf(THREE), foam(kit))]
+  parts[2]!.renderOrder = 1
   return { dispose() { for (const part of parts) { part.geometry.dispose(); (part.material as N).dispose() } } }
+}
+
+/** Mixes light over what lies behind it, by its own cover. */
+export const veiled = (THREE: ViewKit['THREE']) => ({
+  transparent: true, depthWrite: false, fog: false, lights: false, blending: THREE.CustomBlending,
+  blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+})
+/** What white water sends back out here, under the open sky. */
+export function whiteWater({ TSL, engine }: Pick<ViewKit, 'TSL' | 'engine'>) {
+  const { float, vec3 } = TSL as unknown as Record<string, N>, light = engine.light as unknown as N
+  return light.reflections.sky(vec3(0, 1, 0), float(5)).mul(0.85).add(vec3(light.color).mul(vec3(light.direction).y.max(0)).div(Math.PI).mul(0.62))
+}
+
+/** Foam that the swell leaves around everything that stands in the sea. */
+function foam(kit: Pick<ViewKit, 'THREE' | 'TSL' | 'engine'>) {
+  const { attribute, Fn, mix, mx_noise_float: noise, positionWorld, sin, time, vec3, vec4 } = kit.TSL as unknown as Record<string, N>
+  const material = new kit.THREE.NodeMaterial() as N, far = distance(kit), light = kit.engine.light as unknown as N
+  Object.assign(material, veiled(kit.THREE), { side: kit.THREE.DoubleSide })
+  material.fragmentNode = Fn(() => {
+    const out = attribute('reach', 'float').toConst(), at = positionWorld.xz.toConst()
+    const swell = sin(time.mul(0.75).add(noise(vec3(at.mul(0.06), 1)).mul(5))).mul(0.5).add(0.5).toConst()
+    const lace = noise(vec3(at.mul(0.55), time.mul(0.13))).mul(0.6).add(noise(vec3(at.mul(1.7), time.mul(0.2))).mul(0.45)).add(0.5)
+    const reach = swell.mul(0.5).add(0.4).toConst()
+    const cover = lace.add(out.div(reach).oneMinus().mul(0.5)).smoothstep(0.5, 0.95).mul(out.smoothstep(1, 0.45)).mul(0.8).toConst()
+    const lost = positionWorld.sub(kit.TSL.cameraPosition as N).length().smoothstep(170, 1100).mul(0.62)
+    const seen = light.air.apply(whiteWater(kit).mul(cover), positionWorld, cover)
+    return vec4(mix(seen, far(kit.TSL.float(0.85)).mul(cover), lost), cover)
+  })()
+  return material
+}
+
+/** Flat frames on the water around the piers, the mole and the towers of the Storm Gate. The recipe has the same places. */
+function surf(THREE: ViewKit['THREE']): BufferGeometry {
+  // Middle, half length, half width and turn in degrees, with x and z of Tide's half.
+  const feet: number[][] = [...Array.from({ length: 16 }, (_, i) => [0, 34 + 22 * i, 5.15, 2.05, 0]), [96, -22, 5.4, 4.9, 0], [96, 22, 5.4, 4.9, 0]]
+  const lean = 11 * Math.PI / 180
+  feet.push([165 * Math.cos(lean) - 78 * Math.sin(lean), 165 * Math.sin(lean) + 78 * Math.cos(lean), 85, 4.45, 11])
+  const place: number[] = [], out: number[] = [], index: number[] = []
+  for (const [x, z, long, wide, turn] of feet as [number, number, number, number, number][]) {
+    const c = Math.cos(turn * Math.PI / 180), s = Math.sin(turn * Math.PI / 180), first = place.length / 3, width = 2.6
+    // Around the corners the frame is round: eight steps for each quarter.
+    const ring: [number, number, number, number][] = [[1, 1], [-1, 1], [-1, -1], [1, -1]].flatMap(([i, j], q) => Array.from({ length: 5 }, (_, k): [number, number, number, number] => {
+      const a = (q + k / 4) * Math.PI / 2
+      return [i! * long, j! * wide, Math.cos(a), Math.sin(a)]
+    }))
+    for (const [px, pz, ax, az] of ring) for (const w of [0, 1]) {
+      const u = px + ax * width * w, v = pz + az * width * w
+      place.push(x + u * c - v * s, sea + 0.06, z + u * s + v * c)
+      out.push(w)
+    }
+    const n = ring.length
+    for (let k = 0; k < n; k++) { const a = first + k * 2, b = first + (k + 1) % n * 2; index.push(a, b, a + 1, a + 1, b, b + 1) }
+  }
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(place), 3))
+  geometry.setAttribute('reach', new THREE.BufferAttribute(new Float32Array(out), 1))
+  geometry.setIndex(index)
+  return geometry
 }
 
 /** Smooth noise on a line and on a plane, about -1 to 1, the same in every game. */

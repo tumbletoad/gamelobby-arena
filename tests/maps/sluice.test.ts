@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
+import { fileURLToPath } from 'node:url'
 import type { Point } from '../../src/map/contract.ts'
 import { Button, type Command, type Runner } from '../../src/sim/types.ts'
 import { aim, ANGLE_STEPS } from '../../src/sim/math.ts'
@@ -15,6 +16,7 @@ import { build } from '../../maps/sluice/layout.ts'
 import { deep, high, piston, redLine, water } from '../../maps/sluice/plan.ts'
 import { createGuide, ways } from '../../maps/sluice/ways.ts'
 import { degrees, press, put } from '../sim/yard.ts'
+import { bareFloors } from './floors.ts'
 import { home, spaceOf, walk } from './walk.ts'
 
 const { level } = sim
@@ -466,6 +468,13 @@ describe('the sign for a way up', () => {
     const way = createGuide(level).next(self, side => side === 1)!.way
     assert.deepEqual([way.name, way.side], ['raft', 1])
   })
+})
+
+test('the picture has a floor wherever a runner can stand', async () => {
+  const files = ['world', 'moving'].map(name => fileURLToPath(new URL(`../../maps/sluice/assets/${name}.glb`, import.meta.url)))
+  const bare = await bareFloors(level, spaceOf(sim, {}), files, 8.6)
+  // The sea hides its own bed.
+  assert.deepEqual(bare.filter(place => !place.includes('sea/bed')), [])
 })
 
 const areas = [...Object.entries(level.marks).filter(([name]) => !name.startsWith('piston') && !name.endsWith('/stair')).map(([name, m]) => [name, m.at] as const), ...level.items.map(i => ['item ' + i.kind, i.at] as const)]

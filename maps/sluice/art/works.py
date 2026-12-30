@@ -11,7 +11,6 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Vector, geometry
 from lib import kit, scene, surface
-from structure import girder
 from lib import mesh
 from lib.mesh import X, Y, Z, circle, facing, move, rect, turn
 
@@ -39,7 +38,8 @@ class Part(mesh.Part):
         r = d / 2
         if d >= 0.06 or self.lod:
             return super().rivet(at, normal, d, mat)
-        return self.lathe([(r, 0), (r * 0.68, r * 0.52), (0, r * 0.74)], facing(at, normal), mat, 6, exact=True)
+        # A finger wide: smooth normals round it off, from half a metre on nobody sees that it is a cone.
+        return self.lathe([(r, 0), (0, r * 0.74)] if d < 0.045 else [(r, 0), (r * 0.68, r * 0.52), (0, r * 0.74)], facing(at, normal), mat, 6, exact=True)
 
     def paver(self, size, at, mat, bevel, sides=()):
         """A slab of a floor: its top, the chamfers around it and only those sides that somebody can see."""
@@ -109,16 +109,25 @@ def share(name, make, lod=0):
 
 
 def plate_girder(p, length, height, paint='iron_green'):
-    """The riveted girder of the kit for long runs: the same section with a rivet every quarter metre."""
+    """The riveted girder of the kit for long runs: the same section, made of what one sees of it. Three hundred metres of it run through the hall."""
     kept, p.lod = p.lod, 1
-    girder(p, length, height, paint)
-    n = round(length / 0.25)
-    for i in range(n):
-        x = -length / 2 + 0.25 * (i + 0.5)
+    middle = -height / 2
+    p.box((length, 0.014, height - 0.04), (0, 0, middle), paint, 0, skip='-x +x +z -z')
+    for s in (-1, 1):
+        p.box((length, 0.26, 0.022), (0, 0, middle + s * (height / 2 - 0.011)), paint, 0.003)
         for y in (-1, 1):
-            p.rivet((x, y * 0.095, -height), (0, 0, -1), 0.036, paint)
+            p.box((length, 0.013, 0.09), (0, y * 0.0125, middle + s * (height / 2 - 0.067)), paint, 0, skip='-x +x')
+    n = round(length / 0.36)
+    for i in range(n):
+        x = -length / 2 + length / n * (i + 0.5)
+        for y in (-1, 1):
             for z in (-0.072, 0.072 - height):
-                p.rivet((x, y * 0.018, z), (0, y, 0), 0.036, paint)
+                p.rivet((x, y * 0.019, z), (0, y, 0), 0.038, paint)
+    n = round(length)
+    for i in range(n + 1):
+        x = max(-length / 2 + 0.02, min(length / 2 - 0.02, -length / 2 + length / n * i))
+        for y in (-1, 1):
+            p.box((0.014, 0.10, height - 0.044), (x, y * 0.063, middle), paint, 0, skip='-z +z')
     # Plates close its ends, which show where a gallery turns.
     for s in (-1, 1):
         p.box((0.012, 0.24, height - 0.044), (s * (length / 2 - 0.007), 0, -height / 2), paint, 0.002, skip='-z +z')
@@ -126,6 +135,41 @@ def plate_girder(p, length, height, paint='iron_green'):
 
 
 # The collision as clean walls
+
+def lining(q, across, a, b, z0, z1, w0, w1, sill=False):
+    """An opening from a to b in a wall between w0 and w1 is lined with iron, thin enough for the way through to stay as it is. across puts the wall on x, otherwise on y."""
+    put = (lambda size, at, **k: q.box((size[1], size[0], size[2]), (at[1], at[0], at[2]), 'iron_green', 0.006, **k)) if across else (lambda size, at, **k: q.box(size, at, 'iron_green', 0.006, **k))
+    deep, mid, t = w1 - w0 + 0.02, (w0 + w1) / 2, 0.024
+    for s, y in ((1, a), (-1, b)):
+        put((t, deep, z1 - z0), (y + s * t / 2, mid, (z0 + z1) / 2))
+        for w in (w0 + 0.12, w1 - 0.12):
+            for i in range(round((z1 - z0) / 0.45)):
+                at = (y + s * t, w, z0 + 0.22 + 0.45 * i)
+                q.rivet((at[1], at[0], at[2]) if across else at, (0, s, 0) if across else (s, 0, 0), 0.044)
+    put((b - a, deep, t), ((a + b) / 2, mid, z1 - t / 2))
+    if sill:
+        put((b - a, deep, 0.018), ((a + b) / 2, mid, z0 + 0.009))
+
+
+def surround(q, across, a, b, z0, z1, faces, w=0.24, sill=False, wide=None):
+    """Cast stone around an opening, three centimetres proud of the wall. faces are the planes of the wall and where each looks: ((15, 1), (14, -1)).
+    Its foot stands on a block and its head has a keystone, so that the hole reads as built and not as cut out. wide = (left, right) where a corner leaves less room."""
+    l, r = wide or (w, w)
+    for at, look in faces:
+        def put(y0, y1, za, zb, t, bevel=0.012):
+            size, mid = (y1 - y0, t, zb - za), ((y0 + y1) / 2, at + look * t / 2, (za + zb) / 2)
+            q.box((size[1], size[0], size[2]) if across else size, (mid[1], mid[0], mid[2]) if across else mid, 'concrete_precast', bevel)
+        foot = 0.42 if z0 < 0.1 else 0.0
+        for y0, y1 in ((a - l, a), (b, b + r)):
+            put(y0, y1, z0 + foot, z1, 0.024)
+            if foot:
+                put(y0 - (0.02 if y0 < a and l >= w else 0), y1 + (0.02 if y1 > b and r >= w else 0), z0, z0 + foot, 0.03, 0.016)
+        put(a - l, b + r, z1, z1 + w, 0.024)
+        mid = (a + b) / 2
+        put(mid - 0.17, mid + 0.17, z1, z1 + w + 0.05, 0.03, 0.016)
+        if sill:
+            put(a - l - 0.03, b + r + 0.03, z0 - 0.14, z0, 0.03, 0.014)
+
 
 def _box(s):
     """Lower and upper corner in Blender axes, or None for anything that is not a box along the axes."""
@@ -500,6 +544,10 @@ def materials():
     # scenery.ts has the same factors, so light that bounces has the colour one sees.
     for name, factor in (('iron_green', 2.4), ('iron_red', 1.4), ('steel_tread', 1.8), ('steel_dark', 1.3)):
         brighter(name, factor)
+    # A lighter enamel for doors and panels that a runner stands before. The game leaves its rust as dark as on the other iron.
+    pale = surface.material('iron_green').copy()
+    pale.name, pale.use_fake_user = 'iron_pale', True
+    brighter('iron_pale', (2.96, 2.27, 2.25))
     # The same pictures in another colour: limewash on the boards of the rooms, cleaner boards in the hall, green glaze, a warm stone, red treads.
     for name, source, factor in (('limewash', 'concrete_board_weathered', LIME), ('concrete_fair', 'concrete_board_weathered', 1.3), ('tile_green', 'tile_cream', (0.233, 0.357, 0.404)), ('warm_stone', 'concrete_precast', (1.028, 0.914, 0.75)), ('tread_red', 'steel_tread', (1.5, 0.9, 0.8))):
         m = surface.material(source).copy()

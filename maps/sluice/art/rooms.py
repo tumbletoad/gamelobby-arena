@@ -143,8 +143,8 @@ def instruments(h, at, normal, dials=4, width=3.0):
         p.box((0.05, 0.9, 0.024), (s * width / 2, 0, 0.012), 'brass_brushed', 0.005, m, skip='-z')
     for i in range(dials):
         q = m @ move((i - (dials - 1) / 2) * width / dials, 0.10, 0.014)
-        p.lathe([(0.25, 0), (0.25, 0.010), (0.23, 0.014), (0.215, 0.014), (0.215, 0.004)], q, 'brass_brushed', 32)
-        p.lathe([(0.216, 0.004), (0, 0.004)], q, 'dial', 32)
+        p.lathe([(0.25, 0), (0.25, 0.010), (0.23, 0.014), (0.215, 0.014), (0.215, 0.004)], q, 'brass_brushed', 22)
+        p.lathe([(0.216, 0.004), (0, 0.004)], q, 'dial', 22)
         p.box((0.018, 0.2, 0.003), (0.025, 0.05, 0.007), 'enamel_black', 0, q @ turn('Z', 60 - 47 * i))
         for k in range(3):
             p.box((0.03, 0.14, 0.014), ((k - 1) * 0.16, -0.38, 0.007), 'brass_brushed', 0.004, q)
@@ -162,7 +162,7 @@ def switchboard(h):
         m = facing((x, y, HIGH), n)
         for i in range(4):
             c = (i - 1.5) * long / 4
-            p.box((long / 4 - 0.06, 0.95, 0.014), (c, 0.70, 0.007), 'iron_green', 0.006, m, skip='-z')
+            p.box((long / 4 - 0.06, 0.95, 0.014), (c, 0.70, 0.007), 'iron_pale', 0.006, m, skip='-z')
             for k in range(6):
                 p.box((long / 4 - 0.34, 0.035, 0.022), (c, 0.44 + 0.10 * k, 0.012), 'steel_dark', 0.004, m, skip='-z')
         for a in range(5):
@@ -176,15 +176,15 @@ def switchboard(h):
 
 def dynamo(h, x, y, face):
     """Three metres of cast iron with a ring of copper in its face. The box around it is the one of the rules."""
-    p = h.part('dynamo')
+    p, q = h.part('dynamo'), h.part('dynamo_bearings')
     m = move(x, y, HIGH) @ turn('Z', 0 if face < 0 else 180)                # its face looks along -y
     p.box((3.06, 1.72, 0.14), (0, 0, 0.07), 'iron_green', 0.012, m, skip='-z')
-    p.box((3.0, 1.70, 1.98), (0, 0, 1.10), 'iron_green', 0.045, m, skip='-z')
+    p.box((3.09, 1.70, 1.98), (0, 0, 1.10), 'iron_green', 0.045, m, skip='-z -x +x')   # its bevel ends where the plates begin
     f = m @ facing((0, -0.85, 1.08), -Y)
     p.lathe([(1.0, 0), (1.0, 0.020), (0.97, 0.028), (0.90, 0.028), (0.88, 0.010)], f, 'iron_green', 64)
     p.lathe([(0.885, 0.006), (0, 0.006)], f, 'enamel_black', 64)
     for i in range(40):
-        p.box((0.38, 0.042, 0.018), (0.66, 0, 0.012), 'copper', 0.006, f @ turn('Z', 9 * i), skip='-z')
+        p.box((0.38, 0.042, 0.018), (0.66, 0, 0.012), 'copper', 0.003, f @ turn('Z', 9 * i), skip='-z -x +x')
     p.lathe([(0.45, 0.006), (0.45, 0.022), (0.42, 0.028), (0.30, 0.028), (0.28, 0.018), (0.14, 0.018), (0.13, 0.028), (0, 0.030)], f, 'brass_brushed', 48)
     for i in range(24):
         a = 2 * math.pi * i / 24
@@ -193,14 +193,34 @@ def dynamo(h, x, y, face):
         # Ribs beside the ring and the cooling slots of the ends.
         for k in (1.12, 1.36):
             p.box((0.07, 1.86, 0.026), (s * k, 0.02, 0.013), 'iron_green', 0.006, f, skip='-z')
-        e = m @ facing((s * 1.5, 0, 1.1), (s, 0, 0))
-        for i in range(9):
-            p.box((1.2, 0.05, 0.02), (0, -0.62 + 0.155 * i, 0.010), 'steel_dark', 0.006, e, skip='-z')
+        # Whoever comes down the corridor looks at its ends: a pale plate with the copper of the bearing deep in it, ring within ring.
+        e = m @ facing((s * 1.5, 0, 1.10), (s, 0, 0))
+        p.slab([(-0.846, -0.98), (0.846, -0.98), (0.846, 0.986), (-0.846, 0.986)], 0.02, e, 'iron_pale', 0.004, [circle(0.70, 40)], back=False)
+        # The corners of the body, so that the plate sits in a frame.
+        for a in (-1, 1):
+            p.box((0.05, 1.97, 0.022), (a * 0.825, 0.005, 0.017), 'iron_green', 0.006, e, skip='-z')
+        p.box((1.6, 0.05, 0.022), (0, 0.965, 0.017), 'iron_green', 0.006, e, skip='-z')
+        q.lathe([(0.775, 0.008), (0.775, 0.022), (0.755, 0.028), (0.70, 0.028), (0.685, 0.016), (0.685, -0.13)], e, 'iron_green', 40)
+        q.lathe([(0.69, -0.13), (0, -0.13)], e, 'enamel_black', 24)
+        for k in range(4):
+            r = 0.655 - 0.115 * k
+            q.lathe([(r, -0.13), (r - 0.012, -0.040 + 0.018 * k), (r - 0.058, -0.040 + 0.018 * k), (r - 0.07, -0.13)], e, 'copper', 36)
+        q.lathe([(0.20, -0.13), (0.20, 0.008), (0.17, 0.024), (0.07, 0.024), (0.06, 0.012), (0, 0.012)], e, 'brass_brushed', 24)
+        for i in range(3):
+            q.box((0.50, 0.075, 0.05), (0.435, 0, -0.012), 'iron_green', 0.008, e @ turn('Z', 90 + 120 * i), skip='-z -x +x')
+        for i in range(12):
+            a = math.pi * (i + 0.5) / 6
+            p.bolt(e @ Vector((0.735 * math.cos(a), 0.735 * math.sin(a), 0.027)), e.to_3x3() @ Z, 0.028, washer=False)
+        for a in (-0.7, 0.7):
+            for b in (-0.84, 0.84):
+                p.bolt(e @ Vector((a, b, 0.010)), e.to_3x3() @ Z, 0.034, washer=False)
         # Copper bars rise to the ceiling at its back.
         p.box((0.10, 0.02, 2.0), (s * 0.4, 0.80, 3.05), 'copper', 0.003, m, skip='-z')
     p.box((2.5, 1.2, 0.024), (0, 0, 2.096), 'steel_tread', 0.004, m, skip='-z')
     sign(h, emblem(h), h.m @ m @ facing((1.24, -0.879, 1.75), -Y), 0.24, team_paint(h))
     p.object()
+    # Small rings need finer light than a wall.
+    q.object()['texels'] = 40.0
 
 
 def gallery():
@@ -239,7 +259,18 @@ def main_pipe():
     for h in HALVES:
         p = h.part('main')
         x0, x1, y0 = 15, 40.6, 16.4
-        p.box((x1 - x0, 1.6, 1.6), ((x0 + x1) / 2, 17.2, 0.8), 'iron_green', 0.04, skip='-x +x -z +y')
+        p.box((x1 - x0, 1.6, 1.6), ((x0 + x1) / 2, 17.2, 0.8), 'iron_green', 0.04, skip='-z +y')
+        # Its ends show in the hall and in the base: a bolted plate in a frame.
+        for x, look in ((x0, -X), (x1, X)):
+            q = facing((x, 17.2, 0.8), look)
+            for s in (-1, 1):
+                p.box((0.15, 1.52, 0.024), (s * 0.685, 0, 0.012), 'iron_green', 0.006, q, skip='-z')
+                p.box((1.22, 0.15, 0.024), (0, s * 0.685, 0.012), 'iron_green', 0.006, q, skip='-z')
+                for k in range(6):
+                    p.bolt(q @ Vector((s * 0.685, (k - 2.5) * 0.25, 0.024)), look, 0.03, washer=False)
+                for k in range(4):
+                    p.bolt(q @ Vector(((k - 1.5) * 0.30, s * 0.685, 0.024)), look, 0.03, washer=False)
+            p.box((1.22, 1.22, 0.010), (0, 0, 0.005), 'iron_pale', 0.003, q, skip='-z')
         n = 10
         for i in range(n + 1):
             x = min(max(x0 + (x1 - x0) * i / n, x0 + 0.08), x1 - 0.08)
@@ -260,13 +291,39 @@ def main_pipe():
                     p.bolt(m @ Vector((0.43 * math.cos(a), 0.43 * math.sin(a), 0.024)), -Y, 0.03, washer=False)
             else:
                 for z in (0.42, 1.18):
-                    p.box((2.36, 0.018, 0.05), (x, y0 - 0.009, z), 'brass_brushed', 0.004, skip='+y')
+                    p.box((2.36, 0.020, 0.05), (x, y0 - 0.010, z), 'brass_brushed', 0.004, skip='+y')
+            # Between the dark flanges the plates have the lighter enamel, so that nobody is lost before them.
+            p.box((2.36, 0.008, 1.40), (x, y0 - 0.004, 0.80), 'iron_pale', 0.003, skip='+y')
         # Two smaller ones cross the duct at the height of a chest.
         for a, b, c, d in ((24, 25.2, 13.2, 16.4), (28, 29.2, 14.8, 16.4)):
             p.box((b - a, d - c, 1.05), ((a + b) / 2, (c + d) / 2, 1.675), 'iron_green', 0.03, skip='-y +y')
             for y in (c + 0.08, d - 0.08):
                 p.box((b - a + 0.05, 0.14, 1.10), ((a + b) / 2, y, 1.675), 'iron_green', 0.01)
+            # A bolted plate on each side for whoever has to look inside, with the sign of the house.
+            middle, wide = (c + d) / 2, d - c - 0.62
+            for x, look in ((a, -X), (b, X)):
+                q = facing((x, middle, 1.675), look)
+                p.box((wide, 0.80, 0.018), (0, 0, 0.009), 'iron_pale', 0.006, q, skip='-z')
+                k = round(wide / 0.24)
+                for i in range(k + 1):
+                    for z in (-0.35, 0.35):
+                        p.bolt(q @ Vector(((i / k - 0.5) * (wide - 0.10), z, 0.018)), look, 0.03, washer=False)
+                for i in (-1, 1):
+                    p.bolt(q @ Vector((i * (wide - 0.10) / 2, 0, 0.018)), look, 0.03, washer=False)
+            # It hangs from the ceiling beside the hatch: angle irons below it, on rods with nuts. The wall carries the other end.
+            for y in (15.1, 16.1):
+                p.box((b - a + 0.16, 0.07, 0.028), ((a + b) / 2, y, 1.137), 'steel_dark', 0.005)
+                for x in (a - 0.045, b + 0.045):
+                    p.tube([(x, y, 1.10), (x, y, 4.1)], 0.014, 'steel_dark', 8, caps=False)
+                    p.box((0.05, 0.05, 0.024), (x, y, 1.111), 'steel_dark', 0.004)
+                    p.box((0.05, 0.05, 0.024), (x, y, 1.163), 'steel_dark', 0.004)
+                    p.box((0.12, 0.12, 0.016), (x, y, 4.092), 'iron_green', 0.004)
         p.object()
+        for x, look in ((x0 - 0.011, -X), (x1 + 0.011, X)):
+            sign(h, emblem(h), on_wall(h, (x, 17.2, 0.8), look), 0.80, team_paint(h))
+        for a, b, c, d in ((24, 25.2, 13.2, 16.4), (28, 29.2, 14.8, 16.4)):
+            for x, look in ((a - 0.019, -X), (b + 0.019, X)):
+                sign(h, emblem(h), on_wall(h, (x, (c + d) / 2, 1.675), look), 0.80, team_paint(h))
         for i in (0, 3, 6, 9):
             x = x0 + (x1 - x0) * (i + 0.5) / n
             sign(h, 'arrow', on_wall(h, (x, y0 - 0.004, 0.8), -Y, 90 if h.ember else -90), 0.55, team_paint(h))
@@ -286,7 +343,7 @@ def culvert_gate():
         p = h.part('blade')
         m = facing((19, -4, -0.62), X)
         p.box((4.98, 1.10, 0.022), (0, 0, 0.011), 'steel_dark', 0.004, m, skip='-z')
-        p.box((4.98, 0.10, 0.03), (0, 0.5, 0.015), 'iron_green', 0.006, m, skip='-z')
+        p.box((4.98, 0.10, 0.03), (0, 0.502, 0.015), 'iron_green', 0.006, m, skip='-z')
         p.box((4.98, 0.08, 0.03), (0, -0.52, 0.015), 'steel_dark', 0.006, m, skip='-z')
         for i in range(21):
             p.bolt(m @ Vector((-2.4 + 0.24 * i, 0.5, 0.029)), X, 0.034, washer=False)
@@ -318,6 +375,9 @@ def quay():
             p.box((0.66, 0.86, 0.004), (0, 0, 0.018), 'enamel_black', 0, q, skip='-z')
             for i in range(4):
                 p.box((0.035, 0.86, 0.012), (-0.21 + 0.14 * i, 0, 0.024), 'steel_dark', 0.003, q, skip='-z')
+        # The sign of the house around each barred window tells from the sea which half this is.
+        for at, n in (((34.001, -16.6, 1.9), X), ((32.2, -18.201, 1.9), -Y)):
+            sign(h, emblem(h), on_wall(h, at, n), 2.55 if h.ember else 3.0, team_paint(h))
         p.box((3.58, 4.78, 0.10), (32.25, -15.85, 3.21), 'concrete_precast', 0.02, skip='-z')
         for i in range(24):
             a = math.radians(-40)
@@ -333,8 +393,19 @@ def quay():
         p.object()
 
 
+# Lower edge and height of the leaf in its place, radius and height of the wheels that carry it. gate.ts has the same numbers.
+STORM, WINCH = (15, 25), (3.5, 52.4)
+
+
+def _winch(p):
+    p.lathe([(3.1, -0.8), (3.9, -0.8), (3.9, 0.8), (3.1, 0.8), (3.1, -0.8)], None, 'iron_red', 40)
+    for k in range(6):
+        p.box((6.6, 0.45, 0.6), (0, 0, 0), 'iron_red', 0, turn('Z', 30 * k))
+
+
 def storm_gate():
     """What towers over each side: the gate that keeps the winter sea out, drawn up between two towers. Nobody reaches it, everybody sees it."""
+    winch = share('sluice_winch', _winch, 1)
     for h in HALVES:
         x, span, top = 96, 17, 47
         p = h.part('storm_towers', 1)
@@ -354,24 +425,38 @@ def storm_gate():
                 a = math.degrees(math.atan2(4.6, 2 * span / n)) * (1 if i % 2 else -1)
                 p.box((0.35, 5.7, 0.35), (0, 0, 0), 'iron_green', 0, move(x + d, y, top - 1.1) @ turn('X', a), skip='-y +y')
         p.box((7.4, 2 * span, 0.4), (x, 0, top + 1.6), 'iron_green', 0.05, skip='-y +y')
-        # The leaf: plates and ribs of red iron, chains to the wheels above it.
-        low, high = 15, 40
-        p.box((1.6, 2 * span - 0.6, high - low), (x, 0, (low + high) / 2), 'iron_red', 0.1)
+        # The rails that the leaf runs in, down to the sill.
+        for s in (-1, 1):
+            for d in (-1, 1):
+                p.box((0.9, 0.9, top + 3), (x + d * 1.95, s * (span - 0.35), (top - 3) / 2), 'iron_green', 0.05, skip='-z')
+        for z in (-1.0, 1.5, 5.0):
+            p.cut((0, 0, z))
+        ob = p.object(shade=2.0)
+        surface.mark(ob, lambda at, n: (0, 0.9 * max(0, min(1, (5.0 - at.z) / 4.5)), 0.8 * max(0, min(1, (2.0 - at.z) / 3))))
+        ob['light'] = 'probe'
+        # The leaf falls when its side floods, see gate.ts. Its pivot is its lower edge, and that of the chains the top, where they come off the wheels.
+        low, tall = STORM
+        p = Part(f'{h.name}_leaf', 1)
+        p.box((1.6, 2 * span - 0.6, tall), (0, 0, tall / 2), 'iron_red', 0.1)
         for i in range(6):
-            p.box((2.6, 2 * span - 0.8, 0.8), (x, 0, low + 0.6 + (high - low - 1.2) * i / 5), 'iron_red', 0.08)
+            p.box((2.6, 2 * span - 0.8, 0.8), (0, 0, 0.6 + (tall - 1.2) * i / 5), 'iron_red', 0.08)
         for i in range(9):
-            p.box((2.1, 0.5, high - low - 0.6), (x, -span + 1 + (2 * span - 2) * i / 8, (low + high) / 2), 'iron_red', 0.06)
+            p.box((2.1, 0.5, tall - 0.6), (0, -span + 1 + (2 * span - 2) * i / 8, tall / 2), 'iron_red', 0.06)
+        ob = p.object()
+        ob.matrix_world = h.m @ move(x, 0, low)
+        moving(ob, f'{h.name}_leaf')
+        p = Part(f'{h.name}_chains', 1)
+        long = WINCH[1] - low - tall + 0.4
         for s in (-1, 1):
             for d in (-0.5, 0.5):
-                p.box((0.3, 0.5, top - high + 3), (x + d, s * (span - 5), (top + high) / 2 + 1), 'steel_dark', 0)
-            p.lathe([(3.1, -0.8), (3.9, -0.8), (3.9, 0.8), (3.1, 0.8), (3.1, -0.8)], facing((x, s * (span - 5), top + 5.4), X), 'iron_red', 40)
-            for k in range(6):
-                p.box((6.6, 0.45, 0.6), (0, 0, 0), 'iron_red', 0, facing((x, s * (span - 5), top + 5.4), X) @ turn('Z', 30 * k))
-        ob = p.object(shade=2.0)
-        ob['light'] = 'probe'
+                p.box((0.3, 0.5, long), (d, s * (span - 5 - WINCH[0]), -long / 2), 'steel_dark', 0)
+        ob = p.object()
+        ob.matrix_world = h.m @ move(x, 0, WINCH[1])
+        moving(ob, f'{h.name}_chains')
+        for s, end in ((-1, 'a'), (1, 'b')):
+            moving(winch(h.m @ facing((x, s * (span - 5), WINCH[1]), X)), f'{h.name}_winch_{end}')
         # The sign of the side, ten metres high.
-        s = sign(h, emblem(h), on_wall(h, (x - 1.36, 0, (low + high) / 2 + 0.6), -X), 13, team_paint(h))
-        s['light'] = 'probe'
+        moving(sign(h, emblem(h), on_wall(h, (x - 1.36, 0, low + tall / 2 + 0.6), -X), 13, team_paint(h)), f'{h.name}_leaf_sign')
 
 
 def build():
