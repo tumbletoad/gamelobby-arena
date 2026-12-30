@@ -372,7 +372,7 @@ describe('the round', () => {
     for (let i = 0; i < 30 * TICK && !world.overAt; i++) { stand(world, 1, 'crown'); put(world, 0, 0, 0, 12); world.step([]); for (const e of world.events) if (e.type === 'map') heard.push([e.name, e.value]) }
     assert.deepEqual(world.outcome, { winner: 1 })
     assert.deepEqual(world.rules.points, [0, 20])
-    assert.deepEqual(heard, [['last', 10], ['last', 5]])
+    assert.deepEqual(heard, [['last', 10], ['last', 15]])
   })
 
   test('ends for the leader when time is up', () => {

@@ -242,7 +242,7 @@ function rules({ settings, slots, random }: RulesOptions): Rules {
       if (!hurry && left <= steps(30)) { hurry = true; say(world, 'time', 30, stations.throat.at) }
       if (!extra && left <= 0 && tied()) { extra = true; say(world, 'overtime', clock.overtime / TICK, stations.throat.at) }
       const best = target - Math.max(...self.points)
-      for (const mark of [10, 5]) if (best <= mark && warned > mark) { warned = mark; say(world, 'last', mark, stations.throat.at, self.points.indexOf(target - best)) }
+      for (const mark of [10, 5]) if (best <= mark && warned > mark) { warned = mark; say(world, 'last', target - mark, stations.throat.at, self.points.indexOf(target - best)) }
     },
 
     rammed(id: number, runner: Runner, world: World) {

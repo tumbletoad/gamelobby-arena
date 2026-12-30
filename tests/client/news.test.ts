@@ -63,12 +63,12 @@ test('in Sluice a wheel speaks to whoever struck it, and a tie to both', () => {
 
 test('in Heliostat one reads about oneself on the left and about everybody else on the right', () => {
   const names = ['Bellows', 'Mika', 'Quench'], colors = ['amber', 'mint', 'rose']
-  for (const slot of [0, 1, 2]) for (const who of [0, 1, 2]) for (const e of [event('call', 2, who), event('last', 5, who)]) {
+  for (const slot of [0, 1, 2]) for (const who of [0, 1, 2]) for (const e of [event('call', 2, who), event('last', 50, who)]) {
     const [message, about] = heliostat(e, slot, names)!, line = news(message, slot, colors, about)
     assert.deepEqual([line.side, line.color, message.split(' ')[0]], who === slot ? ['us', colors[slot], 'You'] : ['them', colors[who], names[who]])
   }
   assert.equal(heliostat(event('down', 5, 1), 0, names), null)
-  assert.equal(heliostat(event('last', 5, -1), 0, names), null)
+  assert.equal(heliostat(event('last', 50, -1), 0, names), null)
 })
 
 test('in Counterweight the words, the side and the colour agree about whose deck it is, for both teams', () => {

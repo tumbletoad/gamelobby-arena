@@ -39,7 +39,8 @@ export function lineOf(e: { name: string; value: number; slot: number }, slot: n
   const mine = e.slot === slot, who = mine ? 'You' : runners[e.slot]
   if (e.name === 'call') return [`${who} ${mine ? 'call' : 'calls'} the light to the ${names[e.value]}`, e.slot]
   if (e.name === 'down') return mine ? [`Holder down, +${e.value}`, slot] : null
-  if (e.name === 'last') return e.slot < 0 ? null : [`${who} ${mine ? 'need' : 'needs'} ${e.value} more`, e.slot]
+  // The points go on while the line stands. What was reached stays true.
+  if (e.name === 'last') return e.slot < 0 ? null : [`${who} reached ${e.value} points`, e.slot]
   return e.name === 'overtime' ? ['Overtime. The next point wins'] : null
 }
 
