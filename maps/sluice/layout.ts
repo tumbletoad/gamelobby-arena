@@ -228,8 +228,9 @@ function side(b: LevelBuilder, team: Team) {
   const face = team === 0 ? 270 : 90
   const spawn = (u: number, y: number, s: number, turn = 0) => b.spawn(at(u, y, s), (face + turn) % 360, team)
   // Everybody starts on the axis of a way out. Holding forward leads somewhere. No place in the half of the enemy looks at a start.
+  // Only the one beside the stair looks past it to the pumps, or it would begin before a bare wall.
   const [left, right] = [90, 270]
-  spawn(42, 0, -1, left); spawn(42, 0, 1, right); spawn(44.7, 0, -13, right); spawn(38.4, 0, -18.1, 8)
+  spawn(42, 0, -1, left); spawn(42, 0, 1, right); spawn(44.7, 0, -13, right + 36); spawn(38.4, 0, -18.1, 8)
   spawn(42, high, -8.7, right); spawn(41.7, high, 0.3, right); spawn(44.7, high, 11.4, left); spawn(44.7, high, 8.8, left)
 
   b.item('breaker', at(20, 0, 14.8))
