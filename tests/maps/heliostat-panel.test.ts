@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import type { Sign, ViewFrame } from '../../src/map/view.ts'
 import { ANGLE } from '../../src/sim/math.ts'
 import { createRunner } from '../../src/sim/runner.ts'
-import { TICK } from '../../src/sim/tuning.ts'
+import { TICK, body } from '../../src/sim/tuning.ts'
 import { createPanel } from '../../maps/heliostat/panel.ts'
 import { stationNames, stations, type StationName } from '../../maps/heliostat/plan.ts'
 import { CONTESTED, NOBODY, clock, sim } from '../../maps/heliostat/sim.ts'
@@ -138,6 +138,15 @@ test('A holder behind a corner has no sign, also when the host already sends the
   assert.deepEqual(asked, [1])
   Object.assign(state, { holder: NOBODY, who: NOBODY }); asked.length = 0; picture()
   assert.deepEqual(asked, [])
+})
+
+test('A holder who crouches behind something low has no sign, although one who stands there has', () => {
+  const { w, self, rival, player } = hidden(), picture = player()
+  put(w, 0, 16.8, 4.52, -23.7); Object.assign(self, { vx: -8, vz: 0 })
+  assert.ok(w.space.shows(self, rival) && picture().above)
+  Object.assign(rival, { low: true, eye: body.eyeLow })
+  assert.ok(visibleSlots(w, self, 200) & 1 << 1, 'still sent')
+  assert.deepEqual([picture().text, picture().above], ['Dish', false])
 })
 
 test('A holder who gets out of sight loses the sign at once, and its way back to the light follows nobody', () => {

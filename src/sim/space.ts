@@ -3,8 +3,9 @@ import { Blocks, SolidSet, clearTrace, createTrace, type Trace } from './solids.
 import { cos, sin } from './math.ts'
 import { body } from './tuning.ts'
 
-interface Place { x: number; y: number; z: number }
+interface Place { x: number; y: number; z: number; low?: boolean }
 const outline = [[0, 0], [body.half, body.half], [-body.half, body.half], [body.half, -body.half], [-body.half, -body.half]]
+const standing = [0.1, 0.9, body.eye, body.tall], crouching = [0.1, 0.5, body.eyeLow, body.low]
 
 /** The level and its machine at one step. Answers every question about where things are. */
 export class Space {
@@ -76,9 +77,9 @@ export class Space {
     return this.ray(this.probe, x0, y0, z0, x0 + dx * k, y0 + dy * k, z0 + dz * k, Blocks.shots).t === 1
   }
 
-  /** True when somebody who stands at one place sees any part of a body that stands at the other. */
+  /** True when somebody who stands at one place sees any part of a body at the other, which may be `low`. */
   shows(a: Place, b: Place): boolean {
-    for (const [x, z] of outline) for (const up of [0.1, 0.9, body.eye, body.tall]) if (this.sees(a.x, a.y + body.eye, a.z, b.x + x, b.y + up, b.z + z)) return true
+    for (const [x, z] of outline) for (const up of b.low ? crouching : standing) if (this.sees(a.x, a.y + body.eye, a.z, b.x + x, b.y + up, b.z + z)) return true
     return false
   }
 

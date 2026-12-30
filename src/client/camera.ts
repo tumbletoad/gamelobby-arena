@@ -338,7 +338,7 @@ export function createCamera(slot: number) {
     return Math.sin(pitch) * y - (Math.sin(yaw) * x + Math.cos(yaw) * z) * flat > edge * Math.hypot(x, y, z) && space.shows(at, o)
   }
   /** Whether the eyes of the picture see any part of a runner, wherever it looks. Whoever lends the eyes is not in the picture. Asked after `update`. */
-  const shows = ({ space }: Frame, o: Pick<Runner, 'slot' | 'x' | 'y' | 'z'>) => o.slot !== watching && space.shows({ x: view.x, y: view.y - body.eye, z: view.z }, o)
+  const shows = ({ space }: Frame, o: Pick<Runner, 'slot' | 'x' | 'y' | 'z' | 'low'>) => o.slot !== watching && space.shows({ x: view.x, y: view.y - body.eye, z: view.z }, o)
   /** Whether the picture itself could show a runner. */
   const open = (frame: Frame, o: Runner) => inView(frame, { x: view.x, y: view.y - body.eye, z: view.z }, view.yaw, view.pitch, o, 0.4)
 
