@@ -2,7 +2,7 @@
 
 A fast arena shooter for 1 to 8 friends in [GameLobby](https://github.com/tumbletoad/gamelobby), played inside enormous abandoned machines. Everybody starts equal. Bots take the places your friends leave empty.
 
-> The second edition is being built on this branch. Movement, combat, prediction, bots and both maps are playable in plain blocks. The finished look of the maps, runners and tools is on its way.
+> The second edition is being built on this branch. Movement, combat, prediction, bots and all three maps are playable in plain blocks. The finished look of the maps, runners and tools is on its way.
 
 ## Maps
 
