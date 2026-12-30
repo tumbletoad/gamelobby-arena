@@ -24,6 +24,9 @@ export const stair = {
 /** Outer radius of the wheel around each pump, at the chest of somebody on its floor. */
 export const wheel = { radius: 1.7, height: 1.2 }
 
+/** A side pump above its floor: a low base that carries the wheel, a spindle, and the wide pipe with the lamp. The spindle is thin and the wheel low, so whoever turns the wheel sees both shoulders of somebody opposite, also of one who crouches. */
+export const sidePump = { base: 0.8, spindle: 0.11, pipe: 2.9 }
+
 /** The two pistons of the low pump. They beat together, so half a turn changes nothing. */
 export const piston = { low: 2.1, high: 4.4, beat: 600 }
 

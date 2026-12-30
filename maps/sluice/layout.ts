@@ -2,7 +2,7 @@ import { LevelBuilder, type Look } from '../../src/map/build.ts'
 import type { Level, Point } from '../../src/map/contract.ts'
 import type { Surface } from '../../src/sim/solids.ts'
 import { Blocks } from '../../src/sim/solids.ts'
-import { deep, high, piston, stair } from './plan.ts'
+import { deep, high, piston, sidePump, stair } from './plan.ts'
 
 // Sluice. Two chambers with a pump hall between them, equal after half a turn.
 //
@@ -161,7 +161,6 @@ function side(b: LevelBuilder, team: Team) {
   // A hatch over the pipes joins the two.
   box('gallery/floor/front', 'iron', [15, 24.3], [4.1, high], [12.5, 18.4])
   box('gallery/floor/hatch', 'iron', [24.3, 27.7], [4.1, high], [14.9, 18.4])
-  box('gallery/floor/sill', 'iron', [24.3, 27.7], [4.1, high], [12.5, 13.2])
   box('gallery/floor/back', 'iron', [27.7, 40.6], [4.1, high], [12.5, 18.4])
   wall('gallery/inner', 'concrete', 's', [12.5, 13.2], [15, 40.6], [0, 9.1], [
     { run: [18.5, 22], y: [0, 3.4] }, { run: [31, 34.5], y: [0, 3.4] },
@@ -188,6 +187,8 @@ function side(b: LevelBuilder, team: Team) {
   box('base/upper/rear-right', 'concrete', [42.9, 46], [4.1, high], [5, 13.2])
   box('base/upper/end', 'concrete', [40.6, 46], [4.1, high], [13.2, 18])
   slope('base/stair', 'concrete', [44.7, 0, -3.4], [44.7, high, 5], 2.6, 0)
+  // Nobody looks past it from the hall at those who start behind it.
+  box('base/switchboard', 'iron', [42.3, 42.6], [high, high + 3], [7.6, 12.4])
 
   // ---------------------------------------------------------------- where nobody goes
   box('clip/sea', 'stone', [-3.2, 51], [-9, 40], [-31, -29], Blocks.runners)
@@ -226,18 +227,19 @@ function side(b: LevelBuilder, team: Team) {
   // ---------------------------------------------------------------- spawns, things and names
   const face = team === 0 ? 270 : 90
   const spawn = (u: number, y: number, s: number, turn = 0) => b.spawn(at(u, y, s), (face + turn) % 360, team)
-  // Everybody starts on the axis of a way out. Holding forward leads somewhere.
-  spawn(45, 0, -7); spawn(42.4, 0, 5); spawn(45, 0, -19); spawn(45, 0, 14)
-  spawn(45, high, -12.75); spawn(45, high, -4); spawn(45, high, 10); spawn(45, high, 15.7)
+  // Everybody starts on the axis of a way out. Holding forward leads somewhere. No place in the half of the enemy looks at a start.
+  const [left, right] = [90, 270]
+  spawn(42, 0, -1, left); spawn(42, 0, 1, right); spawn(44.7, 0, -13, right); spawn(38.4, 0, -18.1, 8)
+  spawn(42, high, -8.7, right); spawn(41.7, high, 0.3, right); spawn(44.7, high, 11.4, left); spawn(44.7, high, 8.8, left)
 
   b.item('breaker', at(20, 0, 14.8))
   b.item('arc', at(17, high, 5))
-  b.item('plumbline', at(24.5, 0, -19.5))
+  b.item('plumbline', at(5.5, high, -20.8))
   b.item('plate', at(24, deep, -4))
   b.item('health-large', at(8, 0, 15.5))
   // Small help lies where people leave the hall, not where they start.
-  b.item('health', at(17, 0, 6)); b.item('health', at(18.5, high, 15.6)); b.item('health', at(5.5, high, -20.8)); b.item('health', at(16.5, 0, -16.5))
-  b.item('charges', at(10.5, deep, -4)); b.item('charges', at(12.5, high, 5))
+  b.item('health', at(17, 0, 6)); b.item('health', at(18.5, high, 15.6)); b.item('health', at(24.5, 0, -19.5)); b.item('health', at(16.5, 0, -16.5))
+  b.item('charges', at(13.5, deep, -4)); b.item('charges', at(12.5, high, 5))
 
   const mark = (part: string, u: number, y: number, s: number, more = {}) => b.mark(name(part), at(u, y, s), more)
   mark('chamber', 27, deep, 0); mark('stair', 27, 0, 4.5); mark('slot', 8, deep, -4); mark('apron', 17, 0, 0)
@@ -255,8 +257,9 @@ export function build(): Level {
   b.cylinder(0, 0, 1.3, 0, 1, 16, look('pump/0/base', 'iron'))
   // Each side pump stands a little nearer to the team whose machine gallery ends there.
   for (const [i, x, z] of [[1, 2.5, -13.2], [2, -2.5, 13.2]]) {
-    b.cylinder(x, z, 1.5, high, high + 1, 16, look(`pump/${i}/base`, 'iron'))
-    b.cylinder(x, z, 1, high + 1, 21, 12, look(`pump/${i}/column`, 'iron'))
+    b.cylinder(x, z, 1.5, high, high + sidePump.base, 16, look(`pump/${i}/base`, 'iron'))
+    b.cylinder(x, z, sidePump.spindle, high + sidePump.base, high + sidePump.pipe, 8, look(`pump/${i}/spindle`, 'iron'))
+    b.cylinder(x, z, 1, high + sidePump.pipe, 21, 12, look(`pump/${i}/column`, 'iron'))
     b.cylinder(x, z, 1.3, 0, 4.1, 12, look(`pump/${i}/foot`, 'iron'))
     b.mark('pump/' + i, [x, high, z])
   }

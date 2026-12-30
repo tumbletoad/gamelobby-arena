@@ -4,9 +4,11 @@ import type { Point } from '../../src/map/contract.ts'
 import { Button, type Command, type Runner } from '../../src/sim/types.ts'
 import { ANGLE_STEPS } from '../../src/sim/math.ts'
 import { createRandom } from '../../src/sim/random.ts'
-import { createTrace } from '../../src/sim/solids.ts'
+import { Blocks, createTrace } from '../../src/sim/solids.ts'
 import { eyeHeight, fits } from '../../src/sim/move.ts'
 import { World } from '../../src/sim/world.ts'
+import { body } from '../../src/sim/tuning.ts'
+import { createRunner } from '../../src/sim/runner.ts'
 import { clock, full, gears, sim, worth } from '../../maps/sluice/sim.ts'
 import { build } from '../../maps/sluice/layout.ts'
 import { deep, high, piston, redLine, water } from '../../maps/sluice/plan.ts'
@@ -307,6 +309,38 @@ test('every spawn looks at a way out, and holding forward leads somewhere', () =
     for (let i = 0; i < 240; i++) world.step([press({ yaw, forward: 1 })])
     const far = Math.hypot(r.x - spawn.at[0], r.z - spawn.at[2])
     assert.ok(far > 13, `two seconds from ${spawn.at}: ${far.toFixed(1)} m`)
+  }
+})
+
+test('nobody in the half of the enemy sees any part of a runner at a start, whatever the water does', () => {
+  // The other half follows from the half turn. Eyes stand on every floor of Ember, swim, and look from the top of a jump.
+  const hit = createTrace(), someone = createRunner(0, 0), grid = 0.6
+  const parts = [0.15, 0.9, 1.7].flatMap(y => [[0, 0], [body.half, 0], [-body.half, 0], [0, body.half], [0, -body.half]].map(([x, z]) => [x, y, z]))
+  for (const part of [-1, 0, 1]) {
+    const space = spaceOf(sim, { balance: Math.round(part * full) }), eyes: Point[] = []
+    for (let x = -46.4; x <= 0; x += grid) for (let z = -23; z <= 19; z += grid) for (let top = 13, n = 0; n < 6; n++) {
+      space.ray(hit, x, top, z, x, -9, z, Blocks.runners)
+      if (hit.t >= 1) break
+      const floor = top - hit.t * (top + 9), foot = Math.max(floor, space.water(x, floor, z) - 1.3)
+      for (const jump of [0, 1.1]) if (fits(space, someone, x, foot + 0.02 + jump, z, true)) eyes.push([x, foot + body.eye + jump, z])
+      top = floor - 0.5
+    }
+    assert.ok(eyes.length > 5000, 'eyes: ' + eyes.length)
+    for (const { at, team } of level.spawns) if (team === 1) for (const [px, py, pz] of parts) for (const [x, y, z] of eyes) {
+      space.ray(hit, x, y, z, at[0] + px, at[1] + py, at[2] + pz, Blocks.sight)
+      if (hit.t >= 1) assert.fail(`from ${x.toFixed(1)} ${y.toFixed(1)} ${z.toFixed(1)} one sees the start at ${at}`)
+    }
+  }
+})
+
+test('over a side wheel one sees both shoulders of somebody on the other side, also of one who crouches', () => {
+  const { space } = begin(), hit = createTrace(), shoulders = [-0.38, -0.32, 0.32, 0.38]
+  for (const pump of [1, 2]) for (const far of [2, 2.5, 3]) for (let i = 0; i < 72; i++) {
+    const [x, y, z] = level.marks['pump/' + pump].at, c = Math.cos(i / 36 * Math.PI), s = Math.sin(i / 36 * Math.PI)
+    for (const height of [1.45, 0.78]) for (const side of shoulders) {
+      space.ray(hit, x + c * far, y + body.eye, z + s * far, x - c * far - s * side, y + height, z - s * far + c * side, Blocks.sight)
+      assert.ok(hit.t >= 1, `pump ${pump} from ${far} m at ${i * 5} degrees, shoulder at ${height} m`)
+    }
   }
 })
 
