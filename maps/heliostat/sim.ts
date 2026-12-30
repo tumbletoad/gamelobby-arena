@@ -106,6 +106,9 @@ function trip(state: State, tick: number) {
 /** Steps until the first light of a round lands, zero from then on. */
 export const landing = (state: State, tick: number): number => state.from === state.to ? Math.max(0, clock.fall + (state.go ? state.left - tick : 0)) : 0
 
+/** Whether the wheel of a station calls the light to it now. */
+export const answers = (state: State, tick: number, id: number): boolean => !landing(state, tick) && !state.called && state.to !== id && tick >= state['wheel' + id]
+
 export function lightAt(state: State, tick: number, out: Light): Light {
   const { from, to, left } = trip(state, tick)
   const course = courses[from][to], last = course.points.length - 1
@@ -244,7 +247,7 @@ function rules({ settings, slots, random }: RulesOptions): Rules {
 
     rammed(id: number, runner: Runner, world: World) {
       const { tick } = world
-      if (!world.live || landing(state, tick) || state.called || tick < state['wheel' + id] || state.to === id) return
+      if (!world.live || !answers(state, tick, id)) return
       const there = arrival()
       const soon = Math.max(tick + clock.call, there + clock.stay)
       // The station that was next anyway only gets the light earlier.

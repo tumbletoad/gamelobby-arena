@@ -1,14 +1,15 @@
 import type { Sign, ViewFrame, ViewKit } from '../../src/map/view.ts'
 import type { GameEvent } from '../../src/sim/types.ts'
 import { TICK } from '../../src/sim/tuning.ts'
+import { createMark } from './mark.ts'
 import { stationNames } from './plan.ts'
-import { CONTESTED, NOBODY, clock, landing, lightAt, worth, type Light } from './sim.ts'
+import { CONTESTED, NOBODY, answers, clock, landing, lightAt, worth, type Light } from './sim.ts'
 
 // Says where the light is, who holds it and where it goes next. The ring around the sun is the way to the next
-// point of the holder and wears their colour, also while somebody contests them, because they stay worth five.
+// point of the holder and wears their colour, also while somebody else in the light pauses them, because they stay worth five.
 // Two signs in the picture show the same two stations: a full one where the light is, an empty one where it goes next.
 // Before the first light of a round lands there is only the empty one.
-// The first one rides above the holder while they are in sight.
+// The first one rides above the holder while they are in sight. A third one marks a wheel that can call the light.
 
 const sun = '#fff1d2', quiet = '#c9d0d0', around = 2 * Math.PI * 15
 const names = stationNames.map(name => name[0].toUpperCase() + name.slice(1))
@@ -36,7 +37,7 @@ export function createPanel({ panel, slot, names: runners, colors }: Pick<ViewKi
   const part = <T extends Element = HTMLElement>(name: string) => panel.querySelector<T>(name)!
   const box = part('.sun'), face = part<SVGElement>('svg'), beat = part<SVGElement>('.beat'), disc = part<SVGElement>('.disc'), where = part('.where'), who = part('.who'), next = part('.next'), to = part('.next b'), word = part('.sunword')
   const light: Light = { x: 0, y: 0, z: 0, above: 0, moving: false }
-  const here: Sign = { x: 0, y: 0, z: 0, color: sun, full: true, text: '' }, there: Sign = { ...here, full: false, hidden: true }
+  const here: Sign = { x: 0, y: 0, z: 0, color: sun, full: true, text: '' }, there: Sign = { ...here, full: false, hidden: true }, mark = createMark(slot)
   let fades: Animation | undefined, holder = -9, owner = -9, place = '', ring = -1, soon = '', own = 0, early = false
 
   function say(message: string, color = '') {
@@ -48,11 +49,13 @@ export function createPanel({ panel, slot, names: runners, colors }: Pick<ViewKi
 
   return {
     goal: `Stand alone in the light to score, or bring its holder down for ${worth.holder} points`,
-    signs: [here, there] as const,
+    signs: [here, there, mark.sign] as const,
     prompt(target: number, { state, tick }: ViewFrame) {
-      return landing(state, tick) || state.called || target === state.to || tick < state['wheel' + target] ? null : 'Call the light here'
+      return answers(state, tick, target) ? 'Call the light here' : null
     },
-    update({ state, tick, dt, points, runners: seen }: ViewFrame) {
+    update(frame: ViewFrame) {
+      mark.update(frame)
+      const { state, tick, dt, points, runners: seen } = frame
       const gone = state.next >= 0 && tick >= state.go, at = gone ? state.next : state.to, falls = landing(state, tick), coming = falls ? state.to : gone ? -1 : state.next
       lightAt(state, tick, light)
       const body = state.who >= 0 && state.who !== slot ? seen.find(r => r.slot === state.who && r.alive) : undefined
@@ -76,8 +79,11 @@ export function createPanel({ panel, slot, names: runners, colors }: Pick<ViewKi
         box.classList.toggle('split', split || left)
         face.style.color = color
         who.style.color = owner >= 0 ? color : quiet
-        const name = owner === slot ? 'Yours' : owner >= 0 ? runners[owner] : ''
-        who.textContent = early ? 'No harm yet' : left ? `Still worth ${worth.holder}` : split ? name ? 'Contested, ' + (owner === slot ? 'yours' : name) : 'Contested' : !name ? 'Empty' : owner === slot ? 'You hold it' : name
+        const mine = owner === slot
+        who.textContent = early ? 'No harm yet'
+          : split ? owner < 0 ? 'Paused' : `Paused, ${mine ? 'you are ' : ''}worth ${worth.holder}`
+          : left ? `Still worth ${worth.holder}`
+          : owner < 0 ? 'Empty' : mine ? 'You hold it' : runners[owner]
       }
       // The sun beats once for every own point.
       if (points[slot] > own) disc.animate([{ transform: 'scale(1.7)' }, { transform: 'none' }], { duration: 450, easing: 'ease-out' })
@@ -98,6 +104,7 @@ export function createPanel({ panel, slot, names: runners, colors }: Pick<ViewKi
       }
     },
     event(e: GameEvent) {
+      mark.event(e)
       if (e.type !== 'map') return
       if (e.name === 'call') say(e.slot === slot ? `You call the light to the ${names[e.value]}` : `${runners[e.slot]} calls the light to the ${names[e.value]}`, readable(colors[e.slot]))
       else if (e.name === 'down' && e.slot === slot) say(`Holder down, +${e.value}`, readable(colors[slot]))
