@@ -171,11 +171,14 @@ def marks():
         broken = 0.24 + 0.04 * around(q + 9, 3, 11)
         shard = smooth(broken + 0.02, broken - 0.02, r)
         mark(f'crack_{i}', -shard * 0.4 - crack * 0.1, 1.2, np.maximum(crack, hole), np.clip(np.maximum(np.maximum(crack * 0.8, hole), shard * 0.85), 0, 1))
-        # Soot, thrown out in rays by a burst.
-        far = 0.7 + 0.075 * around(q + 5, 2, 14, 0.5) + 0.05 * around(q + 6, 14, 60, 0.3) * smooth(0.2, 0.7, r)
-        soot = np.clip(1 - r / np.maximum(far, 0.2), 0, 1) ** 1.15 * (0.92 + 0.16 * field(q + 6, 2, 40, 1.1))
-        soot = np.maximum(soot, 0.0) * smooth(0.0, 0.25, r + 0.1)
-        mark(f'scorch_{i}', soot * 0.05, 0.1, np.ones_like(r), soot)
+        # Soot that settles after a burst. It lies like fog: thick in the middle, uneven all the way out, with no line and no ray in it.
+        far = r / 0.78 + 0.03 * around(q + 5, 2, 7, 0.8) + 0.028 * field(q + 5, 3, 12, 0.9) + 0.045 * field(q + 6, 12, 90, 0.6)
+        soot = 0.58 * smooth(0.72, 0.2, far) + 0.42 * smooth(1.12, 0.3, far)
+        # Never even: the floor shows through more in one place than in the next, down to single grains.
+        soot *= 0.9 + 0.06 * field(q + 6, 5, 30, 0.7) + 0.075 * field(q + 8, 24, 128, 0.3) + 0.1 * smooth(0.3, 0, far)
+        # Single grains fall further than the rest.
+        grains = smooth(2.2, 3.0, field(q + 7, 40, 128, 0.2)) * smooth(1.25, 0.85, far) * 0.5
+        mark(f'scorch_{i}', soot * 0, 0.1, smooth(0.95, 0.4, far), np.maximum(soot, grains))
         # A shoe that slips along a wall: strokes that start hard and lift off.
         grain = field(q + 8, 20, 160, 0.3)
         rows = np.repeat(np.clip(field(q + 9, 6, 90, 0.2)[:, R // 2:R // 2 + 1], -2, 2), R, 1)
@@ -186,17 +189,49 @@ def marks():
         # A wet patch with runs.
         runs = 0.6 + 0.16 * around(q + 1, 3, 16)
         mark(f'wet_{i}', r * 0, 0.1, np.ones_like(r), smooth(runs, runs - 0.12, r) * 0.7)
-        # The crater of a burst: broken bed, rim of loose plates, cracks that run out.
-        plan = 0.52 + 0.045 * around(q + 2, 2, 7) + 0.04 * around(q + 3, 7, 30)
-        cells = field(q + 1, 3, 12, 1)
-        bed = np.clip((r - plan) * 1.5, -0.55, 0) + 0.06 * np.round(cells * 1.4) * (r < plan) + 0.012 * field(q + 2, 6, 30, 1)
-        cracks = np.full_like(r, 9.0)
-        for k in range(11):
-            t = (k + rng.uniform(-0.35, 0.35)) / 11 * 6.283 - np.pi
-            cracks = np.minimum(cracks, abs(np.angle(np.exp(1j * (a + warp * 1.4 - t)))) * r + 9 * np.clip(r - rng.uniform(0.6, 0.97), 0, 1))
-        crack = smooth(0.016, 0.005, cracks) * (r > plan * 0.8)
-        cover = np.maximum(smooth(plan, plan - 0.03, r), crack * 0.8)
-        mark(f'burst_{i}', bed, 1.1, np.clip(crack + smooth(0.3, 0.05, r) * 0.65 + 0.25 * smooth(-0.2, -0.5, bed), 0, 1), cover)
+        # Where a burst broke the skin of the floor: broken bits that show by their edges alone, and short cracks that are black and glow for a moment. The soot around it reaches twice as far.
+        rng = np.random.default_rng(q + 9)
+        near, next_, own = shards(rng, 170)
+        uneven = r + 0.05 * field(q + 1, 2, 8, 1) + 0.03 * field(q + 2, 8, 30, 0.8)
+        deep = smooth(0.62, 0.1, uneven)
+        tilt = (x - own[0]) * own[2] + (y - own[1]) * own[3]
+        bed = -0.16 * deep + (0.05 * own[4] + 0.42 * tilt - 0.035 * smooth(0.02, 0, next_ - near)) * deep + 0.004 * field(q + 3, 20, 120, 0.6)
+        crack = np.zeros_like(r)
+        for k in range(5):
+            way = rng.uniform(0, 6.283) if k > 2 else (k + rng.uniform(-0.4, 0.4)) / 3 * 6.283
+            fissure(crack, rng, way, np.cos(way) * rng.uniform(0.02, 0.14), np.sin(way) * rng.uniform(0.02, 0.14), rng.uniform(0.34, 0.66), 0.013, k % 2)
+        mark(f'burst_{i}', bed - 0.03 * crack, 1.4, np.maximum(crack, 0.32 * own[4]), np.maximum(smooth(0.7, 0.05, uneven) * (0.16 + 0.12 * smooth(0.025, 0, next_ - near) + 0.2 * own[4] ** 3), crack * 0.95))
+
+
+def shards(rng, count):
+    """Broken pieces of uneven size: the distance to the middle of the nearest and of the next one, and that middle with a lean and a height of its own."""
+    middle = rng.uniform(-0.62, 0.62, (count, 2))
+    near, next_, own = np.full_like(r, 9.0), np.full_like(r, 9.0), np.zeros(r.shape, int)
+    for k, (u, v) in enumerate(middle):
+        d = np.hypot(x - u, y - v)
+        closer = d < near
+        next_ = np.where(closer, near, np.minimum(next_, d))
+        near = np.where(closer, d, near)
+        own[closer] = k
+    more = np.column_stack([middle, rng.normal(0, 0.45, (count, 2)), rng.uniform(0, 1, count)])
+    return near, next_, more[own].transpose(2, 0, 1)
+
+
+def fissure(onto, rng, way, u, v, long, wide, arms=0):
+    """A crack in stone: straight bits with a kink between them. It is thin at both ends and stops short. An arm leaves at a wide angle."""
+    gone, turn = 0.0, 0.0
+    while gone < long:
+        step = min(rng.uniform(0.05, 0.13), long - gone + 1e-3)
+        turn = -0.6 * turn + rng.normal(0, 0.34)
+        du, dv = np.cos(way + turn) * step, np.sin(way + turn) * step
+        t = np.clip(((x - u) * du + (y - v) * dv) / (step * step), 0, 1)
+        there = (gone + t * step) / long
+        half = wide * np.clip(1 - there, 0, 1) ** 0.7 * (0.12 + 0.88 * smooth(0, 0.3, there))
+        np.maximum(onto, np.clip((half - np.hypot(x - u - t * du, y - v - t * dv)) / 0.006 + 0.5, 0, 1) * smooth(0, 0.004, half), out=onto)
+        u, v, gone = u + du, v + dv, gone + step
+        if arms and gone > 0.3 * long and rng.random() < 0.35:
+            arms -= 1
+            fissure(onto, rng, way + rng.choice([-1, 1]) * rng.uniform(0.6, 1.0), u, v, (long - gone) * 0.7, wide * 0.65)
 
 
 for one in which:

@@ -29,8 +29,10 @@ const melt: SpriteLook = { ...streak, life: [0.3, 0.75], size: [0.022, 0.012], f
 const needle: SpriteLook = { cells: sheet.needle, life: [0.14, 0.17], size: [0.02, 0.012], vary: 0.2, drag: 16, from: heat.white, to: heat.copper, cool: 0.6, stretch: 0.045, fade: 0.8, soft: 0.05 }
 const fog: SpriteLook = { cells: sheet.puff, life: [0.35, 0.55], size: [0.38, 1], drag: 8, from: air.plain, cover: 0.42, lit: 1, erode: 1, spin: 0.1, fade: 0.9, soft: 0.4 }
 const chunk: BitLook = { shape: [0.05, 0.036, 0.024], life: [0.8, 1.5], drag: 0.5, fall: 20, spin: 4, color: [1, 1, 1], shine: 0.02 }
-const scorch: MarkLook = { stamp: stamps.scorch, size: [1.25, 1.5], life: 22, cover: 0.8, relief: 0.15 }
-const crater: MarkLook = { stamp: stamps.burst, size: [0.42, 0.5], life: 22, cover: 0.95, relief: 0.8 }
+const scorch: MarkLook = { stamp: stamps.scorch, size: [1.25, 1.5], life: 22, cover: 0.74, relief: 0.15 }
+/** The same in the shade, where the eye takes a dark place for a hole much sooner. */
+const scorchShade: MarkLook = { ...scorch, cover: 0.6 }
+const crater: MarkLook = { stamp: stamps.burst, size: [0.42, 0.5], life: 22, cover: 0.9, relief: 0.9 }
 
 export function explode(kit: Kit, e: Explode): void {
   const { sprites, fronts, bits: solids, marks } = kit, { x, y, z, radius, kind } = e
@@ -100,10 +102,10 @@ export function explode(kit: Kit, e: Explode): void {
     solids.spray(bits[look.bits], kind === 'rivet' ? 8 : 26, wall.x + nx * 0.1, wall.y + ny * 0.1, wall.z + nz * 0.1, nx, ny, nz, 4, 12, 0.9, 1.8, look.bit, undefined, floor)
     if (look.bits === 'crumb' && kind !== 'rivet') solids.spray(chunk, 10, wall.x + nx * 0.1, wall.y + ny * 0.1, wall.z + nz * 0.1, nx, ny, nz, 4, 9, 0.7, 1, look.bit, undefined, floor)
   }
-  // Soot falls on the broken place, not the other way round.
-  const { inside: [r, g, b] } = look
-  if (kind !== 'rivet') marks.add(crater, wall.x, wall.y, wall.z, nx, ny, nz, [r * 0.12, g * 0.12, b * 0.12], [r * 0.45, g * 0.45, b * 0.45], 1.2, part)
-  marks.add(scorch, wall.x, wall.y, wall.z, nx, ny, nz, black, sootColor, 0, part)
+  // Soot first. It leaves the floor about a third of its brightness, so that its joints and stains stay. On a grating nobody would see it.
+  if (wall.surface !== 'grate') marks.add(kit.sun.at(wall.x + nx * 0.1, wall.y + ny * 0.1, wall.z + nz * 0.1) >= 0.5 ? scorch : scorchShade, wall.x, wall.y, wall.z, nx, ny, nz, thick, thin, 0, part)
+  // The cracks lie on top. Iron, wood and sand do not crack.
+  if (kind !== 'rivet' && (look.hole === 'chip' || look.hole === 'crack')) marks.add(crater, wall.x, wall.y, wall.z, nx, ny, nz, gap, rubble, 1.2, part)
   const pool = kit.space.water(x, y, z)
   if (pool !== -Infinity && pool > y - 1.2) splash(kit, x, pool, z, 9)
 }
@@ -120,4 +122,5 @@ function under(kit: Kit, x: number, y: number, z: number, surface: number, radiu
 }
 const foam: SpriteLook = { ...fog, life: [0.4, 0.7], size: [0.4, 1.35], fall: -1.5, from: light('#e6eeee', 1.2), cover: 0.8 }
 
-const black: Light3 = [0.012, 0.011, 0.01], sootColor: Light3 = light('#1f1c1a')
+/** Soot where it lies thick, and brown where it is thin. Then the cracks in the broken floor, and what is left between them. */
+const thick: Light3 = [0.028, 0.026, 0.024], thin: Light3 = [0.075, 0.06, 0.047], gap: Light3 = [0.006, 0.0055, 0.005], rubble: Light3 = [0.042, 0.039, 0.036]
