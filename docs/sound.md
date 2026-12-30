@@ -8,7 +8,7 @@ Everything has weight. Concrete crumbles, tile squeaks, stone chips and iron rin
 
 Sluice has three pumps. Their pilot pipes sound at 734, 842 and 961 Hz. One stroke means idle. Ember adds a quick second stroke. Tide answers with two late strokes. A closing valve rings out across the map. Each surge speeds up the pumps and adds a faster drive beneath them until the flood ends. Three blasts warn of a flood at half, three quarters and nine tenths full. Both teams hear the same pressure front as the chamber fills. The winner's horn opens a second reed. The loser's reed chokes and sags. Water runs back through the countdown.
 
-In Heliostat, follow the slow beat between 426 and 427.25 Hz. It travels with the light. The hum rises under a single holder and drops when contested. Frame ratchets follow the moving mirrors. Rising air marks the vents. Small ticks of hot metal carry through the kiln.
+In Heliostat, follow the slow beat between 426 and 427.25 Hz. It travels with the light. The hum rises under a single holder and drops when contested. A falling holder releases the shutter in one breath. Everyone hears it settle back to the free light's hum. The catch clicks where the holder fell. Frame ratchets follow the moving mirrors. Rising air marks the vents. Small ticks of hot metal carry through the kiln.
 
 Counterweight has two chains under different tension. Listen for 307 Hz over Ember and 453 Hz over Tide as weights drop away. The climbing chain runs higher than the descending one. The brake scrapes for a quarter second before it bites. Ten seconds of warning begin with a strained creak. When the wheel lets go, links run out in an accelerating clatter above the rising sump.
 

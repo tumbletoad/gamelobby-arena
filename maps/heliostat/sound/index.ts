@@ -57,7 +57,15 @@ export function createMachineSound(audio: ArenaAudio, level: Level, _team: numbe
   }
 
   function event(e: GameEvent, frame: ViewFrame) {
-    if (e.type !== 'map' || frame.phase === 'over') return
+    if (e.type !== 'map') return
+    if (e.name === 'down') {
+      // The shutter opens for everyone, even when those five seconds
+      // decide the match. The catch itself locates the fallen holder.
+      audio.play('down', { gain: e.slot === frame.self.slot ? 1 : .82 })
+      audio.play('down.catch', { position: { x: e.x, y: e.y + .6, z: e.z }, owner: e.slot })
+      return
+    }
+    if (frame.phase === 'over') return
     if (e.name === 'time' || e.name === 'last') {
       audio.play(e.name, { pitch: e.value === 5 ? 1.19 : 1 })
     } else {

@@ -1,12 +1,36 @@
 {
-  "call": {
+  "down": {
     "file": "heliostat",
     "bus": "objective",
     "starts": [
       0.04,
-      1.02,
-      2,
-      2.98
+      0.755,
+      1.47,
+      2.185
+    ],
+    "length": 0.675,
+    "loop": false
+  },
+  "down.catch": {
+    "file": "heliostat",
+    "bus": "machine",
+    "starts": [
+      2.9,
+      3.176,
+      3.452,
+      3.728
+    ],
+    "length": 0.236,
+    "loop": false
+  },
+  "call": {
+    "file": "heliostat",
+    "bus": "objective",
+    "starts": [
+      4.004,
+      4.984,
+      5.964,
+      6.944
     ],
     "length": 0.94,
     "loop": false
@@ -15,10 +39,10 @@
     "file": "heliostat",
     "bus": "objective",
     "starts": [
-      3.96,
-      4.94,
-      5.92,
-      6.9
+      7.924,
+      8.904,
+      9.884,
+      10.864
     ],
     "length": 0.94,
     "loop": false
@@ -27,10 +51,10 @@
     "file": "heliostat",
     "bus": "objective",
     "starts": [
-      7.88,
-      8.86,
-      9.84,
-      10.82
+      11.844,
+      12.824,
+      13.804,
+      14.784
     ],
     "length": 0.94,
     "loop": false
@@ -39,10 +63,10 @@
     "file": "heliostat",
     "bus": "objective",
     "starts": [
-      11.8,
-      12.78,
-      13.76,
-      14.74
+      15.764,
+      16.744,
+      17.724,
+      18.704
     ],
     "length": 0.94,
     "loop": false
@@ -51,10 +75,10 @@
     "file": "heliostat",
     "bus": "objective",
     "starts": [
-      15.72,
-      16.7,
-      17.68,
-      18.66
+      19.684,
+      20.664,
+      21.644,
+      22.624
     ],
     "length": 0.94,
     "loop": false
@@ -63,10 +87,10 @@
     "file": "heliostat",
     "bus": "objective",
     "starts": [
-      19.64,
-      20.62,
-      21.6,
-      22.58
+      23.604,
+      24.584,
+      25.564,
+      26.544
     ],
     "length": 0.94,
     "loop": false
@@ -75,10 +99,10 @@
     "file": "heliostat",
     "bus": "objective",
     "starts": [
-      23.56,
-      24.54,
-      25.52,
-      26.5
+      27.524,
+      28.504,
+      29.484,
+      30.464
     ],
     "length": 0.94,
     "loop": false
@@ -87,7 +111,7 @@
     "file": "heliostat",
     "bus": "machine",
     "starts": [
-      27.52
+      31.483999999999998
     ],
     "length": 6.43,
     "loop": true
@@ -96,7 +120,7 @@
     "file": "heliostat",
     "bus": "machine",
     "starts": [
-      34.07
+      38.034
     ],
     "length": 4.19,
     "loop": true
@@ -105,10 +129,10 @@
     "file": "heliostat",
     "bus": "objective",
     "starts": [
-      38.34,
-      39.93,
-      41.52,
-      43.11
+      42.304,
+      43.894,
+      45.484,
+      47.074
     ],
     "length": 1.55,
     "loop": false
@@ -117,7 +141,7 @@
     "file": "heliostat",
     "bus": "machine",
     "starts": [
-      44.74
+      48.704
     ],
     "length": 3.79,
     "loop": true
@@ -126,7 +150,7 @@
     "file": "heliostat",
     "bus": "bed",
     "starts": [
-      48.65
+      52.614
     ],
     "length": 10.32,
     "loop": true
@@ -135,7 +159,7 @@
     "file": "heliostat",
     "bus": "bed",
     "starts": [
-      59.089999999999996
+      63.054
     ],
     "length": 8.76,
     "loop": true

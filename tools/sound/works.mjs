@@ -129,6 +129,22 @@ export function sluice(add) {
 }
 
 export function heliostat(add) {
+  // The lens opens in one breath. The loaded frame relaxes to the same
+  // beating partials as unclaimed light, with no sequence of bell strikes.
+  add('down', 'objective', 4, .675, -20.5, ({ air, mode, grains }) => {
+    air(.002, .57, 284, 1.7, .049, .007)
+    air(.018, .78, 1620, 2.43, .083, .026)
+    grains(.019, .123, 32, .16, 3170)
+    for (const f of [426, 427.25, 1065, 1704]) {
+      mode(.025, f < 500 ? .35 : .23, f, .137, .032, .055, .061, .0011)
+    }
+    air(.06, .34, 474, 3.17, .114, .049)
+  })
+  add('down.catch', 'machine', 4, .236, -23, ({ strike, air }) => {
+    strike(.001, .61, 321, .031, [1, 1.49, 3.34])
+    air(.002, .63, 726, 1.35, .036)
+    air(.021, .37, 3060, 2, .029, .008)
+  })
   // The wheel asks, the station answers, the light seats with a much lower thunk.
   for (const [name, strokes] of Object.entries({
     call: [422, 635, 847], next: [837, 1255], arrive: [853, 425, 213],
