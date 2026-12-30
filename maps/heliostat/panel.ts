@@ -2,11 +2,12 @@ import type { Sign, ViewFrame, ViewKit } from '../../src/map/view.ts'
 import type { GameEvent } from '../../src/sim/types.ts'
 import { TICK } from '../../src/sim/tuning.ts'
 import { stationNames } from './plan.ts'
-import { CONTESTED, NOBODY, clock, lightAt, worth, type Light } from './sim.ts'
+import { CONTESTED, NOBODY, clock, landing, lightAt, worth, type Light } from './sim.ts'
 
 // Says where the light is, who holds it and where it goes next. The ring around the sun is the way to the next
 // point of the holder and wears their colour, also while somebody contests them, because they stay worth five.
 // Two signs in the picture show the same two stations: a full one where the light is, an empty one where it goes next.
+// Before the first light of a round lands there is only the empty one.
 // The first one rides above the holder while they are in sight.
 
 const sun = '#fff1d2', quiet = '#c9d0d0', around = 2 * Math.PI * 15
@@ -36,7 +37,7 @@ export function createPanel({ panel, slot, names: runners, colors }: Pick<ViewKi
   const box = part('.sun'), face = part<SVGElement>('svg'), beat = part<SVGElement>('.beat'), disc = part<SVGElement>('.disc'), where = part('.where'), who = part('.who'), next = part('.next'), to = part('.next b'), word = part('.sunword')
   const light: Light = { x: 0, y: 0, z: 0, above: 0, moving: false }
   const here: Sign = { x: 0, y: 0, z: 0, color: sun, full: true, text: '' }, there: Sign = { ...here, full: false, hidden: true }
-  let fades: Animation | undefined, holder = -9, owner = -9, place = '', ring = -1, soon = '', own = 0
+  let fades: Animation | undefined, holder = -9, owner = -9, place = '', ring = -1, soon = '', own = 0, early = false
 
   function say(message: string, color = '') {
     word.textContent = message
@@ -46,21 +47,27 @@ export function createPanel({ panel, slot, names: runners, colors }: Pick<ViewKi
   }
 
   return {
-    goal: `Stand alone in the light for ${worth.second} point a second. Bring its holder down for ${worth.holder}`,
+    goal: `Stand alone in the light to score, or bring its holder down for ${worth.holder} points`,
     signs: [here, there] as const,
     prompt(target: number, { state, tick }: ViewFrame) {
       return state.called || target === state.to || tick < state['wheel' + target] ? null : 'Call the light here'
     },
     update({ state, tick, dt, points, runners: seen }: ViewFrame) {
-      const gone = state.next >= 0 && tick >= state.go, at = gone ? state.next : state.to, coming = gone ? -1 : state.next
+      const gone = state.next >= 0 && tick >= state.go, at = gone ? state.next : state.to, falls = landing(state, tick), coming = falls ? state.to : gone ? -1 : state.next
       lightAt(state, tick, light)
       const body = state.who >= 0 && state.who !== slot ? seen.find(r => r.slot === state.who && r.alive) : undefined
       const { x, y, z } = body ?? light, near = Math.hypot(x - here.x, y - here.y, z - here.z) < 12 ? 1 - Math.exp(-14 * dt) : 1
       here.x += (x - here.x) * near; here.y += (y + 2.6 - here.y) * near; here.z += (z - here.z) * near
       here.text = names[at]
+      here.hidden = falls > 0
 
-      const title = light.moving ? 'To ' + names[at] : names[at]
+      const title = falls ? 'On its way' : light.moving ? 'To ' + names[at] : names[at]
       if (title !== place) where.textContent = place = title
+      if (falls > 0 !== early) {
+        early = falls > 0
+        if (!early) say('The light is down. Now shots count')
+        holder = -9
+      }
       if (state.holder !== holder || state.who !== owner) {
         holder = state.holder; owner = state.who
         // Half a second outside the light saves no holder. Nothing is held then, and they are worth as much as before.
@@ -70,7 +77,7 @@ export function createPanel({ panel, slot, names: runners, colors }: Pick<ViewKi
         face.style.color = color
         who.style.color = owner >= 0 ? color : quiet
         const name = owner === slot ? 'Yours' : owner >= 0 ? runners[owner] : ''
-        who.textContent = left ? `Still worth ${worth.holder}` : split ? name ? name + ', contested' : 'Contested' : !name ? 'Empty' : owner === slot ? 'You hold it' : name
+        who.textContent = early ? 'No harm yet' : left ? `Still worth ${worth.holder}` : split ? name ? name + ', contested' : 'Contested' : !name ? 'Empty' : owner === slot ? 'You hold it' : name
       }
       // The sun beats once for every own point.
       if (points[slot] > own) disc.animate([{ transform: 'scale(1.7)' }, { transform: 'none' }], { duration: 450, easing: 'ease-out' })
@@ -80,11 +87,11 @@ export function createPanel({ panel, slot, names: runners, colors }: Pick<ViewKi
 
       there.hidden = coming < 0
       if (coming >= 0) {
-        lightAt({ ...state, from: coming, to: coming, next: -1, left: -clock.rest[1] }, tick, light)
+        lightAt({ ...state, from: coming, to: coming, next: -1, go: 1, left: -clock.rest[1] }, tick, light)
         there.x = light.x; there.y = light.y + 2.6; there.z = light.z
         there.text = names[coming]
       }
-      const text = coming < 0 ? '' : `${names[coming]} ${Math.max(1, Math.ceil((state.go - tick) / TICK))}`
+      const text = coming < 0 ? '' : `${names[coming]} ${Math.max(1, Math.ceil((falls || state.go - tick) / TICK))}`
       if (text !== soon) {
         if (text) to.textContent = text
         next.classList.toggle('none', !(soon = text))

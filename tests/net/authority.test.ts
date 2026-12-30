@@ -2,7 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { AuthorityOutput } from 'gamelobby-sdk'
 import { isPractice, slotsFor } from '../../src/net/slots.ts'
-import { sim as heliostat, lightAt } from '../../maps/heliostat/sim.ts'
+import { stationNames, stations } from '../../maps/heliostat/plan.ts'
+import { clock, sim as heliostat } from '../../maps/heliostat/sim.ts'
 import { packInput, unpackInput } from '../../src/net/commands.ts'
 import { createClient } from '../../src/net/client.ts'
 import { InputQueue } from '../../src/net/queue.ts'
@@ -135,9 +136,9 @@ test('a live Heliostat bot can win by playing for the light', () => {
   assert.deepEqual(game.computerPlayers, [{ id: bot.id, name: bot.name, team: null }])
   // Give the bot the first station. Let the real map count possession and settle the round.
   for (let i = 1; i <= countdown; i++) game.tick(i)
-  const first = lightAt(game.world.rules.state, countdown, { x: 0, y: 0, z: 0, above: 0, moving: false })
-  put(game.world, 1, first.x, first.y + .05, first.z)
-  for (let i = countdown + 1; i <= countdown + 2400 + outro && !results.length; i++) game.tick(i)
+  const first = stations[stationNames[game.world.rules.state.to]], [x, y, z] = first.stand ?? first.at
+  put(game.world, 1, x, y + .05, z)
+  for (let i = countdown + 1; i <= countdown + clock.fall + 2400 + outro && !results.length; i++) game.tick(i)
   assert.equal(results.length, 1)
   const [scores, , winner, stats] = results[0]
   assert.equal(winner, 'bot-1')

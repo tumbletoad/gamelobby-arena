@@ -10,6 +10,8 @@ export const level = data as unknown as Level
 
 /** How long things take, in steps. */
 export const clock = {
+  /** At Go the light is still on its way down. Nobody holds it and no tool harms anybody before it lands, so everybody can look around and take a tool. */
+  fall: steps(7),
   /** The light rests between these at a station nobody touches. */
   rest: [steps(21), steps(27)],
   /** The next station is known, and its shutters turn, this long before the light leaves. */
@@ -29,6 +31,8 @@ export const clock = {
 }
 /** Hold the light alone for a point a second, and bring its holder down for five. Nothing else counts. */
 export const worth = { second: 1, holder: 5 }
+/** Where a round begins. On foot every start is nearer to these than the light is. */
+export const landings = ['dish', 'kiln', 'throat'] as const
 /** In the light the Ram returns this many times as fast. */
 const RAM = 3
 
@@ -59,6 +63,11 @@ const ease = (t: number) => t * t * (3 - 2 * t)
 export interface Course { points: Point[]; /** Distance from the start at each point. */ far: number[]; steps: number }
 
 function lay(from: string, to: string): Course {
+  // At the beginning of a round it comes from no other station, but down its own beam from the head of the tower.
+  if (from === to) {
+    const at = track.places[to], [dx, dy, dz] = [tower.x - at[0], tower.head - at[1], tower.z - at[2]].map(d => d * 0.75)
+    return { points: [[at[0] + dx, at[1] + dy, at[2] + dz], at], far: [0, Math.sqrt(dx * dx + dy * dy + dz * dz)], steps: clock.fall }
+  }
   const far = new Map<string, number>([[from, 0]]), back = new Map<string, string>(), done = new Set<string>()
   const between = (a: Point, b: Point) => Math.sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2]))
   while (!done.has(to)) {
@@ -91,8 +100,11 @@ type State = Record<string, number>
 function trip(state: State, tick: number) {
   return state.next >= 0 && tick >= state.go
     ? { from: state.to, to: state.next, left: state.go }
-    : { from: state.from, to: state.to, left: state.left }
+    // Until the round starts it waits at the top.
+    : { from: state.from, to: state.to, left: state.go ? state.left : tick }
 }
+/** Steps until the first light of a round lands, zero from then on. */
+export const landing = (state: State, tick: number): number => state.from === state.to ? Math.max(0, clock.fall + (state.go ? state.left - tick : 0)) : 0
 
 export function lightAt(state: State, tick: number, out: Light): Light {
   const { from, to, left } = trip(state, tick)
@@ -109,7 +121,8 @@ export function lightAt(state: State, tick: number, out: Light): Light {
   }
   const dx = x - tower.x, dz = z - tower.z
   out.x = x; out.y = y; out.z = z; out.moving = t < 1
-  out.above = dx * dx + dz * dz < 9 ? light.throat : light.above
+  // On its way down it lights nobody.
+  out.above = from === to && t < 1 ? -light.below - 0.1 : dx * dx + dz * dz < 9 ? light.throat : light.above
   return out
 }
 
@@ -131,7 +144,7 @@ const columns = Object.values(vents)
 function rules({ settings, slots, random }: RulesOptions): Rules {
   const target = Number(settings.target) || 60
   const limit = Math.round((Number(settings.minutes) || 8) * 60 * TICK)
-  const first = Math.min(COUNT - 1, Math.floor(random() * COUNT))
+  const first = stationNames.indexOf(landings[Math.min(landings.length - 1, Math.floor(random() * landings.length))])
   // Steps are counted on the clock of the world. `go` and `end` are zero until the round starts.
   const state: State = {
     from: first, to: first, left: -100000, next: -1, go: 0, end: 0,
@@ -196,6 +209,8 @@ function rules({ settings, slots, random }: RulesOptions): Rules {
     },
 
     affect(r: Runner, _: Command, tick: number) {
+      // An attack ends the protection of a start, so it is given anew for every step.
+      if (landing(state, tick)) r.safeLeft = Math.max(r.safeLeft, 2)
       if (r.ramWait > 0 && lit(lightAt(state, tick, seen), r)) r.ramWait = Math.max(0, r.ramWait - (RAM - 1))
       for (const v of columns) {
         if (r.y >= v.high || r.y < v.low - 0.5) continue
@@ -210,7 +225,7 @@ function rules({ settings, slots, random }: RulesOptions): Rules {
 
     step(world: World) {
       const { tick } = world
-      if (!state.end) { state.end = tick + limit; state.go = tick + clock.rest[1] }
+      if (!state.end) { state.end = tick + limit; state.left = tick; state.go = arrival() + clock.rest[1] }
       move(world, tick)
       lightAt(state, tick, now)
       for (const event of world.events) {
@@ -302,6 +317,8 @@ function rules({ settings, slots, random }: RulesOptions): Rules {
   /** Where good play happens. */
   function goals(world: World, r: Runner): Goal[] {
     const { tick } = world
+    // Bots take a tool first and leave when the light lands. So whoever walks to its sign at once is alone there for a moment.
+    if (landing(state, tick)) return []
     lightAt(state, tick, now)
     const { to } = trip(state, tick)
     const span = (p: Point) => Math.sqrt((p[0] - r.x) * (p[0] - r.x) + (p[1] - r.y) * (p[1] - r.y) + (p[2] - r.z) * (p[2] - r.z))

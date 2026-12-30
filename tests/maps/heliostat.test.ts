@@ -11,7 +11,7 @@ import { createTrace } from '../../src/sim/solids.ts'
 import { Space } from '../../src/sim/space.ts'
 import { TICK } from '../../src/sim/tuning.ts'
 import { World } from '../../src/sim/world.ts'
-import { CONTESTED, NOBODY, clock, courses, facing, lightAt, scenes, sim, worth } from '../../maps/heliostat/sim.ts'
+import { CONTESTED, NOBODY, clock, courses, facing, landing, landings, lightAt, scenes, sim, worth } from '../../maps/heliostat/sim.ts'
 import { build } from '../../maps/heliostat/layout.ts'
 import { light, mirrors, pane, shutter, stationNames, stations, top, upper, vents, type StationName } from '../../maps/heliostat/plan.ts'
 import { press, put } from '../sim/yard.ts'
@@ -170,6 +170,41 @@ describe('the light', () => {
     }
     assert.equal(wait(null), 300)
     assert.equal(wait('dish'), 100)
+  })
+})
+
+describe('the opening', () => {
+  test('begins at a station that every start is near to, with the light high above until Go', () => {
+    const seen = new Set<StationName>(), at = { x: 0, y: 0, z: 0, above: 0, moving: false }
+    for (let seed = 1; seed <= 20; seed++) {
+      const world = new World(sim, { teams: [-1, -1], settings: {}, random: createRandom(seed), countdown: 60 }), { state } = world.rules
+      seen.add(stationNames[state.to])
+      run(world, 0.5)
+      const [, floor] = places[state.to].at, high = lightAt(state, world.tick, at).y
+      assert.ok(high > floor + 25)
+      run(world, 1)
+      assert.ok(at.y - lightAt(state, world.tick, at).y > 1, 'it comes down')
+      run(world, clock.fall / TICK)
+      assert.equal(lightAt(state, world.tick, at).y, floor)
+      assert.ok(!at.moving && state.go - world.tick > clock.rest[0], 'and rests as long as anywhere')
+    }
+    assert.deepEqual([...seen].sort(), [...landings].sort())
+  })
+
+  test('harms nobody before the light lands, not even those who attack, and nobody holds it', () => {
+    const world = begin(), { state } = world.rules, name = stationNames[state.to], full = world.runners.map(r => r.health + r.shield)
+    const duel = () => {
+      stand(world, 0, name); stand(world, 1, name, 2)
+      world.step([press({ yaw: towards(-1, 0), buttons: Button.fire }), press({ yaw: towards(1, 0), buttons: Button.fire })])
+    }
+    while (landing(state, world.tick + 1) > 0) {
+      duel()
+      assert.deepEqual(world.runners.map(r => r.health + r.shield), full)
+      assert.equal(state.holder, NOBODY)
+    }
+    for (let i = 0; i < TICK; i++) duel()
+    assert.equal(state.holder, CONTESTED)
+    assert.ok(world.runners.every((r, i) => r.health + r.shield < full[i]))
   })
 })
 

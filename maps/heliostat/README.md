@@ -6,6 +6,7 @@ A free for all for 2 to 8 runners on a desert plateau, 60 x 58 m, with floors at
 
 ## A round
 
+- At Go the light is still on its way. It needs 7 s down its beam to the Dish, the Kiln or the Throat, and a sign shows the place from the count on. Until it lands nobody takes harm from a tool. From every start there is time to look around, to take a tool, and to be there first.
 - Alone in the light you are its holder and gain a point per second. Started seconds are kept for later.
 - With two or more runners in it, nobody gains. The holder stays the holder until they leave or fall.
 - Bringing the holder down is worth 5 points, from anywhere and also with a push over the edge. No other kill counts. Half a second outside the light does not save a holder.
@@ -55,24 +56,24 @@ A Ram on the wheel of a station calls the light there. The light leaves 3.5 s la
 
 | | 2 runners | 4 runners | 6 runners | 8 runners |
 |---|---|---|---|---|
-| Round, minutes | 2.5 (1.5 to 3.4) | 3.7 (2.2 to 5.2) | 4.5 (3.0 to 5.8) | 5.2 (3.3 to 8.0) |
-| Points from holding | 84% | 62% | 52% | 43% |
-| Holders down per minute | 1.3 | 3.7 | 5.4 | 6.8 |
-| Light empty, held, contested | 37, 56, 6% | 36, 51, 13% | 30, 50, 20% | 29, 45, 26% |
-| Lead changes per round, mean | 1.8 | 4.9 | 6.3 | 7.2 |
-| Wheels turned per minute | 0.8 | 1.3 | 1.7 | 1.8 |
-| Vent rides per runner and minute | 1.8 | 1.6 | 1.4 | 1.2 |
+| Round, minutes | 2.7 (1.6 to 3.7) | 4.1 (1.9 to 4.9) | 4.7 (3.3 to 6.3) | 5.6 (3.4 to 6.7) |
+| Points from holding | 83% | 63% | 51% | 45% |
+| Holders down per minute | 1.4 | 3.5 | 5.4 | 6.4 |
+| Light empty, held, contested | 41, 54, 5% | 36, 50, 13% | 33, 47, 20% | 29, 45, 26% |
+| Lead changes per round, mean | 2.5 | 5.8 | 5.9 | 7.8 |
+| Wheels turned per minute | 0.8 | 1.2 | 1.4 | 1.8 |
+| Vent rides per runner and minute | 1.7 | 1.6 | 1.2 | 1.3 |
 
-One round with 8 runners ran out of time. None ended in a draw. In 30 other rounds each, the runner ahead at half time lost 41% with 4 runners, 48% with 6, and 69% with 8.
+No round ran out of time or ended in a draw. In 30 other rounds each, the runner ahead at half time lost 41% with 4 runners, 48% with 6, and 69% with 8.
 
 Whoever is first in the light at a station holds it for this share of all the time that anybody holds it during that visit:
 
 | | Dish | Lip | Crown | Kiln | Throat |
 |---|---|---|---|---|---|
-| 2 runners | 65% | 59% | 75% | 65% | 68% |
-| 4 runners | 38% | 44% | 50% | 44% | 32% |
-| 6 runners | 31% | 35% | 38% | 39% | 28% |
-| 8 runners | 28% | 42% | 38% | 39% | 20% |
+| 2 runners | 67% | 59% | 67% | 65% | 75% |
+| 4 runners | 38% | 48% | 45% | 44% | 40% |
+| 6 runners | 32% | 45% | 38% | 33% | 25% |
+| 8 runners | 27% | 45% | 46% | 30% | 22% |
 
 Kills grow faster than light time when more runners join. These rules were tried with earlier bots, as the share of points that comes from holding with 4, 6, and 8 runners:
 
@@ -85,7 +86,7 @@ Kills grow faster than light time when more runners join. These rules were tried
 
 The first three rows are recorded rounds that were counted again, 40 per number of runners with hard bots and 14 with regular ones. The last row was played, 40 and 30 rounds. Only the chosen rule gives the same game at both levels of skill.
 
-With 8 runners the stations share the visits as follows: Dish 23%, Lip 23%, Crown 24%, Kiln 17%, and Throat 13%. A Plumbline is picked up 29 times per round and makes 10% of the kills. Bots never visit 2% of the ground that one can reach on foot.
+With 8 runners the stations share the visits as follows: Dish 23%, Lip 23%, Crown 23%, Kiln 18%, and Throat 13%. A Plumbline is picked up 29 times per round and makes 10% of the kills. Bots never visit 2% of the ground that one can reach on foot.
 
 | Seconds on foot, plain jumps | Dish | Lip | Crown | Kiln | Throat |
 |---|---|---|---|---|---|
@@ -96,6 +97,16 @@ With 8 runners the stations share the visits as follows: Dish 23%, Lip 23%, Crow
 | From the Throat | 2.4 | 3.1 | 4.0 | 2.5 | |
 
 The light needs 2.9 to 9.1 s for the same ways, so a runner who leaves with it arrives first. Half of the kills happen within 7 m and 90% within 16 m. Of all pairs of places 22% see each other, and 22% of these views are longer than 30 m.
+
+The opening in 40 rounds each with hard bots, before and with the light that comes down. Seconds after Go show the median:
+
+| | 2 runners | 4 runners | 6 runners | 8 runners |
+|---|---|---|---|---|
+| First damage | 7.2, now 10.5 | 4.6, now 8.0 | 2.9, now 7.4 | 2.1, now 7.1 |
+| First death | 11.8, now 15.3 | 7.7, now 12.1 | 5.9, now 11.0 | 5.7, now 10.1 |
+| Somebody in the light | 4.9, now 10.1 | 4.3, now 9.6 | 3.7, now 9.8 | 3.1, now 9.1 |
+| The nearest start is the first to hold it | 73%, now 50% | 68%, now 30% | 55%, now 18% | 44%, now 30% |
+| Deaths in the first 12 s | 0.6, now 0.1 | 2.1, now 0.6 | 3.1, now 1.2 | 4.4, now 1.5 |
 
 There are 16 starts, 4.5 s away from a station on average and 8.5 s at most. Every start looks at least 14 m far along a way out, with the tower, the mirror, or the light in view. No start of an opening sees another one, neither body nor head. Whoever returns starts out of sight, at a good distance to the nearest enemy, and nearer to the light if there is a choice. `node tools/play/returns.ts --map heliostat` counts how that goes, here in 24 rounds each with hard bots.
 
