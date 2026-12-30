@@ -100,7 +100,8 @@ export function createPanel({ panel, newsLine, slot, team, level }: Pick<ViewKit
 
   return {
     goal: 'Open pumps with {ram} and flood their chamber to the red line',
-    signs: [...signs, climb, hint],
+    // Where two lie in one direction, the first keeps its words. A pump also has its letter.
+    signs: [hint, ...signs, climb],
     prompt(target: number, { state }: ViewFrame) {
       const holder = state[key(target)]
       return holder === own ? null : holder === -1 ? 'Open the pump' : 'Close their pump'
