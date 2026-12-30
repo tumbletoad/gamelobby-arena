@@ -2,22 +2,25 @@ import { strict as assert } from 'node:assert'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { sim as sluice } from '../../maps/sluice/sim.ts'
-import { sim as counterweight } from '../../maps/counterweight/sim.ts'
+import { gate, gatePlace } from '../../maps/sluice/gate.ts'
+import { sim as counterweight, clock, travel } from '../../maps/counterweight/sim.ts'
+import { deck, water } from '../../maps/counterweight/plan.ts'
 import { createMachineSound as tower } from '../../maps/counterweight/sound/index.ts'
-import { sim as heliostat, lightAt } from '../../maps/heliostat/sim.ts'
+import { sim as heliostat, lightAt, clock as sunClock, CONTESTED } from '../../maps/heliostat/sim.ts'
 import { createMachineSound as pumpHall } from '../../maps/sluice/sound/index.ts'
 import { createMachineSound as furnace } from '../../maps/heliostat/sound/index.ts'
 import type { ArenaAudio, Params } from '../../src/audio/index.ts'
 import type { MapSim } from '../../src/map/contract.ts'
 import type { ViewFrame } from '../../src/map/view.ts'
 import { World } from '../../src/sim/world.ts'
+import { TICK } from '../../src/sim/tuning.ts'
 
 function fixture(map: MapSim) {
   const bank = JSON.parse(readFileSync('maps/' + map.id + '/sound/bank.json', 'utf8'))
   const active = new Map<number, string>(), events: string[] = []
   const heard = new Map<string, Params | undefined>()
   const pitch = new Map<string, number>()
-  let serial = 0, lightX = NaN
+  let serial = 0, lightX = NaN, lightY = NaN
   const audio: ArenaAudio = {
     ready: Promise.resolve(), state() {}, settings() {}, unlock() {}, dispose() {}, listener() {}, room() {}, score() {},
     play(id, params) {
@@ -32,7 +35,10 @@ function fixture(map: MapSim) {
       function update(p?: Params) {
         if (p?.pitch) pitch.set(id, p.pitch)
         if (p?.position) assert.ok(Number.isFinite(p.position.x + p.position.y + p.position.z), id)
-        if (p?.position && id === 'light') lightX = p.position.x
+        if (p?.position && id === 'light') {
+          lightX = p.position.x
+          lightY = p.position.y
+        }
       }
       update(params)
       return { update, stop() { active.delete(key) } }
@@ -43,7 +49,7 @@ function fixture(map: MapSim) {
   const { rules, space, runners } = world
   const frame: ViewFrame = { tick: world.tick, time: 0, dt: 1 / 60, phase: 'live', state: rules.state,
     targets: [], points: rules.points, teamPoints: rules.teamPoints, machine: space.machine, self: runners[0], runners }
-  return { audio, world, frame, active, events, pitch, heard, lightX: () => lightX }
+  return { audio, world, frame, active, events, pitch, heard, lightX: () => lightX, lightY: () => lightY }
 }
 
 test('a fallen holder frees the light everywhere while its catch remains at the fall', () => {
@@ -82,7 +88,59 @@ test('surge survives a late join and the last flood has a different horn for eac
   }
 })
 
-test('Counterweight follows moving decks, the brake, the rising sump and every map announcement', () => {
+test('only the flooded side drops a gate and the last flood never raises it', () => {
+  for (const winner of [0, 1]) for (const last of [true, false]) {
+    const { audio, frame, events, heard } = fixture(sluice)
+    const sound = pumpHall(audio, sluice.level, 0)
+    if (last) frame.phase = 'over'
+    sound.event({ type: 'map', name: 'horn', value: winner, x: 0, y: 1, z: 0, slot: -1, tick: 1 }, frame)
+    const times = [gate.fall, gate.hit, gate.rise]
+    for (let n = 1; n <= 60 * (gate.home + 1); n++) {
+      frame.tick += 2
+      if (!last && n >= 60 * gate.rise) frame.phase = 'countdown'
+      const before = events.length
+      sound.update(frame)
+      if (events.length !== before) assert.ok(Math.abs(n / 60 - times[before - 1]) <= frame.dt + 1e-6)
+    }
+    const names = last ? ['gate.fall', 'gate.hit'] as const : ['gate.fall', 'gate.hit', 'gate.rise'] as const
+    assert.deepEqual(events.slice(1), names)
+    for (const cue of names) assert.deepEqual(heard.get(cue)?.position, gatePlace(1 - winner, cue))
+    sound.dispose()
+  }
+})
+
+test('joining after the impact hears only the winches drawing up', () => {
+  const { audio, frame, events, world } = fixture(sluice)
+  const sound = pumpHall(audio, sluice.level, 0)
+  Object.assign(world.rules.state, { over: 100, balance: 1 })
+  frame.tick = 100 + Math.round((gate.hit + .2) * TICK)
+  sound.update(frame)
+  frame.phase = 'countdown'
+  frame.dt = gate.rise - gate.hit
+  sound.update(frame)
+  assert.deepEqual(events, ['gate.rise'])
+  sound.dispose()
+})
+
+test('Counterweight takes up the rope after the bite, then seats at the end of one or two notches', () => {
+  const { audio, frame, active, events, world } = fixture(counterweight)
+  const sound = tower(audio, counterweight.level, 0)
+  for (const [i, side] of ['ember', 'tide'].entries()) {
+    const left = frame.tick + clock.bite
+    const from = i ? deck.notch : 0, to = i ? -deck.notch : deck.notch
+    Object.assign(world.rules.state, { from, to, left, rest: frame.tick + clock.rest, lift: i ? -1 : 1 })
+    sound.event({ type: 'map', name: 'brake', value: i, slot: i, x: 0, y: 1.2, z: 0, tick: frame.tick }, frame)
+    const stop = left + travel(to - from)
+    for (; frame.tick <= stop + 1; frame.tick++) {
+      sound.update(frame)
+      assert.equal([...active.values()].includes('cw.rope'), frame.tick >= left && frame.tick < stop)
+    }
+    assert.deepEqual(events.splice(0), ['cw.brake.' + side, 'cw.stop'])
+  }
+  sound.dispose()
+})
+
+test('Counterweight follows moving decks, the rising sump and every map announcement', () => {
   const { audio, frame, active, events, world } = fixture(counterweight)
   const sound = tower(audio, counterweight.level, 0)
   sound.update(frame)
@@ -92,17 +150,26 @@ test('Counterweight follows moving decks, the brake, the rising sump and every m
   }
   sound.update(frame)
   assert.equal([...active.values()].filter(id => id === 'cw.chain').length, 2)
-  Object.assign(world.rules.state, { grip: 1, held: 20 })
+  Object.assign(world.rules.state, { fall: 2 })
   frame.tick = 2
   sound.update(frame)
-  assert.ok(![...active.values()].includes('cw.chain'))
-  Object.assign(world.rules.state, { grip: 0, fall: 2 })
+  assert.ok(![...active.values()].includes('cw.sump'))
+  frame.tick += clock.flood
+  frame.machine.water[0] = water.dry
   sound.update(frame)
   assert.ok([...active.values()].includes('cw.sump'))
   for (const name of world.rules.announcements!) {
     sound.event({ type: 'map', name, slot: -1, x: 2, y: 9, z: 1, value: 0, tick: 2 }, frame)
-    assert.equal(events.at(-1), name === 'round' ? 'cw.round.won' : 'cw.' + name)
+    const expected = name === 'round' ? 'round.won' : name === 'brake' ? 'brake.ember' : name === 'bridge' ? 'bridge.ours' : name
+    assert.equal(events.at(-1), 'cw.' + expected)
   }
+  for (const value of [-1, 0, 1]) {
+    sound.event({ type: 'map', name: 'bridge', slot: -1, x: 0, y: 5.5, z: 0, value, tick: 3 }, frame)
+    assert.equal(events.at(-1), 'cw.bridge.' + ['open', 'ours', 'theirs'][value + 1])
+  }
+  world.rules.state.over = frame.tick
+  sound.update(frame)
+  assert.ok(![...active.values()].some(id => id === 'cw.chain' || id === 'cw.sump'))
   sound.dispose()
   assert.equal(active.size, 0)
 })
@@ -125,6 +192,35 @@ test('Sluice follows the wheel and reverses the water only while a pump is held'
   }
   sound.dispose()
   assert.equal(active.size, 0)
+})
+
+test('Heliostat carries one hum down the tower and settles on the opening arrival', () => {
+  const { audio, world, frame, active, pitch, lightY, heard, events } = fixture(heliostat)
+  const sound = furnace(audio, heliostat.level, -1)
+  const first = world.rules.state.left
+  let height = Infinity
+  for (const elapsed of [0, sunClock.fall / 2, sunClock.fall]) {
+    frame.tick = first + elapsed
+    sound.update(frame)
+    assert.ok(lightY() < height)
+    height = lightY()
+    assert.ok(Math.abs(pitch.get('light')! - (1.14 - .14 * elapsed / sunClock.fall)) < 1e-6)
+    assert.equal([...active.values()].filter(id => id === 'light').length, 1)
+  }
+  const event = { type: 'map', name: 'arrive', slot: -1, x: 0, y: 1, z: 0, value: 0, tick: frame.tick } as const
+  sound.event(event, frame)
+  assert.deepEqual(events.splice(0), ['first.light'])
+  assert.equal(heard.get('first.light')?.position, undefined)
+  const quiet = heard.get('first.light')?.gain
+  world.rules.state.holder = CONTESTED
+  sound.event(event, frame)
+  assert.deepEqual(events.splice(0), ['first.light'])
+  assert.ok(quiet && heard.get('first.light')!.gain! > quiet)
+  world.rules.state.from = world.rules.state.to + 1
+  sound.event(event, frame)
+  assert.deepEqual(events, ['arrive'])
+  assert.ok(heard.get('arrive')?.position)
+  sound.dispose()
 })
 
 test('Heliostat keeps the source on the simulated shaft from departure through arrival', () => {

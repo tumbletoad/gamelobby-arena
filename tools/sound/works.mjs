@@ -11,6 +11,63 @@ function wind(s, sea) {
 }
 
 export function sluice(add) {
+  // Two catches release independently. Equal lengths of chain cross the
+  // sprocket at progressively shorter intervals as the leaf accelerates.
+  add('gate.fall', 'objective', 4, 1.15, -16.3, ({ air, strike, mode, grains, between }) => {
+    for (const t of [.002, between(.048, .068)]) {
+      strike(t, 1.02, 293, .103, [1, 1.48, 2.71, 4.93, 7.64])
+      air(t, 1.41, 183, 1.1, .063)
+      mode(t, .84, 99, .097, .002, .41, .033)
+    }
+    for (let link = 1; link < 34; link++) {
+      const t = .08 + 1.07 * Math.sqrt(link / 34)
+      const weight = between(.4, .71)
+      strike(t, weight, link % 3 ? 468 : 245, .036, [1, 1.54, 2.83])
+      strike(t + between(.004, .011), weight * .6, 587, .029, [1, 1.82, 2.41])
+      air(t, .47, 310, 1.35, .033)
+    }
+    mode(.138, .42, 168, .98, .21, -.6, .69, .022)
+    air(.082, .91, 87, 1.4, 2.4, .53)
+    air(.21, 1.1, 266, .84, 2.2, .65)
+    grains(.071, .27, 38, .24, 1360)
+  })
+  // The sill takes the front edge first. A broad panel bends, twists,
+  // rebounds once and runs out of energy while water leaves the guides.
+  add('gate.hit', 'objective', 4, 3.32, -13.1, ({ air, mode, strike, grains, between }) => {
+    for (const t of [.001, between(.009, .015), between(.022, .035)]) {
+      strike(t, 1.3, 224, .071, [1, 1.37, 2.49, 4.22, 7.06])
+      air(t, 1.38, 598, 1.13, .021)
+      grains(t, .117, 61, .38, 1200)
+    }
+    for (const f of [44, 58, 91, 136, 212]) {
+      mode(.003, f < 100 ? 1.72 : .85, f, .149, .005, .87, .026, .004)
+      mode(.424, .33, f, .092, .002, .29, .019, .006)
+    }
+    air(.009, 2.67, 109, 1.2, .129)
+    air(.073, 1.26, 347, .88, .197, .047)
+    air(.11, .71, 1143, 1.36, .235, .084)
+    strike(.42, .72, 179, .067)
+    air(.423, .85, 121, 1.15, .081)
+    grains(.197, .77, 270, .22, 1760)
+    // Low, scattered returns from the two towers and the open basin.
+    for (const t of [.14, .288, .536, .711, .96, 1.27]) {
+      air(t, .36 / (1 + 3 * t), 176, 1.53, .35, .042)
+      mode(t, .18 / (1 + 3 * t), between(68, 84), .42, .058, -.06, .12, .007)
+    }
+    air(.49, .113, 662, .71, .61, .19)
+  }, 1.95)
+  add('gate.rise', 'objective', 4, 2.75, -22.5, ({ air, strike, mode, between }) => {
+    strike(0, .54, 213, .096)
+    for (const f of [78, 118, 236, 237.8]) mode(.036, .29, f, 1.8, .231, -.21, .29, .008)
+    air(.164, .45, 296, 1.37, 1.43, .14)
+    for (let i = 1; i < 25; i++) {
+      const t = 2.61 * Math.acos(1 - 2 * i / 25) / Math.PI
+      strike(t, between(.18, .37), 347, .049, [1, 1.41, 2.49])
+      air(t + .017, .32, 487, 1.5, .04)
+    }
+    strike(2.6, .51, 197, .042)
+    air(2.615, .61, 139, 1.2, .05)
+  })
   // Both galleries hear the same compressed-air front. The dry side
   // opens its second reed, the flooded side chokes and sags.
   for (const won of [false, true]) {
@@ -198,4 +255,16 @@ export function heliostat(add) {
       strike(t + .042, .16, frame * 1.01, .064)
     }
   }, 1.28, true)
+  // The dish seats once. A broad pulse of air and the rim breathing out
+  // into the same split resonance as the shaft. No second stroke.
+  add('first.light', 'objective', 4, .89, -19.1, ({ mode, air, grains, between }) => {
+    air(.002, .52, 197, 1.34, .095, .014)
+    air(.009, .31, 742, 2.19, .126, .034)
+    mode(.002, .54, between(142, 148), .102, .013, .23, .046)
+    mode(.007, .52, 213, .138, .017, .102, .073)
+    for (const f of [426, 427.25]) mode(.011, .69, f, .229, .035, .031, .056, .0011)
+    mode(.021, .16, 853, .119, .032, .052, .07)
+    grains(.035, .29, 46, .082, 1940)
+    air(.08, .18, 1240, 1.49, .151, .048)
+  }, 1.18)
 }

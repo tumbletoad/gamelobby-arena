@@ -31,8 +31,8 @@ const brink = 0.8
 export const full = CLEAN * TICK * PUMPS * flows.normal * gears[0].speed / (2 - brink)
 
 export const clock = {
-  /** After a flood the gates open: a moment to see it, then everybody starts again and waits. The water runs back. */
-  look: 2 * TICK, wait: 3 * TICK,
+  /** After a flood the Storm Gate falls and the water runs back: a moment to see it, then everybody starts again and waits while the gate goes up. */
+  look: 3 * TICK, wait: 3 * TICK,
   /** Equal in everything at the time limit: this much longer, and the first side that gets drier wins. */
   overtime: 90 * TICK,
 }

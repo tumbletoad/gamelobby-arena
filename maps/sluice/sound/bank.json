@@ -1,12 +1,48 @@
 {
-  "horn.lost": {
+  "gate.fall": {
     "file": "sluice",
     "bus": "objective",
     "starts": [
       0.04,
-      2.02,
-      4,
-      5.98
+      1.23,
+      2.42,
+      3.61
+    ],
+    "length": 1.15,
+    "loop": false
+  },
+  "gate.hit": {
+    "file": "sluice",
+    "bus": "objective",
+    "starts": [
+      4.8,
+      8.16,
+      11.52,
+      14.88
+    ],
+    "length": 3.32,
+    "loop": false
+  },
+  "gate.rise": {
+    "file": "sluice",
+    "bus": "objective",
+    "starts": [
+      18.24,
+      21.03,
+      23.82,
+      26.61
+    ],
+    "length": 2.75,
+    "loop": false
+  },
+  "horn.lost": {
+    "file": "sluice",
+    "bus": "objective",
+    "starts": [
+      29.4,
+      31.38,
+      33.36,
+      35.34
     ],
     "length": 1.94,
     "loop": false
@@ -15,10 +51,10 @@
     "file": "sluice",
     "bus": "objective",
     "starts": [
-      7.96,
-      9.94,
-      11.92,
-      13.9
+      37.32,
+      39.3,
+      41.28,
+      43.26
     ],
     "length": 1.94,
     "loop": false
@@ -27,10 +63,10 @@
     "file": "sluice",
     "bus": "objective",
     "starts": [
-      15.88,
-      16.96,
-      18.04,
-      19.12
+      45.24,
+      46.32,
+      47.4,
+      48.48
     ],
     "length": 1.04,
     "loop": false
@@ -39,7 +75,7 @@
     "file": "sluice",
     "bus": "machine",
     "starts": [
-      20.24
+      49.6
     ],
     "length": 3.2,
     "loop": true
@@ -48,7 +84,7 @@
     "file": "sluice",
     "bus": "objective",
     "starts": [
-      23.52
+      52.88
     ],
     "length": 1.38,
     "loop": false
@@ -57,7 +93,7 @@
     "file": "sluice",
     "bus": "machine",
     "starts": [
-      24.98
+      54.339999999999996
     ],
     "length": 5.04,
     "loop": true
@@ -66,10 +102,10 @@
     "file": "sluice",
     "bus": "objective",
     "starts": [
-      30.1,
-      31.37,
-      32.64,
-      33.91
+      59.46,
+      60.73,
+      62,
+      63.27
     ],
     "length": 1.23,
     "loop": false
@@ -78,7 +114,7 @@
     "file": "sluice",
     "bus": "machine",
     "starts": [
-      35.22
+      64.58000000000001
     ],
     "length": 5.04,
     "loop": true
@@ -87,10 +123,10 @@
     "file": "sluice",
     "bus": "objective",
     "starts": [
-      40.34,
-      41.61,
-      42.88,
-      44.15
+      69.7,
+      70.97,
+      72.24,
+      73.51
     ],
     "length": 1.23,
     "loop": false
@@ -99,7 +135,7 @@
     "file": "sluice",
     "bus": "machine",
     "starts": [
-      45.46
+      74.82000000000001
     ],
     "length": 5.04,
     "loop": true
@@ -108,10 +144,10 @@
     "file": "sluice",
     "bus": "objective",
     "starts": [
-      50.58,
-      51.85,
-      53.12,
-      54.39
+      79.94,
+      81.21,
+      82.48,
+      83.75
     ],
     "length": 1.23,
     "loop": false
@@ -120,7 +156,7 @@
     "file": "sluice",
     "bus": "machine",
     "starts": [
-      55.699999999999996
+      85.06
     ],
     "length": 4.16,
     "loop": true
@@ -129,10 +165,10 @@
     "file": "sluice",
     "bus": "objective",
     "starts": [
-      59.94,
-      61.21,
-      62.48,
-      63.75
+      89.3,
+      90.57,
+      91.84,
+      93.11
     ],
     "length": 1.23,
     "loop": false
@@ -141,7 +177,7 @@
     "file": "sluice",
     "bus": "machine",
     "starts": [
-      65.06
+      94.42
     ],
     "length": 4.16,
     "loop": true
@@ -150,10 +186,10 @@
     "file": "sluice",
     "bus": "objective",
     "starts": [
-      69.3,
-      70.57,
-      71.84,
-      73.11
+      98.66,
+      99.93,
+      101.2,
+      102.47
     ],
     "length": 1.23,
     "loop": false
@@ -162,7 +198,7 @@
     "file": "sluice",
     "bus": "machine",
     "starts": [
-      74.42
+      103.78
     ],
     "length": 4.16,
     "loop": true
@@ -171,10 +207,10 @@
     "file": "sluice",
     "bus": "objective",
     "starts": [
-      78.66,
-      79.93,
-      81.2,
-      82.47
+      108.02,
+      109.29,
+      110.56,
+      111.83
     ],
     "length": 1.23,
     "loop": false
@@ -183,7 +219,7 @@
     "file": "sluice",
     "bus": "machine",
     "starts": [
-      83.78
+      113.14
     ],
     "length": 3.36,
     "loop": true
@@ -192,10 +228,10 @@
     "file": "sluice",
     "bus": "objective",
     "starts": [
-      87.22,
-      88.49,
-      89.76,
-      91.03
+      116.58,
+      117.85,
+      119.12,
+      120.39
     ],
     "length": 1.23,
     "loop": false
@@ -204,7 +240,7 @@
     "file": "sluice",
     "bus": "machine",
     "starts": [
-      92.34
+      121.7
     ],
     "length": 3.36,
     "loop": true
@@ -213,10 +249,10 @@
     "file": "sluice",
     "bus": "objective",
     "starts": [
-      95.78,
-      97.05,
-      98.32,
-      99.59
+      125.14,
+      126.41,
+      127.68,
+      128.95
     ],
     "length": 1.23,
     "loop": false
@@ -225,7 +261,7 @@
     "file": "sluice",
     "bus": "machine",
     "starts": [
-      100.9
+      130.26
     ],
     "length": 3.36,
     "loop": true
@@ -234,10 +270,10 @@
     "file": "sluice",
     "bus": "objective",
     "starts": [
-      104.34,
-      105.61,
-      106.88,
-      108.15
+      133.7,
+      134.97,
+      136.24,
+      137.51
     ],
     "length": 1.23,
     "loop": false
@@ -246,7 +282,7 @@
     "file": "sluice",
     "bus": "machine",
     "starts": [
-      109.46000000000001
+      138.82
     ],
     "length": 4.93,
     "loop": true
@@ -255,7 +291,7 @@
     "file": "sluice",
     "bus": "machine",
     "starts": [
-      114.51
+      143.87
     ],
     "length": 4.93,
     "loop": true
@@ -264,10 +300,10 @@
     "file": "sluice",
     "bus": "objective",
     "starts": [
-      119.52,
-      121.27,
-      123.02,
-      124.77
+      148.88,
+      150.63,
+      152.38,
+      154.13
     ],
     "length": 1.71,
     "loop": false
@@ -276,7 +312,7 @@
     "file": "sluice",
     "bus": "bed",
     "starts": [
-      126.56
+      155.92
     ],
     "length": 10.11,
     "loop": true
@@ -285,7 +321,7 @@
     "file": "sluice",
     "bus": "bed",
     "starts": [
-      136.79
+      166.15
     ],
     "length": 9.91,
     "loop": true
@@ -294,7 +330,7 @@
     "file": "sluice",
     "bus": "bed",
     "starts": [
-      146.82
+      176.17999999999998
     ],
     "length": 7.47,
     "loop": true

@@ -120,6 +120,22 @@ test('only repeated entries of the listener into water soften, then recover', ()
   assert.deepEqual(calls.map(c => c.params?.gain), [.8, 1, .52, .8])
 })
 
+test('a rupture owns its attack and another runner keeps a full first bounce', () => {
+  const { hearing, view, calls } = recorder()
+  for (const [slot, tick] of [[0, 0], [0, 5], [1, 7], [0, 27]]) {
+    hearing.hear({ slot, tick, type: 'bounce', kind: 'charge', surface: 'tile', x: 0, y: 1, z: 2, nx: 0, ny: 1, nz: 0 }, view)
+  }
+  assert.deepEqual(calls.filter(c => c.id === 'bounce.charge').map(c => c.params?.gain), [1, .48, 1, 1])
+  calls.length = 0
+  for (const tick of [0, 6, 12, 35]) {
+    hearing.hear({ slot: 0, tick, type: 'hit', amount: 20, attacker: 1, broke: tick === 12,
+      head: false, shield: tick < 12, x: 0, y: 1, z: 2 }, view)
+  }
+  assert.deepEqual(calls.map(c => c.params?.gain), [1, .69, .33, 1])
+  for (const slot of [0, 1]) hearing.hear({ type: 'shield-break', slot, tick: 45 }, view)
+  assert.deepEqual(calls.slice(-2).map(c => c.params?.gain), [1, .76])
+})
+
 test('one latch leads the ready step even if automatic fire immediately resets the counter', () => {
   const { hearing, view, calls } = recorder()
   const r = view.body = createRunner(0, 0)

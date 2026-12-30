@@ -8,9 +8,13 @@ Everything has weight. Concrete crumbles, tile squeaks, stone chips and iron rin
 
 Sluice has three pumps. Their pilot pipes sound at 734, 842 and 961 Hz. One stroke means idle. Ember adds a quick second stroke. Tide answers with two late strokes. A closing valve rings out across the map. Each surge speeds up the pumps and adds a faster drive beneath them until the flood ends. Three blasts warn of a flood at half, three quarters and nine tenths full. Both teams hear the same pressure front as the chamber fills. The winner's horn opens a second reed. The loser's reed chokes and sags. Water runs back through the countdown.
 
-In Heliostat, follow the slow beat between 426 and 427.25 Hz. It travels with the light. The hum rises under a single holder and drops when contested. A falling holder releases the shutter in one breath. Everyone hears it settle back to the free light's hum. The catch clicks where the holder fell. Frame ratchets follow the moving mirrors. Rising air marks the vents. Small ticks of hot metal carry through the kiln.
+On the flooded side, two catches let go high above the sea. The Storm Gate runs out its chains faster and faster until the first edge strikes stone. The leaf rebounds once. Spray falls back through the guides. The winches draw it up softly during the countdown. On the final flood the gate stays down.
 
-Counterweight has two chains under different tension. Listen for 307 Hz over Ember and 453 Hz over Tide as weights drop away. The climbing chain runs higher than the descending one. The brake scrapes for a quarter second before it bites. Ten seconds of warning begin with a strained creak. When the wheel lets go, links run out in an accelerating clatter above the rising sump.
+In Heliostat, follow the slow beat between 426 and 427.25 Hz. The hum drops in pitch as the light descends from the dish. One warm pulse tells everyone that scoring has opened. Later arrivals strike three times at the new station. The hum rises under a single holder and drops when contested. A falling holder releases the shutter in one breath. Everyone hears it settle back to the free light's hum. The catch clicks where the holder fell. Frame ratchets follow the moving mirrors. Rising air marks the vents. Small ticks of hot metal carry through the kiln.
+
+In Counterweight, one heavy tooth at 307 Hz means Ember has turned the winch. Two quick teeth at 453 Hz mean Tide. The same castings ring as weights drop away. The rope takes the load a quarter second after the Ram. The climbing chain runs higher than the descending one, then the winch seats as the decks stop.
+
+A strained creak gives up to eight seconds of warning. The wheel lets go overhead. Water rises three seconds later, then quiets as it comes to a stop. Three close blows mark the last stand. Listen for a high click when your crew takes the bridge, a low double knock when the other crew takes it, and one damped tap when neither holds it.
 
 ## The first 50 milliseconds
 
@@ -29,6 +33,8 @@ At 30 shield or less the seal gasps twice per breath. A rupture drops through th
 
 The attacker hears one confirmation for a volley. Pitch steps up at 25 and 60 damage. A head hit has a second bright tap. A low hammer confirms a kill. Each quick follow-up increases its pitch and weight up to the sixth kill. A trick changes what the hammer strikes. Its one short accent stays below the next hit. The held Breaker, Piledriver and Plumbline seat their catches after 0.95, 1.15 and 1.8 seconds. Their last 100 ms of travel follow the runner's ready counter. Switching away or running out of ammunition suppresses the warning.
 
+Repeated hits soften on the same runner. The last impact under a shield rupture gives way to breaking glass. A charge tumbling on the ground loses weight on quick rebounds. Its first bounce and burst keep their full level. Wind and runoff resume partway through their cycles after combat takes their voices.
+
 The starting gate takes up slack each second, then releases with an exhaust rush. Three strokes mark the last minute. Short rising and falling pairs report a lead change. At the end, the same castings ring longer. On a win a high reed opens 79 ms after the gate hits. The three rising blows reach their top note in just over half a second. A loss settles into the floor. A draw returns to its starting pitch.
 
 ## What survives a fight
@@ -45,7 +51,7 @@ The [mixer](../src/audio/mix.ts) ranks up to 32 voices by priority, distance and
 
 Use headphones for HRTF. Speakers use equal-power panning. The hall and culvert share two stereo reverbs with early reflections from modelled path lengths. Native nodes work without a worklet script or a network request.
 
-Behind a wall, the host sends an anonymous sound on one of 16 bearings, in 8 m distance bands. The mixer keeps that cue muffled even when the rounded point falls in the open. Footsteps retain more upper frequencies than gunfire. For 220 ms after nearby fire, a hidden step within 16 m recovers 3 dB and the wall filter opens by 430 Hz. The outermost partial band fades without falling silent.
+Behind a wall, the host sends an anonymous sound on one of 16 bearings, in 8 m distance bands. The mixer keeps that cue muffled even when the rounded point falls in the open. Footsteps retain more upper frequencies than gunfire. For 220 ms after nearby fire, a hidden step within 16 m recovers 3 dB and the wall filter opens by 900 Hz, up to 3.44 kHz. The outermost partial band fades without falling silent.
 
 On a reveal the visible stride starts afresh. For 90 ms the mixer rejects an overlapping footfall from the other path within 6 m. That can merge two nearby runners at the same instant. Friendly boots are quieter. Own landings are 2.85 dB quieter than a nearby runner's at the same impact speed.
 
@@ -75,6 +81,12 @@ For the longer check, run [capture.ts](../tests/audio/capture.ts) on the simulat
 | Heliostat | `heliostat` | `.audit/sound/heliostat.b64` | `node tools/heavy.mjs 4 -- node tests/audio/compare.mjs sun . heliostat` |
 
 The test bundle meters each group before the output ceiling through a parallel copy of the same mixer. The report compares each group's attack with everything else in the same frequency band, in the stronger ear. Nearby simultaneous members of one group count together. Heliostat has a separate twelve-second replay with time, score and overtime warnings added over the fight. These scripted warnings leave the measured minute untouched.
+
+For a complete match, pass the map ID and `whole` to the capture. Save the result as `.audit/sound/whole-<map>.b64` and run `node tools/heavy.mjs --light 6 -- node tests/audio/compare.mjs long-<map> . whole-<map>`. Sluice uses fast flow, three floods and five minutes. Heliostat uses 120 points and four minutes. The mixer runs continuously through the results. The report includes 400 ms and three-second loudness windows sampled every 100 ms, true peak, and separate groups for visible enemy contacts, hidden contacts, charge bursts and local shield warnings.
+
+Run `node tools/heavy.mjs --light 3 -- node tests/audio/compare.mjs works . machines` for the Storm Gate and Counterweight clips. The gate plays with four nearby footfalls at each position. The window is a deliberate 40 m obstruction test. The actual hall stands 96 m from the gate.
+
+Run `node tools/heavy.mjs --light 2 -- node tests/audio/compare.mjs dish . whole-heliostat opening` for the first 14 seconds of a full Heliostat capture. The dish measurement compares the first landing with the rest of the fight around 426 Hz.
 
 ## Design references
 

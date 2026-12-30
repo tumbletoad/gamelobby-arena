@@ -1,6 +1,7 @@
 import type { Sign, ViewFrame, ViewKit } from '../../src/map/view.ts'
 import type { GameEvent } from '../../src/sim/types.ts'
-import { high, redLine, stair, water } from './plan.ts'
+import { high, redLine, water } from './plan.ts'
+import { createGuide, overRaft } from './ways.ts'
 
 // Says how the lock stands: two tanks with the red line, and a pipe between them for every pump. The own side is
 // on the left, like the score above it. Each pipe carries the name of its pump, as the sign over the pump does, and
@@ -45,8 +46,12 @@ export function createPanel({ panel, team, level }: Pick<ViewKit, 'panel' | 'tea
     return { x, y: y + (y >= high ? 4.4 : 2.5), z, color: closed, full: false, text }
   })
   // The water that drowns a side also lifts its stair to the balcony. Whoever is losing gets shown the way.
-  const side = ['ember', 'tide'][own], raft = level.movers.findIndex(m => m.id === side + '/stair'), [stairX, , stairZ] = level.marks[side + '/stair'].at
+  const side = ['ember', 'tide'][own], rafts = ['ember', 'tide'].map(name => level.movers.findIndex(m => m.id === name + '/stair')), [stairX, , stairZ] = level.marks[side + '/stair'].at
   const climb: Sign = { x: stairX - Math.sign(stairX) * 5.75, y: 0, z: stairZ, color: colors[own], full: true, text: 'Up', hidden: true }
+  // Whoever has not been at a high pump yet does not know which stair goes there. A hollow sign stands over the nearest one.
+  const guide = createGuide(level), hint: Sign = { x: 0, y: 0, z: 0, color: colors[own], full: false, text: 'Up', hidden: true }
+  /** Equal water fills half of the drawing. Half way from there to the red line a normal jump reaches the balcony. */
+  const reaches = (of: number) => drawn[sides.indexOf(of)] >= 0.72
   const key = (i: number) => `pump${i}`
   let fades: Animation | undefined
   /** Since when the own side holds no pump, in seconds of the match, and when it was last told so. */
@@ -61,21 +66,27 @@ export function createPanel({ panel, team, level }: Pick<ViewKit, 'panel' | 'tea
 
   return {
     goal: 'Open pumps with {ram} and flood their chamber to the red line',
-    signs: [...signs, climb],
+    signs: [...signs, climb, hint],
     prompt(target: number, { state }: ViewFrame) {
       const holder = state[key(target)]
       return holder === own ? null : holder === -1 ? 'Open the pump' : 'Close their pump'
     },
-    update({ state, machine, phase, time }: ViewFrame) {
+    update({ state, machine, phase, time, self }: ViewFrame) {
       sides.forEach((_, i) => {
         const part = Math.min(1, Math.max(0.02, (machine.water[pools[i]] - dry) / (redLine - dry)))
         if (Math.abs(part - drawn[i]) < 0.003) return
         wet[i].style.transform = `scaleY(${(drawn[i] = part).toFixed(3)})`
         tanks[i].classList.toggle('late', part >= 0.8)
       })
-      climb.y = machine.poses[raft].y + stair.deck + 1.6
-      // Equal water fills half of the drawing. Half way from there to the red line a normal jump reaches the balcony.
-      climb.hidden = drawn[0] < 0.72
+      climb.y = overRaft(machine.poses[rafts[own]].y)
+      climb.hidden = !reaches(own)
+      const next = team < 0 || phase === 'over' ? null : guide.next(self, reaches)
+      hint.hidden = !next || next.way.name === 'raft' && next.way.side === own
+      if (next) {
+        const { way, pump } = next
+        Object.assign(hint, way.sign, { text: `Up to ${names[pump]}` })
+        if (way.name === 'raft') hint.y = overRaft(machine.poses[rafts[way.side]].y)
+      }
       if (phase !== 'live' || names.some((_, i) => state[key(i)] === own)) bare = time
       else if (time - bare > 4 && time - told > 20) { told = time; say('No pump works for us. Ram a yellow wheel') }
       for (let i = 0; i < 3; i++) {

@@ -163,5 +163,17 @@
     ],
     "length": 8.76,
     "loop": true
+  },
+  "first.light": {
+    "file": "heliostat",
+    "bus": "objective",
+    "starts": [
+      71.894,
+      72.824,
+      73.754,
+      74.684
+    ],
+    "length": 0.89,
+    "loop": false
   }
 }

@@ -61,11 +61,12 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
   const wind = { gain: 1, pitch: 1 }
   let lastTool = -1, lastWait = 0
   let splashAge = Infinity
+  const struck: number[] = [], bounced: number[] = []
 
   function cue(at: SoundCue) {
     // The host has already tested visibility. A rounded point may be on
     // either side of the wall. Never trace it to infer a clearer path.
-    const params = { position: at, obscured: true }
+    const params = { position: at, obscured: true, gain: at.id === 'shield.break' ? .76 : 1 }
     if (at.id === 'arc.fire') {
       // Repeated damage ticks belong to one discharge. Keep only the
       // coarsely located beam alive while reports continue.
@@ -112,20 +113,37 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
           position: { x: event.tx, y: event.ty, z: event.tz },
         })
         break
-      case 'impact': case 'bounce':
-        if (event.type === 'bounce') audio.play('bounce.' + event.kind, { position: event, owner })
-        if (event.surface) audio.play('impact.' + event.surface, { position: event, owner, gain: .57 })
+      case 'impact': case 'bounce': {
+        let weight = 1
+        if (event.type === 'bounce') {
+          // A charge spinning against the floor loses energy. Keep the
+          // first bounce of another thrower distinct in the same room.
+          if (event.kind === 'charge') {
+            if (event.tick - bounced[owner] < steps(.16)) weight = .48
+            bounced[owner] = event.tick
+          }
+          audio.play('bounce.' + event.kind, { position: event, owner, gain: weight })
+        }
+        if (event.surface) audio.play('impact.' + event.surface, { position: event, owner, gain: .57 * weight })
         break
+      }
       case 'explode': audio.play('explode.' + event.kind, { position: event, owner }); break
-      case 'hit':
+      case 'hit': {
         if (event.attacker === view.self && !own) {
           // A Breaker volley can produce nine events in a single simulation step.
           damage += event.amount
           head ||= event.head
         }
-        audio.play(event.shield ? 'shield.hit' : 'armour', { owner, position: own ? undefined : event, gain: own ? 1 : .62 })
+        // Rupture has its own full impact. Leave it space and reduce the
+        // accumulated attack of automatic fire on the same runner.
+        const weight = event.broke ? .33 : event.tick - struck[owner] < steps(.105) ? .69 : 1
+        struck[owner] = event.tick
+        audio.play(event.shield ? 'shield.hit' : 'armour', {
+          owner, position: own ? undefined : event, gain: (own ? 1 : .62) * weight,
+        })
         break
-      case 'shield-break': audio.play('shield.break', at); break
+      }
+      case 'shield-break': audio.play('shield.break', { ...at, gain: own ? 1 : .76 }); break
       case 'shield-return': audio.play('shield.return', at); break
       case 'death':
         if (event.attacker === view.self && !own) {

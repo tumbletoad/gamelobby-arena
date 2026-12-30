@@ -3,6 +3,7 @@ import type { Level } from '../../../src/map/contract.ts'
 import type { ViewFrame } from '../../../src/map/view.ts'
 import type { GameEvent } from '../../../src/sim/types.ts'
 import { gearAt } from '../sim.ts'
+import { followGate, gate, gatePlace } from '../gate.ts'
 
 const owners = ['idle', 'ember', 'tide']
 
@@ -20,6 +21,7 @@ export function createMachineSound(audio: ArenaAudio, level: Level, team: number
     drops: audio.loop('culvert', { position: mark(name + '/slot', .9), pitch: i ? 1.081 : .963 }),
   }))
   const wind = audio.loop('sea')
+  const leaf = followGate()
   const hall = audio.loop('hall', { position: mark('pump/0', 5) })
   const windLevel = { gain: 1 }
   const water = { position: chambers[0].at, gain: 1, pitch: 1 }
@@ -29,6 +31,15 @@ export function createMachineSound(audio: ArenaAudio, level: Level, team: number
 
   function update(frame: ViewFrame) {
     const { state, self } = frame
+    // The final flood plays through the results. Stretch the chain runs
+    // to the same travel times as the visible leaf, even after a retime.
+    for (const cue of leaf.update(frame)) {
+      const pitch = cue === 'gate.fall' ? 1.15 / (gate.hit - gate.fall) :
+        cue === 'gate.rise' ? 2.75 / (gate.home - gate.rise) : 1
+      // The chain has to carry over the winning horn, even from the far spawn.
+      const gain = cue === 'gate.hit' ? 3.35 : cue === 'gate.fall' ? 2.26 : 1.18
+      audio.play(cue, { position: gatePlace(leaf.side, cue), gain, pitch })
+    }
     const inside = Math.abs(self.x) < 14 && Math.abs(self.z) < 19
     const tunnel = self.y < -1.6 && Math.abs(self.x) < 19
     audio.room(tunnel ? 'culvert' : inside ? 'hall' : 'open')
@@ -81,6 +92,7 @@ export function createMachineSound(audio: ArenaAudio, level: Level, team: number
   function event(e: GameEvent, frame: ViewFrame) {
     if (e.type !== 'map') return
     if (e.name === 'horn') {
+      leaf.horn(e.value)
       audio.play(e.value === team ? 'horn.won' : 'horn.lost')
       return
     }

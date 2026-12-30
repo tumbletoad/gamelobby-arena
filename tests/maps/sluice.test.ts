@@ -2,16 +2,18 @@ import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import type { Point } from '../../src/map/contract.ts'
 import { Button, type Command, type Runner } from '../../src/sim/types.ts'
-import { ANGLE_STEPS } from '../../src/sim/math.ts'
+import { aim, ANGLE_STEPS } from '../../src/sim/math.ts'
 import { createRandom } from '../../src/sim/random.ts'
 import { Blocks, createTrace } from '../../src/sim/solids.ts'
 import { eyeHeight, fits } from '../../src/sim/move.ts'
 import { World } from '../../src/sim/world.ts'
-import { body } from '../../src/sim/tuning.ts'
+import { body, TICK } from '../../src/sim/tuning.ts'
 import { createRunner } from '../../src/sim/runner.ts'
 import { clock, full, gears, sim, worth } from '../../maps/sluice/sim.ts'
+import { dropAt, drowned, followGate, gate, type GateCue } from '../../maps/sluice/gate.ts'
 import { build } from '../../maps/sluice/layout.ts'
 import { deep, high, piston, redLine, water } from '../../maps/sluice/plan.ts'
+import { createGuide, ways } from '../../maps/sluice/ways.ts'
 import { degrees, press, put } from '../sim/yard.ts'
 import { home, spaceOf, walk } from './walk.ts'
 
@@ -367,6 +369,103 @@ test('the machine never crushes or traps anybody', () => {
     }
   }
   assert.equal(floods, 6)
+})
+
+test('the Storm Gate falls over the side that drowns, and hangs again before anybody runs', () => {
+  const world = begin(), leaf = followGate(), heard: [GateCue, number][] = []
+  world.rules.teamPoints[0] = 0
+  let horn = -1
+  const show = () => {
+    for (const e of world.events) if (e.type === 'map' && e.name === 'horn') { leaf.horn(e.value); horn = world.tick }
+    for (const cue of leaf.update({ dt: 1 / TICK, tick: world.tick, phase: world.live ? 'live' : 'over', state: {} })) heard.push([cue, (world.tick - horn) / TICK])
+  }
+  world.rules.state.pump0 = world.rules.state.pump1 = world.rules.state.pump2 = 1
+  while (horn < 0) { world.step([]); show() }
+  assert.equal(leaf.side, drowned(1))
+  assert.equal(leaf.side, 0)
+  const view = { dt: 1 / TICK, tick: 0, phase: 'live' as const, state: {} }
+  // The match runs on while everybody looks, and stands still while they start again.
+  let waited = false, live = 0
+  for (let i = 0; i < pause + 5; i++) {
+    world.step([])
+    heard.push(...leaf.update({ ...view, tick: world.tick }).map(cue => [cue, (world.tick - horn) / TICK] as [GateCue, number]))
+    waited ||= !world.live
+    if (waited && world.live) { live ||= world.tick; assert.ok(leaf.drop < 1e-6, 'still down when the flood begins') }
+  }
+  assert.ok(live)
+  assert.deepEqual(heard.map(([cue]) => cue), ['gate.fall', 'gate.hit', 'gate.rise'])
+  heard.forEach(([, at], i) => assert.ok(Math.abs(at - [gate.fall, gate.hit, gate.rise][i]) < 0.03, heard[i].join(' ')))
+  // It comes down in about a second, on the sill and never below it.
+  assert.ok(gate.hit - gate.fall < 1.3)
+  for (let t = 0; t < gate.home + 1; t += 0.01) assert.ok(dropAt(t) >= 0 && dropAt(t) <= gate.rest - gate.sill + 1e-9)
+  assert.equal(dropAt(gate.hit + 1), gate.rest - gate.sill)
+})
+
+test('after the last flood the Storm Gate stays down, and who comes in during a pause sees it without its noise', () => {
+  const last = followGate(), frame = { dt: 1 / 60, tick: 0, phase: 'over' as const, state: {} }, heard: GateCue[] = []
+  last.horn(0)
+  for (let i = 0; i < 900; i++) heard.push(...last.update(frame))
+  assert.deepEqual(heard, ['gate.fall', 'gate.hit'])
+  assert.equal(last.drop, gate.rest - gate.sill)
+
+  const late = followGate(), state = { over: 1000, balance: 5 }
+  let tick = 1000 + 2 * TICK
+  assert.deepEqual(late.update({ dt: 1 / 60, tick, phase: 'live', state }), [])
+  assert.equal(late.side, 1)
+  assert.ok(late.drop > 10)
+  const after: GateCue[] = []
+  for (let i = 0; i < 400; i++) after.push(...late.update({ dt: 1 / 60, tick: tick += 2, phase: 'live', state }))
+  assert.deepEqual(after, ['gate.rise'])
+  assert.equal(late.side, -1)
+})
+
+describe('the sign for a way up', () => {
+  const dry = () => false
+  const at = (x: number, y: number, z: number, more: object = {}) => ({ x, y, z, yaw: 0, pitch: 0, alive: true, ...more })
+  const facing = (x: number, z: number, to: number[]) => at(x, 0, z, { yaw: Math.round(((Math.atan2(x - to[0], z - to[2]) / (2 * Math.PI) + 1) % 1) * ANGLE_STEPS), pitch: degrees(12) })
+
+  test('hangs over ways that exist', () => {
+    const world = begin()
+    for (const way of ways) {
+      const [x, z] = way.foot
+      if (way.name === 'raft') continue
+      // Somebody who stands at the foot and only walks towards the end gets there.
+      const [tx, tz] = way.top, r = put(world, 0, x, 0.05, z, { grounded: true })
+      const commands: Command[] = []
+      commands[0] = press({ yaw: Math.round(((Math.atan2(x - tx, z - tz) / (2 * Math.PI) + 1) % 1) * ANGLE_STEPS), forward: 1 })
+      let up = false
+      for (let i = 0; i < 4 * TICK && !up; i++) { world.step(commands); up = r.y > high - 0.1 }
+      assert.ok(up, `${way.name} of ${way.side} ends at ${[r.x, r.y, r.z].map(v => v.toFixed(1))}`)
+      assert.ok(way.sign.y > 2 && way.sign.y < 3.2)
+    }
+  })
+
+  test('is for the pump one looks at, and gone for good after a visit', () => {
+    const guide = createGuide(level), [north, south] = [1, 2].map(i => level.marks['pump/' + i].at)
+    const forward = { x: 0, y: 0, z: 0 }, self = facing(13, 0, north)
+    aim(self.yaw, self.pitch, forward)
+    assert.ok(forward.z < 0)
+    assert.equal(guide.next(self, dry)!.pump, 1)
+    assert.equal(guide.next(facing(13, 0, south), dry)!.pump, 2)
+    // The nearest stair is the one on that side of the hall.
+    const there = guide.next(facing(13, -6, north), dry)!
+    assert.deepEqual([there.way.name, there.way.side], ['stair', 1])
+    // Upstairs and for the dead there is none.
+    assert.equal(guide.next(at(8, high, 0), dry), null)
+    assert.equal(guide.next(at(13, 0, 0, { alive: false }), dry), null)
+
+    guide.next(at(north[0] + 2, high, north[2]), dry)
+    for (const self of [facing(13, 0, north), facing(-13, 0, north)]) assert.equal(guide.next(self, dry)!.pump, 2)
+    guide.next(at(south[0] + 2, high, south[2]), dry)
+    assert.equal(guide.next(facing(13, 0, north), dry), null)
+  })
+
+  test('points at the raft only while it reaches the balcony', () => {
+    const north = level.marks['pump/1'].at, self = facing(33, 0, north)
+    assert.notEqual(createGuide(level).next(self, dry)!.way.name, 'raft')
+    const way = createGuide(level).next(self, side => side === 1)!.way
+    assert.deepEqual([way.name, way.side], ['raft', 1])
+  })
 })
 
 const areas = [...Object.entries(level.marks).filter(([name]) => !name.startsWith('piston') && !name.endsWith('/stair')).map(([name, m]) => [name, m.at] as const), ...level.items.map(i => ['item ' + i.kind, i.at] as const)]

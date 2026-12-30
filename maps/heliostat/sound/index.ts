@@ -2,7 +2,7 @@ import type { ArenaAudio, Loop } from '../../../src/audio/index.ts'
 import type { Level } from '../../../src/map/contract.ts'
 import type { ViewFrame } from '../../../src/map/view.ts'
 import type { GameEvent } from '../../../src/sim/types.ts'
-import { CONTESTED, lightAt } from '../sim.ts'
+import { clock, CONTESTED, landing, lightAt } from '../sim.ts'
 
 export function createMachineSound(audio: ArenaAudio, level: Level, _team: number) {
   const desert = audio.loop('desert')
@@ -27,8 +27,12 @@ export function createMachineSound(audio: ArenaAudio, level: Level, _team: numbe
     audio.room(kiln || (self.y < 4 && Math.abs(self.x) < 6 && Math.abs(self.z) < 6) ? 'hall' : 'open')
     lightAt(state, tick, now)
     now.y += 1.75
-    shaft.gain = frame.phase === 'over' ? .36 : now.moving ? 1.25 : 1
-    shaft.pitch = now.moving ? 1.14 : state.holder === CONTESTED ? .91 : state.holder >= 0 ? 1.055 : 1
+    // At the start the light waits high up, then drops straight down.
+    // Its moving pitch settles into the stationary beat as it seats.
+    const fall = landing(state, tick) / clock.fall
+    shaft.gain = frame.phase === 'over' ? .36 : frame.phase === 'countdown' ? .57 : now.moving ? 1.25 : 1
+    shaft.pitch = fall > 0 ? 1 + .14 * fall : now.moving ? 1.14 :
+      state.holder === CONTESTED ? .91 : state.holder >= 0 ? 1.055 : 1
     light ??= audio.loop('light', shaft)
     light.update(shaft)
     for (let i = 0; i < moving.length; i++) {
@@ -66,7 +70,11 @@ export function createMachineSound(audio: ArenaAudio, level: Level, _team: numbe
       return
     }
     if (frame.phase === 'over') return
-    if (e.name === 'time' || e.name === 'last') {
+    if (e.name === 'arrive' && frame.state.from === frame.state.to) {
+      // The first landing opens scoring for everybody. Later arrivals
+      // keep the three local strokes at the station.
+      audio.play('first.light', { gain: frame.state.holder === CONTESTED ? 1.4 : 1 })
+    } else if (e.name === 'time' || e.name === 'last') {
       audio.play(e.name, { pitch: e.value === 5 ? 1.19 : 1 })
     } else {
       audio.play(e.name, { position: { x: e.x, y: e.y + .6, z: e.z }, owner: e.slot })

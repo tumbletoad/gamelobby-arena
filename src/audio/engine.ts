@@ -199,7 +199,7 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
         const boot = bus === 'feet'
         const lift = boot && v.params.obscured && d < 16 && t < reportsUntil && contact(v.id)
         level *= floor ? .72 : lift ? .91 : boot ? .64 : .5
-        hz = floor ? 2200 : boot ? Math.min(2540, 1850 + d * 60) + (lift ? 430 : 0) : 1320
+        hz = floor ? 2200 : boot ? Math.min(2540, 1850 + d * 60) + (lift ? 900 : 0) : 1320
       }
       if (Math.abs(hz - v.cutoff) > 5 || initial) approach(v.filter.frequency, v.cutoff = hz, t, initial ? 0 : .028)
       if (velocity) rate *= doppler(dx, dy, dz, d, velocity, speed)
@@ -212,7 +212,7 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
     if (!initial && v.clip.loop && level < .003) silence(v, t)
   }
 
-  function start(id: string, params: Params, looped: boolean) {
+  function start(id: string, params: Params, looped: boolean, born = ctx.currentTime) {
     if (!readyToPlay || disposed || (live && live.state !== 'running')) return
     const clip = samples.get(id)
     if (!clip || clip.loop !== looped) return
@@ -271,7 +271,10 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
       source.loopEnd = offset + clip.length
       fade.gain.value = 0
       approach(fade.gain, 1, t, bus === 'bed' ? .087 : .006)
-      source.start(t, offset)
+      // Re-enter wind and runoff where their clock would be now. Starting
+      // from zero on every stolen voice repeats the beginning of the bed.
+      const phase = bus === 'bed' ? (t - born) * v.pitch % clip.length : 0
+      source.start(t, offset + phase)
     } else source.start(t, offset, clip.length)
     voices.push(v)
     if (p && bus === 'feet' && distance < 17 && (params.gain ?? 1) > .52) mix.duck(true)
@@ -282,10 +285,20 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
   function play(id: string, params: Params = empty) { start(id, params, false) }
   function loop(id: string, initial: Params = empty): Loop {
     const params = parameters(initial)
+    const born = ctx.currentTime
+    let recover = 0
     let voice: Voice | undefined
     const handle = {
       tick() {
-        if (!voice || voice.ended) voice = start(id, params, true)
+        if (voice && !voice.ended) return
+        if (voice?.clip.bus === 'bed') {
+          voice = undefined
+          recover = ctx.currentTime + .42
+        }
+        // Wait for space after a steal. Leave the next few places open
+        // for movement and impacts instead of fighting them every frame.
+        if (recover && (ctx.currentTime < recover || voices.length > voiceLimit - 4)) return
+        voice = start(id, params, true, born)
       },
       update(next: Params) {
         if (next.position) {
