@@ -83,12 +83,14 @@ export async function play(session: GameSession, map: MapPackage): Promise<void>
   Object.assign(camera.view, { x: start.at[0], y: start.at[1] + 1.62, z: start.at[2], yaw: start.yaw * Math.PI / 180, fov: preferences.fov * Math.PI / 180 })
   engine.render(camera.view, 0)
 
+  // The engine has its own while it brings back a lost device. The match keeps that of the screen.
+  const tick = requestAnimationFrame
   let before = 0, fps = 0, counted = Infinity, starts = 0, ended = false, fired = false
   const body = { health: 0, shield: 0, shieldReturning: false, water: 0, ramReady: false }
   const speed = { x: 0, y: 0, z: 0 }
 
   function picture(now: number) {
-    requestAnimationFrame(picture)
+    tick(picture)
     const dt = before ? (now - before) / 1000 : 0
     before = now
     if (dt > 0) fps += (1 / dt - fps) * Math.min(1, dt * 3)

@@ -8,7 +8,7 @@ export function clock(name: string): () => void {
 }
 
 /** Seconds between two looks at what is under way, and how many looks without a sign of life are a standstill. */
-const LOOK = 5, STILL = 9
+const LOOK = 1, STILL = 10
 /** What is under way, with the look at which it began. */
 const open = new Set<{ name: string; since: number }>()
 let watch: ReturnType<typeof setInterval> | undefined, looks = 0, still = 0

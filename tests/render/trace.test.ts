@@ -9,25 +9,25 @@ function watched(t: TestContext) {
   t.mock.timers.enable({ apis: ['setInterval'] })
   t.mock.method(console, 'warn', (text: string) => { said.push(text) })
   const job = () => { let end!: () => void, fail!: (error: Error) => void; const done = new Promise<void>((a, b) => { end = a; fail = b }); return { done, end, fail } }
-  return { said, job, wait: (seconds: number) => { for (let i = 0; i < seconds; i += 5) t.mock.timers.tick(5000) } }
+  return { said, job, wait: (seconds: number) => { t.mock.timers.tick(seconds * 1000) } }
 }
 
 test('a start that stands still names what it waits for, once', async t => {
   const { said, job, wait } = watched(t), engine = job(), sound = job(), device = job()
   const all = [timed('engine', engine.done), timed('sound', sound.done)]
-  wait(20)
+  wait(9)
   all.push(timed('device', device.done))
-  wait(40)
+  wait(9)
   assert.deepEqual(said, [])
-  wait(5)
-  assert.deepEqual(said, ['Nothing got done for 45 s. Under way: engine for 65 s, sound for 65 s, device for 45 s'])
+  wait(1)
+  assert.deepEqual(said, ['Nothing got done for 10 s. Under way: engine for 19 s, sound for 19 s, device for 10 s'])
   wait(300)
   assert.equal(said.length, 1)
   sound.end()
   await all[1]
-  assert.deepEqual(said.slice(1), ['It goes on after 345 s: sound'])
-  wait(45)
-  assert.equal(said[2], 'Nothing got done for 45 s. Under way: engine for 410 s, device for 390 s')
+  assert.deepEqual(said.slice(1), ['It goes on after 310 s: sound'])
+  wait(10)
+  assert.equal(said[2], 'Nothing got done for 10 s. Under way: engine for 329 s, device for 320 s')
   engine.end(); device.fail(new Error('No device'))
   await all[0]
   await assert.rejects(all[2], /No device/)
@@ -39,7 +39,7 @@ test('a start that stands still names what it waits for, once', async t => {
 
 test('a long part that goes on is no standstill', async t => {
   const { said, job, wait } = watched(t), { done, end } = job(), pipelines = timed('pipelines', done), course = new Course()
-  for (let i = 1; i <= 20; i++) { wait(40); course.reach('programs', i, 20) }
+  for (let i = 1; i <= 20; i++) { wait(9); course.reach('programs', i, 20) }
   end()
   await pipelines
   assert.deepEqual(said, [])

@@ -1,3 +1,4 @@
+import { alive } from '../render/trace.ts'
 import type { Vec } from '../sim/math.ts'
 import { TICK, vitals } from '../sim/tuning.ts'
 import { approach, attenuation, doppler, levels, mixer, voiceLimit, type Bus, type Zone } from './mix.ts'
@@ -77,6 +78,7 @@ async function bank(ctx: BaseAudioContext, load: Load, samples: Map<string, Samp
     return lanes[lane] = Promise.all([data, lanes[lane]]).then(async ([bytes]) => {
       // The SDK may reuse the same bytes. Decoding consumes its argument.
       buffers.set(files[i], await ctx.decodeAudioData(bytes.slice(0)))
+      alive('sound ' + files[i])
     })
   }))
   for (const [id, cue] of entries) {

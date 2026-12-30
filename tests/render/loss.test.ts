@@ -64,6 +64,32 @@ test('three.js stops at the next thing of its row once the context is lost', asy
   assert.equal(built, 0, 'the old renderer still builds shaders')
 })
 
+test('a device that is lost before the engine listens is replaced', async t => {
+  const card = createCard(), stage = Object.getPrototypeOf(WebGPURenderer.prototype), { init } = stage
+  // The picture after a loss is made before the test has its engine, so the card has to work from the beginning.
+  const work = setInterval(() => { if (card.done < card.sent) card.done++ }, 1)
+  t.after(() => { clearInterval(work); stage.init = init })
+  stage.init = async function () { stage.init = init; await init.call(this); card.lose(); setTimeout(card.restore, 5) }
+  const { engine, compiled } = await start(t, card)
+  assert.equal(await compiled, 'ready')
+  assert.ok(engine.ready)
+  assert.equal(card.losses, 1)
+  assert.deepEqual([...card.late, ...card.dead], [])
+})
+
+test('a start that loses its device in a hidden tab gets on without a tick of the screen', async t => {
+  const { requestAnimationFrame: ticks } = globalThis
+  t.after(() => { globalThis.requestAnimationFrame = ticks })
+  const { card, engine, compiled, stopAt } = await start(t, createCard({ parallel: true }))
+  globalThis.requestAnimationFrame = () => 0
+  stopAt(12)
+  await soon(() => card.done === 12)
+  await blink(card)
+  stopAt(Infinity)
+  assert.equal(await Promise.race([compiled, pause(5000)]), 'ready')
+  assert.ok(engine.ready)
+})
+
 test('nothing keeps the old renderer in memory', async t => {
   setFlagsFromString('--expose_gc')
   const collect = runInNewContext('gc') as () => void, card = createCard(), { engine, compiled } = await start(t, card, 0, 'low', 3)

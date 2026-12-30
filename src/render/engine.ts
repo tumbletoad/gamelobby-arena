@@ -251,6 +251,8 @@ class Renderer implements Engine {
     forgetful(renderer)
     shareBuffers(renderer)
     this.stats.backend = 'isWebGPUBackend' in renderer.backend ? 'webgpu' : 'webgl2'
+    // Until `onDeviceLost` was ours, three.js only noted a loss.
+    if ((renderer as any)._isDeviceLost) { this.recover({}); await gone }
     if (this.options.backend === 'webgpu' && this.stats.backend !== 'webgpu') throw new Error('WebGPU is not available')
     if (this.stats.backend === 'webgl2') {
       settleFlips()
@@ -552,8 +554,7 @@ class Renderer implements Engine {
     this.back = this.alone(async () => {
       if (often) throw reason
       await (this.stats.backend === 'webgl2' ? restored(this.canvas) : offered())
-      await this.start()
-      await this.build()
+      await awake(async () => { await this.start(); await this.build() })
       this.canvas.style.filter = ''
       note(`picture back after ${Math.round(performance.now() - now)} ms`)
     })
