@@ -42,6 +42,12 @@ export class Prediction extends World {
     if (args[0] === args[2]) super.hurt(...args)
   }
 
+  protected override takesOwnBlast(p: Projectile): boolean {
+    // A teammate who sets off someone else's charge first can spare us the blast.
+    return p.kind !== 'charge' || p.owner === this.self.slot ||
+      this.runners.every(r => r === this.self || this.enemies(this.self, r))
+  }
+
   /** Expose the picture that caused this press to the shared Ram test only.
    * Other runners never take simulated turns, hits, or pickups here. */
   override shove(r: Runner, cmd: Command, x: number, y: number, z: number) {
