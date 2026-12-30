@@ -307,3 +307,10 @@ test('rules can start another round inside a match', () => {
   assert.equal(world.tick, 172)
   assert.equal(world.tally[0].kills, 1, 'the tally of the match stays')
 })
+
+test('a charge that lies still from the start bursts like any other', () => {
+  const world = start(), a = put(world, 0, 0, 0, 0), b = put(world, 1, 0, 0, 2)
+  world.launch(a, press(), 'charge', 0, 0, 0.13, 1, 0, 0, 0)
+  for (let i = 0; i <= tools.charge.life + 1; i++) world.step([])
+  assert.ok(b.shield < 100)
+})

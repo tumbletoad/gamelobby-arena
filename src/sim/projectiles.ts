@@ -32,8 +32,9 @@ export function fly(p: Projectile, space: Space): Trace | null {
 export function bounce(p: Projectile, nx: number, ny: number, nz: number): boolean {
   const spec = flight[p.kind]
   if (p.bounces >= spec.bounces) return false
-  p.bounces++
   const into = p.vx * nx + p.vy * ny + p.vz * nz
+  // A charge that lies still meets the floor in every step. Those are no bounces, or it would be gone before it bursts.
+  if (p.kind !== 'charge' || into < -1.1) p.bounces++
   p.vx = (p.vx - 2 * into * nx) * spec.keep
   p.vy = (p.vy - 2 * into * ny) * spec.keep
   p.vz = (p.vz - 2 * into * nz) * spec.keep
