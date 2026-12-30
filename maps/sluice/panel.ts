@@ -24,7 +24,7 @@ const style = `
 @keyframes late { to { stroke: #ff4a30; stroke-width: 4 } }
 .lock .pipe { stroke: rgba(12,16,18,.72); stroke-width: 12 }
 .lock .way { fill: none; stroke: currentColor; stroke-width: 3 }
-.lock text { fill: currentColor; font: 700 13.5px inherit; font-family: inherit; text-anchor: middle }
+.lock text { fill: currentColor; font-size: 13.5px; font-weight: 700; text-anchor: middle }
 .lock .whose { font-size: 12.5px }
 .lock .plate { fill: rgba(12,16,18,.72) }
 .lock .shut .way { visibility: hidden }

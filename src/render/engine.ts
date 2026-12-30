@@ -102,6 +102,8 @@ export interface Engine {
   /** Sun, sky, haze, probes, light maps and flashes. */
   readonly light: Light
   readonly stats: Readonly<Stats>
+  /** False until the first `compile()` is done, and again after a lost device until its successor shows a picture. */
+  readonly ready: boolean
   /** Draws sky, still shadows and reflections, and makes every pipeline, also of hidden objects. Afterwards the first frame is complete. */
   compile(progress?: (done: number) => void): Promise<void>
   /** Pass a function to have the view read as late as possible, after the work that does not depend on it. */
@@ -150,7 +152,7 @@ class Renderer implements Engine {
   private resized = true
   /** Drawn part of the full width and height. `auto` lowers it when a card cannot keep up. */
   private scale = 1
-  private ready = false
+  ready = false
   /** Jobs that hide parts of the scene or wait for the card. One runs at a time, and no frame of play is drawn meanwhile. */
   private jobs = 0
   private job: Promise<unknown> = Promise.resolve()

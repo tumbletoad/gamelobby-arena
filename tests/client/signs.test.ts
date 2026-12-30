@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { PerspectiveCamera, Vector3 } from 'three'
-import { part, project, under } from '../../src/hud/signs.ts'
+import { lowest, part, place, project, under } from '../../src/hud/signs.ts'
 
 const spot = () => ({ x: 0, y: 0, far: 0, out: false, side: 0 })
 const view = (more = {}) => ({ x: 3, y: 1.6, z: -4, yaw: 0, pitch: 0, fov: 1.75, zoom: 1, ...more })
@@ -53,6 +53,15 @@ test('signs in one direction stand beside each other, and only the first keeps i
     assert.ok(Math.hypot(second.x - first.x, second.y - first.y) > 0.0849 && second.y === 0.1 + dy)
   }
   assert.ok(part([{ x: 0, y: 0 }], { x: 0.4, y: 0 }))
+})
+
+test('tags at one edge stand apart and above the gauges in the corners', () => {
+  const floor = lowest([-0.55, -0.5]), taken: number[] = []
+  assert.ok(floor > -0.45 && floor < -0.4)
+  for (const y of [-0.64, -0.6, -0.3, -0.64]) assert.ok(place(taken, y, floor) >= floor)
+  taken.sort((a, b) => a - b)
+  for (let i = 1; i < taken.length; i++) assert.ok(taken[i] - taken[i - 1] > 0.06)
+  assert.equal(lowest([-0.9, -0.85]), -0.64)
 })
 
 test('a place behind the panel stands right below it, and any other stays', () => {

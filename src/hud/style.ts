@@ -125,7 +125,7 @@ export const style = `
 .hud .death .line { height: .28em; margin-top: .55em; background: rgba(246,242,234,.22) }
 .hud .death .line i { display: block; height: 100%; background: #f6f2ea; transform-origin: 0 50% }
 .hud .net { left: 1.6em; top: 1.3em; opacity: .85; font-size: .92em; white-space: pre }
-.hud .trouble { left: 50%; top: 8.5em; transform: translateX(-50%); padding: .3em .8em; background: rgba(150,30,14,.72) }
+.hud .trouble { left: 50%; top: max(34%, 13.4em); transform: translateX(-50%); padding: .3em .8em; background: rgba(150,30,14,.72) }
 .hud .table { left: 50%; top: 50%; transform: translate(-50%, -52%); min-width: 44em; background: rgba(13,17,19,.88); padding: 1.1em 1.4em 1.3em; text-shadow: none }
 .hud .table h2 { margin: 0 0 .7em; font-size: 1.8em; font-weight: 600; display: flex; justify-content: space-between; gap: 1em }
 .hud .table table { border-collapse: collapse; width: 100% }

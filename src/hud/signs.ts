@@ -33,11 +33,15 @@ export function project(at: { x: number; y: number; z: number }, view: Pick<View
   return to
 }
 
-/** Several at one edge stand apart, each as near to its own height as there is room. */
-function place(taken: number[], y: number): number {
+/** How far down a tag at the edge may stand: above the gauges in the corners, whose upper edges these are. */
+export const lowest = (tops: number[]) => Math.min(0, Math.max(-room.y, ...tops.map(top => top + room.gap * 1.3)))
+
+/** Several at one edge stand apart, each as near to its own height as there is room above the `floor`. */
+export function place(taken: number[], y: number, floor: number): number {
+  y = Math.max(floor, y)
   for (let i = 0; i < 40; i++) {
     const at = y + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * room.gap
-    if (Math.abs(at) <= room.y && !taken.some(other => Math.abs(other - at) < room.gap * 0.99)) { y = at; break }
+    if (at >= floor && at <= room.y && !taken.some(other => Math.abs(other - at) < room.gap * 0.99)) { y = at; break }
   }
   taken.push(y)
   return y
@@ -66,17 +70,18 @@ export function under(at: { x: number; y: number }, side: number, low: number): 
 type Way = '' | 'left' | 'right' | 'up' | 'down'
 
 /** The places of a map that matter, drawn over the picture. What is out of view is a tag at the edge with an arrow, so that nobody takes it for something in front. */
-export function createSigns(parent: HTMLElement, panel: HTMLElement) {
+export function createSigns(parent: HTMLElement, panel: HTMLElement, corners: readonly HTMLElement[]) {
   const box = element(parent, 'signs')
   // Everything else lies over them.
   parent.prepend(box)
   const shown: { node: HTMLElement; color: string; x: number; y: number; light: number; spot: Spot; way: (v: Way) => void; word: (v: string, icon?: string) => void; full: (v: boolean) => void; named: (v: boolean) => void }[] = []
   const left: number[] = [], right: number[] = [], inside: { x: number; y: number }[] = []
-  let half = innerHeight / 2, wide = innerWidth / 2, side = 0, low = 1
+  let half = innerHeight / 2, wide = innerWidth / 2, side = 0, low = 1, floor = -room.y
   // Read where the browser has the numbers anyway, never in a picture.
-  const measure = () => { half = innerHeight / 2; wide = innerWidth / 2; side = panel.offsetWidth / 2 / half; low = 1 - (panel.offsetTop + panel.offsetHeight) / half }
+  const measure = () => { half = innerHeight / 2; wide = innerWidth / 2; side = panel.offsetWidth / 2 / half; low = 1 - (panel.offsetTop + panel.offsetHeight) / half; floor = lowest(corners.map(box => 1 - box.offsetTop / half)) }
   addEventListener('resize', measure)
-  new ResizeObserver(measure).observe(panel)
+  const watch = new ResizeObserver(measure)
+  for (const box of [panel, ...corners]) watch.observe(box)
 
   function make() {
     const node = element(box, 'sign')
@@ -110,9 +115,9 @@ export function createSigns(parent: HTMLElement, panel: HTMLElement) {
       let light = 0
       if (sign && on && !sign.hidden) {
         const spot = project(sign, view, edgeX, room.y, mark.spot)
-        if (!spot.side) under(spot, side, low)
+        if (!spot.out || !spot.side) under(spot, side, low)
         const clear = spot.out || part(inside, spot), { x, y: height, far, out, side: turn } = spot
-        const y = out && turn ? place(turn < 0 ? left : right, height) : height
+        const y = out && turn ? place(turn < 0 ? left : right, height, floor) : height
         mark.way(!out ? '' : turn < 0 ? 'left' : turn ? 'right' : y < 0 ? 'down' : 'up')
         const middle = Math.hypot(x, y)
         // Near by, the thing itself says enough.

@@ -121,7 +121,7 @@ export async function play(session: GameSession, map: MapPackage): Promise<void>
     audio.state(body)
     hearing.frame(ears, dt)
     hud.signs(place.signs, view, frame, input.scores)
-    hud.update(frame, input.aim().yaw, input.scores, { fps, gpu: engine.stats.gpu ?? 0, backend: engine.stats.backend })
+    hud.update(frame, input.aim().yaw, input.scores, { fps, gpu: engine.stats.gpu ?? 0, backend: engine.stats.backend, picture: engine.ready })
     engine.calm = frame.phase !== 'live' || !self.alive
     engine.render(view, dt)
   }

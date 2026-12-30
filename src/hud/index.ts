@@ -70,7 +70,7 @@ export interface HudOptions {
   sound: boolean
 }
 
-export interface Readout { fps: number; gpu: number; backend: string }
+export interface Readout { fps: number; gpu: number; backend: string; /** False while the graphics card is gone for a moment. */ picture: boolean }
 
 export function createHud(root: HTMLElement, options: HudOptions) {
   const { slots, self, colors } = options
@@ -108,7 +108,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
     return { on: toggle(node, 'on'), none: toggle(node, 'none') }
   })
 
-  const score = createScore(hud, options), panel = element(hud, 'panel'), drawSigns = createSigns(hud, panel)
+  const score = createScore(hud, options), panel = element(hud, 'panel'), drawSigns = createSigns(hud, panel, [vitalsBox, carry])
   const feed = element(hud, 'feed')
   const notice = element(hud, 'notice'), taken = element(hud, 'taken')
   const countBox = element(hud, 'count hidden')
@@ -125,7 +125,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   const showDeath = toggle(death, 'hidden')
   const net = element(hud, 'net'), netText = text(net), showNet = toggle(net, 'hidden')
   const trouble = element(hud, 'trouble hidden')
-  trouble.textContent = 'Connection problem'
+  const troubleText = text(trouble)
   const showTrouble = toggle(trouble, 'hidden')
   const table = createTable(hud, options)
 
@@ -337,7 +337,8 @@ export function createHud(root: HTMLElement, options: HudOptions) {
     }
     const bad = frame.phase !== 'over' && (frame.net.pending > 40 || frame.net.loss > 0.15)
     if (!bad) troubleSince = frame.time
-    showTrouble(frame.time - troubleSince < 0.7)
+    troubleText(readout.picture ? 'Connection problem' : 'The picture is coming back')
+    showTrouble(readout.picture && frame.time - troubleSince < 0.7)
   }
 
   return {
