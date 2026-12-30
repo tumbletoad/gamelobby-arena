@@ -61,7 +61,13 @@ def frame():
         for r in range(1, ROWS + 1):
             y = UPPER + FOOT + size * r
             heavy = r % 5 == 0
-            p.box((long, 0.13 if heavy else 0.045, 0.036 if heavy else 0.024), (0, y - (0.065 if r == ROWS else 0), 0), 'iron_green', 0.004, m, skip='-z -x +x')
+            p.box((long, 0.25 if r == 5 else 0.13 if heavy else 0.045, 0.036 if heavy else 0.024), (0, y - (0.065 if r == ROWS else 0), 0), 'iron_green', 0.004, m, skip='-z -x +x')
+            if r == 5:
+                # The transom below which nobody washes the panes.
+                for e in (-0.1, 0.1):
+                    p.box((long, 0.03, 0.012), (0, y + e, 0.022), 'brass_brushed', 0.003, m, skip='-z -x +x')
+                for k in range(24):
+                    stud(p, m @ Vector((-long / 2 + long * (k + 0.5) / 24, y, 0.018)), m.to_3x3() @ Z, 0.05, 'iron_green')
         for c in range(1, COLS):
             x = -long / 2 + w * c
             p.box((0.06 if c == 2 else 0.045, high - FOOT, 0.03), (x, UPPER + FOOT + (high - FOOT) / 2, 0), 'iron_green', 0.004, m, grain='y', skip='-z -y +y')
@@ -122,7 +128,7 @@ def crest():
         p.object()
         n = m.to_3x3() @ Z
         yaw = math.degrees(math.atan2(n.y, n.x)) + 90
-        rail = kit.place('railing_4m', m @ Vector((0, HIGH + 0.36, 0.5)), yaw, (long / 4, 1, 1))
+        rail = kit.place('railing_4m', m @ Vector((0, HIGH + 0.36, 0.5)), yaw, (long / 4, 1, 1), lod=2)
         post = arc(FACE + 0.2, i)
         q = Part('great_finial')
         if i:
@@ -152,7 +158,7 @@ def finial(p):
 
 def sill():
     """The walk at the foot of the mirror: long stones that follow its curve."""
-    dim(place.skin('sill_bed', place.faces('sill/floor', keep=level), 'joint', lift=-0.014))
+    dim(place.skin('sill_bed', place.faces('sill/floor', keep=level), 'joint', lift=-BED))
     radii = (SILL + 0.09, SILL + 0.75, SILL + 2.05, SILL + 3.35, FACE)
     p = Part('sill_paving')
     for i in range(PARTS):
@@ -160,7 +166,7 @@ def sill():
             cuts = [0] + [(k + shift) / n for k in range(n + 1) if 0 < (k + shift) / n < 1] + [1]
             for a, b in zip(cuts, cuts[1:]):
                 q = [Vector((*along(r, i + min(t, 0.99999))[:2], 0)) for r, t in ((r0, a), (r0, b), (r1, b), (r1, a))]
-                flagstones(p, [q if area(q).z > 0 else q[::-1]], UPPER, 'limestone' if r0 == radii[0] else 'paving', rng=rng)
+                flagstones(p, [q if area(q).z > 0 else q[::-1]], UPPER, 'limestone' if r0 == radii[0] else 'paving', gap=0.016, rng=rng)
     quiet(tones(p.object(), lambda at: (max(0, 1 - (FACE - (Vector((at.x, at.y, 0)) - GREAT).length) / 0.6) * 0.6, 0), 0.24, rng))
     p = Part('sill_edge')
     for i in range(PARTS):
@@ -177,8 +183,8 @@ def front():
     for i in range(PARTS):
         m, long = piece(SILL, i)
         back = m.inverted()
-        place.skin('sill_front', place.faces(f'sill/floor {i}$', keep=inner), 'field_block', (0.6, 2.4, 3.6),
-                   lambda at, n: (0, max(0.75 * (1 - at.z / 0.6), 0.5 * (at.z - 3.0) / 1.5, 0), 0), uv=lambda at, n, s: ((back @ at).x, at.z))
+        place.skin('sill_front', place.faces(f'sill/floor {i}$', keep=inner), stone_or_dado('field_block', 'tile_cream'), (0.3, 0.6, DADO, 3.6),
+                   lambda at, n: (0, max(0.6 * (1 - at.z / 0.6), 0.5 * (at.z - 3.0) / 1.5, 0), 0), uv=lambda at, n, s: ((back @ at).x, at.z))
     place.skin('sill_rest', place.faces('sill/floor', keep=lambda s, n, at: upright(s, n, at) and not inner(s, n, at)), 'limestone_block', texels=2)
     p = Part('sill_trim')
     for i in range(PARTS):
@@ -187,7 +193,8 @@ def front():
             p.box((long, y1 - y0, 0.05 + out), (0, (y0 + y1) / 2, (out - 0.05) / 2), 'limestone', 0.01, m, skip='-x +x -z')
         # The foot of the wall stops at a door.
         for a, b in (((-long / 2, -0.68), (0.68, long / 2)) if i in DOORS else ((-long / 2, long / 2),)):
-            p.box((b - a, 0.51, 0.076), ((a + b) / 2, 0.225, -0.012), 'limestone', 0.01, m, skip='-z' if i in DOORS else '-x +x -z')
+            p.box((b - a, 0.3, 0.076), ((a + b) / 2, 0.12, -0.012), 'limestone', 0.01, m, skip='-z' if i in DOORS else '-x +x -z')
+        p.box((long, 0.09, 0.05), (0, DADO - 0.045, -0.006), 'glaze_petrol', 0.006, m, skip='-x +x -z')
         # A band of the glaze of the Dish between two lines of brass runs along the whole wall.
         p.box((long, 0.38, 0.05), (0, 3.63, -0.011), 'glaze_jade', 0.004, m, skip='-x +x -z')
         for y in (3.425, 3.835):
@@ -199,8 +206,8 @@ def front():
         if (c - wheel).xy.length < 1.6:
             continue
         m = facing(c, (GREAT - c).normalized())
-        for w, y0, y1, out in ((0.86, 0, 3.86, 0.03), (1.0, 0, 0.62, 0.04), (1.0, 3.4, 3.86, 0.04)):
-            p.box((w, y1 - y0, 0.06), (0, (y0 + y1) / 2, out - 0.03), 'limestone', 0.012, m, skip='-z')
+        for w, y0, y1, out, mat in ((0.86, 0, DADO, 0.028, 'ashlar'), (0.86, DADO, 3.86, 0.028, 'limestone'), (1.0, 0, 0.36, 0.036, 'limestone'), (1.0, 3.4, 3.86, 0.036, 'limestone')):
+            p.box((w, y1 - y0, 0.06), (0, (y0 + y1) / 2, out - 0.03), mat, 0.012, m, skip='-z')
         # A brass sun on every pilaster. Large suns belong to the wheels.
         p.lathe([(0.17, 0), (0.17, 0.012), (0.14, 0.02), (0.13, 0.012), (0.10, 0.012), (0.05, 0.022), (0, 0.024)], m @ Matrix.Translation((0, 3.63, 0.04)), 'brass_brushed', 20, exact=True)
     ob = p.object()
@@ -250,9 +257,10 @@ def straps(p, s, heights, mat='iron_green'):
 def buttresses():
     """Stone fins that hold the mirror, with a tie of iron above everybody's head."""
     for s in place.find('sill/buttress'):
-        place.skin('buttress', place.faces(s.name + '$', keep=upright), 'limestone_block', (5.1,), grime(UPPER, 12, 0.7, 0.4))
+        place.skin('buttress', place.faces(s.name + '$', keep=upright), stone_or_dado('limestone_block', 'ashlar'), (5.1, UPPER + DADO), grime(UPPER, 12, 0.5, 0.4))
         p = Part('buttress_iron')
-        straps(p, s, (5.0, 8.2, 11.4))
+        dado([(s, n, q) for n, q in s.sides], UPPER, pale='ashlar')
+        straps(p, s, (4.7, 8.2, 11.4))
         top = middle([v for v in next(q for n, q in s.sides if n.z > 0.5)])
         out = (GREAT - top); out.z = 0; out.normalize()
         m = facing(Vector((top.x, top.y, 12)), out)
@@ -280,7 +288,7 @@ def shield(s, mat):
 
 def pier():
     s = place.find('great/pier east')[0]
-    place.skin('pier', place.faces(s.name, keep=lambda s, n, at: n.z > -0.5), 'limestone_block', (0.6, 4.5, 15), grime(0, 16, 0.6, 0.4))
+    place.skin('pier', place.faces(s.name, keep=lambda s, n, at: n.z > -0.5), stone_or_dado('limestone_block', 'ashlar'), (0.0, 0.6, DADO, 4.5, UPPER + DADO, 15), grime(0, 16, 0.5, 0.4))
     p = Part('pier_iron')
     straps(p, s, (3.9, 9.0, 15.2))
     p.object()

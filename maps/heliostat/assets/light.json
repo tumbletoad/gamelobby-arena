@@ -4,8 +4,8 @@
    "file": "light_0.ktx2",
    "node": "light_0",
    "size": [
-    1792,
-    1328
+    2048,
+    1448
    ]
   }
  ],
@@ -16,7 +16,7 @@
    8,
    33
   ],
-  "buried": 2868
+  "buried": 2874
  },
  "spots": [
   {
@@ -131,7 +131,7 @@
    "softness": 1
   },
   "sky": {
-   "brightness": 1.6,
+   "brightness": 2.15,
    "haze": 2.4,
    "clouds": 0,
    "cloudColor": "#ffffff",

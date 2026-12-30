@@ -7,6 +7,7 @@ def build():
     mirror()
     shutter()
     wheels()
+    fan()
     beds()
 
 
@@ -17,7 +18,7 @@ def moving(p, name, at=(0, 0, 0)):
         layer = surface.colours(ob.data)
         for c in layer.data:
             c.color = (*c.color[:3], 0.55 + 0.45 * c.color[3])
-    if name != 'wheel':
+    if name not in ('wheel', 'fan'):
         # A yaw of 0 looks north in the game, which is +y here.
         ob.data.transform(turn('Z', 180))
     ob.name, ob.location = name, at
@@ -81,16 +82,44 @@ def shutter():
         size = (h - 0.32) / n
         for i in range(n):
             for x in (-1, 1):
-                p.box((w / 2 - 0.18, 0.03, size * 1.12), (x * (w / 4 - 0.05), 0, 0.16 + size * (i + 0.5)), 'iron_bone', 0.005, skip='-x +x')
-                p.box((w / 2 - 0.18, 0.14, 0.02), (x * (w / 4 - 0.05), 0, 0.16 + size * (i + 1) - 0.01), 'iron_bone', 0.004, skip='-x +x')
+                # Lamellas that lean, so each throws a line of shade on the next one and no light comes through.
+                p.box((w / 2 - 0.18, 0.03, size * 1.34), (x * (w / 4 - 0.05), 0, 0.16 + size * (i + 0.5)), 'iron_bone', 0.005, Matrix.Translation((0, 0, 0.16 + size * (i + 0.5))) @ turn('X', 32) @ Matrix.Translation((0, 0, -0.16 - size * (i + 0.5))), skip='-x +x')
         for s in (-1, 1):
             p.box((w, 0.02, 0.04), (0, s * (d / 2 - 0.004), h - 0.02), 'brass_brushed', 0.004)
+            # The sun of the builders on both faces, with the gear that turns the lamellas behind it.
+            f = facing((0, s * (d / 2 - 0.02), h / 2), (0, s, 0))
+            p.lathe([(0.42, -0.12), (0.42, 0.0), (0.4, 0.014), (0.36, 0.014), (0.345, 0.0), (0, 0.0)], f, 'steel_dark', 28, exact=True)
+            p.lathe([(0.115, -0.004), (0.115, 0.01), (0.105, 0.016), (0, 0.018)], f, 'brass_brushed', 16, exact=True)
+            for i in range(12):
+                r1, wide = (0.315, 0.026) if i % 2 == 0 else (0.25, 0.015)
+                p.slab([(0.145, -wide), (r1, -0.004), (r1, 0.004), (0.145, wide)], 0.012, f @ turn('Z', i * 30 + 90) @ move(0, 0, 0.004), 'brass_brushed', 0.0, back=False)
+            for x in (-1, 1):
+                p.box((0.07, 0.03, h - 0.4), (x * (w / 4 - 0.05), s * (d / 2 - 0.05), h / 2), 'iron_green', 0.006, grain='z', skip='-z +z')
         if mast:
             p.box((0.28, 0.28, 7.5 - h), (0, 0, (7.5 + h) / 2), 'iron_green', 0.03, grain='z', skip='-z')
             for z in (h, 5.2, 7.2):
                 p.box((0.4, 0.4, 0.22), (0, 0, z + 0.11), 'iron_green', 0.02)
             p.lathe([(0.17, 7.42), (0.2, 7.5), (0.2, 7.56), (0.12, 7.64), (0.12, 7.9), (0.16, 7.94), (0.12, 8.06), (0, 8.14)], None, 'brass_brushed', 16)
         moving(p, name)
+
+
+def fan():
+    """One fan of the Bellows. It turns around y and faces north in the game, as a wheel does."""
+    p = Part('fan')
+    m = turn('X', -90)
+    p.lathe([(0.0, -0.5), (0.26, -0.5), (0.3, -0.46), (0.3, -0.12), (0.22, -0.05), (0, -0.04)], m, 'steel_dark', 20)
+    for i in range(8):
+        a = m @ turn('Z', i * 45)
+        # A blade twists from its root to its tip.
+        rows = []
+        for r, wide, lean in ((0.26, 0.2, 58), (0.6, 0.34, 46), (1.0, 0.46, 36), (1.44, 0.5, 28)):
+            t = math.radians(lean)
+            rows.append([(r, s_ * wide / 2 * math.cos(t) * 2 * 0.62, -0.3 + s_ * wide / 2 * math.sin(t)) for s_ in (-1, 1)])
+        for (u0, v0), (u1, v1) in zip(rows, rows[1:]):
+            for quad, back in (((u0, u1, v1, v0), 0), ((v0, v1, u1, u0), -0.012)):
+                p._face([p.bm.verts.new(a @ Vector((q[0], q[1], q[2] + back))) for q in quad], [(q[0], q[1]) for q in quad], p._slot('iron_cream'))
+    p.lathe([(1.47, -0.4), (1.47, -0.2), (1.42, -0.2), (1.42, -0.4), (1.47, -0.4)], m, 'iron_green', 40, exact=True)
+    moving(p, 'fan')
 
 
 def wheels():

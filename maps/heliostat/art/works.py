@@ -5,6 +5,7 @@ import math
 import os
 import random
 import bpy
+import numpy as np
 from mathutils import Matrix, Vector
 from lib import kit, light, scene, surface
 from lib.mesh import Part, X, Y, Z, circle, facing, move, rect, turn
@@ -66,6 +67,68 @@ def hem(faces, deep=0.03):
     return [(s, n, [v - Z * deep if abs(n.z) < 0.5 and min(abs(v.z - z) for z in lows) < 1e-3 and v.z < max(q.z for q in poly) - 0.05 else v for v in poly]) for s, n, poly in faces]
 
 
+DADO = 2.2
+
+
+def below(at, floors=(0.0, UPPER, TOP)):
+    """How high a point stands above the floor under it, one of the levels where people walk."""
+    return at.z - max((z for z in floors if z <= at.z + 0.01), default=0.0)
+
+
+def stone_or_dado(mat, pale='limewash', high=DADO):
+    """Walls are pale and calm up to above the head of a runner. The suit of a runner is dark, so in shade only a wall that is brighter than
+    cut stone shows all eight colours."""
+    return lambda s, n, at: pale if abs(n.z) < 0.5 and s.high.z > at.z and below(at) < high and at.z > -0.1 else mat
+
+
+def dado(faces, foot=None, high=DADO, pale='limewash', cap='glaze_petrol', out=0.016):
+    """Smooth panels along the foot of walls under a line of dark glaze, within three centimetres of the collision. Boots, sand and shoulders
+    have taken the paint off at the floor and at the corners."""
+    p, corners = Part('dado'), []
+    for s, n, poly in faces:
+        if abs(n.z) > 0.3:
+            continue
+        for z0 in ((foot,) if foot is not None else (0.0, UPPER)):
+            q = cut(poly, Z, z0)[1]
+            q = q and cut(q, Z, z0 + high)[0]
+            if not q:
+                continue
+            m, w, h = flat(n, q)
+            # Only a whole rectangle that starts at the floor gets a panel. Anything else keeps the pale skin alone.
+            if w < 0.35 or h < high - 0.05 or abs(w * h - area(q).length / 2) > 0.03 or min(v.z for v in q) > z0 + 0.05:
+                continue
+            corners += [m @ Vector((s_ * w / 2, 0, 0)) for s_ in (-1, 1)]
+            tall = h - 0.09
+            p.box((w, tall, 0.05), (0, -0.045, out - 0.025), pale, 0.006, m, skip='-z -y +z')
+            # The front is a grid, so that its age can change along it.
+            inner = w - 0.012
+            k = max(1, math.ceil((inner - 1.0) / 0.9)) if inner > 1.3 else 1
+            xs = [0, 0.16, 0.5, *(0.5 + (inner - 1.0) * i / k for i in range(1, k)), inner - 0.5, inner - 0.16, inner] if inner > 1.3 else [0, inner / 3, inner * 2 / 3, inner]
+            ys = [0, 0.1, 0.26, 0.5, 1.0, tall - 0.006]
+            slot, (ou, ov) = p._slot(pale), p._origin(pale)
+            points = [[p.bm.verts.new(m @ Vector((x - inner / 2, y - h / 2, out))) for x in xs] for y in ys]
+            for j in range(len(ys) - 1):
+                for i in range(len(xs) - 1):
+                    p._face([points[j][i], points[j][i + 1], points[j + 1][i + 1], points[j + 1][i]], [(xs[u] + ou, ys[v] + ov) for u, v in ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))], slot)
+            # Long walls are made of plates.
+            for i in range(1, round(w / 1.8) if w > 2.6 else 1):
+                p.box((0.012, tall - 0.01, 0.004), (w * i / round(w / 1.8) - w / 2, -0.045, out + 0.001), 'joint', 0, m, skip='-z -x +x -y +y')
+            if cap:
+                p.box((w + 2 * out - 0.006, 0.09, 0.05), (0, h / 2 - 0.045, 0.002), cap, 0.008, m, skip='-z')
+    if not corners:
+        return
+
+    def age(at, n):
+        up = below(at)
+        near = min(((c - at).xy.length for c in corners if abs(c.z - at.z) < 2.5), default=9)
+        # Uneven along the wall, the same in every build.
+        some = 0.5 + 0.25 * math.sin(at.x * 1.7 + at.y * 2.3) + 0.25 * math.sin(at.x * 0.6 - at.y * 0.9 + 1)
+        foot_ = max(0, 1 - up / (0.22 + 0.3 * some))
+        corner = max(0, 1 - near / 0.3) * max(0, 1 - max(0, up - 0.6) / 1.4) * (0.35 + 0.5 * some)
+        return max(foot_ * (0.5 + 0.35 * some), corner), max(0.65 * max(0, 1 - up / (0.5 + 0.5 * some)), corner * 0.6), 0
+    surface.mark(p.object(), age)
+
+
 def upright(s, n, at):
     return abs(n.z) < 0.5
 
@@ -74,8 +137,8 @@ def level(s, n, at):
     return n.z > 0.5
 
 
-def dim(ob, share=0.3):
-    """Little light reaches the bottom of a joint. No light map is fine enough to know that, so the probes light it."""
+def dim(ob, share=0.62):
+    """Joints are wide, shallow and hardly darker than the stone. A thin black line breaks into dashes from afar. Less light reaches their bottom. No light map is fine enough to know that, so the probes light it."""
     ob['light'] = 'probe'
     layer = surface.colours(ob.data)
     for c in layer.data:
@@ -110,7 +173,10 @@ def beyond(poly, grow):
     return out
 
 
-def bed(name, deep=0.03, grow=0.05):
+BED = 0.012
+
+
+def bed(name, deep=BED, grow=0.05):
     """Sand below the stones of a floor. It reaches under the next floor, so that no sky shows between two of them."""
     out = []
     for s in place.find(name):
@@ -119,6 +185,39 @@ def bed(name, deep=0.03, grow=0.05):
                 out.append([v - Z * deep for v in beyond(poly, grow)])
     if out:
         dim(sheet('bed', out, 'joint'))
+
+
+def cores(*names):
+    """A dark body inside every thick wall. Two skins that meet in a corner leave a seam of less than a pixel, and the bright sky must not shine through it.
+    Where two solids touch their bodies touch as well, behind every face that one sees they stay six centimetres back."""
+    import bmesh
+    for s in place.find(*names):
+        if s.kind in place.clear or s.high.z - s.low.z < 0.4:
+            continue
+        back = []
+        for n, poly in s.sides:
+            pieces = [poly]
+            for o in place.solids:
+                if o is not s and o.kind not in place.clear:
+                    pieces = [q for p in pieces for q in o.hides(n, p)]
+            back.append(0.0 if sum(area(q).length for q in pieces) < 0.02 * area(poly).length else 0.06)
+        bm, seen = bmesh.new(), []
+        for v in (v for n, poly in s.sides for v in poly):
+            if any((v - w).length < 1e-3 for w in seen):
+                continue
+            seen.append(v)
+            near = [(n, b) for (n, poly), b in zip(s.sides, back) if any((v - w).length < 1e-3 for w in poly)]
+            step = np.linalg.lstsq(np.array([n[:] for n, b in near]), np.array([-b for n, b in near]), rcond=None)[0]
+            bm.verts.new(v + Vector(step))
+        bmesh.ops.convex_hull(bm, input=bm.verts)
+        me = bpy.data.meshes.new('core')
+        bm.to_mesh(me)
+        bm.free()
+        me.materials.append(surface.material('core'))
+        surface.colours(me)
+        ob = scene.link(bpy.data.objects.new('core', me))
+        surface.box_uv(ob)
+        ob['light'] = 'probe'
 
 
 def beside(poly, ring):
@@ -178,7 +277,7 @@ def beside(poly, ring):
 
 def lamp(at, normal):
     """A small lamp on a wall. The normal says where it looks."""
-    kit.place('lamp_bulkhead', at, math.degrees(math.atan2(normal.y, normal.x)) - 90, 1.5, lod=1)
+    kit.place('lamp_bulkhead', at, math.degrees(math.atan2(normal.y, normal.x)) - 90, 1.5, lod=2)
 
 
 def fill(at, size, watts, color='#ffd2a0'):
@@ -197,6 +296,11 @@ def materials():
     # These get their look from scenery.ts. In a bake a mirror throws light on as metal does.
     plain('mirror', '#c9d2d6', 0.02, 1.0)
     plain('wheel', '#FFD02E', 0.38)
+    plain('mirror_far', '#dfe8ee', 0.06, 1.0)
+    # Sand in the shade of a far mirror. The shadow map ends long before the plain does.
+    plain('mirror_shade', '#4c4444', 1.0)
+    plain('rut', '#a8927c', 1.0)
+    plain('core', '#1d1a17', 1.0)
     plain('eye', '#ffdfae', 0.4, 0.0, 6.0)
     plain('enamel_dark', '#20262b', 0.3)
     plain('oculus', '#ffdfae', 0.4, 0.0, 2.2)

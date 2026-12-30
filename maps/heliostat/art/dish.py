@@ -8,7 +8,8 @@ def build():
     ribs()
     rim()
     medal()
-    block()
+    for name in ('dish/block low', 'west yard/step', 'west yard/step high', 'east road/block'):
+        block(name)
 
 
 def polar(at, n, s):
@@ -100,10 +101,10 @@ def rim():
     p.object()
 
 
-def medal():
-    """The mark of the builders in the middle: a sun of brass in black iron."""
-    p = Part('dish_medal')
-    p.frame = Matrix.Translation((DISH.x, DISH.y, BOWL))
+def medal(at=Vector((DISH.x, DISH.y, BOWL)), name='dish_medal', big=1.0):
+    """The mark of the builders in the middle of a light: a sun of brass in black iron."""
+    p = Part(name)
+    p.frame = Matrix.Translation(at) @ Matrix.Diagonal((big, big, 1, 1))
     p.lathe([(1.0, -0.02), (1.0, 0.006), (0.99, 0.010), (0.90, 0.010), (0.89, 0.006), (0, 0.006)], None, 'steel_dark', 48, exact=True)
     p.lathe([(0.27, 0.004), (0.27, 0.012), (0.262, 0.016), (0, 0.018)], None, 'brass_brushed', 32, exact=True)
     for i in range(16):
@@ -115,20 +116,25 @@ def medal():
     p.object()
 
 
-def block():
-    """Cover on the rim: two dressed stones under iron straps, ready for the crane."""
-    s = place.find('dish/block low')[0]
+def block(name='dish/block low', tall=1.1):
+    """Cover that can be jumped: dressed stones under iron straps, ready for the crane."""
+    s = place.find(name + '$')[0]
     place.done.add(s.name)
     lo, hi = s.low, s.high
     w, d, h = hi.x - lo.x, hi.y - lo.y, hi.z - lo.z
     c = (lo + hi) / 2
-    p = Part('dish_block')
-    for x0, x1 in ((0, 1.42), (1.42, w)):
-        p.box((x1 - x0 - 0.006, d, h), (lo.x + (x0 + x1) / 2, c.y, h / 2), 'limestone', 0.022, skip='-z')
-    for x in (0.55, 2.15):
+    p = Part(name.replace('/', '_').replace(' ', '_'))
+    rows = max(1, round(h / tall))
+    for r in range(rows):
+        split = w * (0.53 if r % 2 == 0 else 0.44)
+        for x0, x1 in ((0, split), (split, w)):
+            p.box((x1 - x0 - 0.006, d, h / rows - (0.006 if rows > 1 else 0)), (lo.x + (x0 + x1) / 2, c.y, h / rows * (r + 0.5)), 'limestone', 0.022, skip='-z' if r == 0 else '')
+    for x in (w * 0.2, w * 0.8):
         for size, at in (((0.1, d + 0.024, 0.016), (lo.x + x, c.y, h + 0.004)), ((0.1, 0.016, h), (lo.x + x, lo.y - 0.004, h / 2 + 0.004)), ((0.1, 0.016, h), (lo.x + x, hi.y + 0.004, h / 2 + 0.004))):
             p.box(size, at, 'iron_green', 0.003, skip='-z' if size[2] > 0.1 else '')
         stud(p, (lo.x + x, lo.y + 0.12, h + 0.012), Z, 0.036, 'iron_green')
         stud(p, (lo.x + x, hi.y - 0.12, h + 0.012), Z, 0.036, 'iron_green')
     ob = p.object()
+    # The floor is open below it, and its lower edge is rounded.
+    dim(sheet('bed', [[Vector((x, y, -BED)) for x, y in ((lo.x - 0.1, lo.y - 0.1), (hi.x + 0.1, lo.y - 0.1), (hi.x + 0.1, hi.y + 0.1), (lo.x - 0.1, hi.y + 0.1))]], 'joint'))
     surface.mark(ob, lambda at, n: (0, max(0, 0.6 * (1 - at.z / 0.4)), 0))

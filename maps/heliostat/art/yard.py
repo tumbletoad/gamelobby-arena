@@ -29,11 +29,13 @@ def near(at):
 
 def floors():
     names = [s for s in ('yard', 'dish/apron')]
-    dim(place.skin('yard_bed', place.faces(*names, keep=level), 'joint', lift=-0.014))
+    dim(place.skin('yard_bed', place.faces(*names, keep=level), 'joint', lift=-BED))
     # The slabs follow the circle of the Dish and the eight sides of the tower.
     ring = [compass(-i * 360 / HOURS, RIM + COURSES[-1], 0, DISH) for i in range(HOURS)]
     apron = [compass(-22.5 - i * 45, 8.9 / math.cos(math.pi / 8), 0, TOWER) for i in range(8)]
-    out = [r for q in grid((-31.6, -17, 21.5, 28), (1.6, 0.8), bond=True) for s in beside(q, ring) for r in beside(s, apron)]
+    from kiln import outline
+    kiln = outline(5.8)
+    out = [t for q in grid((-31.6, -17, 21.5, 28), (1.8, 0.9), bond=True) for s in beside(q, ring) for r in beside(s, apron) for t in beside(r, kiln)]
     p = Part('yard_paving')
     for q in out:
         if bare(q):
@@ -70,7 +72,7 @@ def throat():
             line = lambda r: [compass(a + (b - a) * t / steps, r if r < 5.5 else r / math.cos(math.radians((a + (b - a) * t / steps + 22.5) % 45 - 22.5)), 0, TOWER) for t in range(steps + 1)]
             inner, outer = line(r0), line(r1)
             q = [Vector((*v[:2], 0)) for v in outer + inner[::-1]]
-            p.slab([(v.x, v.y) for v in shrink(q, 0.005)], 0.05, move(0, 0, -0.025 - rng.uniform(0, 0.002)), 'paving', 0.007, back=False)
+            p.slab([(v.x, v.y) for v in shrink(q, 0.008)], 0.05, move(0, 0, -0.025 - rng.uniform(0, 0.002)), 'paving', 0.007, back=False)
     band(p, TOWER, LIGHT, 0.05, 0.0, 'steel_dark')
     # Three broad stones lie in every gate.
     for k, wide in GATES.items():
@@ -84,7 +86,7 @@ def throat():
 
 def stone(p, outline, mat, top=0.0):
     """One slab of a floor, also one that is hollow on one side."""
-    p.slab([(v.x, v.y) for v in shrink(outline, 0.004)], 0.05, move(0, 0, top - 0.025 - rng.uniform(0, 0.0025)), mat, 0.007, back=False)
+    p.slab([(v.x, v.y) for v in shrink(outline, 0.008)], 0.05, move(0, 0, top - 0.025 - rng.uniform(0, 0.0025)), mat, 0.007, back=False)
 
 
 def shrink(outline, d):
@@ -172,6 +174,25 @@ LINES = (
 )
 
 
+def vents():
+    """Round grilles in the floor under every column of air. scenery.ts lets the dust rise from them."""
+    p = Part('vents')
+    for name, m in place.level['marks'].items():
+        if not name.startswith('vent/') or m['at'][1] < -1:
+            continue
+        at, r = flip(m['at']), m['size'][0]
+        f = Matrix.Translation(at)
+        p.lathe([(r, -0.01), (r, 0.012), (r - 0.02, 0.018), (r - 0.17, 0.018), (r - 0.18, 0.004), (0, 0.004)], f, 'steel_dark', 48, exact=True)
+        p.lathe([(r - 0.16, 0.012), (r - 0.16, 0.022), (r - 0.2, 0.022), (r - 0.2, 0.004)], f, 'brass_brushed', 48, exact=True)
+        for i in range(1, 12):
+            x = -r + 0.18 + (2 * r - 0.36) * i / 12
+            p.box((0.05, 2 * math.sqrt(max((r - 0.19) ** 2 - x * x, 0.01)), 0.014), (x, 0, 0.011), 'steel_tread', 0.003, f, skip='-z -y +y')
+        for i in range(16):
+            stud(p, compass(i * 22.5, r - 0.09, 0.018, at), Z, 0.04, 'steel_dark')
+    p.object()
+
+
 def build():
     floors()
+    vents()
     course()

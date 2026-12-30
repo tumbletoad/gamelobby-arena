@@ -8,15 +8,50 @@ PLAIN = -34.0
 def build():
     cliffs()
     desert()
+    plateau()
+    scarp()
     mesas()
     rocks()
     field()
+    breath()
+
+
+def breath():
+    """The mouth of the duct that blows through the gap of the catwalk. One sees it, its turning fan and its streamers before one falls."""
+    c = Vector((26.9, 9.85, -11.4))
+    p = Part('breath_duct')
+    r = 2.35
+    # Out of the cliff, a bend, and a round mouth that looks up.
+    p.tube([Vector((20.5, 9.85, -15.6)), Vector((26.9, 9.85, -15.6)), Vector((26.9, 9.85, -11.6))], r, 'iron_bone', 28, 2.0, caps=False, steps=8)
+    for x in (22.4, 24.0):
+        p.lathe([(r, -0.12), (r + 0.16, -0.1), (r + 0.16, 0.1), (r, 0.12)], facing((x, 9.85, -15.6), X), 'iron_green', 28)
+    m = Matrix.Translation(c)
+    p.lathe([(r - 0.02, -0.5), (r + 0.28, -0.4), (r + 0.34, -0.1), (r + 0.3, 0.05), (r + 0.05, 0.12), (r - 0.1, 0.02), (r - 0.1, -1.6)], m, 'iron_green', 36)
+    p.lathe([(r + 0.2, 0.09), (r + 0.12, 0.15), (r, 0.13), (r - 0.05, 0.06)], m, 'brass_brushed', 36)
+    p.lathe([(r - 0.1, -1.6), (0, -1.6)], m, 'steel_dark', 36)
+    for i in range(24):
+        a = i * math.pi / 12
+        stud(p, m @ Vector(((r + 0.31) * math.cos(a), (r + 0.31) * math.sin(a), -0.12)), (math.cos(a), math.sin(a), 0), 0.09, 'iron_green')
+    # The grille.
+    for i in range(6):
+        p.box((2 * r - 0.1, 0.07, 0.1), (0, 0, -0.06), 'iron_green', 0.01, m @ turn('Z', i * 30), skip='-x +x')
+    for q in (0.8, 1.6):
+        p.lathe([(q + 0.035, -0.09), (q + 0.035, 0.0), (q - 0.035, 0.0), (q - 0.035, -0.09)], m, 'iron_green', 32, exact=True)
+    # A saddle carries the bend.
+    for y in (8.6, 11.1):
+        p.tube([Vector((21.4, y, -21.5)), Vector((26.6, y, -17.8))], 0.17, 'iron_green', 10)
+    p.box((1.0, 3.6, 0.3), (26.4, 9.85, -17.95), 'iron_green', 0.02)
+    p.object()['light'] = 'probe'
+    # Lamps in the mouth light the air from below.
+    for i in range(4):
+        a = i * math.pi / 2 + 0.79
+        kit.place('lamp_bulkhead', c + Vector(((r - 0.14) * math.cos(a), (r - 0.14) * math.sin(a), -0.7)), math.degrees(a) + 90, 1.8, lod=2)['light'] = 'probe'
 
 
 def cliffs():
     """The west side was cut out of the rock. The saw left flat faces, higher up it is as wind made it."""
     names = ('cliff/', 'ledge/rock')
-    place.skin('cliff_faces', place.faces(*names), 'rock_strata', (1, 3, 5), lambda at, n: (0, 0.25 if n.z > 0.5 else 0.6 * max(0, 1 - max(at.z - 4.5, 0) / 0.7) if at.z > 4 else 0, 0), texels=6)
+    larger(place.skin('cliff_faces', place.faces(*names), 'rock_cut', (1, 3, 5), lambda at, n: (0, 0.25 if n.z > 0.5 else 0.6 * max(0, 1 - max(at.z - 4.5, 0) / 0.7) if at.z > 4 else 0, 0), texels=6), 2)
 
 
 def bumps(x, y, seed, sizes):
@@ -48,31 +83,91 @@ def surface_of(name, rings, mat, smooth=True, **props):
     return ob
 
 
+def plain_at(x, y):
+    """How high the plain lies."""
+    r = np.hypot(x, y)
+    return PLAIN + bumps(x, y, 3, ((420, 5), (170, 2.8), (88, 1.5), (46, 0.5))) * np.minimum(1, r / 160) - r * 0.004
+
+
 def desert():
-    """The plain, coarser the further away. In the west and the north the plateau goes on, so nobody looks under it."""
-    turns, radii = np.linspace(0, 2 * math.pi, 145), np.array([0, 40, 55, 72, 92, 115, 142, 175, 215, 265, 330, 410, 520, 660, 820, 985])
+    """The plain, coarser the further away."""
+    turns, radii = np.linspace(0, 2 * math.pi, 145), np.array([0, 40, 55, 70, *range(82, 330, 9), 352, 390, 440, 520, 660, 820, 985])
     rows = []
     for r in radii:
         x, y = r * np.cos(turns), r * np.sin(turns)
-        z = PLAIN + bumps(x, y, 3, ((420, 5), (170, 2.4), (60, 0.9))) * min(1, r / 160) - r * 0.004
-        rows.append(np.stack([x, y, z], 1))
+        rows.append(np.stack([x, y, plain_at(x, y)], 1))
     # Dust, dry river beds and paler flats, tens of metres wide. Near the arena one sees them move past.
-    surface.mark(surface_of('desert', [row[::-1] for row in rows], 'sand', texels=0.02), lambda at, n: (0, float(np.clip(0.35 + 0.5 * bumps(np.array([at.x]), np.array([at.y]), 9, ((160, 1.0), (60, 0.7)))[0], 0, 0.9)), 0))
-    # The top of the plateau in the west and north, a little lower than its cut edge.
-    turns = np.linspace(math.radians(62), math.radians(262), 61)
+    surface.mark(surface_of('desert', [row[::-1] for row in rows], 'sand', texels=0.02), lambda at, n: (0, float(np.clip(0.4 + 0.7 * bumps(np.array([at.x]), np.array([at.y]), 9, ((160, 1.0), (55, 0.9), (24, 0.5)))[0], 0, 1)), 0))
+
+
+# The outline of everything that was built, from the pier of the great mirror over the north, the west and the south to the end of the Field,
+# and back along the drop in the east. The land around it closes against this line.
+def _outline():
+    back = [arc(46.2, i) for i in range(10, 1, -1)]
+    return [(23.9, 25.2), *[(p.x, p.y) for p in back], (-28.6, 28.2), (-35.6, 28.2), (-35.6, -33.1), (24.1, -33.1), (24.1, -23), (22.1, -17), (21.6, -16), (21.6, 21.0)]
+
+
+def edge_at(turns):
+    """The distance of that line from the middle of the map in every direction."""
+    line = _outline()
+    out = np.full(len(turns), 0.0)
+    for (ax, ay), (bx, by) in zip(line, line[1:] + line[:1]):
+        dx, dy = bx - ax, by - ay
+        c, s = np.cos(turns), np.sin(turns)
+        # The ray (c, s) * r meets a + (b - a) * t.
+        det = c * -dy + s * dx
+        with np.errstate(divide='ignore', invalid='ignore'):
+            r, t = (ax * -dy + ay * dx) / det, (c * ay - s * ax) / det
+        hit = (np.abs(det) > 1e-9) & (t >= -1e-6) & (t <= 1 + 1e-6) & (r > 0)
+        out = np.where(hit, np.maximum(out, r), out)
+    return out
+
+
+def ragged(turns, seed, share):
+    """How far the rock stands out, by direction: buttresses and gullies."""
+    r = np.random.default_rng(seed)
+    return 1 + share * sum(np.sin(k * turns * 6 + r.uniform(0, 6.28)) / k ** 0.6 for k in (1, 2, 3, 5, 8)) / 2.4
+
+
+def plateau():
+    """The land in the north, the west and the south, on which everything stands. At both ends it narrows and falls to the plain, so no place hangs in the air."""
+    lo, hi = math.radians(47.0), math.radians(306.0)
+    turns = np.linspace(lo, hi, 131)
+    inner = edge_at(turns)
+    # Wide in the west, a ledge at its two ends.
+    wide = np.clip(np.minimum((turns - lo) / math.radians(42), (hi - turns) / math.radians(48)), 0, 1)
+    wide = wide * wide * (3 - 2 * wide)
+    c, s = np.cos(turns), np.sin(turns)
+    rough = ragged(turns, 8, 0.22)
     rows = []
-    for k, r in enumerate((0, 6, 16, 34, 62, 100, 130, 150)):
-        row = []
-        for t in turns:
-            c, s = math.cos(t), math.sin(t)
-            # The inner edge follows the cut faces: x = -35.4 in the west, the back of the great mirror in the north.
-            inner = min(35.4 / max(-c, 1e-3), 46.0 / max(s, 1e-3) if s > 0 else 1e9, 60 if s > 0 else 1e9, 46.0 / max(-s, 1e-3) if s < 0 else 1e9)
-            row.append((c * (inner + r), s * (inner + r)))
-        row = np.array(row)
-        lift = np.array([5.5 + 2.5 * math.sin(t * 3) for t in turns])
-        z = lift + min(1, r / 30) * (4 + bumps(row[:, 0], row[:, 1], 5, ((70, 4), (28, 1.6), (11, 0.6)))) - max(0, r - 90) * 0.75
-        rows.append(np.column_stack([row, z]))
+    for r in (-0.4, 5, 14, 32, 58, 96, 126, 146):
+        q = inner + (r if r < 0 else 1.6 + r * wide * (rough if r > 90 else 1))
+        x, y = c * q, s * q
+        lift = 3.6 + 1.9 * wide + 2.2 * np.sin(turns * 3) * wide
+        rows.append(np.column_stack([x, y, lift * (0.35 + 0.65 * wide) + wide * (min(1, max(r, 0) / 30) * (4 + bumps(x, y, 5, ((70, 4), (28, 1.6), (11, 0.6)))) - max(0, r - 90) * 0.12)]))
+    top = rows[-1]
     surface_of('plateau', [row[::-1] for row in rows], 'sand', texels=0.2)
+    # Its cliff.
+    rows = [top]
+    for t, out in ((0.02, 0.5), (0.22, 1.4), (0.24, 2.6), (0.5, 4.0), (0.53, 6.5), (0.72, 13), (1.0, 30)):
+        q = np.hypot(top[:, 0], top[:, 1]) + out * (0.35 + 0.65 * wide) * ragged(turns, 21, 0.5 if out < 10 else 0.25)
+        x, y = c * q, s * q
+        rows.append(np.column_stack([x, y, top[:, 2] + (plain_at(x, y) - 1.5 - top[:, 2]) * t]))
+    larger(surface_of('plateau_cliff', [row[::-1] for row in rows], 'rock_cut', False, texels=0.3), 3)
+
+
+def scarp():
+    """The drop in the east. Down to nine metres the wall is as straight as it was cut, below that the rock comes forward and ends in rubble."""
+    turns = np.linspace(math.radians(-58), math.radians(52), 111)
+    inner, c, s = edge_at(turns), np.cos(turns), np.sin(turns)
+    rough, fine = ragged(turns, 4, 0.5), ragged(turns * 3, 6, 0.6)
+    rows = []
+    for z, out in ((-1.2, -0.25), (-6.5, -0.25), (-9.5, 0.15), (-12, 0.7), (-14.5, 1.3), (-15, 2.2), (-19.5, 3.0), (-23, 4.2), (-23.6, 5.6), (-28, 9.0), (-36.5, 22)):
+        q = inner + (out if out < 0 else out * (rough + 0.25 * (fine - 1)))
+        rows.append(np.column_stack([c * q, s * q, z + (0.5 * (rough - 1) if out > 0.5 else 0 * rough)]))
+    larger(surface_of('scarp', [row[::-1] for row in rows], 'rock_cut', False, texels=1.0), 2.5)
+    # The upper part is the cut itself.
+    larger(place.skin('scarp_cut', [(s_, n, q) for s_, n, q in place.faces('yard/east', 'field/east$', keep=lambda s_, n, at: abs(n.z) < 0.5 and (n.x > 0.3 or n.y < -0.9)) if s_.name == 'yard/east' or min(v.z for v in q) < -5], 'rock_cut', (-10, -4), lambda at, n: (0, 0.5 * max(0, 1 + at.z / 1.5) if at.z < 0.2 else 0, 0), texels=2), 2.5)
 
 
 def rock(name, at, size, high, seed, sides=56, foot=1.35, mat='rock_strata', texels=0.2):
@@ -123,18 +218,58 @@ def rocks():
 
 
 def field():
-    """Hundreds of small mirrors stand on the plain in the east and south and look to the tower."""
+    """Hundreds of small mirrors stand on the plain in the east and south and look to the tower. Each has a post, a round footing and the shadow of the low sun."""
     def make(p):
-        p.box((3.2, 0.12, 2.2), (0, 0, 2.6), 'mirror_far', 0)
-        p.box((0.25, 0.25, 2.6), (0, 0.15, 1.3), 'iron_green', 0, skip='-z +z')
-    plain('mirror_far', '#9fb4c4', 0.25, 0.8)
-    put = share('small_heliostat', make, 2)
+        lean = Matrix.Translation((0, 0, 2.7)) @ turn('X', 28)
+        p.box((3.4, 0.14, 2.4), (0, 0, 0), 'iron_green', 0, lean)
+        for x in (-0.83, 0.83):
+            p.box((1.56, 0.04, 2.2), (x, -0.07, 0), 'mirror_far', 0, lean, skip='+y -x +x -z +z')
+        p.box((0.3, 0.3, 3.2), (0, 0.12, 1.1), 'iron_green', 0, skip='-z +z +y')
+        p.lathe([(1.5, -0.6), (1.4, 0.16), (0, 0.16)], None, 'limestone', 7, exact=True)
+    def far_(p):
+        lean = Matrix.Translation((0, 0, 2.7)) @ turn('X', 28)
+        p.box((3.4, 0.14, 2.4), (0, 0, 0), 'iron_green', 0, lean, skip='-z')
+        p.box((3.1, 0.04, 2.2), (0, -0.07, 0), 'mirror_far', 0, lean, skip='+y -x +x -z +z')
+        p.box((0.3, 0.3, 3.2), (0, 0.12, 1.1), 'iron_green', 0, skip='-z +z +y')
+    put, distant = share('small_heliostat', make, 2), share('small_heliostat_far', far_, 2)
     r = random.Random(5)
-    for ring in range(9):
-        radius = 95 + ring * 17
+    away = Vector((math.sin(math.radians(235)), math.cos(math.radians(235)), 0)) * -1
+    shade = []
+    for ring in range(13):
+        radius = 95 + ring * 17 + max(0, ring - 7) * 4
         n = int(radius * 1.9 / 7)
         for k in range(n):
             a = math.radians(-105 + 150 * (k + 0.5 * (ring % 2)) / n)
             x, y = radius * math.cos(a), radius * math.sin(a)
+            z = float(plain_at(np.array([x]), np.array([y]))[0])
             aim = math.degrees(math.atan2(-y, -x)) + 90 + r.uniform(-4, 4)
-            put(Matrix.Translation((x, y, PLAIN + 0.2)) @ turn('Z', aim) @ turn('X', 28 + r.uniform(-3, 3)), light='probe')
+            (put if ring < 5 else distant)(Matrix.Translation((x, y, z)) @ turn('Z', aim) @ turn('X', r.uniform(-2, 2)), light='probe')
+            wide = (turn('Z', aim) @ Vector((1.7, 0, 0)))
+            quad = []
+            for e, high in ((-1, 1.6), (1, 1.6), (1, 3.7), (-1, 3.7)):
+                q = Vector((x, y, 0)) + wide * e + away * (high / math.tan(math.radians(21)))
+                quad.append(Vector((q.x, q.y, float(plain_at(np.array([q.x]), np.array([q.y]))[0]) + 0.12)))
+            shade.append(quad if area(quad).z > 0 else quad[::-1])
+    sheet('field_shade', shade, 'mirror_shade')['light'] = 'probe'
+    tracks()
+
+
+def tracks():
+    """Wheels have cut ruts between the rows, and one road leads out to them from the foot of the rock."""
+    lines = [[(math.radians(a), 95 + (ring + 0.5) * 17 + 1.2 * math.sin(a / 9 + ring)) for a in np.arange(-104, 45, 2.5)] for ring in (0, 1, 3, 5)]
+    lines.append([(math.radians(-14 + 7 * math.sin(r / 46)), r) for r in np.arange(52, 330, 7)])
+    lines.append([(math.radians(-62 + 5 * math.sin(r / 38 + 1)), r) for r in np.arange(60, 300, 7)])
+    quads = []
+    for line in lines:
+        points = [Vector((r * math.cos(a), r * math.sin(a), 0)) for a, r in line]
+        for side_ in (-0.95, 0.95):
+            rows = []
+            for i, p in enumerate(points):
+                d = (points[min(i + 1, len(points) - 1)] - points[max(i - 1, 0)]).normalized()
+                across = Vector((-d.y, d.x, 0))
+                rows.append([p + across * (side_ + e) for e in (0.34, -0.34)])
+            for a, b in zip(rows, rows[1:]):
+                q = [a[1], b[1], b[0], a[0]]
+                q = [Vector((v.x, v.y, float(plain_at(np.array([v.x]), np.array([v.y]))[0]) + 0.1)) for v in q]
+                quads.append(q if area(q).z > 0 else q[::-1])
+    sheet('field_tracks', quads, 'rut')['light'] = 'probe'

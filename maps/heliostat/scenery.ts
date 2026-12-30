@@ -2,6 +2,7 @@
 import type { InstancedMesh, Material, Mesh, Object3D } from 'three/webgpu'
 import type { Environment, LitMaterial, SurfaceLook } from '../../src/render/engine.ts'
 import type { MapView, ViewKit } from '../../src/map/view.ts'
+import { createAir } from './air.ts'
 import place from './art/place.json' with { type: 'json' }
 import { headOver, restOf, type LightView } from './light.ts'
 import { stationNames, stations, tower } from './plan.ts'
@@ -69,9 +70,19 @@ export async function scenery(kit: ViewKit, light: LightView | null): Promise<Ma
   const wheels = stationNames.map((name, i) => ({ ...stations[name].wheel, index: i, turned: 0, speed: 0, shown: NaN })), wheel = copies('wheel', wheels.length)
   const spin = new THREE.Matrix4(), lean = new THREE.Matrix4().makeRotationX(0)
 
+  // The fans of the Bellows, and one that lies in the mouth of the breath and looks up. They never stop.
+  const blow = [
+    ...place.fans.map(({ at: [x, y, z], yaw }) => new THREE.Matrix4().makeRotationY(yaw * Math.PI / 180).setPosition(x!, y!, z!)),
+    new THREE.Matrix4().makeRotationX(Math.PI / 2).scale(new THREE.Vector3(1.44, 1.44, 1.44)).setPosition(place.breath[0]!, place.breath[1]! - 0.35, place.breath[2]!),
+  ]
+  const fans = copies('fan', blow.length), air = createAir(kit)
+
   const now: Light = { x: 0, y: 0, z: 0, above: 0, moving: false }
   return {
-    update({ machine, state, tick, dt }) {
+    update(frame) {
+      const { machine, state, tick, dt, time } = frame
+      air.update(frame)
+      blow.forEach((stand, i) => fans.set(i, matrix.copy(stand).multiply(spin.makeRotationZ((time * (2.1 + i * 0.13) + i) % (Math.PI * 2)))))
       slots.forEach((slot, i) => {
         const pose = machine.poses[i]
         if (Math.abs(pose.yaw - slot.yaw) < 1e-6) return
@@ -96,7 +107,7 @@ export async function scenery(kit: ViewKit, light: LightView | null): Promise<Ma
     event(e) {
       if (e.type === 'map' && e.name === 'call') { const one = wheels[e.value]; if (one) one.speed = 9 }
     },
-    dispose() { south.dispose(); soft.dispose() },
+    dispose() { south.dispose(); soft.dispose(); air.dispose() },
   }
 }
 
@@ -111,8 +122,8 @@ function glowing({ engine, THREE, TSL }: ViewKit): Material {
 /**
  * The panes of the great mirror. They show one picture of everything in the south, which the recipe took from a point in front of them. Each look is bent to
  * where it would meet the tower, the floor or the edge of the terrace, so the tower stands in the panes where one expects it. The light is computed on top of it.
- * People are never in it, so nobody is betrayed by a pane or misled by one. The lower panes are dusty and show it out of focus, so that whoever walks in front
- * of them stays the clearest thing there. The first heavy beam of the frame is where the dust ends.
+ * People are never in it, so nobody is betrayed by a pane or misled by one. The lower panes are dusty: a pale film takes the light of the place as stone does,
+ * and the picture behind it is out of focus. A runner is a dark figure before them, in sun and in shade. The film thins out up to the transom.
  */
 function greatGlass({ TSL, engine }: ViewKit, picture: unknown, blurred: unknown, light: LightView | null): Material {
   const { attribute, cameraPosition, float, Fn, If, mix, normalWorld, positionWorld, reflect, sin, texture, uniform, vec2, vec3 } = TSL as unknown as Record<string, N>
@@ -120,7 +131,9 @@ function greatGlass({ TSL, engine }: ViewKit, picture: unknown, blurred: unknown
   const material = engine.materials.lit({ name: 'great mirror', color: '#8d7a60', roughness: 0.75 }) as N
   const sun = uniform(engine.light.towardsSun), clean = attribute('color', 'vec4').r
   const dull = positionWorld.y.lessThan(place.mirror.beam).select(float(1), float(0))
-  material.colorNode = vec3(0.30, 0.25, 0.18).mul(positionWorld.y.smoothstep(6, 4.6).mul(0.06).add(0.03)).mul(mix(clean.mul(-1.1).add(1.5), float(1), dull))
+  /** How much of a pane the film covers. */
+  const film = positionWorld.y.smoothstep(place.mirror.beam, 7).mul(0.7).add(positionWorld.y.smoothstep(6, 4.7).mul(0.14)).mul(clean.mul(-0.16).add(1.08)).mul(dull)
+  material.colorNode = mix(vec3(0.30, 0.25, 0.18).mul(0.03).mul(clean.mul(-1.1).add(1.5)), vec3(0.62, 0.56, 0.47), film)
   material.emissiveNode = Fn(() => {
     const p = positionWorld.toConst(), look = p.sub(cameraPosition).normalize().toConst()
     // No pane of this size is quite flat.
@@ -146,9 +159,7 @@ function greatGlass({ TSL, engine }: ViewKit, picture: unknown, blurred: unknown
     const uv = vec2(to.x.negate().atan(to.z).mul(180 / Math.PI / wide).add(0.5), to.y.clamp(-1, 1).asin().mul(180 / Math.PI).sub(tall[0]).div(tall[1] - tall[0]))
     const spot = vec2(uv.x, uv.y.oneMinus()).toConst()
     const seen = mix(south.sample(spot).rgb, soft.sample(spot).rgb, dull.mul(0.86)).toVar()
-    // People are neither bright nor dark. Behind them the panes are either: dark where they show shade, gold where they show sun.
-    const bright = seen.dot(vec3(0.2126, 0.7152, 0.0722)).smoothstep(0.16, 0.42)
-    seen.mulAssign(mix(vec3(1), mix(vec3(0.25, 0.28, 0.32), vec3(1.08), bright), dull))
+    seen.mulAssign(film.oneMinus())
     // The sun itself is small in a pane and stays below the light on the floor.
     const glint = ray.sub(sun).length().toConst()
     seen.addAssign(vec3(1, 0.78, 0.5).mul(glint.smoothstep(0.016, 0.007).mul(2.2).add(glint.div(0.09).pow(2).negate().exp().mul(0.35))).mul(solid.oneMinus()))

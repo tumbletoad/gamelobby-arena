@@ -129,6 +129,9 @@ The bake writes `world.glb` with light maps on the second UV set, `props.glb` wi
 - Large flat things get a light map. Dense and small ones become instances. The property `light` on an object overrules this: `map`, `probe`, or `shade` for something that only blocks light.
 - `texels` on an object sets its own density. Leave out faces that nobody can see. They cost room.
 - Walls must be closed volumes. Probes and texels that see the back of a face count as buried and take their light from outside.
+- A final bake ends with an error when places lose their light on the way into the map. Its files are written, but must not ship.
+
+`node tools/forge/dark.ts <map> [folder of a bake]` searches the finished light for black places that a runner can see from a walkable place. It takes up to a minute and needs neither Blender nor a browser. Slits and narrow feet are dark by themselves and do not count.
 
 ## Yard
 

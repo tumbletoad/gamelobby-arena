@@ -9,6 +9,7 @@ HEAD = 38.0
 
 def build():
     walls()
+    courses()
     gates()
     belts()
     ring()
@@ -27,10 +28,34 @@ def by_side(at, n, s):
 
 def walls():
     outer = lambda s, n, at: upright(s, n, at)
-    see = lambda at, n: (0, max(0.8 * (1 - at.z / 0.7) if at.z < 1 else 0, 0.45 * (1 - abs(at.z - 8.4) / 0.9), 0.35 * (1 - abs(at.z - 3.9) / 0.6), 0), 0)
-    place.skin('tower_walls', place.faces('tower/hearth', 'tower/ring ', keep=lambda s, n, at: outer(s, n, at) and 'floor' not in s.name), 'limestone_block', (0.7, 3.3, 5.2, 7.5), see, by_side)
+    see = lambda at, n: (0, max(0.5 * (1 - at.z / 0.7) if at.z < 1 else 0, 0.45 * (1 - abs(at.z - 8.4) / 0.9), 0.35 * (1 - abs(at.z - 3.9) / 0.6), 0), 0)
+    place.skin('tower_walls', place.faces('tower/hearth', 'tower/ring ', keep=lambda s, n, at: outer(s, n, at) and 'floor' not in s.name), lambda s, n, at: 'ashlar' if below(at) < DADO and (at.z < 4 or n.dot(at - TOWER) < 0) else 'limestone_block', (0.7, DADO, 3.3, 5.2, UPPER + DADO, 7.5), see, by_side)
     place.skin('tower_shaft', place.faces('tower/shaft', keep=lambda s, n, at: n.z < 0.5), 'limestone_block', (9.6, 12.2), see, by_side)
     place.skin('tower_heads', place.faces('tower/hearth', 'tower/ring ', keep=lambda s, n, at: abs(n.z) > 0.5 and 'floor' not in s.name), 'limestone_block')
+
+
+def courses():
+    """The pale stone inside is cut large and laid in two courses."""
+    p = Part('tower_courses')
+    for r, z0, holes in ((6.1, 0.0, GATES), (6.7, UPPER, WINDOWS)):
+        for k in range(8):
+            m, half = side(k, r)
+            m = m @ turn('Y', 180)
+            hole = holes.get(k, 0) / 2
+            for x0, x1 in ((-half, -hole - 0.3), (hole + 0.3, half)) if hole else ((-half, half),):
+                w = x1 - x0
+                if w < 0.5:
+                    continue
+                low, high = 0.27 if z0 == 0 else 0.0, DADO - 0.09
+                mid = (low + high) / 2
+                p.box((w, 0.012, 0.004), ((x0 + x1) / 2, z0 + mid, 0.001), 'joint', 0, m, skip='-z -x +x -y +y')
+                n = max(1, round(w / 1.3))
+                for y, shift in ((mid - (high - low) / 4, 0.0), (mid + (high - low) / 4, 0.5)):
+                    for i in range(n + 1):
+                        x = x0 + w * (i + shift) / n
+                        if x0 + 0.1 < x < x1 - 0.1:
+                            p.box((0.012, (high - low) / 2, 0.004), (x, z0 + y, 0.001), 'joint', 0, m, skip='-z -x +x -y +y')
+    p.object()
 
 
 def gates():
@@ -47,7 +72,8 @@ def gates():
                 w = half - wide - 0.3 if wide else half
                 if w > 0.1:
                     x = s * (wide + 0.3 + w / 2) if wide else s * w / 2
-                    q.box((w, 0.58, 0.045), (x, 0.26, 0.0), 'limestone', 0.012, m, skip='-z -y')
+                    q.box((w, 0.3, 0.045), (x, 0.12, 0.0), 'limestone', 0.012, m, skip='-z -y')
+                    q.box((w, 0.09, 0.045), (x, DADO - 0.045, -0.002), 'glaze_petrol', 0.006, m, skip='-z')
                 if wide:
                     # A post on each side, and the plate that lines the opening.
                     p.box((0.3, 3.53, 0.036), (s * (wide + 0.15), 1.735, 0.006), 'iron_green', 0.006, m, grain='y', skip='-z -y')
@@ -83,7 +109,7 @@ def belts():
         m, half = side(k)
         for y0, y1, out in ((4.0, 4.5, 0.028), (8.06, 8.46, 0.024)):
             p.box((2 * half + 0.02, y1 - y0, 0.05), (0, (y0 + y1) / 2, out - 0.025), 'iron_green', 0.006, m, skip='-z -x +x')
-            n = 26
+            n = 14
             for i in range(n):
                 for y in (y0 + 0.07, y1 - 0.07):
                     stud(p, m @ Vector((-half + 2 * half * (i + 0.5) / n, y, out)), m.to_3x3() @ Z, 0.034, 'iron_green')
@@ -95,8 +121,8 @@ def belts():
             for s in (-1, 1):
                 f = facing(c, compass(k * 45 + 22.5 - s * 22.5, 1))
                 p.box((0.22, y1 - y0, 0.03), (s * 0.11, (y0 + y1) / 2, 0.01), 'iron_green', 0.005, f, grain='y', skip='-z')
-                for i in range(int((y1 - y0) / 0.28)):
-                    stud(p, f @ Vector((s * 0.13, y0 + 0.2 + i * 0.28, 0.025)), f.to_3x3() @ Z, 0.034, 'iron_green')
+                for i in range(int((y1 - y0) / 0.56)):
+                    stud(p, f @ Vector((s * 0.13, y0 + 0.2 + i * 0.56, 0.025)), f.to_3x3() @ Z, 0.034, 'iron_green')
         # Under the cornice the tower wears the glaze of the Dish, between two lines of brass.
         for mat, y, h, out in (('glaze_jade', 11.95, 0.62, 0.014), ('brass_brushed', 11.62, 0.045, 0.024), ('brass_brushed', 12.28, 0.045, 0.024)):
             p.box((2 * half - 0.4, h, 0.05), (0, y, out - 0.025), mat, 0.004, m, skip='-x +x -z')
@@ -109,18 +135,19 @@ def belts():
 
 def ring():
     """The upper floor inside: an iron grate around the hole that the light falls through."""
+    from yard import band
     floors = place.faces('tower/ring floor')
     place.skin('ring_grate', [f for f in floors if f[1].z > 0.5], 'grating', lift=-0.004)
     p = Part('ring_irons')
     for k in range(8):
         inner, half = side(k, 2.7)
         m = inner @ turn('Y', 180)
-        p.box((2 * half + 0.03, 0.5, 0.05), (0, 4.25, 0.004), 'iron_green', 0.006, m, skip='-x +x')
-        p.box((2 * half + 0.03, 0.03, 0.06), (0, 4.5 - 0.013, -0.005), 'brass_brushed', 0.004, m, skip='-x +x')
+        # Dark and plain. The only bright line on this floor is the edge of the light.
+        p.box((2 * half + 0.03, 0.5, 0.05), (0, 4.25, 0.004), 'steel_dark', 0.006, m, skip='-x +x')
         n = 10
         for i in range(n):
             for y in (4.08, 4.42):
-                stud(p, m @ Vector((-half + 2 * half * (i + 0.5) / n, y, 0.028)), m.to_3x3() @ Z, 0.034, 'iron_green')
+                stud(p, m @ Vector((-half + 2 * half * (i + 0.5) / n, y, 0.028)), m.to_3x3() @ Z, 0.034, 'steel_dark')
         # Beams run to the wall. Between them one looks through.
         for t in (-0.92, 0.0):
             a, b = side(k, 2.7), side(k, 6.7)
@@ -134,6 +161,8 @@ def ring():
             m, half = side(k, r)
             p.box((2 * half, 0.3, 0.012), (0, 4.3, 0), 'iron_green', 0, m, skip='-x +x')
             p.box((2 * half, 0.018, 0.1), (0, 4.45, 0), 'iron_green', 0.003, m, skip='-x +x')
+    # Solid plates lie flush in the grate where the light ends, so that its edge shows up here as well. They are a little wider than the rim and the line of the holder.
+    band(p, TOWER, LIGHT - 0.12, 0.48, UPPER, 'steel_dark', 96, 0.002)
     p.object()
     # Frames in the openings.
     p = Part('ring_frames')
@@ -199,7 +228,7 @@ def gallery():
     p.object()
     for k in (*GALLERY, 7):
         a = k * 45 - 22.5
-        kit.place('bracket_arch_2m', compass(a, 7.5 / math.cos(math.pi / 8), 8.46, TOWER), -a)
+        kit.place('bracket_arch_2m', compass(a, 7.5 / math.cos(math.pi / 8), 8.46, TOWER), -a, lod=1)
     for s in place.find('tower/shield'):
         place.skin('gallery_shield', place.faces(s.name + '$', keep=lambda s, n, at: n.z > -0.5), 'iron_bone')
         q = Part('gallery_shield_iron')
@@ -273,12 +302,61 @@ def stairs():
     for name in ('tower/stair low', 'court/stair$'):
         for s in place.find(name):
             cordon(s.name.replace('/', '_'), s)
-            place.skin('stair_cheeks', [f for f in place.seen(s) if abs(f[1].z) < 0.5], 'limestone_block', (0.6,), grime(0, 4.5, 0.7, 0))
+            place.skin('stair_cheeks', [f for f in place.seen(s) if abs(f[1].z) < 0.5], stone_or_dado('limestone_block', 'ashlar'), (0.5, DADO), grime(0, 4.5, 0.45, 0))
     for s in place.find('tower/stair high'):
         cordon('stair_high', s, 'steel_tread', 0.5, 0.02)
-        place.skin('stair_high_sides', [f for f in place.seen(s) if f[1].z < 0.5], 'iron_green')
+        flight(s)
     s = place.find('tower/column')[0]
-    place.skin('tower_column', place.faces(s.name, keep=upright), 'limestone_block', (0.6,), grime(0, 4, 0.7, 0.3))
+    place.skin('tower_column', place.faces(s.name, keep=upright), stone_or_dado('limestone_block', 'ashlar'), (0.6, DADO), grime(0, 4, 0.5, 0.3))
+
+
+def flight(s, back=0.14):
+    """A hanging stair, built like the gallery beside it: beams along both edges, ribs across, a plate between them, and brackets on the wall of the tower.
+    The lower edges of the iron lie where the solid ends, the plate lies above them."""
+    p = Part('flight')
+    for _, n, poly in place.seen(s):
+        if abs(n.z) > 0.3:
+            continue
+        m, w, h = flat(n, poly)
+        # Its sides are slanted, so the parts follow the edges and not the box around them.
+        q = [m.inverted() @ v for v in poly]
+        p.slab([(v.x, v.y) for v in q], 0.03, m @ move(0, 0, -0.008), 'iron_green', 0.005)
+        edges = sorted((((a + b) / 2, b - a) for a, b in zip(q, q[1:] + q[:1]) if abs((b - a).x) > w * 0.6), key=lambda e: e[0].y)
+        for (c, d), inwards, high, mat in zip((edges[0], edges[-1]), (1, -1), (0.05, 0.045), ('iron_green', 'brass_brushed')):
+            f = m @ Matrix.Translation(c) @ turn('Z', math.degrees(math.atan2(d.y, d.x)))
+            up = 1 if abs(math.degrees(math.atan2(d.y, d.x))) < 90 else -1
+            p.box((d.length, high, 0.03), (0, inwards * up * high / 2, 0.006), mat, 0.004, f, skip='-x +x -z')
+            for i in range(int(d.length / 0.3)):
+                stud(p, f @ Vector((-d.length / 2 + 0.15 + i * 0.3, inwards * up * 0.1, 0.007)), n, 0.034, 'iron_green')
+    n, poly = min(((n, q) for n, q in s.sides), key=lambda e: e[0].z)
+    up = (Z - n * n.z).normalized()
+    if up.z < 0:
+        up = -up
+    right = up.cross(n)
+    c = middle(poly)
+    m = Matrix((right, up, n)).transposed().to_4x4()
+    m.translation = c
+    wide = max(abs((v - c).dot(right)) for v in poly)
+    long = max(abs((v - c).dot(up)) for v in poly)
+    p.box((2 * wide - 0.05, 2 * long - 0.02, 0.02), (0, 0, -back), 'iron_bone', 0, m, grain='y', skip='-z -x +x -y +y')
+    for t in (-1, 1):
+        p.box((0.2, 2 * long, 0.02), (t * (wide - 0.1), 0, -0.01), 'iron_green', 0.004, m, grain='y', skip='-y +y')
+        p.box((0.016, 2 * long, back), (t * (wide - 0.12), 0, -back / 2), 'iron_green', 0, m, grain='y', skip='-y +y +z -z')
+    k = round(2 * long / 1.2)
+    for i in range(k + 1):
+        y = -long + 0.07 + (2 * long - 0.14) * i / k
+        p.box((2 * wide - 0.4, 0.12, 0.018), (0, y, -0.012), 'iron_green', 0.003, m, skip='-x +x')
+        p.box((2 * wide - 0.24, 0.014, back), (0, y, -back / 2), 'iron_green', 0, m, skip='-x +x +z -z')
+    for x in (-wide / 3, wide / 3):
+        p.box((0.09, 2 * long, 0.016), (x, 0, -0.03), 'iron_green', 0.003, m, grain='y', skip='-y +y')
+    p.object()
+    # Brackets carry the upper half from the wall. Lower down they would hang before the heads of the yard.
+    a = 45.0
+    out = (compass(a, 1) - compass(a, 0)).normalized()
+    for share_ in (0.36, 0.78):
+        at = c + up * long * share_
+        at += out * (7.5 - (at - TOWER).dot(out))
+        kit.place('bracket_arch_2m', Vector((at.x, at.y, at.z - 0.03)), -a, lod=1)
 
 
 def neck():
@@ -377,7 +455,7 @@ def neck():
     p.object()['light'] = 'probe'
     for k in (0, 2, 4, 6):
         c = compass(k * 45, 5.24 + 0.98, 29.3, TOWER)
-        kit.place('gear_2m', c, k * -45, tilt=0, lod=1).rotation_euler = (0, math.radians(90), 0)
+        kit.place('gear_2m', c, k * -45, tilt=0, lod=2).rotation_euler = (0, math.radians(90), 0)
 
 
 def lights():
@@ -389,8 +467,8 @@ def lights():
         lamp(compass(a, 6.1 / math.cos(math.pi / 8) - 0.05, 3.55, TOWER), inwards)
         lamp(compass(a, 6.7 / math.cos(math.pi / 8) - 0.05, 7.5, TOWER), inwards)
     # What the head sends down the shaft and the walls scatter.
-    fill((1, -1, 8.2), (7, 7), 320, '#ffe8d0')
-    fill((1, -1, 3.95), (8, 8), 180, '#ffd8b0')
+    fill((1, -1, 8.2), (7, 7), 320, '#fff3e6')
+    fill((1, -1, 3.95), (8, 8), 330, '#fff1e2')
 
 
 def lantern():
@@ -421,7 +499,7 @@ def lantern():
     for k in range(8):
         m, half = side(k, 5.42)
         n = m.to_3x3() @ Z
-        kit.place('railing_4m', m @ Vector((0, 30.6, -0.1)), math.degrees(math.atan2(n.y, n.x)) + 90, (2 * half / 4, 1, 1), lod=1)
+        kit.place('railing_4m', m @ Vector((0, 30.6, -0.1)), math.degrees(math.atan2(n.y, n.x)) + 90, (2 * half / 4, 1, 1), lod=2)
     # Sixteen petals open to the great mirror and the sky.
     petal = Part('petals')
     glass = []

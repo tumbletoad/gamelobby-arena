@@ -108,7 +108,7 @@ The opening in 40 rounds each with hard bots, before and with the light that com
 | The nearest start is the first to hold it | 73%, now 50% | 68%, now 30% | 55%, now 18% | 44%, now 30% |
 | Deaths in the first 12 s | 0.6, now 0.1 | 2.1, now 0.6 | 3.1, now 1.2 | 4.4, now 1.5 |
 
-There are 16 starts, 4.5 s away from a station on average and 8.5 s at most. Every start looks at least 14 m far along a way out, with the tower, the mirror, or the light in view. No start of an opening sees another one, neither body nor head. Whoever returns starts out of sight, at a good distance to the nearest enemy, and nearer to the light if there is a choice. `node tools/play/returns.ts --map heliostat` counts how that goes, here in 24 rounds each with hard bots.
+There are 16 starts, 4.5 s away from a station on average and 8.5 s at most. Every start looks at least 12 m far along a way out, with the tower, the mirror, or the light in view. No start of an opening sees another one, neither body nor head. Whoever returns starts out of sight, at a good distance to the nearest enemy, and nearer to the light if there is a choice. `node tools/play/returns.ts --map heliostat` counts how that goes, here in 24 rounds each with hard bots.
 
 | Of all returns | 2 runners | 4 runners | 8 runners |
 |---|---|---|---|

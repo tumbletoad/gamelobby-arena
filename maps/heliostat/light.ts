@@ -16,21 +16,23 @@ type N = any
 /** Light on the floor in the units of the sun. The floor has to stay darker than a white crosshair. */
 const look = {
   /** What the light adds to a floor that faces up, and how much it lifts the light that is already there. */
-  wash: 0.52, lift: 0.5,
+  wash: 0.62, lift: 0.32,
   /** The rim lies inside the edge, `rim` metres wide. The dark line lies outside. */
   rim: 0.075, glow: 2.6, dark: 0.45, reach: 0.4,
   /** The curtain on the edge and its height in metres. */
   curtain: 0.1, tall: 2.8,
   /** The beam is mostly its two sides. Little dust hangs between them, so that people behind it keep their colours. */
   beam: 0.9, dust: 0.07,
+  /** How strong the sides are at the floor and high up, and how much of the soft form they get there. */
+  edge: 0.5, fade: 0.55, soft: 0.55,
   /** At the beginning of a round it pours down as one full shaft, brightest at its foot. When it lands it flares for a moment. */
   pour: 0.8, foot: 3.2, full: 0.3, hot: [0.45, 1.4], flare: 0.7, gold: 0.8, cover: 0.55,
   /** A thin frame of light around the picture of whoever stands inside, and its width in heights of the picture. */
   border: 0.24, frame: 0.07,
   /** For every point its viewer earns by holding, the frame beats once: how much brighter, and seconds until it is quiet again. The sun in panel.ts beats as long. */
   pulse: 0.6, beat: 0.45,
-  /** Whatever moves only gets brighter in the light. Nothing pale is laid over its colour. */
-  runner: 0.8,
+  /** Whatever moves only gets brighter in the light. Nothing pale is laid over its colour. In the Throat the floor and the walls behind people are lit as well, so there they keep their own shade. */
+  runner: 0.8, indoors: 0,
 }
 /** The mirror that throws the light stands this far from the middle of the tower, so that the beam clears its neck. */
 const arm = 3.4, narrow = 1.3
@@ -68,6 +70,9 @@ export function createLight(kit: ViewKit): LightView {
   const tone: N = mix(warm, pale, fight)
   const grain = texture(noise(THREE)) as N, ground = heights(THREE, level.solids), still = texture(ground.map) as N
   const radius = shape.radius
+  const reaches = (xz: N): N => still.sample(xz.sub(vec2(ground.x, ground.z)).div(vec2(ground.wide, ground.deep))).level(float(0))
+  /** How high the floor of the storey that the light rests on reaches at a place. Below it there is another room, where nothing of the light may show. */
+  const roof = (xz: N): N => { const tops = reaches(xz).toConst(); return centre.y.lessThan(storeys[0]).select(tops.r, centre.y.lessThan(storeys[1]).select(tops.g, tops.b)) }
 
   // The pool.
 
@@ -80,12 +85,15 @@ export function createLight(kit: ViewKit): LightView {
     property('vec3', 'ambientPart').assign(vec3(0))
     const at: N = engine.frame.position().toVar(), eye: N = cameraPosition
     const raw = cross(dFdx(at), dFdy(at)).toVar(), towards = eye.sub(at).toConst()
-    const up = raw.y.mul(sign(raw.dot(towards))).div(raw.length().max(1e-9)).toConst()
+    // Between the bars of a grating the slope of two pixels says nothing. Whatever lies on the top of a storey is floor.
+    const tops = reaches(at.xz).toConst(), low = at.y.lessThan(storeys[0]).toConst(), top = low.select(tops.r, at.y.lessThan(storeys[1]).select(tops.g, tops.b)).toConst()
+    const up = at.y.sub(top).abs().lessThan(0.02).select(float(1), raw.y.mul(sign(raw.dot(towards))).div(raw.length().max(1e-9))).toConst()
     const off = at.xz.sub(centre.xz).toConst(), far = off.length().max(1e-3).toConst(), depth = float(radius).sub(far).toConst()
 
     const above = at.y.sub(centre.y).toConst()
     // A floor counts up to the last centimetre of the rule.
-    const counts = above.greaterThan(-shape.below - 0.02).and(above.lessThan(centre.w.add(0.02))).and(far.lessThan(radius + look.reach)), result = vec4(0).toVar()
+    const counts = above.greaterThan(-shape.below - 0.02).and(above.lessThan(centre.w.add(0.02))).and(far.lessThan(radius + look.reach))
+      .and(above.greaterThan(-0.06).or(roof(at.xz).lessThan(at.y.add(0.3)))), result = vec4(0).toVar()
     If(counts, () => {
       // How many metres of floor one pixel covers, along the way to the middle. The edge stays as sharp as the screen allows.
       const away = towards.length().toConst(), pixel = away.mul(2).div(cameraProjectionMatrix.element(int(1)).y.mul(screenSize.y)).toConst()
@@ -99,8 +107,6 @@ export function createLight(kit: ViewKit): LightView {
 
       // Whatever lies above the ground and below the next part of the map is something that moves: people, the fallen, pieces and pickups.
       // So is the tool in the own hands.
-      const tops = still.sample(at.xz.sub(vec2(ground.x, ground.z)).div(vec2(ground.wide, ground.deep))).level(float(0)).toConst()
-      const low = at.y.lessThan(storeys[0]).toConst(), top = low.select(tops.r, at.y.lessThan(storeys[1]).select(tops.g, tops.b)).toConst()
       const free = at.y.sub(top).smoothstep(0.018, 0.04).mul(low.and(at.y.greaterThan(tops.a.sub(0.05))).select(float(0), float(1)))
       const body = away.lessThan(0.85).select(float(1), free).toConst()
 
@@ -119,12 +125,13 @@ export function createLight(kit: ViewKit): LightView {
       const drift = at.xz.mul(0.11).toConst(), heat = grain.sample(drift.add(vec2(time.mul(0.021), time.mul(0.013)))).level(float(0)).r
         .add(grain.sample(drift.yx.mul(1.37).sub(vec2(time.mul(0.017), time.mul(0.024)))).level(float(0)).r).sub(1).abs().toConst()
       const strength = facing.mul(lit).mul(heat.mul(-0.26).add(1.04)).mul(far.div(radius).pow(2).mul(0.22).add(0.86)).mul(held.mul(0.12).add(1)).mul(flare.mul(look.flare).add(1)).toConst()
-      const add = tone.mul(look.wash).mul(strength).add(tone.mul(look.glow).mul(rim)).toConst()
+      const add = mix(tone, vec3(tone.dot(vec3(0.2126, 0.7152, 0.0722))), 0.35).mul(look.wash).mul(strength).add(tone.mul(look.glow).mul(rim)).toConst()
       const gain = strength.mul(look.lift).sub(outside.mul(outside).mul(look.dark)).add(1).toConst()
       const bare = body.oneMinus().toConst()
       // The cover below zero makes the picture brighter instead of hiding it: what lies below keeps its own pattern and colour.
-      const cover = mix(lit.mul(look.runner).add(1), gain, bare).oneMinus()
-      result.assign(mix(vec4(add.mul(bare).add(tone.mul(body.mul(lit).mul(0.05))), cover), vec4(accent.mul(0.62), 1), ring.mul(bare)))
+      const lift = centre.w.greaterThan(shape.above + 0.1).select(float(look.indoors), float(1)).toConst()
+      const cover = mix(lit.mul(lift).mul(look.runner).add(1), gain, bare).oneMinus()
+      result.assign(mix(vec4(add.mul(bare).add(tone.mul(body.mul(lit).mul(lift).mul(0.05))), cover), vec4(accent.mul(0.62), 1), ring.mul(bare)))
     })
     return result
   })()
@@ -152,7 +159,9 @@ export function createLight(kit: ViewKit): LightView {
         const edge = d.xz.dot(p.xz).abs().div(radius).max(0.09)
         // Fine threads rise along the edge.
         const thread = grain.sample(vec2(p.x.atan(p.z).mul(1.2732), y.mul(0.045).sub(time.mul(0.05)))).level(float(0)).r
-        const fade = y.div(look.tall).oneMinus().clamp(0, 1).pow(3).mul(smoothstep(-shape.below - 0.05, -shape.below + 0.05, y))
+        // It stands on the floor, which lies lower than the middle only on a slope.
+        const floor = roof(p.xz.add(centre.xz)).sub(centre.y).clamp(-shape.below, 0).toConst()
+        const fade = y.div(look.tall).oneMinus().clamp(0, 1).pow(3).mul(smoothstep(floor.sub(0.05), floor.add(0.05), y))
         return t.greaterThan(0).and(t.lessThan(end.add(0.02))).select(fade.mul(thread.mul(1.1).add(0.35)).div(edge.mul(2.4).add(0.12)).mul(t.smoothstep(0.05, 0.9)), float(0))
       }
       sum.assign(wall(near).add(wall(back)).mul(look.curtain).mul(clear).mul(landed).mul(flare.mul(3).add(1)))
@@ -181,11 +190,15 @@ export function createLight(kit: ViewKit): LightView {
       const wide = at.mul(k).add(radius).toConst()
       const y = at.mul(axis.y).toConst(), q = p.add(v.mul(t)).toConst()
       const mote = grain.sample(vec2(q.x.add(q.y).mul(0.035), y.mul(0.018).add(flow))).level(float(0)).r
-      const above = y.sub(foot).toConst(), body = mix(y.smoothstep(0, 9).mul(0.85).add(0.15), above.smoothstep(-2.8, 3.2).mul(above.max(0).div(-6).exp().mul(look.foot).add(look.pour)), falling)
+      const above = y.sub(foot).toConst(), pours = above.smoothstep(-2.8, 3.2).mul(above.max(0).div(-6).exp().mul(look.foot).add(look.pour)).toConst()
       // The sides are where the way through the whole beam is short, not where somebody inside it ends the look.
       const share = long.div(wide.mul(2)).clamp(0, 1.6).toConst(), across = whole.div(wide.mul(2)).toConst()
-      const side = across.smoothstep(0, 0.12).mul(across.oneMinus().clamp(0, 1).pow(4)).mul(long.div(whole))
-      sum.assign(share.mul(falling.mul(look.full).add(look.dust)).add(side).mul(wide.reciprocal().mul(radius).pow(0.8).min(2.2)).mul(body).mul(mote.mul(0.6).add(0.7)))
+      // Near the floor they are the edge of the rule and sharp. From six metres up they grow wide and soft, as light does, and fade towards the head.
+      const up = y.smoothstep(4.5, 17).toConst(), inner = across.oneMinus().clamp(0, 1).toConst()
+      const side = mix(across.smoothstep(0, 0.12).mul(inner.pow(4)), across.smoothstep(0, 0.65).mul(inner.pow(1.3)).mul(look.soft), up).mul(long.div(whole)).toConst()
+      const haze = share.mul(falling.mul(look.full).add(look.dust)).mul(mix(y.smoothstep(0, 9).mul(0.85).add(0.15), pours, falling))
+      const edge = side.mul(mix(up.mul(look.fade - look.edge).add(look.edge), pours, falling))
+      sum.assign(haze.add(edge).mul(wide.reciprocal().mul(radius).pow(0.8).min(2.2)).mul(mote.mul(0.6).add(0.7)))
     })
     return sum.mul(look.beam).mul(before(p.length().sub(r)))
   }

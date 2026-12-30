@@ -96,12 +96,13 @@ class Charts:
         edges = {}
         for t, (a, b, c) in enumerate(v.tolist()):
             for p, q in ((a, b), (b, c), (c, a)):
-                edges.setdefault((p, q) if p < q else (q, p), []).append(t)
+                edges.setdefault((p, q) if p < q else (q, p), []).append((t, p < q))
         near = [[] for _ in range(len(v))]
         for group in edges.values():
             if 1 < len(group) < 5:
-                for t in group:
-                    near[t] += [o for o in group if o != t]
+                # Two faces of one skin run along their edge in opposite ways. Any other pair would fold over itself in the map.
+                for t, way in group:
+                    near[t] += [o for o, other in group if other != way]
         owner = np.full(len(v), -1, np.int32)
         self.frames = []                                                 # origin u v, axes, metres
         fl = flat.tolist()
@@ -139,6 +140,7 @@ class Charts:
                 centre = corner[t].mean(0) + flat[t] * 0.002
                 hit = tree.find_nearest(Vector(centre.tolist()))[2]
                 owner[t] = owner[kept[hit or 0]]
+        self.guest = lost
         number = np.full(len(self.frames), -1, np.int32)
         number[own] = np.arange(own.sum())
         self.frames = [f for f, o in zip(self.frames, own) if o]
@@ -432,7 +434,7 @@ def bake(out, environment, preview=False, density=16, samples=None, bounces=8, s
     # One mesh per page for the bake
     names = sorted({m for w in world for m in w[0].materials})
     slot = {n: i for i, n in enumerate(names)}
-    parts = [[] for _ in pages]
+    parts, guests = [[] for _ in pages], [[] for _ in pages]
     first = 0
     for shape, matrix, charts, mirrored in world:
         t = shape.tris[:, ::-1] if mirrored else shape.tris
@@ -457,10 +459,16 @@ def bake(out, environment, preview=False, density=16, samples=None, bounces=8, s
             uv = lay[here].reshape(-1, 2).copy()
             uv[:, 1] = 1 - uv[:, 1]
             parts[p].append((co[corner], normal[corner], mats[here], shape.uv[loops][corner], shape.color[loops][corner], uv, mine[here]))
+            guests[p].append(charts.guest[here])
         first += len(charts.blocks)
     joined = [[np.concatenate(c) for c in zip(*p)] for p in parts]
-    baked = []
-    for i, (co, normal, mats, uv, color, lay, _) in enumerate(joined):
+    baked, hosts = [], []
+    for i, (co, normal, mats, uv, color, lay, chart) in enumerate(joined):
+        # What borrows the light of a larger face must not write its own into it.
+        guest = np.concatenate(guests[i])
+        host = np.repeat(~guest, 3)
+        hosts.append((co[host], normal[host], mats[~guest], uv[host], color[host], lay[host], chart[~guest]))
+        lay = np.where(host[:, None], lay, F(0))
         ob = scene.link(_mesh(f'light_{i}', co, normal, mats, names, uv, color, lay))
         baked.append(ob)
     hidden = [o for o in originals if not o.hide_render]
@@ -527,16 +535,21 @@ def bake(out, environment, preview=False, density=16, samples=None, bounces=8, s
             lap('sun mask')
 
     # Light maps
-    budget, jobs = {}, []
+    budget, jobs, lost = {}, [], []
     for i, (px, back, page) in enumerate(zip(raw, buried, pages)):
         covered = px[..., 3] > 0
         good = covered & (back < 0.30)
-        albedo, facing = _guides(joined[i], page)
-        color = image.dilate(px[..., :3], good, 24)
+        albedo, facing = _guides(hosts[i], page)
+        # A wall that goes on below a floor takes the light from just above it. Further in, its own light counts: below an open
+        # cornice a place sees many backs, too, and there they shine on it like any other face.
+        own, inner = _owners(place[place[:, 0] == i], blocks[place[:, 0] == i], page), good.copy()
+        color = _edges(_spread(px[..., :3].copy(), inner, own, 6), covered, own)
+        color = image.dilate(color, covered, 24)
         if not preview or samples < 400:
             color = _denoise(color, facing, albedo, scratch)
         color = image.dilate(color, covered, 3)
         color = np.clip(np.nan_to_num(color), 0, 1000)
+        lost += _lost(color, px[..., :3], good, covered & (back < 0.6), hosts[i], page)
         half = np.dstack([color, np.ones(color.shape[:2], F)]).astype(np.float16)
         path = os.path.join(scratch, f'light_{i}.half')
         half.tofile(path)
@@ -627,7 +640,75 @@ def bake(out, environment, preview=False, density=16, samples=None, bounces=8, s
         budget[f] = os.path.getsize(os.path.join(out, f))
         print(f'[light] {budget[f] / 1e6:8.3f} MB  {f}')
     lap('done')
+    if lost:
+        text = f'{len(lost)} places lost their light on the way into the map, for example at ' + ', '.join(f'({x:.1f}, {y:.1f}, {z:.1f})' for x, y, z in lost[:8]) + ' in game axes'
+        if not preview:
+            raise RuntimeError(text + '. All files are written, but do not ship them.')
+        print('[light] WARNING: ' + text, flush=True)
     return info
+
+
+def _owners(place, blocks, page):
+    """The chart that every texel of a page belongs to, -1 for none."""
+    own = np.full((page[1], page[0]), -1, np.int32)
+    for k, ((_, x, y), (w, h)) in enumerate(zip(place, blocks)):
+        own[y * CELL:(y + h) * CELL, x * CELL:(x + w) * CELL] = k
+    return own
+
+
+def _spread(color, good, own, steps):
+    """Carries the light of good texels a few steps on within their own chart. A neighbour in the map lies somewhere else in the world."""
+    for _ in range(steps):
+        total, count = np.zeros_like(color), np.zeros(good.shape, F)
+        for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0), (1, 1), (1, -1), (-1, 1), (-1, -1)):
+            near = np.roll(good, (dy, dx), (0, 1)) & (np.roll(own, (dy, dx), (0, 1)) == own) & (own >= 0)
+            total += np.roll(color, (dy, dx), (0, 1)) * near[..., None]
+            count += near
+        grow = ~good & (count > 0)
+        color[grow] = total[grow] / count[grow][:, None]
+        good |= grow
+    return color
+
+
+def _edges(color, covered, own):
+    """The outer texel of a chart is measured a hair from the edge of its face, often just below the floor or behind the next part,
+    and yet it colours half a texel in sight. Where it is almost black beside lit ones of its own chart, it takes the light of those."""
+    for _ in range(2):
+        grey = color @ np.array((0.2126, 0.7152, 0.0722), F)
+        total, count = np.zeros_like(color), np.zeros(grey.shape, F)
+        for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0), (1, 1), (1, -1), (-1, 1), (-1, -1)):
+            near = np.roll(covered, (dy, dx), (0, 1)) & (np.roll(own, (dy, dx), (0, 1)) == own) & (own >= 0) & (grey < 0.12 * np.roll(grey, (dy, dx), (0, 1)))
+            total += np.roll(color, (dy, dx), (0, 1)) * near[..., None]
+            count += near
+        # One bright neighbour may be noise.
+        lift = covered & (count > 1)
+        color[lift] = total[lift] / count[lift][:, None]
+    return color
+
+
+def _lost(color, raw, good, free, part, page):
+    """Places that are far darker in the map than the rays found them, in game axes. None of them may ship: they are black holes on a lit face."""
+    grey = np.array((0.2126, 0.7152, 0.0722), F)
+    made, found = color @ grey, raw @ grey
+    if not good.any():
+        return []
+    dark = free & (found > 0.02 * np.median(found[good])) & (made < 0.1 * found)
+    # A single texel is noise. Nine in a square are a hole.
+    whole = np.logical_and.reduce([np.roll(dark, (dy, dx), (0, 1)) for dy in (-1, 0, 1) for dx in (-1, 0, 1)])
+    ys, xs = np.nonzero(whole)
+    if not len(xs):
+        return []
+    px = part[5].reshape(-1, 3, 2) * (page[0], -page[1]) + (0, page[1])
+    low, high, middle = px.min(1), px.max(1), part[0].reshape(-1, 3, 3).mean(1)
+    places = {}
+    for x, y in zip(xs, ys):
+        if any(abs(x - u) < 8 and abs(y - v) < 8 for u, v in places) or len(places) >= 200:
+            continue
+        hit = np.flatnonzero((low[:, 0] <= x + 1) & (high[:, 0] >= x) & (low[:, 1] <= y + 1) & (high[:, 1] >= y))
+        if len(hit):
+            at = middle[hit[0]]
+            places[x, y] = (float(at[0]), float(at[2]), float(-at[1]))
+    return list(places.values())
 
 
 def _guides(part, page):

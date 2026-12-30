@@ -29,8 +29,8 @@ scene.reset()
 import works
 from works import PLACE, flip, turn
 works.materials()
-import dish, far, great, moving, rest, tower, yard
-for part in (yard, dish, great, tower, moving, far, rest):
+import bellows, dish, far, great, kiln, lip, moving, rest, south as terrace, tower, yard
+for part in (yard, dish, great, tower, kiln, bellows, lip, terrace, moving, far, rest):
     began = time.time()
     part.build()
     print(f'[heliostat] {part.__name__} built in {time.time() - began:.1f} s')
