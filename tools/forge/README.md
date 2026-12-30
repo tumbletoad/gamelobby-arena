@@ -130,7 +130,9 @@ The bake writes `world.glb` with light maps on the second UV set, `props.glb` wi
 - Glass blocks in a floor let light through and sight not. The property `passes` on their material says how much of the light behind them shows on their face, for red, green and blue. The bake adds it, the sun with it. To the game they stay a closed surface, so nobody reads a shadow in them.
 - `texels` on an object sets its own density. Leave out faces that nobody can see. They cost room.
 - Walls must be closed volumes. Probes and texels that see the back of a face count as buried and take their light from outside.
+- A skin of rows, like rock before a wall, begins and ends in sight. Its narrow faces share one patch of the light map when they look in similar directions. If one of them lies inside the wall, the whole patch can come out black, with any number of rays.
 - A final bake ends with an error when places lose their light on the way into the map. Its files are written, but must not ship.
+- Without the card, `blender.mjs --processor --minutes 100` bakes the same recipe on 12 threads. Heliostat takes 26 minutes there instead of 6 and needs up to 4.5 GB. Bake with `--final 16` into a scratch folder first: in five minutes it goes through every step and shows black places. Its brightness is noise.
 
 `node tools/forge/dark.ts <map> [folder of a bake]` searches the finished light for black places that a runner can see from a walkable place. It takes up to a minute and needs neither Blender nor a browser. Slits and narrow feet are dark by themselves and do not count.
 
