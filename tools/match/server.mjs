@@ -1,5 +1,5 @@
 // A stand-in for the lobby on one page: seats as sandboxed frames, the authority in a worker, a network with delay and loss between them.
-// Builds from source in memory, so several people can use it at once. node tools/match/server.mjs [port]
+// Builds from source in memory, so several people can use it at once. node tools/match/server.mjs [map] [port]
 import { createServer } from 'node:http'
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { join, relative, resolve, sep } from 'node:path'
@@ -79,5 +79,5 @@ export async function startMatch({ map = 'sluice', port = 0, before, built = fal
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const { url } = await startMatch({ map: process.argv[2] ?? 'sluice', port: Number(process.argv[3] ?? 8130) })
-  console.log(url + '?seats=1&bots=6')
+  console.log(url + '?play&seats=1&bots=6')
 }

@@ -1,6 +1,6 @@
 # Making a map
 
-A map is a place with a machine in it and a complete way to win. It is one folder in `maps/`. You need Node 22.19 or later, some TypeScript and a browser.
+A map is a place with a machine in it and a complete way to win. It is one folder in `maps/`. You need Node 22.19 or later, some TypeScript and a browser. `look` takes its pictures with an installed Google Chrome.
 
 ## Start
 
@@ -132,5 +132,5 @@ Make materials with `kit.engine.materials.lit({ color })`. Lit materials of thre
 ## Before you share it
 
 1. `node tools/map.mjs check <id>` says that nothing is wrong. Read its hints too.
-2. Open the address of `play` with `/?seats=2&bots=4`. `bots` counts all runners, so this is a host, a guest and two bots. `delay=60&loss=0.01` adds a bad line, see [the match tool](../tools/match/README.md). Then play a round with a friend in GameLobby.
+2. Run `play` and open its address with `/?play&seats=2&bots=4`. `bots` counts all runners, so this is a host, a guest and two bots. Click the seat you want to steer. `delay=60&loss=0.01` adds a bad line, see [the match tool](../tools/match/README.md). Then play a round with a friend in GameLobby.
 3. Write one page in the map's `README.md`: the idea, the places, the routes, and what you measured.
