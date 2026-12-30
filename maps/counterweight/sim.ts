@@ -42,6 +42,8 @@ export const clock = {
 }
 /** Steps from the start of a round until the great wheel lets go, with `crew` in the larger team. */
 export const wheelTime = (crew: number) => clock.drop[Math.max(1, Math.min(clock.drop.length, crew)) - 1]!
+/** From the warning on everybody climbs. The winch still turns, but nobody is sent there any more, neither a player nor a bot. */
+export const climbing = (state: State, tick: number) => state.begun > 0 && !state.over && (state.fall > 0 || tick >= state.drop - clock.notice)
 /** Steps for a move of `d` metres: slow start, slow end, in time for the next fight. */
 export const travel = (d: number) => steps(0.8 + 0.33 * Math.abs(d))
 /**
@@ -351,13 +353,13 @@ function rules({ settings, slots }: RulesOptions): Rules {
       if (place < 2) return near ? [at(r.team, 1.2 + place * 1.4, crown, place ? 0.5 : -0.5, 9, 1)] : [at(r.x * (r.team ? 1 : -1) < -1 ? other : r.team, bridge.long + 1.2, head, 0, 9, 1)]
       return [at(r.team, 7, head, place === 2 ? -4 : 4, 8, 2)]
     }
-    // Three seconds before the wheel lets go it is time to climb. Everybody keeps one place, on the side of the head without the
+    // From the warning on it is time to climb, and nothing else counts. Everybody keeps one place, on the side of the head without the
     // hole of a counterweight, so that the way to the bridge is dry and straight.
-    if (state.fall || tick >= state.drop - steps(3)) return pick([at(r.team, 7, head, 10, 5), at(other, 7, head, 10, 5), at(r.team, 10, head, 4.5, 5), at(other, 10, head, 4.5, 5)], place + state.round)
+    if (climbing(state, tick)) return pick([at(r.team, 7, head, 10, 5), at(other, 7, head, 10, 5), at(r.team, 10, head, 4.5, 5), at(other, 10, head, 4.5, 5)], place + state.round)
     const list: Goal[] = []
     const own = heightOf(state, r.team, tick), foe = heightOf(state, other, tick)
     // A step up is good for everybody, unless the own deck is at the top and nobody pulls it down.
-    if (state.lift !== (r.team ? -1 : 1) && (state.lift || own < deck.most - 0.1) && tick >= state.rest && tick < state.drop && r.ramWait < TICK) list.push(at(0, 0, winch, 0, 9, 1.8, 'ram'))
+    if (state.lift !== (r.team ? -1 : 1) && (state.lift || own < deck.most - 0.1) && tick >= state.rest && r.ramWait < TICK) list.push(at(0, 0, winch, 0, 9, 1.8, 'ram'))
     if (mine < theirs) {
       // Few against many: behind the counterweight, the own deck, the gate, and the shelf beside the deck. Never long in one place.
       list.push(...pick([at(r.team, weight.u, winch, weight.s + 2, 6), at(r.team, deck.u, own, 0, 6, 4), at(r.team, 10, winch, 3, 6), at(r.team, deck.u - 2, head, -12.3, 6)], place + Math.floor(age / steps(5))))

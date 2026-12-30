@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { createNews, news } from '../../src/hud/news.ts'
 import { lineOf as sluice } from '../../maps/sluice/panel.ts'
 import { lineOf as heliostat } from '../../maps/heliostat/panel.ts'
+import { TICK } from '../../src/sim/tuning.ts'
 import { lineOf as counterweight } from '../../maps/counterweight/panel.ts'
 import type { ViewFrame } from '../../src/map/view.ts'
 import { Page } from './page.ts'
@@ -71,9 +72,9 @@ test('in Heliostat one reads about oneself on the left and about everybody else 
 })
 
 test('in Counterweight the words, the side and the colour agree about whose deck it is, for both teams', () => {
-  const state = { ember: 3, tide: 3, crew: 3, lift: 0, fall: 0 } as ViewFrame['state'], sides = new Set<string>()
+  const state = { ember: 3, tide: 3, crew: 3, lift: 0, fall: 0, drop: 26 * TICK } as ViewFrame['state'], sides = new Set<string>()
   for (const own of [0, 1]) {
-    const read = (e: ReturnType<typeof event>, now = state) => { const line = counterweight(e, own, now); return line && news(line[0], own, teams, line[1], line[2]) }
+    const read = (e: ReturnType<typeof event>, now = state) => { const line = counterweight(e, own, now, 0); return line && news(line[0], own, teams, line[1], line[2]) }
     for (const lift of [-1, 0, 1]) for (const [i, side] of teams.entries()) for (const left of [1, 2]) {
       const line = read(event('weight.' + side, left), { ...state, lift })!, mine = line.rows[0].startsWith('Our ')
       assert.match(line.rows[0], /^(Our|Their) deck /)

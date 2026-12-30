@@ -12,9 +12,11 @@ import { World } from '../../src/sim/world.ts'
 import { Prediction } from '../../src/net/predict.ts'
 import { capture, packSnapshot, unpackSnapshot } from '../../src/net/snapshot.ts'
 import { createBots } from '../../src/bots/index.ts'
-import { charge, clock, drown, heightOf, patience, sim, topOf, travel, waterAt, wheelTime, worth } from '../../maps/counterweight/sim.ts'
+import { charge, climbing, clock, drown, heightOf, patience, sim, topOf, travel, waterAt, wheelTime, worth } from '../../maps/counterweight/sim.ts'
 import { build } from '../../maps/counterweight/layout.ts'
-import { createHurry, floodLine, news } from '../../maps/counterweight/panel.ts'
+import { createHurry, createPanel, floodLine, news } from '../../maps/counterweight/panel.ts'
+import { news as place } from '../../src/hud/news.ts'
+import { Page } from '../client/page.ts'
 import { createGuide, ways } from '../../maps/counterweight/ways.ts'
 import { berth, bridge, crown, winch, deck, dry, head, shaft, sump, water, weight, wheel } from '../../maps/counterweight/plan.ts'
 import { degrees, press, put } from '../sim/yard.ts'
@@ -715,6 +717,59 @@ test('the line beside the panel says at once that a loss brought the flood close
   for (const slot of [2, 4]) drop(world, slot)
   assert.equal(watch(clock.look + clock.wait + 2 * TICK), 0)
   assert.ok(state.begun && state.round === 1)
+})
+
+test('nobody is ever asked for two things that exclude each other: first the winch counts, and from the warning on only the way up', () => {
+  const winchOnly = /Turn the wheel back|^Winch$|^Lift our deck$|leads up to the winch/, upOnly = /Climb|Swim|Follow the green|[Bb]ridge$|Get on the bridge|Hold the bridge|Take it back/
+  const seen = { winch: 0, up: 0, prompt: 0, hint: 0, back: 0, cut: 0, last: 0 }
+  for (const seed of [1, 2, 3, 4]) {
+    const teams = four.slice(0, seed > 2 ? 4 : 6), world = begin(teams), { rules } = world, { state } = rules, random = createRandom(seed)
+    const views = [0, 1].map(own => {
+      const plates: Record<string, { text: string; until: number }> = {}, panel = new Page()
+      panel.querySelectorAll = () => [0, 1].map(() => new Page()) as never
+      const view = createPanel({ panel: panel as never, team: own, names: teams.map(String), level, newsLine: () => (text, about = -1, tint = '') => {
+        const plate = plates[place(text, own, ['a', 'b'], about, tint).side] = { text, until: world.tick + 2.8 * TICK }
+        return () => { plate.until = 0 }
+      } })
+      return { own, view, plates, panel }
+    })
+    let later = 0, turn = -1
+    const { step } = rules
+    // A Ram lands inside a step, before the rules have their turn.
+    rules.step = w => { if (turn >= 0 && w.runners[turn].alive) { const before = state.rest; rules.rammed!(0, w.runners[turn], w); if (state.rest !== before && random() < 0.5) later = w.tick + TICK } turn = -1; step(w) }
+    while (state.round < 5 && !world.outcome) {
+      const alive = world.runners.filter(r => r.alive), someone = alive[Math.floor(random() * alive.length)]
+      if (world.live && someone) {
+        if (random() < 1 / ((state.round % 2 ? 50 : 7) * TICK) || world.tick === later && state.round % 2 === 0) { later = 0; drop(world, someone.slot) }
+        // Every second turn is followed by a loss at once, which can bring the warning while the news of the turn still stands.
+        if (random() < 1 / (3 * TICK)) turn = someone.slot
+        if (random() < 1 / (4 * TICK)) put(world, someone.slot, (random() - 0.5) * 6, (state.fall ? head : [sump, winch, head][Math.floor(random() * 3)]) + 0.05, 8.6)
+      }
+      world.step([])
+      for (const { own, view, plates, panel } of views) {
+        const frame = { state, machine: world.space.machine, phase: 'live', time: 0, tick: world.tick, targets: rules.targets, points: rules.points, teamPoints: rules.teamPoints, self: world.runners[own], runners: world.runners } as never
+        const stood = plates.them?.until > world.tick && plates.them.text.endsWith('back')
+        for (const e of world.events) view.event(e, frame)
+        view.update(frame)
+        const news = Object.values(plates).filter(p => p.until > world.tick).map(p => p.text), offer = view.prompt(0, frame)
+        const asks = [panel.querySelector('b').textContent, ...news, ...view.signs.filter(s => !s.hidden).map(s => s.text!), ...offer ? [offer] : []]
+        const winches = asks.filter(text => winchOnly.test(text)), ups = asks.filter(text => upOnly.test(text)), up = climbing(state, world.tick)
+        assert.ok(!winches.length || !ups.length, `${own}: ${asks.join(' + ')}`)
+        assert.ok(!up || !winches.length, `after the warning: ${asks.join(' + ')}`)
+        assert.ok(up || state.over || !ups.length, `before the warning: ${asks.join(' + ')}`)
+        if (winches.length) seen.winch++
+        if (ups.length) seen.up++
+        if (offer) seen.prompt++
+        if (news.some(text => text.startsWith('A ramp'))) seen.hint++
+        if (news.some(text => text.endsWith('back'))) seen.back++
+        if (stood && up && !plates.them.until) seen.cut++
+        if (state.last) seen.last++
+      }
+      // Bots go where the signs send people.
+      if (world.tick % 30 === 0) for (const r of world.runners) if (r.alive && climbing(state, world.tick)) assert.ok(rules.goals(world, r).every(goal => goal.act !== 'ram' && goal.y >= head))
+    }
+  }
+  for (const [what, n] of Object.entries(seen)) assert.ok(n > 0, `${what}: ${JSON.stringify(seen)}`)
 })
 
 test('without anybody on the other side a round goes on until the water ends it', () => {
