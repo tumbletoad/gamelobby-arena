@@ -47,7 +47,7 @@ export const style = `
 .hud .shield .bar::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(20% - 1.5px), rgba(10,14,16,.6) calc(20% - 1.5px) 20%) }
 .hud .gauge.danger, .hud .gauge.down { color: #ff7a5c }
 .hud .gauge.filling { color: #d3f7ff }
-.hud .carry { right: 1.7em; bottom: 1.6em; padding: .75em 1em .7em 1.7em; clip-path: polygon(1.1em 0, 100% 0, 100% 100%, 0 100%, 0 1.1em); text-align: right }
+.hud .carry { right: 1.7em; bottom: 1.6em; padding: .75em .85em .7em 1em; clip-path: polygon(.9em 0, 100% 0, 100% 100%, 0 100%, 0 .9em); text-align: right }
 .hud .carry .ammo { font-size: 2.9em; font-weight: 600; line-height: .95 }
 .hud .carry .name { font-size: 1.1em; opacity: .85; margin-bottom: .2em }
 .hud .rack { display: flex; justify-content: flex-end; gap: .55em; margin-top: .5em }

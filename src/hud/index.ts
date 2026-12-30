@@ -129,9 +129,6 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   const table = createTable(hud, options)
 
   let preferences = options.preferences
-  /** Who the own shots hit last, to tell when they broke the shield. */
-  /** Who hit each slot last, so a shield counts for the one who broke it. */
-  const struck = slots.map(() => -1)
   const killer: Sign = { x: 0, y: 0, z: 0, color: '#fff', full: true, text: '' }
   let killerSlot = -1
   let respawnTotal: number = vitals.respawn, goal = ''
@@ -160,8 +157,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   function event(e: GameEvent, frame: Frame) {
     switch (e.type) {
       case 'hit':
-        struck[e.slot] = e.attacker
-        if (e.attacker === self && e.slot !== self) aim.hit(e.amount, e.head)
+        if (e.attacker === self && e.slot !== self) { aim.hit(e.amount, e.head); if (e.broke) aim.broke() }
         if (e.slot === self && e.attacker >= 0 && e.attacker !== self) point(e, frame)
         if (e.slot === self) {
           rim.classList.toggle('held', e.shield)
@@ -170,7 +166,6 @@ export function createHud(root: HTMLElement, options: HudOptions) {
         }
         break
       case 'shield-break':
-        if (e.slot !== self && struck[e.slot] === self) aim.broke()
         if (e.slot === self) shield.box.animate(preferences.motion
           ? [{ filter: 'brightness(3)', transform: 'scale(1.12)' }, { filter: 'none', transform: 'none' }]
           : [{ opacity: 0.6 }, { opacity: 1 }], { duration: 380, easing: 'ease-out' })

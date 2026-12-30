@@ -24,9 +24,9 @@ export function createTable(parent: HTMLElement, { slots, self, colors, teamName
   function write(frame: Frame) {
     const order = slots.map((_, i) => i).sort((a, b) =>
       slots[a].team - slots[b].team || frame.points[b] - frame.points[a] || frame.tally[b].kills - frame.tally[a].kills)
-    const [left, right] = title(frame)
-    const key = JSON.stringify([left, order, frame.points, frame.teamPoints, frame.tally.map(t => [t.kills, t.deaths, Math.round(t.damage)]), frame.runners.map(r => r.alive)])
-    // Damage moves all the time. Twice a second is enough for a table.
+    const [left, right] = title(frame), over = frame.phase === 'over'
+    const key = JSON.stringify([left, order, frame.points, frame.teamPoints, frame.tally.map(t => [t.kills, t.deaths, over && Math.round(t.damage)]), frame.runners.map(r => r.alive)])
+    // Twice a second is enough for a table.
     if (key === written || (shown && Math.abs(frame.time - at) < 0.5)) return
     written = key; at = frame.time
     box.replaceChildren()
@@ -34,7 +34,8 @@ export function createTable(parent: HTMLElement, { slots, self, colors, teamName
     cell(head, left, 'span'); cell(head, right, 'span')
     const table = element(box, '', 'table')
     const first = element(table, '', 'tr')
-    for (const label of ['Runner', 'Points', 'Kills', 'Deaths', 'Damage']) cell(first, label, 'th')
+    // The host keeps the damage of others to itself until the end, because it would tell who fights somewhere else.
+    for (const label of ['Runner', 'Points', 'Kills', 'Deaths', ...(over ? ['Damage'] : [])]) cell(first, label, 'th')
     let team = -1
     for (const slot of order) {
       const s = slots[slot], t = frame.tally[slot]
@@ -42,7 +43,8 @@ export function createTable(parent: HTMLElement, { slots, self, colors, teamName
         team = s.team
         const row = element(table, 'total', 'tr')
         row.style.color = colors[slot]
-        cell(row, teamNames[team]); cell(row, Math.round(frame.teamPoints[team] ?? 0)); cell(row, ''); cell(row, ''); cell(row, '')
+        cell(row, teamNames[team]); cell(row, Math.round(frame.teamPoints[team] ?? 0)); cell(row, ''); cell(row, '')
+        if (over) cell(row, '')
       }
       const alive = frame.runners.find(r => r.slot === slot)?.alive ?? true
       const row = element(table, (slot === self ? 'own ' : '') + (alive ? '' : 'dead'), 'tr')
@@ -50,7 +52,8 @@ export function createTable(parent: HTMLElement, { slots, self, colors, teamName
       element(name, '', 'i').style.background = colors[slot]
       name.append(s.name)
       if (s.bot) cell(name, 'bot', 'small')
-      cell(row, Math.round(frame.points[slot])); cell(row, t.kills); cell(row, t.deaths); cell(row, Math.round(t.damage))
+      cell(row, Math.round(frame.points[slot])); cell(row, t.kills); cell(row, t.deaths)
+      if (over) cell(row, Math.round(t.damage))
     }
   }
 
