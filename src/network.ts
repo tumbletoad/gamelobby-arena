@@ -1,6 +1,6 @@
 import type { Match } from 'gamelobby-sdk'
 import type { Effect, Fighter, Input, State, Vec } from './types.ts'
-import { STEP } from './types.ts'
+import { REWIND_TICKS, STEP } from './types.ts'
 import { Game, start } from './game.ts'
 import { map, move } from './world/index.ts'
 
@@ -11,13 +11,26 @@ export function neutral(p: Pick<Fighter, 'yaw' | 'pitch'>): Input {
   return { seq: 0, yaw: p.yaw, pitch: p.pitch, forward: 0, right: 0, jump: false, dash: false, fire: false }
 }
 
-type Batch = { inputs: Input[]; seen: number }
+type Command = Input & { seen: number }
+type Batch = { inputs: Command[]; deaths: number; alive: boolean }
 type Snapshot = { state: State; ack: number[]; events: Effect[] }
+
+// Two physics ticks per normal send. Keep the newest controls intact and
+// fold any backlog into one tick, preserving a tap's aim and visible time.
+function enqueue(queue: Command[], input: Command) {
+  if (queue.length === 2) {
+    const [a, b] = queue
+    const action = !b.fire && (a.fire || a.dash) ? a : b
+    queue.splice(0, 2, { ...action, seq: b.seq, dash: a.dash || b.dash, jump: a.jump || b.jump })
+  }
+  queue.push(input)
+}
 
 function validBatch(raw: unknown): raw is Batch {
   const b = raw as Batch
-  return !!b && bounded(b.seen, 301) && Array.isArray(b.inputs) && b.inputs.length <= 8 &&
-    b.inputs.every((i: Input) => i && Number.isSafeInteger(i.seq) && i.seq > 0 &&
+  return !!b && Number.isSafeInteger(b.deaths) && typeof b.alive === 'boolean' &&
+    Array.isArray(b.inputs) && b.inputs.length <= 2 &&
+    b.inputs.every(i => i && bounded(i.seen, 301) && Number.isSafeInteger(i.seq) && i.seq > 0 &&
       bounded(i.forward, 1) && bounded(i.right, 1) && bounded(i.yaw, 7) && bounded(i.pitch, 1.5) &&
       typeof i.fire === 'boolean' && typeof i.dash === 'boolean' && typeof i.jump === 'boolean')
 }
@@ -66,32 +79,39 @@ export class Host {
     this.game = new Game(match)
     this.index = match.players.findIndex(p => p.id === match.hostId)
     this.channels = this.game.state.players.map(p => ({
-      last: neutral(p), seen: 0, queue: [] as Input[], received: 0,
+      last: neutral(p), queue: [] as Command[], received: -Infinity,
     }))
   }
 
   receive(id: string, raw: unknown) {
     const index = this.game.state.players.findIndex(p => p.id === id)
     if (index < 0 || index === this.index || !validBatch(raw)) return
+    const p = this.game.state.players[index]
+    if (!p.hp || !raw.alive || raw.deaths !== p.deaths) return
     const ch = this.channels[index]
     for (const input of raw.inputs) {
       if (input.seq <= (ch.queue.at(-1) ?? ch.last).seq) continue
-      ch.queue.push(input)
-      if (ch.queue.length > 6) ch.queue.shift()
-      ch.seen = raw.seen
+      enqueue(ch.queue, input)
       ch.received = this.game.state.time
     }
   }
 
   tick(local: Input) {
     const time = this.game.state.time
-    const rewind = this.channels.map((ch, i) => i === this.index ? 0 :
-      Math.max(0, Math.min(10, Math.round((time - ch.seen) / STEP))))
+    const rewind: number[] = []
     const inputs = this.channels.map((ch, i) => {
       if (i === this.index) return local
-      if (ch.queue.length) ch.last = ch.queue.shift()!
-      if (time - ch.received > .2) return neutral(ch.last)
-      return ch.last
+      const p = this.game.state.players[i]
+      if (!p.hp) {
+        ch.queue.length = 0
+        ch.received = -Infinity
+      }
+      const input = ch.queue.shift()
+      if (!input) return time - ch.received > .2 ? neutral(p) : ch.last
+      // Rewind one selects the last completed tick. Never replay taps during a gap.
+      rewind[i] = Math.max(0, Math.min(REWIND_TICKS, 1 + Math.round((time - input.seen) / STEP)))
+      ch.last = { ...input, jump: false, dash: false, fire: false }
+      return input
     })
     this.game.tick(inputs, rewind)
   }
@@ -111,7 +131,7 @@ export class Guest {
   private samples: State[] = []
   private received = 0
   private pending: Input[] = []
-  private outgoing: Input[] = []
+  private outgoing: Command[] = []
   readonly events: Effect[] = []
   state: State
 
@@ -121,19 +141,25 @@ export class Guest {
     this.state = start(match)
   }
 
-  tick(input: Input) {
-    this.outgoing.push(input)
-    this.pending.push(input)
-    if (this.pending.length > 60) this.pending.shift()
-    const self = this.state.players[this.index]
-    if (self.hp) move(self, input, STEP)
+  private visibleTime(now: number) {
+    const at = this.state.time + (now - this.received) - DELAY
+    return Math.max(this.samples[0]?.time ?? 0, Math.min(at, this.state.time))
   }
 
-  batch(now: number): Batch {
-    const seen = this.state.time + Math.min(.1, now - this.received) - DELAY
-    const inputs = this.outgoing.slice(-8)
-    this.outgoing.length = 0
-    return { inputs, seen }
+  tick(input: Input, now: number) {
+    const self = this.state.players[this.index]
+    if (!self.hp) return
+    enqueue(this.outgoing, { ...input, seen: this.visibleTime(now) })
+    this.pending.push(input)
+    if (this.pending.length > 60) this.pending.shift()
+    move(self, input, STEP)
+  }
+
+  batch(): Batch {
+    const self = this.state.players[this.index]
+    const inputs = this.outgoing
+    this.outgoing = []
+    return { inputs, deaths: self.deaths, alive: !!self.hp }
   }
 
   receive(sender: string, raw: unknown, now: number) {
@@ -143,15 +169,17 @@ export class Guest {
     this.samples.push(state)
     if (this.samples.length > 8) this.samples.shift()
     this.events.push(...events)
-    this.pending = this.pending.filter(input => input.seq > ack[this.index])
+    const previous = this.state.players[this.index]
     const self = { ...state.players[this.index] }
-    if (!self.hp || !this.state.players[this.index].hp) this.pending.length = 0
+    if (!self.hp || !previous.hp || self.deaths !== previous.deaths) {
+      this.pending.length = this.outgoing.length = 0
+    } else this.pending = this.pending.filter(input => input.seq > ack[this.index])
     for (const input of this.pending) move(self, input, STEP)
     this.state = { ...state, players: state.players.with(this.index, self) }
   }
 
   view(now: number): State {
-    const at = this.state.time + (now - this.received) - DELAY
+    const at = this.visibleTime(now)
     const index = this.samples.findIndex(s => s.time >= at)
     if (index < 0) return this.state
     const a = this.samples[Math.max(0, index - 1)], b = this.samples[index]

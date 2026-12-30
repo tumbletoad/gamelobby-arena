@@ -127,17 +127,18 @@ test('host rejects forged commands and stale inputs and only moves the sender on
   const match = roster()
   const host = new Host(match)
   const [a,b] = host.game.state.players
-  const fake = { ...neutral(b), seq: 1, forward: 1, hp: -100, score: GOAL, id: a.id }
+  const fake = { ...neutral(b), seq: 1, seen: 0, forward: 1, hp: -100, score: GOAL, id: a.id }
   const fire = { ...fake, fire: true }
-  for (const invalid of [null, {}, { inputs: [null] }, { inputs: [{ ...fire, forward: Infinity }], seen: 0 },
-    { inputs: [{ ...fire, seq: 1.5 }], seen: 0 }, { inputs: [{ ...fire, jump: 1 }], seen: 0 }]) {
+  const batch = (...inputs: unknown[]) => ({ inputs, deaths: 0, alive: true })
+  for (const invalid of [null, {}, batch(null), batch({ ...fire, forward: Infinity }),
+    batch({ ...fire, seq: 1.5 }), batch({ ...fire, jump: 1 }), batch({ ...fire, seen: NaN })]) {
     host.receive(b.id, invalid)
     host.tick(neutral(a))
   }
   assert.equal(a.shield,100)
   const original = b.z
-  host.receive('unknown', { inputs: [fire], seen: 0 })
-  host.receive(b.id, { inputs: [fake,fire], seen: 0 })
+  host.receive('unknown', batch(fire))
+  host.receive(b.id, batch(fake,fire))
   host.tick(neutral(a))
   assert.ok(b.z > original && b.z - original < .15)
   assert.equal(b.hp,100)
@@ -154,10 +155,10 @@ test('guest movement is immediate, reconciles pending inputs and interpolates it
   const guest = new Guest(match,b.id)
   const forward = { ...neutral(b), forward: 1, seq: 1 }
   const next = { ...forward, seq: 2 }
-  guest.tick(forward)
-  guest.tick(next)
+  guest.tick(forward, STEP)
+  guest.tick(next, STEP * 2)
   assert.ok(guest.state.players[1].z > b.z)
-  host.receive(b.id,guest.batch(STEP * 2))
+  host.receive(b.id,guest.batch())
   const strafe = { ...neutral(a), right: 1 }
   host.tick(strafe)
   const first = structuredClone(host.packet())
@@ -182,8 +183,8 @@ test('a guest can kill the host with authenticated input alone', () => {
   const [a,b] = host.game.state.players
   const guest = new Guest(match,b.id)
   for (let i=1; i<=80; i++) {
-    guest.tick({ ...neutral(b), fire: true, seq: i })
-    if (i%2 === 0) host.receive(b.id,guest.batch(i*STEP))
+    guest.tick({ ...neutral(b), fire: true, seq: i }, i*STEP)
+    if (i%2 === 0) host.receive(b.id,guest.batch())
     host.tick(neutral(a))
     if (i%2 === 0) guest.receive(a.id, structuredClone(host.packet()),i*STEP)
   }

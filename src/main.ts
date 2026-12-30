@@ -1,7 +1,7 @@
 import { connect } from 'gamelobby-sdk'
 import { createHud } from './hud/index.ts'
 import { createRenderer } from './render/index.ts'
-import { complete } from './game.ts'
+import { complete, protectOpening } from './game.ts'
 import { Guest, Host, neutral } from './network.ts'
 import { STEP, type Fighter, type Frame } from './types.ts'
 
@@ -10,7 +10,7 @@ const overlay = document.querySelector<HTMLCanvasElement>('#overlay')!
 const status = document.querySelector<HTMLElement>('#status')!
 const now = () => performance.now() / 1000
 
-function controls(player: Fighter, unlock: () => void) {
+function controls(player: Fighter, hud: ReturnType<typeof createHud>) {
   let seq = 0, yaw = player.yaw, pitch = player.pitch, fire = false, tapped = false, dash = false
   const keys = new Set<string>()
   const locked = () => document.pointerLockElement === canvas
@@ -22,7 +22,7 @@ function controls(player: Fighter, unlock: () => void) {
     if (e.button !== 0) return
     canvas.focus()
     if (!locked()) {
-      unlock()
+      hud.unlock()
       canvas.requestPointerLock()?.catch(() => { status.textContent = 'Click to retry mouse capture.' })
     } else {
       fire = tapped = true
@@ -36,13 +36,14 @@ function controls(player: Fighter, unlock: () => void) {
   window.addEventListener('blur', reset)
   document.addEventListener('mousemove', e => {
     if (!locked()) return
-    yaw = (yaw - e.movementX * .0024) % (2 * Math.PI)
-    pitch = Math.max(-1.5, Math.min(1.5, pitch - e.movementY * .0024))
+    yaw = (yaw - e.movementX * hud.turnRate()) % (2 * Math.PI)
+    pitch = Math.max(-1.5, Math.min(1.5, pitch - e.movementY * hud.turnRate()))
   })
   document.addEventListener('keydown', e => {
     if (!locked()) return
     if (e.code === 'Space' || e.code === 'Tab') e.preventDefault()
     if (e.code.startsWith('Shift') && !e.repeat) dash = true
+    if (!e.repeat) hud.adjust(e.code)
     keys.add(e.code)
   })
   document.addEventListener('keyup', e => keys.delete(e.code))
@@ -51,7 +52,7 @@ function controls(player: Fighter, unlock: () => void) {
     locked,
     scoreboard: () => keys.has('Tab'),
     aim: () => ({ yaw, pitch }),
-    face: (p: Fighter) => { yaw = p.yaw; pitch = p.pitch },
+    face: (p: Fighter) => { reset(); yaw = p.yaw; pitch = p.pitch },
     sample() {
       const input = {
         seq: ++seq, yaw, pitch, fire: fire || tapped, jump: keys.has('Space'), dash,
@@ -73,7 +74,7 @@ async function play() {
   const state = () => host ? host.game.state : guest!.state
   const render = createRenderer(canvas, match, selfId)
   const hud = createHud(overlay, match, selfId)
-  const input = controls(state().players[index], () => hud.unlock())
+  const input = controls(state().players[index], hud)
   const events: Frame['events'] = []
   let started = false, done = false
   let opensAt = 0, tickAt = 0, sendAt = 0, scoreAt = 0, lastFrame = now()
@@ -83,9 +84,10 @@ async function play() {
     if (!started || done) return
     if (host) host.receive(sender, raw)
     else {
-      const alive = state().players[index].hp > 0
+      const before = state().players[index]
       guest!.receive(sender, raw, now())
-      if (!alive && state().players[index].hp) input.face(state().players[index])
+      const after = state().players[index]
+      if (after.hp && (!before.hp || before.deaths !== after.deaths)) input.face(after)
       events.push(...guest!.events.splice(0))
     }
     if (events.length > 128) events.splice(0, events.length - 128)
@@ -108,7 +110,10 @@ async function play() {
           session.finish(scores())
           return
         }
-      } else guest!.tick(command)
+      } else {
+        hud.trigger(me, command.fire, tickAt)
+        guest!.tick(command, time)
+      }
     }
     if (time >= sendAt) {
       if (host) {
@@ -120,8 +125,9 @@ async function play() {
           session.update(scores())
           scoreAt = time + .51
         }
-      } else session.send(guest!.batch(time))
-      sendAt = time + 1 / 30
+      } else session.send(guest!.batch())
+      // Anchor sends to simulation ticks. A slightly late timer must not lower the send rate.
+      sendAt += (Math.floor((time - sendAt) * 30) + 1) / 30
     }
   }
 
@@ -142,9 +148,9 @@ async function play() {
     requestAnimationFrame(draw)
   }
 
-  session.onLeave(() => { done = true })
   session.onStart(() => {
     started = true
+    protectOpening(state())
     opensAt = now() + 3
     tickAt = opensAt
     sendAt = tickAt + 1 / 30

@@ -1,6 +1,6 @@
 import type { Match } from 'gamelobby-sdk'
 import type { Frame, Fighter, Effect, Weapon } from '../types.ts'
-import { AMMO, COLORS, GOAL, LIMIT, paint } from '../types.ts'
+import { AMMO, CADENCE, COLORS, GOAL, LIMIT, STEP, paint } from '../types.ts'
 import { accents, weaponView } from './weapon.ts'
 import { audio } from './audio.ts'
 
@@ -13,6 +13,9 @@ export function createHud(canvas: HTMLCanvasElement, match: Match, selfId: strin
   const c = canvas.getContext('2d')!
   const weapon = weaponView(c), sound = audio()
   const teams = match.mode === 'teams'
+  const guest = selfId !== match.hostId
+  let muted = false
+  let sensitivity = 10
   const player = (id: string) => match.players.find(p => p.id === id)!
   const color = (id: string) => paint(player(id), match)
   const name = (id: string) => player(id).name
@@ -24,6 +27,30 @@ export function createHud(canvas: HTMLCanvasElement, match: Match, selfId: strin
   let fired: Weapon = 'pulse'
   let damage = 0, direction = 0, recoil = 0, equip = 0, hit = 0
   let marker = white, amount = '', killer = '', notice: Notice | undefined
+
+  // Guests feel the trigger locally. The host still supplies the tracer, damage and kill.
+  let nextShot = 0
+  function trigger(self: Fighter, held: boolean, time: number) {
+    if (!self.hp) {
+      nextShot = 0
+      return
+    }
+    if (!held || time < nextShot) return
+    fired = self.weapon
+    nextShot = time + Math.ceil(CADENCE[fired] / STEP) * STEP
+    recoil = fired === 'pulse' ? .74 : 1
+    if (!muted) sound.emit({ kind: 'shot', actor: selfId, weapon: fired, at: self }, self)
+  }
+
+  function adjust(key: string) {
+    if (key === 'KeyM') {
+      muted = !muted
+      notice = { text: muted ? 'SOUND OFF' : 'SOUND ON', color: gold, left: 1.2 }
+    } else if (key === 'Minus' || key === 'Equal') {
+      sensitivity = Math.max(1, Math.min(30, sensitivity + (key === 'Minus' ? -1 : 1)))
+      notice = { text: 'MOUSE ' + sensitivity * 10 + '%', color: gold, left: 1.2 }
+    }
+  }
 
   function box(x: number, y: number, w: number, h: number, fill = glass) {
     c.fillStyle = fill
@@ -70,6 +97,8 @@ export function createHud(canvas: HTMLCanvasElement, match: Match, selfId: strin
     key(-9,33,'LMB','Fire')
     key(64,31,'TAB','Scores')
     key(153,31,'ESC','Release')
+    box(-155,y+38,310,26,glass)
+    text('− / +   Mouse ' + sensitivity * 10 + '%       M   ' + (muted ? 'Unmute' : 'Mute'),0,y+51,13,white)
   }
 
   function scoreboard(players: Fighter[]) {
@@ -141,8 +170,9 @@ export function createHud(canvas: HTMLCanvasElement, match: Match, selfId: strin
     while (feed.length && feed[0].left<=0) feed.shift()
     const me = frame.self
     for (const e of frame.events) {
-      sound.emit(e,me)
       const own = e.actor === selfId
+      if (guest && own && e.kind === 'shot') continue
+      if (!muted) sound.emit(e,me)
       if (e.kind === 'shot' && own) {
         fired = e.weapon!
         recoil = fired === 'pulse' ? .74 : 1
@@ -207,9 +237,10 @@ export function createHud(canvas: HTMLCanvasElement, match: Match, selfId: strin
     const edge = w/scale/2-24, floor = h/scale/2-22
     c.setTransform(1,0,0,1,0,0)
     c.clearRect(0,0,w,h)
-    c.setTransform(h/740,0,0,h/740,w/2,h/2)
+    c.setTransform(h/880,0,0,h/880,w/2,h*.57)
     if (self.hp>0) weapon(self,dt,recoil,equip,recoil>0 ? fired : self.weapon)
     if (damage>0) {
+      c.setTransform(h/740,0,0,h/740,w/2,h/2)
       const shade = c.createRadialGradient(0,0,165,0,0,485)
       shade.addColorStop(0,'#e63f2200')
       shade.addColorStop(1,'#e63f22ab')
@@ -259,5 +290,5 @@ export function createHud(canvas: HTMLCanvasElement, match: Match, selfId: strin
     }
     if (!started || !locked) controls(floor-150,started)
   }
-  return { draw, unlock: sound.unlock }
+  return { draw, trigger, adjust, turnRate: () => sensitivity * .00024, unlock: sound.unlock }
 }

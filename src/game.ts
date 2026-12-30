@@ -1,6 +1,6 @@
 import type { Match } from 'gamelobby-sdk'
 import type { Effect, Fighter, Input, Rocket, Spawn, State, Vec, Weapon } from './types.ts'
-import { AMMO, CADENCE, EYE, GOAL, HEIGHT, LIMIT, RADIUS, STEP } from './types.ts'
+import { AMMO, CADENCE, EYE, GOAL, HEIGHT, LIMIT, RADIUS, REWIND_TICKS, STEP } from './types.ts'
 import { map, move, wallDistance } from './world/index.ts'
 
 const point = ({ x, y, z }: Vec): Vec => ({ x, y, z })
@@ -23,6 +23,13 @@ export function start(match: Match): State {
     return fresh(p.id, available.splice(Math.max(0, index), 1)[0])
   })
   return { players, time: 0, pads: map.pads.map(() => 0), rockets: [] }
+}
+
+const protection = 1.2
+
+// Arm protection after loading. The opening lane has a clear line of sight.
+export function protectOpening(state: State) {
+  for (const p of state.players) p.invuln = protection
 }
 
 export function complete(match: Match, state: State) {
@@ -70,7 +77,7 @@ export class Game {
     const foes = this.state.players.filter(other => other !== p && other.hp && !this.allies(p.id, other.id))
     const safety = (s: Spawn) => Math.min(...foes.map(other => distance(other, s)))
     const spawn = map.spawns.reduce((a,b) => safety(b) > safety(a) ? b : a)
-    Object.assign(p, fresh(p.id, spawn), { score: p.score, deaths: p.deaths, invuln: 1.2 })
+    Object.assign(p, fresh(p.id, spawn), { score: p.score, deaths: p.deaths, invuln: protection })
     this.events.push({ kind: 'spawn', actor: p.id, at: point(p) })
   }
 
@@ -209,6 +216,6 @@ export class Game {
     s.players.forEach((p, i) => { if (firing[i]) this.shoot(p, rewind[i] ?? 0) })
     s.rockets = s.rockets.filter(r => this.advance(r))
     this.history.push(s.players.map(p => ({ ...point(p), deaths: p.deaths, alive: !!p.hp })))
-    if (this.history.length > 10) this.history.shift()
+    if (this.history.length > REWIND_TICKS) this.history.shift()
   }
 }

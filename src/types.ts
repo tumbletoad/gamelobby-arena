@@ -13,6 +13,7 @@ export interface Pad extends Vec { kind: Pickup }
 export interface ArenaMap { boxes: Box[]; spawns: Spawn[]; pads: Pad[] }
 export const EYE = 1.55, HEIGHT = 1.85, RADIUS = .36
 export const STEP = 1 / 60, LIMIT = 300, GOAL = 12
+export const REWIND_TICKS = 18
 export const CADENCE = { pulse: .13, rocket: .85, rail: .72 }
 export const AMMO = { pulse: 0, rocket: 5, rail: 8 }
 export const COLORS = ['#ff6745','#25d8ff','#ffc537','#ad8aff','#72ed96','#ff80cb','#ebf589','#5c8cff']

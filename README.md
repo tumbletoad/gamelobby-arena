@@ -32,9 +32,11 @@ Click inside the arena to capture the mouse. You can aim during the three-second
 | Space | Jump. Hold to jump again on landing. |
 | Shift | Spend a dash in the direction of travel, or forward while standing still. |
 | Tab | Hold to see scores. |
+| Minus, Plus | Adjust mouse sensitivity for this round. |
+| M | Toggle sound for this round. |
 | Esc | Release the mouse. |
 
-Everyone starts with a pulse rifle, 100 health, and 100 shield. The shield starts recharging after three seconds without damage. Aim for the head once the shield breaks. Health resets on respawn. Firing ends spawn protection early.
+Everyone starts with a pulse rifle, 100 health, and 100 shield. Use the three-second countdown to aim. You get 1.2 seconds of protection at the start and on each respawn. Firing ends it early. The shield starts recharging after three seconds without damage. Aim for the head once the shield breaks. Health resets on respawn.
 
 Jump onto the low platform in the middle to pick up rockets. Lead moving targets. A blast at your feet can launch you upward at the cost of some shield or health. Use the yellow-edged steps to reach the side galleries. The rail rifle is on the gallery by wall 03. Look for green chevrons to collect a dash.
 
