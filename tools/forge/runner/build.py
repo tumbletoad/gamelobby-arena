@@ -4,7 +4,7 @@ node tools/forge/blender.mjs --processor tools/forge/runner/build.py low ao maps
 node tools/forge/runner/pack.mjs                          the files in assets/wedge
 
 low     light meshes, texture layout, weights
-ao      ambient occlusion in Cycles
+ao      ambient occlusion in Cycles, over moments of play
 maps    normals, wear and paint of both sheets, or of one with maps:a or maps:b
 mesh    clips, runner.raw.glb and arms.raw.glb
 layout  pictures of the texture sheets
@@ -235,49 +235,70 @@ def read_low():
     return pickle.load(open(os.path.join(OUT, 'low.pkl'), 'rb'))
 
 
+# Moments of play in which the soft shadow between the plates is measured, named as in look.py. The rest pose alone leaves all black that a bent joint lays open, like the lower half of a kneecap in the crouch.
+MOMENTS = ('rest', 'idle/riveter', 'idle/breaker@-30', 'idle/arc', 'low/riveter', 'low/arc@20', 'low_f@0.3/riveter', 'run_f/riveter', 'run_f@0.13/riveter', 'run_f@0.26/breaker', 'run_b@0.2/piledriver', 'slide@0.5/breaker', 'jump@0.2/riveter')
+
+
 def ao():
     from lib import scene, image
+    from look import frame_of
     scene.reset()
     s = bpy.context.scene
-    s.cycles.samples = 128
+    s.cycles.samples = 16
     s.render.bake.margin = 0
     s.render.bake.use_clear = False
     w = bpy.data.worlds.new('w')
     s.world = w
     w.light_settings.distance = 0.22
-    parts = read_low()
-    images = {k: bpy.data.images.new('ao' + k, SIZE, SIZE, float_buffer=True) for k in 'ab'}
-    mats = {}
-    for k, im in images.items():
-        im.generated_color = (1, 1, 1, 1)
+    parts = {n: o for n, o in read_low().items() if o['sheet'] != 'o'}
+    at = np.cumsum([0] + [len(o['v']) for o in parts.values()])
+    tris = np.concatenate([o['t'] + a for o, a in zip(parts.values(), at)])
+    # One mesh of all parts bakes five times as fast as one bake for each part.
+    ob = lp.to_blender('suit', np.concatenate([o['v'] for o in parts.values()]), tris)
+    me = ob.data
+    me.uv_layers.new(name='uv').uv.foreach_set('vector', np.concatenate([o['uv'][o['t']] for o in parts.values()]).astype(np.float32).ravel())
+    me.polygons.foreach_set('use_smooth', np.ones(len(tris), bool))
+    images = {}
+    for k in 'ab':
+        images[k] = bpy.data.images.new('ao' + k, SIZE, SIZE, float_buffer=True)
         m = bpy.data.materials.new('ao' + k)
         m.use_nodes = True
         node = m.node_tree.nodes.new('ShaderNodeTexImage')
-        node.image = im
+        node.image = images[k]
         m.node_tree.nodes.active = node
-        mats[k] = m
-    obs = {}
-    for n, o in parts.items():
-        if o['sheet'] == 'o':
-            continue
-        ob = lp.to_blender(n, o['v'], o['t'])
-        if n in ('ramhead', 'ramrods'):
-            # Half way out, so the back of the hammer is not baked as black as it is behind a closed gap.
-            ob.location = -rig.sk.REST_ROT[rig.sk.INDEX['ramhead']][:, 2] * 0.075
-        ob.data.uv_layers.new(name='uv').uv.foreach_set('vector', o['uv'][o['t']].astype(np.float32).ravel())
-        ob.data.polygons.foreach_set('use_smooth', np.ones(len(o['t']), bool))
-        ob.data.normals_split_custom_set_from_vertices(o['n'].tolist())
-        ob.data.materials.append(mats[o['sheet']])
-        obs[n] = ob
-    for k in 'ab':
-        bpy.ops.object.select_all(action='DESELECT')
-        group = [n for n in obs if parts[n]['sheet'] == k]
-        for n in group:
-            obs[n].select_set(True)
-        bpy.context.view_layer.objects.active = obs[group[0]]
+        me.materials.append(m)
+    me.polygons.foreach_set('material_index', np.concatenate([np.full(len(o['t']), 'ab'.index(o['sheet']), np.int32) for o in parts.values()]))
+    ob.select_set(True)
+    bpy.context.view_layer.objects.active = ob
+    total, square = {k: 0 for k in 'ab'}, {k: 0 for k in 'ab'}
+    for moment in MOMENTS:
+        P, R = frame_of(moment)
+        shapes = []
+        for n, o in parts.items():
+            v, nrm = rig.posed(o, P, R)
+            if n in ('ramhead', 'ramrods'):
+                # Half way out, so the back of the hammer is not baked as black as it is behind a closed gap.
+                v = v - R[rig.sk.INDEX['ramhead']][:, 2] * 0.075
+            shapes.append((v, nrm))
+        me.vertices.foreach_set('co', np.concatenate([v for v, _ in shapes]).astype(np.float32).ravel())
+        me.normals_split_custom_set_from_vertices(np.concatenate([q for _, q in shapes]).tolist())
+        me.update()
+        for im in images.values():
+            im.pixels.foreach_set(np.full(SIZE * SIZE * 4, -1, np.float32))
+            im.update()
         bpy.ops.object.bake(type='AO')
-    for k, im in images.items():
-        image.write(os.path.join(OUT, f'ao_{k}.exr'), image.from_blender(im)[..., :1])
+        for k, im in images.items():
+            a = image.from_blender(im)[..., 0]
+            total[k] = total[k] + a
+            square[k] = square[k] + a * a
+        print('>> shadow of', moment, flush=True)
+    for k in 'ab':
+        # A place counts most in the moments in which one can see it. Texels at a seam that the bake leaves out take the value beside them, or they show as pale cracks.
+        baked = total[k] >= 0
+        shade = np.where(total[k] > 1e-3, square[k] / np.maximum(total[k], 1e-3), 0)
+        shade = image.dilate(shade[..., None], baked, 10)
+        shade[~image.dilate(baked[..., None].astype(np.float32), baked, 10).astype(bool)] = 1
+        image.write(os.path.join(OUT, f'ao_{k}.exr'), shade)
 
 
 def maps(only=''):

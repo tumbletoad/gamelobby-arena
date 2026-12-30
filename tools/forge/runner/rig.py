@@ -151,6 +151,16 @@ def shape_up(v, n, joints, weights, pose=None, offset=(0, 0, 0)):
     return out, m / np.linalg.norm(m, axis=1)[:, None]
 
 
+def posed(o, P, R):
+    """Points and normals of a finished part in a pose given by bone places and frames."""
+    M = np.einsum('bij,bkj->bik', R, sk.REST_ROT)
+    T = P - np.einsum('bij,bj->bi', M, sk.REST_POS)
+    j = o['joints'].astype(int)
+    m = np.einsum('nk,nkij->nij', o['weights'], M[j])
+    n = np.einsum('nij,nj->ni', m, o['n'])
+    return np.einsum('nij,nj->ni', m, o['v']) + np.einsum('nk,nki->ni', o['weights'], T[j]), n / np.linalg.norm(n, axis=1)[:, None]
+
+
 def weigh(name, bone, v, b):
     """Up to four bones per vertex. Plates belong to one bone."""
     p = np.asarray(v, float).T
