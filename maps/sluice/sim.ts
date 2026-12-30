@@ -60,6 +60,10 @@ const pools = level.water.map(w => w.id.endsWith('/sea') ? 2 : w.id.startsWith('
 
 /** Height of the surface in a chamber when the balance stands at `balance` units. */
 const levelOf = (team: number, balance: number) => water.middle + (team === 0 ? -1 : 1) * water.swing * balance / full
+/** The way back, seen from that chamber: how many units it holds less than at equal water. */
+export const spare = (height: number) => Math.round((water.middle - height) * full / water.swing)
+/** 1 when a chamber with so many spare units is the drier one, -1 when the other is. Less than a hundredth of the way to the red line is equal. The result and the panel both ask here. */
+export const drier = (spare: number) => Math.abs(spare) * 100 < full ? 0 : Math.sign(spare)
 
 function rules({ settings, slots }: RulesOptions): Rules {
   const flow = (flows[String(settings.flow)] ?? flows.normal) * (slots > 2 ? 1 : duel)
@@ -104,8 +108,6 @@ function rules({ settings, slots }: RulesOptions): Rules {
     const until = state.over ? Math.min(tick, state.over + clock.look) : tick
     return state.pump0 === -1 ? state.beat : (state.beat + Math.max(0, until - state.since)) % piston.beat
   }
-  /** What everybody reads on the screen. Equal there is equal in the result. */
-  const dryness = (tick: number) => Math.round(50 + 50 * balance(tick) / full)
   /** Closes all pumps. */
   const stop = (tick: number) => {
     state.beat = beat(tick)
@@ -177,7 +179,7 @@ function rules({ settings, slots }: RulesOptions): Rules {
         return
       }
       if (gearAt(tick, state.begun) > gearAt(tick - 1, state.begun)) world.announce('surge', gearAt(tick, state.begun), 0, high, 0)
-      if (tick >= state.ends && teamPoints[0] === teamPoints[1] && dryness(tick) === 50 && !state.overtime) {
+      if (tick >= state.ends && teamPoints[0] === teamPoints[1] && !drier(balance(tick)) && !state.overtime) {
         state.overtime = 1
         state.ends = tick + clock.overtime
         world.announce('overtime', clock.overtime / TICK, 0, high, 0)
@@ -215,7 +217,7 @@ function rules({ settings, slots }: RulesOptions): Rules {
       const [a, b] = self.teamPoints
       if (a >= goal || b >= goal) return { winner: a > b ? 0 : 1 }
       if (state.over || (world.tick < state.ends && !state.overtime)) return null
-      const ahead = a - b || dryness(world.tick) - 50
+      const ahead = a - b || drier(balance(world.tick))
       if (ahead) return { winner: ahead > 0 ? 0 : 1 }
       return world.tick >= state.ends ? { winner: null } : null
     },

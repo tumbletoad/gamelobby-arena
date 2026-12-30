@@ -12,13 +12,14 @@ import { eyeHeight, fits } from '../../src/sim/move.ts'
 import { World } from '../../src/sim/world.ts'
 import { body, TICK } from '../../src/sim/tuning.ts'
 import { createRunner } from '../../src/sim/runner.ts'
-import { clock, full, gears, sim, tie, worth } from '../../maps/sluice/sim.ts'
-import { drier, verdict } from '../../maps/sluice/panel.ts'
+import { clock, full, gears, sim, spare, tie, worth } from '../../maps/sluice/sim.ts'
+import { createPanel, verdict } from '../../maps/sluice/panel.ts'
 import { dropAt, drowned, followGate, gate, type GateCue } from '../../maps/sluice/gate.ts'
 import { build } from '../../maps/sluice/layout.ts'
 import { deep, high, piston, redLine, water } from '../../maps/sluice/plan.ts'
 import { createMachineSound } from '../../maps/sluice/sound/index.ts'
 import { createGuide, ways } from '../../maps/sluice/ways.ts'
+import { Page } from '../client/page.ts'
 import { degrees, press, put } from '../sim/yard.ts'
 import { bareFloors } from './floors.ts'
 import { home, spaceOf, walk } from './walk.ts'
@@ -343,16 +344,53 @@ test('at the time limit more floods win, then the drier side', () => {
 })
 
 test('what the panel says about the end of the time is what the rules then do, also just beside equal water', () => {
-  for (const part of [0, 0.004, -0.004, 0.0101, -0.0101, 0.3, -0.3]) for (const own of [0, 1]) {
+  for (const part of [0, 0.004, -0.004, 0.01, -0.01, 0.0101, -0.0101, 0.3, -0.3]) for (const own of [0, 1]) {
     const world = begin({ minutes: 1 }), { state } = world.rules
     state.balance = Math.round(full * part); state.since = world.tick
     run(world, 60 * 120 - 1)
-    const [ours, theirs] = [own, 1 - own].map(team => waterOf(world, ['ember', 'tide'][team] + '/chamber')), [line, about = -1] = verdict(drier(ours, theirs), own)
+    const [line, about = -1] = verdict(waterOf(world, ['ember', 'tide'][own] + '/chamber'), own, false)
     assert.ok(!world.overAt)
     run(world, 3)
     assert.equal(about, world.outcome ? world.outcome.winner : -1, `${part}: ${line}`)
     assert.equal(about < 0, state.overtime === 1)
     assert.match(line, about < 0 ? /^The water is equal/ : about === own ? /^We are drier/ : /^They are drier/)
+  }
+})
+
+test('host and panel agree at every whole number of units around equal water, and both sides need equally many to win', () => {
+  const rules = sim.rules({ settings: {}, slots: 4, level, random: () => 0 }), { state } = rules, tick = 1000
+  const machine = { poses: level.movers.map(() => ({ x: 0, y: 0, z: 0, yaw: 0 })), water: level.water.map(() => 0) }, pools = ['ember', 'tide'].map(team => level.water.findIndex(w => w.id === team + '/chamber'))
+  Object.assign(state, { since: tick, begun: tick, ends: tick })
+  const least = [0, 0]
+  for (let balance = -full / 50; balance <= full / 50; balance++) {
+    state.balance = balance
+    rules.machine(tick, machine)
+    const { winner } = rules.outcome({ tick } as World)!, heights = pools.map(i => machine.water[i])
+    if (spare(heights[0]) !== balance || spare(heights[1]) + balance !== 0) assert.fail(`${balance} units come back as ${heights.map(spare)}`)
+    for (const own of [0, 1]) {
+      const [line, about = null] = verdict(heights[own], own, false)
+      if (about !== winner || line.startsWith('We') !== (winner === own)) assert.fail(`${balance} units: the host says ${winner}, side ${own} reads "${line}"`)
+    }
+    if (winner !== null && (!least[winner] || Math.abs(balance) < least[winner])) least[winner] = Math.abs(balance)
+  }
+  assert.deepEqual(least, [full / 100, full / 100])
+})
+
+test('in overtime the last seconds promise no further one', () => {
+  for (const team of [0, 1]) for (const overtime of [false, true]) {
+    const world = begin(), { state } = world.rules, panel = new Page(), news: string[] = []
+    if (overtime) { state.ends = world.tick + 1; world.step([]) }
+    assert.equal(state.overtime, Number(overtime))
+    panel.querySelectorAll = () => Array.from({ length: 6 }, () => new Page()) as never
+    const { update } = createPanel({ panel: panel as never, newsLine: () => message => news.push(message), slot: team, team, level })
+    const look = () => update({ state, machine: world.space.machine, phase: 'live', time: world.tick / TICK, tick: world.tick, teamPoints: [0, 0], self: world.runners[team] } as unknown as ViewFrame)
+    // Somebody who joins ten seconds before the end.
+    world.tick = state.ends - 10 * TICK
+    world.step([])
+    look()
+    assert.deepEqual(news.filter(line => !line.startsWith('No pump')), [overtime ? 'The first side to be drier wins, or it is a draw' : 'The water is equal. That means overtime'])
+    run(world, 10 * TICK)
+    assert.deepEqual([world.outcome, state.overtime], overtime ? [{ winner: null }, 1] : [null, 1])
   }
 })
 

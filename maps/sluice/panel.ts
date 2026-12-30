@@ -2,6 +2,7 @@ import type { Sign, ViewFrame, ViewKit } from '../../src/map/view.ts'
 import type { GameEvent } from '../../src/sim/types.ts'
 import { TICK } from '../../src/sim/tuning.ts'
 import { high, redLine, water } from './plan.ts'
+import { drier, spare } from './sim.ts'
 import { createGuide, overRaft } from './ways.ts'
 
 // Says how the lock stands: two tanks with the red line, and a pipe between them for every pump. The own side is
@@ -48,11 +49,11 @@ export function lineOf(e: { name: string; value: number; slot: number }, own: nu
 
 /** Seconds before the end of the time from which the drier side is named. */
 const closing = 30
-/** How much drier the own side is, in the steps in which the rules compare. */
-export const drier = (own: number, theirs: number) => Math.round(50 * (theirs - own) / (2 * water.swing))
-/** What the water decides if nothing happens until the time is up. Floods count first, so this is for as many on both sides. */
-export function verdict(ahead: number, own: number): [message: string, about?: number] {
-  return ahead > 0 ? ['We are drier. That wins on time', own] : ahead < 0 ? ['They are drier. That wins on time', 1 - own] : ['The water is equal. Overtime comes next']
+/** What the own chamber at this height decides at the end of the time. Floods count first, so this is for as many on both sides. */
+export function verdict(height: number, own: number, overtime: boolean): [message: string, about?: number] {
+  const ahead = drier(spare(height))
+  if (ahead) return ahead > 0 ? ['We are drier. That wins on time', own] : ['They are drier. That wins on time', 1 - own]
+  return [overtime ? 'The first side to be drier wins, or it is a draw' : 'The water is equal. That means overtime']
 }
 
 /** The arrow of the net flow. The more pumps a side is ahead, the thicker. */
@@ -85,7 +86,7 @@ export function createPanel({ panel, newsLine, slot, team, level }: Pick<ViewKit
   /** Since when the own side holds no pump, in seconds of the match, and when it was last told so. */
   let bare = 0, told = -Infinity
   /** What the last seconds said about the water, and when. */
-  let ahead = NaN, named = -Infinity
+  let last = '', named = -Infinity
   /** How many pumps the own side is ahead, and the word for water that stands still. */
   let lead = NaN, word = ''
   function drawFlow(next: number, still: string) {
@@ -129,8 +130,8 @@ export function createPanel({ panel, newsLine, slot, team, level }: Pick<ViewKit
       drawFlow(more, more || state.over ? '' : count(-1) < 3 ? 'Flow tied' : 'No flow')
       const left = state.ends - tick
       if (phase === 'live' && state.ends && !state.over && left > 0 && left < closing * TICK && teamPoints[0] === teamPoints[1]) {
-        const now = Math.sign(drier(machine.water[pools[0]], machine.water[pools[1]]))
-        if (now !== ahead && time - named > 3) { ahead = now; named = time; say(...verdict(now, own)) }
+        const [line, about] = verdict(machine.water[pools[0]], own, state.overtime === 1)
+        if (line !== last && time - named > 3) { last = line; named = time; say(line, about) }
       }
       for (let i = 0; i < 3; i++) {
         const holder = held[i]
