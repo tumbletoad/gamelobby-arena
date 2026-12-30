@@ -7,18 +7,23 @@ import { fileURLToPath } from 'node:url'
 import { NodeIO } from '@gltf-transform/core'
 import { ALL_EXTENSIONS, EXTMeshoptCompression } from '@gltf-transform/extensions'
 import { dedup, prune, quantize, reorder, unpartition } from '@gltf-transform/functions'
+import sharp from 'sharp'
 import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer'
 import { Matrix4, Quaternion, Vector3 } from 'three'
 import { textures } from '../pack.mjs'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
-const build = root + '.audit/runner/build/', out = build + 'packed/runner/', home = root + 'assets/runner/'
-// Weight of a place in a fold against the place at rest.
-const FOLD = 3
+const build = root + (process.env.RUNNER_BUILD ?? '.audit/runner/build') + '/', out = build + 'packed/runner/', home = root + (process.env.RUNNER_HOME ?? 'assets/runner') + '/'
+// Weight of a place in a fold against the place at rest, by level.
+const FOLD = [3, 1, 0.3]
+// Every collapse cuts a little off what is round. The far levels grow back by about that much, in metres.
+const GROW = [0, 0.0006, 0.003]
+// How far around the glass, and above it up to the edge of the brow, everything stays as it is. Otherwise the sight would close from afar, or open.
+const RIM = 0.006, BROW = 0.022
 // Triangles of each mesh by level. The first level of the first-person arms keeps everything.
-const BUDGET = { body: [23000, 7000, 3000], arms: [14000, 3200, 1000], optic: [200, 60, 24] }
+const BUDGET = { body: [29000, 9500, 5500], arms: [14200, 3600, 1500], optic: [260, 90, 90] }
 // How much error the compression may make to save bytes. The arms fill a large part of the screen, the body never does. The folder stays below LIMIT megabytes.
-const LOSS = { body: { base: 2.6, normal: 1.8, orm: 2.2 }, arms: { base: 2, normal: 1.2, orm: 1.8 } }, LIMIT = 15
+const LOSS = { body: { base: 2.6, normal: 1.8, orm: 2.2 }, arms: { base: 2.6, normal: 2.2, orm: 2.2 } }, LIMIT = 15
 await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready, MeshoptSimplifier.ready])
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder })
 
@@ -94,7 +99,7 @@ function carriers(index, position, joints, weights, level, folded) {
 }
 
 /** Collapses edges while keeping shading, texture seams and the shape that the body has in its deepest folds. */
-function simplify(primitive, level, triangles, poses) {
+function simplify(primitive, level, triangles, poses, kind, glass) {
   const get = name => primitive.getAttribute(name).getArray(), position = get('POSITION'), normal = get('NORMAL'), uv = get('TEXCOORD_0'), joints = get('JOINTS_0'), weights = get('WEIGHTS_0')
   const full = new Uint32Array(primitive.getIndices().getArray())
   if (full.length / 3 <= triangles) return
@@ -115,14 +120,15 @@ function simplify(primitive, level, triangles, poses) {
     extra.set([normal[i * 3], normal[i * 3 + 1], normal[i * 3 + 2], uv[i * 2], uv[i * 2 + 1]], i * wide)
     folds.forEach((bones, m) => bend(bones, i).forEach((v, a) => { extra[i * wide + 5 + m * 3 + a] = v / reach }))
   }
-  const priority = [0.35, 0.35, 0.35, 0.5, 0.5, ...Array(wide - 5).fill(FOLD)], locked = new Uint8Array(count)
+  const priority = [0.35, 0.35, 0.35, 0.5, 0.5, ...Array(wide - 5).fill(FOLD[level])], locked = new Uint8Array(count)
   if (level) {
     const folded = folds.map(bones => { const at = new Float32Array(count * 3); for (let i = 0; i < count; i++) at.set(bend(bones, i), i * 3); return at })
     for (const i of carriers(full, position, joints, weights, level, folded)) locked[i] = 1
+    if (kind === 'body') for (let i = 0; i < count; i++) for (let k = 0; k < glass.length && locked[i] < 2; k += 3) if (Math.abs(position[i * 3] - glass[k]) < RIM && position[i * 3 + 1] > glass[k + 1] - RIM && position[i * 3 + 1] < glass[k + 1] + BROW && Math.abs(position[i * 3 + 2] - glass[k + 2]) < 0.045) locked[i] = 2
   }
   let index = full, error = 0, torn = []
   for (let round = 0; round < 8; round++) {
-    ;[index, error] = MeshoptSimplifier.simplifyWithAttributes(full, position, 3, extra, wide, priority, locked, triangles * 3, 1, ['Prune'])
+    ;[index, error] = MeshoptSimplifier.simplifyWithAttributes(full, position, 3, extra, wide, priority, locked.map(Boolean), triangles * 3, 1, level ? [] : ['Prune'])
     // Where an edge tears in some pose, the points of the full mesh stay, and it starts again.
     const edges = new Map()
     for (let t = 0; t < index.length; t += 3) for (const [p, q] of [[index[t], index[t + 1]], [index[t + 1], index[t + 2]], [index[t + 2], index[t]]]) {
@@ -138,10 +144,12 @@ function simplify(primitive, level, triangles, poses) {
     if (!torn.length) break
     for (const [p, q] of torn) {
       const mid = [0, 1, 2].map(a => (position[p * 3 + a] + position[q * 3 + a]) / 2), r = gap(position, p, q) / 2 + 0.008
-      for (let i = 0; i < count; i++) if (weights[i * 4] < 0.995 && Math.hypot(position[i * 3] - mid[0], position[i * 3 + 1] - mid[1], position[i * 3 + 2] - mid[2]) < r) locked[i] = 1
+      for (let i = 0; i < count; i++) if (!locked[i] && weights[i * 4] < 0.995 && Math.hypot(position[i * 3] - mid[0], position[i * 3 + 1] - mid[1], position[i * 3 + 2] - mid[2]) < r) locked[i] = 1
     }
   }
   if (torn.length) console.log(torn.length + ' edges still tear')
+  const grow = kind === 'optic' ? 0 : GROW[level]
+  if (grow) { const to = Float32Array.from(position, (v, i) => v + (locked[i / 3 | 0] === 2 ? 0 : normal[i] * grow)); primitive.setAttribute('POSITION', primitive.getAttribute('POSITION').clone().setArray(to)) }
   // Keep only the vertices that are still used.
   const place = new Map(), used = []
   const compact = Array.from(index, v => { let at = place.get(v); if (at === undefined) { place.set(v, at = used.length); used.push(v) } return at })
@@ -151,15 +159,16 @@ function simplify(primitive, level, triangles, poses) {
     primitive.setAttribute(name, a.clone().setArray(to))
   }
   primitive.setIndices(primitive.getIndices().clone().setArray(new Uint32Array(compact)))
-  return { error, kept: locked.reduce((sum, v) => sum + v, 0) }
+  return { error, kept: locked.reduce((sum, v) => sum + !!v, 0) }
 }
 
 async function pack(name, budget) {
   const doc = await io.read(build + name + '.raw.glb'), list = [], poses = budget && poser(doc)
+  const glass = doc.getRoot().listMeshes().find(m => m.getName() === 'optic_0')?.listPrimitives()[0].getAttribute('POSITION').getArray()
   for (const mesh of doc.getRoot().listMeshes()) {
     const [, kind, level] = /^(.*)_(\d)$/.exec(mesh.getName()) ?? []
     for (const p of mesh.listPrimitives()) {
-      const { error = 0, kept = 0 } = (budget?.[kind] && simplify(p, Number(level), budget[kind][level], poses)) || {}
+      const { error = 0, kept = 0 } = (budget?.[kind] && simplify(p, Number(level), budget[kind][level], poses, kind, glass)) || {}
       list.push({ mesh: mesh.getName(), triangles: p.getIndices().getCount() / 3, vertices: p.getAttribute('POSITION').getCount(), error: Number(error.toFixed(4)), kept })
     }
     for (const p of mesh.listPrimitives()) {
@@ -182,6 +191,14 @@ async function pack(name, budget) {
   console.log(name, ((await stat(out + name + '.glb')).size / 1e6).toFixed(2), 'MB')
 }
 
+/** A normal map with x in the colour and y in the opacity, as the tools have theirs. In blocks it comes closer to the source than three channels do, in less than half the space. */
+async function apart(file) {
+  const { data, info } = await sharp(file).removeAlpha().toColourspace('rgb16').raw({ depth: 'ushort' }).toBuffer({ resolveWithObject: true })
+  const from = new Uint16Array(data.buffer, data.byteOffset, data.byteLength / 2), out = new Uint16Array(info.width * info.height * 4)
+  for (let i = 0, j = 0; j < out.length; i += 3, j += 4) { out[j] = out[j + 1] = out[j + 2] = from[i]; out[j + 3] = from[i + 1] }
+  return sharp(out, { raw: { width: info.width, height: info.height, channels: 4 } }).toColourspace('rgb16').png({ compressionLevel: 1 }).toBuffer()
+}
+
 await pack('runner', BUDGET)
 await pack('arms')
 const models = process.argv.includes('--models')
@@ -189,7 +206,8 @@ if (!process.argv.includes('--no-textures')) {
   const jobs = []
   if (!models) for (const sheet of ['body', 'arms']) for (const [map, kind] of [['base', 'color'], ['normal', 'normal'], ['orm', 'orm'], ['mask', 'orm']]) {
     const source = `${build}${sheet}_${map}.png`
-    if (existsSync(source)) jobs.push({ source, out: `${out}${sheet}_${map}.ktx2`, kind, ...(LOSS[sheet][map] ? { lambda: LOSS[sheet][map] } : {}), ...(map === 'orm' ? { size: 1024, normal: `${build}${sheet}_normal.png` } : map === 'mask' ? { size: 1024 } : {}) })
+    if (existsSync(source) && map === 'normal') jobs.push({ source: await apart(source), out: `${out}${sheet}_${map}.ktx2`, kind, etc1s: true, quality: 255 })
+    else if (existsSync(source)) jobs.push({ source, out: `${out}${sheet}_${map}.ktx2`, kind, ...(LOSS[sheet][map] ? { lambda: LOSS[sheet][map] } : {}), ...(map === 'orm' ? { size: 1024, normal: `${build}${sheet}_normal.png` } : map === 'mask' ? { size: 1024 } : {}) })
   }
   if (jobs.length) await textures(jobs)
   for (const job of jobs) console.log(job.out.slice(out.length), ((await stat(job.out)).size / 1e6).toFixed(2), 'MB')

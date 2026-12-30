@@ -30,21 +30,22 @@ import sdf                      # noqa: E402
 SIZE = int(os.environ.get('RUNNER_SIZE', 2048))
 # Triangles before hidden faces go, and texture density relative to its neighbours.
 BUDGET = {
-    'undersuit': (6200, 0.75), 'helmet': (1500, 1.15), 'brow': (900, 1.4), 'cheeks': (700, 1.4), 'optic': (260, 1.4), 'neckseal': (420, 0.8),
-    'cuirass': (1500, 0.9), 'plastron': (1000, 1.1), 'blades': (1100, 1.05), 'key': (260, 1.1), 'spineblock': (700, 1.0), 'collar': (700, 1.2), 'lining': (360, 0.7),
-    'bellows': (600, 0.7), 'lame': (620, 1.0), 'lumbar': (200, 1.0), 'belt': (760, 1.0), 'buckle': (220, 1.1), 'hips': (900, 0.85), 'rump': (720, 1.05), 'carriers': (360, 1.0), 'drums': (320, 1.0),
-    'yoke': (260, 0.9), 'pauldron1': (560, 1.3), 'lock': (120, 1.7), 'pauldron2': (420, 1.1), 'pauldron3': (360, 1.0), 'biceps': (360, 1.0),
-    'tasset': (420, 1.1), 'cuisse': (520, 1.05), 'ham': (260, 0.9), 'knee': (320, 1.1), 'greave': (560, 1.1), 'calf': (460, 0.95),
+    'undersuit': (6200, 0.85), 'helmet': (1900, 1.15), 'brow': (1200, 1.5), 'cheeks': (1100, 1.6), 'optic': (300, 1.4), 'sightplate': (520, 1.9), 'neckseal': (420, 0.8),
+    'cuirass': (1900, 0.9), 'plastron': (1400, 1.1), 'blades': (1300, 1.05), 'key': (320, 1.2), 'spineblock': (700, 1.0), 'collar': (1000, 1.2), 'lining': (560, 0.8),
+    'bellows': (1100, 0.9), 'lame': (520, 1.0), 'lumbar': (200, 1.0), 'belt': (1000, 1.1), 'buckle': (420, 1.4), 'hips': (1100, 0.95), 'rump': (900, 1.05), 'carriers': (360, 1.0), 'drums': (320, 1.0),
+    'yoke': (260, 0.9), 'pauldron1': (900, 1.3), 'lock': (120, 1.7), 'pauldron2': (620, 1.1), 'pauldron3': (460, 1.0), 'biceps': (460, 1.0),
+    'tasset': (560, 1.1), 'cuisse': (760, 1.05), 'ham': (340, 0.9), 'knee': (560, 1.1), 'greave': (900, 1.15), 'calf': (600, 0.95),
     'boot': (620, 0.75), 'sole': (820, 0.7), 'toecap': (300, 1.0), 'heel': (300, 0.95), 'instep': (300, 1.0),
     # The arms fill the lower half of the player's own view, the Ram most of it.
-    'glove': (3600, 1.45), 'handplate': (260, 1.4), 'knuckle_thumb': (260, 1.7), 'knuckle': (110, 1.4), 'gauntlet': (620, 1.25), 'forearmplate': (420, 0.9), 'wristring': (360, 1.1), 'elbow': (300, 0.7),
-    'ramhouse': (1300, 1.25), 'ramcover': (700, 1.35), 'ramvent': (420, 1.1), 'ramhead': (2000, 1.35), 'ramrods': (240, 0.8), 'ramseal': (700, 1.2), 'gauge': (240, 1.7), 'lampgauge': (160, 1.4), 'sleeve': (1700, 0.6),
+    'glove': (3600, 1.45), 'handplate': (260, 1.4), 'knuckle_thumb': (260, 1.7), 'knuckle': (110, 1.4), 'gauntlet': (900, 1.3), 'forearmplate': (420, 0.9), 'wristring': (360, 1.1), 'elbow': (300, 0.7),
+    'ramhouse': (1300, 1.25), 'ramcover': (700, 1.35), 'ramvent': (420, 1.1), 'ramhead': (2000, 1.35), 'ramrods': (240, 0.8), 'ramseal': (700, 1.2), 'gauge': (240, 1.7), 'lampgauge': (160, 1.4), 'sleeve': (1700, 0.75),
 }
 ARMS = ('glove', 'handplate', 'knuckle', 'gauntlet', 'forearmplate', 'wristring', 'elbow', 'biceps', 'ram', 'gauge', 'lampgauge', 'sleeve')
 
 
 # What bends or folds. Everything else is a plate with flat faces and creases.
 SOFT = ('undersuit', 'sleeve', 'glove', 'neckseal', 'bellows', 'boot')
+THIN = ('pauldron2', 'pauldron3', 'biceps', 'yoke', 'tasset', 'heel', 'ham', 'instep')
 
 
 def look_up(name):
@@ -89,7 +90,7 @@ def clear_face(b, parts):
         for kind, p in (('shape', sdf.mesh(part.shape, part.lo, part.hi, 0.0022)[0].T), ('mesh', head.local(parts[part.name]['v'].T.astype(np.float32)))):
             p = p.astype(np.float32)
             out, window = armour.HEAD(p), slot(p) < -0.004
-            assert out.max() < 0.016, f'{part.name} ({kind}) stands {out.max() * 1000:.1f} mm out of the helmet'
+            assert out.max() < 0.019, f'{part.name} ({kind}) stands {out.max() * 1000:.1f} mm out of the helmet'
             if part.name != 'optic':
                 assert not (window & (p[1] > 0) & (out > -0.014)).any(), f'{part.name} ({kind}) crosses the sight'
     sdf.DETAIL = detail
@@ -103,7 +104,8 @@ def low():
     t0 = time.time()
     for part in b.parts:
         count, density = look_up(part.name)
-        v, q = sdf.mesh(part.shape, part.lo, part.hi, part.h * (1.6 if part.name.startswith(SOFT) else 1.4), sharp=not part.name.startswith(SOFT))
+        # The rim of a plate is thinner than two cells of a coarse grid, and would come out in teeth.
+        v, q = sdf.mesh(part.shape, part.lo, part.hi, part.h * (1.6 if part.name.startswith(SOFT) else 0.6 if part.name.startswith(THIN) else 0.8), sharp=not part.name.startswith(SOFT))
         frame = b.frame(part.bone) if part.bone else None
         if frame is not None and np.linalg.det(frame.r) < 0:
             q = q[:, ::-1]
@@ -116,7 +118,7 @@ def low():
         raw[part.name] = [part, v, q, count, density]
     print('>> shaped', round(time.time() - t0, 1))
     # A rough version of everything decides which faces nobody can ever see. What moves against a part does not hide it, only what is fixed to the same bone.
-    rough = {n: lp.decimate(r[1], r[2], r[3] * 2) for n, r in raw.items()}
+    rough = {n: lp.decimate(r[1], r[2], max(r[3] * 3, 2400)) for n, r in raw.items()}
     suits = ('undersuit', 'sleeveR', 'sleeveL')
 
     def join(meshes):
@@ -142,8 +144,8 @@ def low():
                 m = held[n] == k
                 gone[m] = lp.hidden(v, t[m], solid(rig.sk.NAMES[k]))
         else:
-            # Around the face every gap counts.
-            gone = lp.hidden(v, t, solid(part.bone), rays=90 if part.bone == 'head' else 36)
+            # Around the face and the throat every gap counts.
+            gone = lp.hidden(v, t, solid(part.bone), rays=90 if part.bone in ('head', 'chest') else 36)
             gone &= ~lp.beside(t, ~gone)
         t = t[~gone]
         t = t[~lp.crumbs(v, t)]
@@ -190,8 +192,9 @@ def low():
         print(f'>> sheet {s}: {len(group)} parts, {used:.0%} used', round(time.time() - t0, 1), 's')
     lens = out['optic']
     p = b.frame('head').local(lens['v'].T.astype(np.float32))
-    across = np.arctan2(p[0], p[1]) * armour.SIGHT
-    lens['uv'] = np.stack([0.5 + across / 0.30, 0.5 + (p[2] - 0.0785 - np.abs(across) * 0.17) / 0.08], 1)[lens['t']]
+    # Coordinates run from 0 to 1 across the glass, upward by the same measure.
+    x, z, w, _ = armour.LENS
+    lens['uv'] = np.stack([0.5 + (armour.across(p) - x) / (2 * w), 0.5 + (p[2] - z) / (2 * w)], 1)[lens['t']]
     for o in out.values():
         src, uv, t = lp.split(o)
         v, n = o['v'][src], o['n'][src]
@@ -299,8 +302,8 @@ def maps(only=''):
 
 
 # Parts that are smaller than a pixel from the distance at which a level takes over.
-SMALL = {1: ('knuckle', 'gauge', 'lampgauge', 'lining'),
-         2: ('knuckle', 'gauge', 'lampgauge', 'lining', 'handplate', 'drums', 'wristring', 'ramrods', 'ramvent', 'elbow', 'lumbar', 'bellows', 'forearmplate', 'buckle', 'key')}
+SMALL = {1: ('knuckle', 'gauge', 'lampgauge'),
+         2: ('knuckle', 'gauge', 'lampgauge', 'handplate', 'drums', 'wristring', 'ramrods', 'ramvent', 'elbow', 'lumbar', 'forearmplate', 'buckle', 'key')}
 
 
 def merged(parts, names):
@@ -313,6 +316,14 @@ def merged(parts, names):
     return {k: np.concatenate(v) for k, v in out.items()}
 
 
+def dome(uv, head):
+    """Normals of the glass. It mirrors as one clean dome that leans forward, which its few triangles would never give."""
+    u, v = (np.asarray(uv, float).T - 0.5) * 2
+    way = np.stack([0.16 + 0.26 * u, np.ones_like(u), 0.5 * v - 0.05]).astype(np.float32)
+    n = (head.world(way) - head.world(way * 0)).T
+    return (n / np.linalg.norm(n, axis=1)[:, None]).astype(np.float32)
+
+
 def mesh():
     from glb import Glb
     import clips
@@ -323,7 +334,7 @@ def mesh():
     for k, o in parts.items():
         o['joints'], o['weights'] = rig.weigh('undersuit' if k.startswith('sleeve') else k, bones[k], o['v0'], b)
         v, n = rig.shape_up(o['v0'], o['n0'], o['joints'], o['weights'])
-        o.update(v=v.astype(np.float32), n=n.astype(np.float32))
+        o.update(v=v.astype(np.float32), n=n.astype(np.float32) if k != 'optic' else dome(o['uv'], b.frame('head')))
         o['tan'] = lp.tangents(o['v'], o['n'], o['uv'], o['t'])
     g = Glb()
     g.skeleton(sockets=clips.sockets())

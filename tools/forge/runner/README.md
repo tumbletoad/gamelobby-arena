@@ -33,10 +33,14 @@ node tools/heavy.mjs --light 10 -- node tools/forge/runner/pack.mjs
 
 ## What has to stay true
 
-- `tests/runner` plays every clip, falls and moments of play on the files that ship, at every level of detail: nothing tears, no plate floats, nothing comes through the face, feet stand still, the helmet stays where shots look for it.
+- `tests/runner` plays every clip, falls and moments of play on the files that ship, at every level of detail: nothing tears, no plate floats, no hip plate goes into the thigh plate, nothing comes through the face, feet stand still, the helmet stays where shots look for it.
 - The volumes that shots hit stand in `src/sim/shapes.ts`. The body follows them and not the other way round.
 - Four steps of brightness keep a runner readable in shade: suit, trunk, forearms with the tool, paint. `maps.py` sets them, and the soft light in `src/render/material/runner.ts` keeps them apart where a place is dark.
 - Paint wears on edges that touch something. No wear in grooves, no rows of bolts, no pale trims.
+- Every plate shades as one curve. `facet` and `hull` round the turns of a cross-section by `curve`, and only a bevel or the end of a plate is a hard edge.
+- `low` reads the shapes on a grid finer than the rims of the plates. On a coarse one the rims come out in teeth.
+- The far levels keep the outline, stay closed and show as much of the sight as the first one. `pack.mjs` holds the points around the glass and grows the far levels back by what the simplification cuts off.
+- The normal maps hold how far a face leans to the right in the colour and how far up in the opacity. Three channels weigh nearly three times as much and look the same.
 
 ```sh
 node tools/capture.mjs --scene runner --camera head --camera stand --out runner.png

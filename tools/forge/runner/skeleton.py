@@ -91,7 +91,7 @@ for s in 'RL':
     _bone('thumb2' + s, 'thumb1' + s, base + d * 0.050, frame_along(d2, unit(fwd - dist * 0.4)))
     _bone('thigh' + s, 'pelvis', j['hip'], frame_along(j['knee'] - j['hip']))
     _bone('shin' + s, 'thigh' + s, j['knee'], frame_along(j['ankle'] - j['knee']))
-    # The hip plate hangs on its own bone, see hang() in motion.py.
+    # The hip plate hangs on its own bone, see hinge() in motion.py.
     _bone('skirt' + s, 'pelvis', j['hip'], frame_along(j['knee'] - j['hip']))
     _bone('knee' + s, 'thigh' + s, j['knee'], frame_along(j['ankle'] - j['knee']))
     toe = unit(np.array([j['toe'][0] - j['ankle'][0], j['toe'][1] - j['ankle'][1], 0]))

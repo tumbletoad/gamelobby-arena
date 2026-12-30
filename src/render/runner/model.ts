@@ -1,10 +1,10 @@
 // The runner as something three.js can draw: levels of detail, skins, materials and the tool in the hand.
 import { Bone, DetachedBindMode, Group, Matrix4, type Mesh, Quaternion, Skeleton, SkinnedMesh, Sphere, Vector3, type BufferGeometry, type Material, type Object3D } from 'three/webgpu'
-import { float, normalView, uv, vec3 } from 'three/tsl'
 import type { Assets, Model } from '../assets.ts'
 import type { Materials } from '../material/index.ts'
 import { LitMaterial } from '../material/lit.ts'
 import { carried, runnerState, type RunnerState } from '../material/runner.ts'
+import { optic } from './optic.ts'
 import { Bones, smooth, type RigSource } from './pose.ts'
 import { Anatomy, RunnerRig, type RunnerInput } from './rig.ts'
 
@@ -91,21 +91,6 @@ export class Runners {
     if (!g) throw new Error('The runner has no part ' + name)
     return g
   }
-}
-
-/**
- * The sight: one strip of dark glass across the face, with one thin glint of cold light deep inside that slides along as the eye moves. No runner's colour touches it.
- */
-function optic(materials: Materials): Material {
-  const material = materials.lit({ color: '#08090b', roughness: 0.34, metalness: 1, name: 'optic' })
-  // A dark mirror coat takes the sky from the glass, except at a flat angle. The brow hangs over it and takes most of the rest.
-  material.cornerNode = float(0.14) as any
-  // Coordinates run from ear to ear and from the lower to the upper edge.
-  const across = uv().x.sub(0.5).mul(2), high = uv().y.oneMinus()
-  const line = high.sub(0.57).div(0.042).pow2().negate().exp(), ends = across.abs().smoothstep(0.50, 0.86).oneMinus()
-  const glint = across.add(normalView.x.mul(0.7)).add(0.26).div(0.17).pow2().negate().exp()
-  material.emissiveNode = vec3(0.50, 0.80, 0.86).mul(line.mul(ends).mul(glint.mul(0.40).add(0.012)).add(high.sub(0.5).div(0.30).pow2().negate().exp().mul(ends).mul(0.012))) as any
-  return material
 }
 
 const place = new Float64Array(3), turn = new Float64Array(4)

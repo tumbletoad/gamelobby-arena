@@ -33,6 +33,31 @@ for (const [name, speed, eye] of [['run', 8.1, 1.62], ['walk', 2.6, 1.62], ['low
   console.log(`${name}: metres per second that a standing foot slides, by way: ${seen.join(', ')}`)
 })
 
+test('feet stand on a slope as they do on the flat, on the way up, down and along it', () => {
+  // The body of the simulation touches a slope with its lower edge, 0.4 m from the middle.
+  const rise = Math.tan(25 * Math.PI / 180), long = Math.hypot(1, rise), seen: string[] = []
+  for (const [name, vx, vz] of [['up', 0, -8.1], ['down', 0, 8.1], ['along', 8.1, 0], ['across', 5.7, -5.7], ['standing', 0, 0]] as const) for (const back of [false, true]) {
+    const rig = new RunnerRig(anatomy), r = input({ vx, vz, yaw: back ? Math.PI : 0 })
+    rig.ground = (_x, y, z, out) => { out.y = -z * rise; out.nx = 0; out.ny = 1 / long; out.nz = rise / long; return out.y - y < 0.55 && out.y - y > -0.6 }
+    let off = 0, count = 0, deep = 0
+    for (let i = 0; i < 180; i++) {
+      r.x += r.vx / 60; r.z += r.vz / 60; r.y = -r.z * rise + 0.4 * rise
+      rig.update(r, 1 / 60)
+      if (i < 60) continue
+      // The ball of a foot lies 31 mm above its sole. The lower one of the two carries the body.
+      const over = [id('toeR'), id('toeL')].map(toe => { const [, y, z] = where(rig, r, toe); return (y + z * rise) / long - 0.031 })
+      deep = Math.min(deep, ...over)
+      if (Math.min(...over) < 0.06) { off += Math.min(...over); count++ }
+    }
+    const what = `${name}${back ? ', facing the other way' : ''}`
+    seen.push(`${what}: ${(off / count * 1000).toFixed(0)}`)
+    assert.ok(count > 45, `${what}: a foot is near the slope in ${count} of 120 frames`)
+    assert.ok(off / count < 0.022, `${what}: a standing foot is ${(off / count * 1000).toFixed(0)} mm off the slope`)
+    assert.ok(deep > -0.012, `${what}: a foot is ${(-deep * 1000).toFixed(0)} mm inside the slope`)
+  }
+  console.log('millimetres between a slope of 25 degrees and the foot that stands:', seen.join('; '))
+})
+
 test('the helmet is where shots look for the head', () => {
   let worst = 0, at = '', was = 0, since = 0
   for (const scene of scenes.filter(s => /^(aim|run|low|crouch|slide|hit)/.test(s.name))) play(anatomy, scene, (rig, r, t) => {

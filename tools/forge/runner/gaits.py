@@ -25,6 +25,10 @@ RUN = Gait(speed=8.1, cycle=0.52, fps=60, touch=0.40, leave=-0.46, drop=-0.066, 
 BACK = Gait(speed=8.1, cycle=0.48, fps=60, touch=0.44, leave=-0.40, drop=-0.105, bob=0.018, lean=-9, sway=0.012, roll=3.5, yaw=7, width=0.075,
             swing=[(0.33, -0.44, 0.245), (0.46, -0.27, 0.36), (0.60, 0.02, 0.41), (0.76, 0.33, 0.37), (0.90, 0.53, 0.235)],
             foot=[(0.0, -34), (0.08, -10), (0.15, -1), (0.21, 10)], ankle=[(0.34, 6), (0.50, 2), (0.70, -12), (0.90, -26)])
+# Sideways the steps are shorter and quicker, so the legs do not open like scissors for somebody ahead.
+SIDE = Gait(speed=8.1, cycle=0.44, fps=60, touch=0.35, leave=-0.37, drop=-0.074, bob=0.018, lean=-17, sway=0.012, roll=4.0, yaw=8, width=0.060,
+            swing=[(0.315, -0.46, 0.36), (0.43, -0.25, 0.455), (0.55, 0.03, 0.42), (0.68, 0.27, 0.375), (0.80, 0.42, 0.32), (0.905, 0.40, 0.19)],
+            foot=[(0.0, -9), (0.07, -5), (0.13, -24), (0.20, -60)], ankle=[(0.32, -34), (0.45, -16), (0.62, 2), (0.80, 6), (0.93, -8)])
 WALK = Gait(speed=2.6, cycle=0.80, fps=30, touch=0.43, leave=-0.43, drop=-0.074, bob=-0.016, lean=-3, sway=0.020, roll=3.0, yaw=6, width=0.070,
             swing=[(0.55, -0.46, 0.235), (0.68, -0.14, 0.225), (0.80, 0.16, 0.165), (0.92, 0.33, 0.145)],
             foot=[(0.0, 17), (0.055, 2), (0.22, 0), (0.34, -20), (0.434, -50)], ankle=[(0.56, -14), (0.70, 3), (0.86, 9)])
@@ -78,7 +82,7 @@ def gait(name, g, way, hips):
         keys = [(contact, a0)]
         for p, d, z in g.swing:
             # Feet come closer to the middle while they pass the standing leg.
-            keys.append((p, along * d * side_scale + right * (m * g.width * (0.75 if g is RUN else 1.0)) + np.array([0, 0, z])))
+            keys.append((p, along * d * side_scale + right * (m * g.width * (0.75 if g in (RUN, SIDE) else 1.0)) + np.array([0, 0, z])))
         keys.append((1.0, a1))
         times = np.array([k[0] for k in keys])
         pts = np.array([k[1] for k in keys])
@@ -139,7 +143,7 @@ def gait(name, g, way, hips):
     c.data['spine'] = spine
     c.set(head=(0, 0, 0), headW=0.9)
     swing = np.cos(w - 2 * np.pi * 0.04)
-    big = 1.0 if g in (RUN, BACK) else 0.55
+    big = 1.0 if g in (RUN, BACK, SIDE) else 0.55
     c.data['armR'] = np.stack([-4 - 36 * big * swing, 12 + 3 * swing, 10 + 0 * swing, 82 * big + 10 - 16 * big * np.cos(w - 0.9)], 1)
     c.data['armL'] = np.stack([0 + 27 * big * swing, 17 - 3 * swing, 8 + 0 * swing, 74 * big + 14 + 12 * big * np.cos(w - 0.9)], 1)
     c.set(curlR=(0.7, 0.75, 0.8, 0.5), curlL=(0.8, 0.85, 0.85, 0.6))
@@ -196,7 +200,7 @@ def all_gaits():
     for d, way in DIRECTIONS.items():
         hips = HIPS[d]
         back = d in ('b', 'bl', 'br')
-        out.append(gait('run_' + d, BACK if back else RUN, way, hips))
+        out.append(gait('run_' + d, BACK if back else SIDE if d in 'lr' else RUN, way, hips))
         out.append(gait('walk_' + d, WALKBACK if back else WALK, way, hips * 0.8))
         out.append(gait('low_' + d, CROUCHBACK if back else CROUCH, way, hips * 0.8))
     return out

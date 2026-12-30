@@ -26,13 +26,20 @@ export interface RunnerInput {
 }
 /** Height and slope of the floor near a point. Returns false where there is none within reach. */
 export type Ground = (x: number, y: number, z: number, out: { y: number; nx: number; ny: number; nz: number }) => boolean
+/** What a falling body meets. */
+export interface World {
+  /** Moves a box that reaches `half` to every side from (x0, y0, z0) to (x1, y1, z1). True when it meets something. `t` is the share of the way that is free, and `inside` says that it began in something solid. */
+  walls(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, half: number, out: { t: number; nx: number; ny: number; nz: number; inside: boolean }): boolean
+  /** Height of the water over a place, or -Infinity. */
+  surface(x: number, y: number, z: number): number
+}
 
 const WAYS = ['f', 'fl', 'l', 'bl', 'b', 'br', 'r', 'fr'] as const
-/** Metres that one full cycle covers, and the share of it in which a foot stands. Ahead and backward, as in tools/forge/runner/gaits.py. */
+/** Metres that one full cycle covers, and the share of it in which a foot stands. Ahead, backward and sideways, as in tools/forge/runner/gaits.py. */
 export const GAITS = {
-  run: { stride: [8.1 * 0.52, 8.1 * 0.48], stand: [0.86 / (8.1 * 0.52), 0.84 / (8.1 * 0.48)], speed: 8.1 },
-  walk: { stride: [2.6 * 0.8, 2.6 * 0.72], stand: [0.86 / (2.6 * 0.8), 0.78 / (2.6 * 0.72)], speed: 2.6 },
-  low: { stride: [4 * 0.58, 4 * 0.54], stand: [0.82 / (4 * 0.58), 0.74 / (4 * 0.54)], speed: 4 },
+  run: { stride: [8.1 * 0.52, 8.1 * 0.48, 8.1 * 0.44], stand: [0.86 / (8.1 * 0.52), 0.84 / (8.1 * 0.48), 0.72 / (8.1 * 0.44)], speed: 8.1 },
+  walk: { stride: [2.6 * 0.8, 2.6 * 0.72, 2.6 * 0.8], stand: [0.86 / (2.6 * 0.8), 0.78 / (2.6 * 0.72), 0.86 / (2.6 * 0.8)], speed: 2.6 },
+  low: { stride: [4 * 0.58, 4 * 0.54, 4 * 0.58], stand: [0.82 / (4 * 0.58), 0.74 / (4 * 0.54), 0.82 / (4 * 0.58)], speed: 4 },
 } as const
 const TOOLS = ['riveter', 'breaker', 'arc', 'piledriver', 'plumbline'] as const
 /** Way back in metres, turn up in radians, and push on the chest for one shot. */
@@ -41,9 +48,11 @@ const EYE = 1.62, EYE_LOW = 0.82
 const Ground_ = 0, Air = 1, Slide = 2, Swim = 3, Tread = 4, Hang = 5
 const GAP = 0.45
 /** Points of the sole in the frame of the foot, and of the toes in theirs: up and back from the joint, half the width. */
-const HEEL = [-0.104, 0.105, 0.05] as const, BALL = [-0.104, -0.105, 0.055] as const, TIP = [-0.100, -0.150] as const, TOES = [[-0.034, -0.07], [-0.018, -0.128]] as const
+const HEEL = [-0.104, 0.105, 0.064] as const, BALL = [-0.104, -0.105, 0.070] as const, TIP = [-0.100, -0.150] as const, TOES = [[-0.034, -0.07], [-0.018, -0.128]] as const
 /** Half the thickness of a knee with its cap. */
 const KNEE = 0.12
+/** Metres that the steps move up a slope of one in one. */
+const CLIMB = 0.45
 
 interface Hold { frames: number; chestAt: Float32Array; chest: Float32Array; hand: Float32Array; handTurn: Float32Array; pole: Float32Array; other: Float32Array; otherTurn: Float32Array; otherPole: Float32Array; clip: Clip }
 
@@ -165,12 +174,12 @@ interface Foot {
   step: number
   sx: number; sz: number; syaw: number
   lift: number
-  /** Height of the floor under it against the soles, and its slope. */
-  high: number; nx: number; nz: number
-  /** The floor that stops this foot now, from the place of the runner. */
-  under: number
+  /** The floor that carries this foot: its height at (bx, bz) and how much it rises along each axis of the runner. */
+  under: number; bx: number; bz: number; ax: number; az: number
+  /** The floor met in the frame before, in the world, and how far the foot is still from it after a step up or down. */
+  known: boolean; px: number; pz: number; level: number; gx: number; gz: number; off: number
 }
-const foot = (): Foot => ({ x: 0, z: 0, yaw: 0, ox: 0, oz: 0, oyaw: 0, held: false, step: 1, sx: 0, sz: 0, syaw: 0, lift: 0, high: 0, nx: 0, nz: 0, under: 0 })
+const foot = (): Foot => ({ x: 0, z: 0, yaw: 0, ox: 0, oz: 0, oyaw: 0, held: false, step: 1, sx: 0, sz: 0, syaw: 0, lift: 0, under: 0, bx: 0, bz: 0, ax: 0, az: 0, known: false, px: 0, pz: 0, level: 0, gx: 0, gz: 0, off: 0 })
 
 // Work space shared by all rigs. They are updated one after the other.
 const q0 = new Float64Array(4), q1 = new Float64Array(4), q2 = new Float64Array(4), q3 = new Float64Array(4)
@@ -178,6 +187,8 @@ const v0 = new Float64Array(3), v1 = new Float64Array(3), v2 = new Float64Array(
 const D = new Float64Array(4), H = new Float64Array(4), wrist = new Float64Array(3), wristTurn = new Float64Array(4), other = new Float64Array(3), otherTurn = new Float64Array(4), pole = new Float64Array(3), otherPole = new Float64Array(3)
 const armClip = new Float64Array(12)
 const floor = { y: 0, nx: 0, ny: 1, nz: 0 }
+/** Height of the floor of a foot at a place of the runner. */
+const floorAt = (f: Foot, x: number, z: number) => f.under + f.ax * (x - f.bx) + f.az * (z - f.bz)
 
 export class RunnerRig {
   readonly anatomy: Anatomy
@@ -188,6 +199,8 @@ export class RunnerRig {
   tool = 0
   /** Set it to let the feet follow slopes and steps. */
   ground: Ground | null = null
+  /** Set it to keep a falling body out of walls and to let it sink in water. */
+  world: World | null = null
   ragdoll: Ragdoll | null = null
 
   private readonly base: Mix
@@ -214,6 +227,9 @@ export class RunnerRig {
   private dive = 0
   private aimTurn = 0
   private drop = 0
+  /** How much the floor under the feet rises to the right and to the back. */
+  private slopeX = 0
+  private slopeZ = 0
   private swap = 9
   private swapTo = 0
   private armLeft = 0; private armRight = 0
@@ -269,10 +285,10 @@ export class RunnerRig {
     this.flinch.power = clamp(0.35 + amount / 55, 0.4, 1.25); this.flinch.time = 0
   }
   win(which: 'a' | 'b') { this.play(this.whole, 'win_' + which, 0.2, 0.2, true) }
-  /** Hands the body over to gravity. (vx, vy, vz) is its speed at that moment. */
-  die(vx: number, vy: number, vz: number) {
+  /** Hands the body over to gravity. (vx, vy, vz) is its speed at that moment. Whoever `drowned` is not thrown. */
+  die(vx: number, vy: number, vz: number, drowned = false) {
     if (this.ragdoll || this.fresh) return
-    this.ragdoll = new Ragdoll(this.anatomy, this.at, this.turn, this.was.yaw, vx, vy, vz)
+    this.ragdoll = new Ragdoll(this.anatomy, this.at, this.turn, this.was.yaw, vx, vy, vz, drowned)
   }
 
   // Frame -------------------------------------------------------------------------------------------------------
@@ -282,7 +298,7 @@ export class RunnerRig {
     const a = this.anatomy, was = this.was
     if (!r.alive) {
       if (!this.ragdoll) this.die(r.vx, r.vy, r.vz)
-      if (this.ragdoll) { this.ragdoll.step(dt, r, this.ground); this.ragdoll.write(this.at, this.turn, r); return }
+      if (this.ragdoll) { this.ragdoll.step(dt, r, this.ground, this.world); this.ragdoll.write(this.at, this.turn, r); return }
     } else if (this.ragdoll) this.reset()
 
     const s = Math.sin(r.yaw), c = Math.cos(r.yaw), ahead = -r.vx * s - r.vz * c, right = r.vx * c - r.vz * s, speed = Math.hypot(ahead, right)
@@ -349,15 +365,15 @@ export class RunnerRig {
       const to = speed < 0.2 ? ways[i] : i === ((near % 8) + 8) % 8 ? 1 - t : i === (((near + 1) % 8) + 8) % 8 ? t : 0
       sum += ways[i] += (to - ways[i]) * turnover
     }
-    const backward = (ways[3] + ways[4] + ways[5]) / sum
+    const backward = (ways[3] + ways[4] + ways[5]) / sum, sideways = (ways[2] + ways[6]) / sum
     this.moving += (smooth(0.3, 1.5, speed) - this.moving) * ease(dt, 0.06)
     const go = this.moving, low = this.crouch, fast = smooth(2.4, 5.8, speed)
     const share = { run: (1 - low) * fast, walk: (1 - low) * (1 - fast), low }
     let stride = 0, stand = 0
     for (const k of ['run', 'walk', 'low'] as const) {
       const g = GAITS[k]
-      stride += share[k] * (g.stride[0] + (g.stride[1] - g.stride[0]) * backward)
-      stand += share[k] * (g.stand[0] + (g.stand[1] - g.stand[0]) * backward)
+      stride += share[k] * (g.stride[0] + (g.stride[1] - g.stride[0]) * backward + (g.stride[2] - g.stride[0]) * sideways)
+      stand += share[k] * (g.stand[0] + (g.stand[1] - g.stand[0]) * backward + (g.stand[2] - g.stand[0]) * sideways)
     }
     // Faster than the clip: a little more steps, then longer ones. Slower than a walk: shorter ones.
     const full = share.run * 8.1 + share.walk * 2.6 + share.low * 4, over = speed / full
@@ -422,7 +438,7 @@ export class RunnerRig {
     // Slides, swims and swings point the body along its way, as far as the back allows.
     const along = state[Slide] + state[Swim], hang = state[Hang]
     let to = 0
-    if (hang > 0.01) { const dx = r.tetherX - r.x, dz = r.tetherZ - r.z; 
+    if (hang > 0.01) { const dx = r.tetherX - r.x, dz = r.tetherZ - r.z;
       // Past the anchor the line runs behind the back. The body stays on the side that it was on, and comes round in its own time.
       const way = wrap(Math.atan2(-dx, -dz) - r.yaw), side = Math.abs(way) > 2.6 && this.aimTurn ? Math.sign(this.aimTurn) * Math.abs(way) : way
       this.aimTurn += (clamp(side, -1.6, 1.6) - this.aimTurn) * ease(dt, 0.10)
@@ -433,7 +449,7 @@ export class RunnerRig {
     const swim = state[Swim]
     this.dive += ((swim > 0.01 ? Math.atan2(r.vy, Math.max(speed, 0.5)) : 0) - this.dive) * ease(dt, 0.15)
 
-    let ahead = clamp(this.az * 0.0065, -0.17, 0.15), right = clamp(this.ax * 0.0085, -0.24, 0.24), high = 0
+    let ahead = clamp(this.az * 0.0065, -0.17, 0.15), right = clamp(this.ax * 0.0080, -0.20, 0.20), high = 0
     if (accent.which) {
       accent.time += dt
       const f = Math.min(Math.floor(accent.time * 60), accent.which.length / 2 - 1), k = ground
@@ -447,13 +463,21 @@ export class RunnerRig {
     ahead *= ground + air * 0.55; right *= ground + air * 0.7
     // Weight goes against the way of a fall and with the way of a flight.
     ahead += air * clamp((-r.vx * s - r.vz * c) * 0.008, -0.10, 0.12); right += air * clamp((r.vx * c - r.vz * s) * 0.010, -0.12, 0.12)
+    // Into a hill, and back on the way down.
+    ahead += clamp(-this.slopeZ * 0.12, -0.07, 0.07) * ground; right += clamp(this.slopeX * 0.12, -0.07, 0.07) * ground
+    this.tip = right
     lean(q0, 0, -ahead, right, 0)
+    const steep = Math.hypot(this.slopeX, this.slopeZ)
+    // A slide lies on the slope.
+    if (state[Slide] > 0.01 && steep > 0.01) { about(q1, 0, -this.slopeZ / steep, 0, this.slopeX / steep, Math.atan(steep) * state[Slide]); mul(q0, 0, q1, 0, q0, 0) }
     about(q1, 0, 0, 1, 0, this.facing * Math.max(along, hang))
     mul(q0, 0, q0, 0, q1, 0)
     if (swim > 0.01) { about(q1, 0, 1, 0, 0, clamp(this.dive, -1, 1) * 0.65 * swim); mul(q0, 0, q0, 0, q1, 0) }
     // The lean pivots near the feet, so the body moves over them.
     const x = base.hips[0], y = base.hips[1], z = base.hips[2], from = ground > 0.5 ? 0.12 : y
-    spin(at, p * 3, q0, 0, x, y - from, z, 0, from + high + this.dip * (ground + 0.4 * state[Slide]), 0)
+    spin(at, p * 3, q0, 0, x, y - from, z, 0, from + high + this.dip * (ground + 0.4 * state[Slide]) + this.drop * state[Slide], 0)
+    // The hips go first, with more lean than the legs under them.
+    lean(q1, 0, 0, right * 0.35 * ground, 0); mul(q0, 0, q1, 0, q0, 0)
     mul(turn, p * 4, q0, 0, base.turns, p * 4)
   }
 
@@ -481,7 +505,8 @@ export class RunnerRig {
     // At speed the chest leans the way it goes, over the tool. The clips lean the hips.
     const go = state[Ground_] * (1 - this.crouch) / 8.1, s = Math.sin(r.yaw), cos = Math.cos(r.yaw), ahead = clamp((-r.vx * s - r.vz * cos) * go, -1, 1), side = clamp((r.vx * cos - r.vz * s) * go, -1, 1), { brace } = this
     brace.ahead += ((ahead > 0 ? ahead * 0.17 : ahead * -0.03) + Math.abs(side) * 0.07 - brace.ahead) * ease(dt, 0.09)
-    brace.right += (side * 0.13 - brace.right) * ease(dt, 0.09)
+    // Sideways the hips lead. The shoulders stay behind them, level at first, and follow only a little.
+    brace.right += (side * 0.05 - this.tip * 0.5 - brace.right) * ease(dt, 0.12)
     brace.on += (Math.min(1, Math.hypot(ahead, side)) - brace.on) * ease(dt, 0.09)
     lean(q1, 0, -brace.ahead, brace.right, 0)
     mul(H, 0, q1, 0, H, 0)
@@ -523,6 +548,8 @@ export class RunnerRig {
   private sample = 2
   /** The lean of the chest at speed, and how far the shoulders come ahead behind the tool. */
   private brace = { ahead: 0, right: 0, on: 0 }
+  /** How far the whole body leans to the right to gain or lose speed. */
+  private tip = 0
 
   /** Adds the difference between a clip and the rest pose to the back, neck and shoulders. */
   private add(clip: Clip, phase: number, share: number) {
@@ -637,6 +664,11 @@ export class RunnerRig {
     }
   }
 
+  /** Looks for a floor to stand on, into `floor`. On a slope the runner touches it with one edge, so the rest lies further off. */
+  private find(r: RunnerInput, x: number, z: number) {
+    return !!this.ground && this.ground(x, r.y, z, floor) && floor.ny > 0.5 && Math.abs(floor.y - r.y) < GAP + 0.6 * Math.hypot(floor.nx, floor.nz) / floor.ny
+  }
+
   private legs(r: RunnerInput, travel: number, speed: number, dt: number) {
     const a = this.anatomy, { bones, lengths } = a, { at, turn, state, base, feet } = this, t = base.turns, p = a.pelvis
     const ground = state[Ground_], s = Math.sin(r.yaw), c = Math.cos(r.yaw), whole = strength(this.whole)
@@ -664,14 +696,18 @@ export class RunnerRig {
         for (let k = 0; k < 3; k++) { at[th * 3 + k] = v0[k]; at[fo * 3 + k] = v1[k] }
         at[sh * 3] = v0[0] + kx; at[sh * 3 + 1] = v0[1] + ky; at[sh * 3 + 2] = v0[2] + kz
         // Only the floor stops it, in a slide and just before a landing.
-        f.high = 0; f.under = r.grounded ? 0 : -9
-        if (this.ground && !state[Swim] && this.ground(r.x + v1[0] * c + v1[2] * s, r.y + GAP, r.z - v1[0] * s + v1[2] * c, floor) && Math.abs(floor.y - r.y) < GAP) f.under = floor.y - r.y
-        const up = sunk(q2, v1[1] - f.under)
+        f.under = r.grounded ? 0 : -9; f.bx = v1[0]; f.bz = v1[2]; f.ax = f.az = 0; f.known = false
+        if (!state[Swim] && this.find(r, r.x + v1[0] * c + v1[2] * s, r.z - v1[0] * s + v1[2] * c)) {
+          const gx = -floor.nx / floor.ny, gz = -floor.nz / floor.ny
+          f.under = floor.y - r.y; f.ax = gx * c - gz * s; f.az = gx * s + gz * c
+        }
+        if (f.under > -9) lowest = Math.min(lowest, floorAt(f, 0, 0))
+        const up = sunk(q2, v1[1] - f.under, f)
         if (up > 0) reach(at, turn, th, sh, lengths.thigh, lengths.shin, v1[0], v1[1] + up, v1[2], sideX, sideY, sideZ, -1, fo)
       } else {
         spin(v2, 0, q2, 0, bones.offset[to * 3], bones.offset[to * 3 + 1], bones.offset[to * 3 + 2], v1[0], v1[1], v1[2])
-        // Longer or shorter steps along the way of travel.
-        const far = (v2[0] * wx + v2[2] * wz) * (this.stride - 1) * this.moving
+        // Longer or shorter steps along the way of travel. Uphill the feet land and leave further ahead, downhill further back, where the legs reach.
+        const far = ((v2[0] * wx + v2[2] * wz) * (this.stride - 1) + clamp((this.slopeX * wx + this.slopeZ * wz) * CLIMB, -0.2, 0.2)) * this.moving
         const bx = v2[0] + wx * far, bz = v2[2] + wz * far
         const x = r.x + bx * c + bz * s, z = r.z - bx * s + bz * c
         const phase = (this.phase + (i ? 0.5 : 0)) % 1, standing = this.moving < 0.5, hold = r.grounded && !r.sliding && whole < 0.6 && ground > 0.6 && (standing ? v2[1] < 0.075 : phase < this.stand * 0.97)
@@ -698,22 +734,25 @@ export class RunnerRig {
           }
         } else { const k = Math.exp(-dt / 0.055); f.ox *= k; f.oz *= k; f.oyaw *= k; f.step = 1 }
 
-        // The floor under the ball of the foot.
-        let high = 0, nx = 0, nz = 0
-        if (this.ground && r.grounded && this.ground(x + f.ox, r.y + GAP, z + f.oz, floor) && Math.abs(floor.y - r.y) < GAP) { high = floor.y - r.y; nx = floor.nx * c - floor.nz * s; nz = floor.nx * s + floor.nz * c }
-        const settle = ease(dt, 0.045)
-        f.high += (high - f.high) * settle; f.nx += (nx - f.nx) * settle; f.nz += (nz - f.nz) * settle
-        f.under = f.high
-        lowest = Math.min(lowest, f.high)
+        // The floor under the ball of the foot. A slope counts at once, or the foot would trail behind it. Only a step up or down is eased.
+        const fx = x + f.ox, fz = z + f.oz, settle = ease(dt, 0.045)
+        let level = r.y, gx = 0, gz = 0
+        if (r.grounded && this.find(r, fx, fz)) { level = floor.y; gx = -floor.nx / floor.ny; gz = -floor.nz / floor.ny }
+        if (f.known && this.ground) f.off -= level - f.level - ((fx - f.px) * (gx + f.gx) + (fz - f.pz) * (gz + f.gz)) / 2
+        else f.off = 0
+        f.off *= 1 - settle; f.known = r.grounded; f.px = fx; f.pz = fz; f.level = level; f.gx = gx; f.gz = gz
+        f.ax += (gx * c - gz * s - f.ax) * settle; f.az += (gx * s + gz * c - f.az) * settle
         // Offset from the clip in the frame of the runner.
         const mx = (f.ox * c - f.oz * s) + wx * far, mz = (f.ox * s + f.oz * c) + wz * far
+        f.under = level + f.off - r.y; f.bx = v2[0] + mx; f.bz = v2[2] + mz
+        lowest = Math.min(lowest, floorAt(f, 0, 0))
         about(q3, 0, 0, 1, 0, f.oyaw)
         mul(q2, 0, q3, 0, q2, 0)
-        const flat = clamp(1 - (v2[1] - 0.03) / 0.14, 0, 1), tip = Math.hypot(f.nx, f.nz)
-        if (tip > 0.01) { about(q3, 0, f.nz / tip, 0, -f.nx / tip, Math.asin(clamp(tip, 0, 0.8)) * (0.35 + 0.65 * flat)); mul(q2, 0, q3, 0, q2, 0) }
+        const flat = clamp(1 - (v2[1] - 0.03) / 0.14, 0, 1), tip = Math.hypot(f.ax, f.az)
+        if (tip > 0.01) { about(q3, 0, -f.az / tip, 0, f.ax / tip, Math.atan(tip) * (0.35 + 0.65 * flat)); mul(q2, 0, q3, 0, q2, 0) }
         // From the ball back to the ankle.
-        spin(v1, 0, q2, 0, -bones.offset[to * 3], -bones.offset[to * 3 + 1], -bones.offset[to * 3 + 2], v2[0] + mx, v2[1] + f.high + f.lift, v2[2] + mz)
-        v1[1] += sunk(q2, v1[1] - f.high)
+        spin(v1, 0, q2, 0, -bones.offset[to * 3], -bones.offset[to * 3 + 1], -bones.offset[to * 3 + 2], v2[0] + mx, v2[1] + f.under + f.lift, v2[2] + mz)
+        v1[1] += sunk(q2, v1[1] - floorAt(f, v1[0], v1[2]), f)
         this.ankle[i * 8] = v1[0]; this.ankle[i * 8 + 1] = v1[1]; this.ankle[i * 8 + 2] = v1[2]
         // Low and aiming at the floor, the left knee opens and leaves room for the Ram.
         this.ankle[i * 8 + 4] = sideX - i * this.over * 0.24; this.ankle[i * 8 + 5] = sideY; this.ankle[i * 8 + 6] = sideZ
@@ -721,9 +760,21 @@ export class RunnerRig {
       }
       copy4(this.toes, i * 4, t, to * 4)
     }
+    const lean_ = ease(dt, 0.07), [left, right_] = feet
+    this.slopeX += ((left!.ax + right_!.ax) / 2 - this.slopeX) * lean_; this.slopeZ += ((left!.az + right_!.az) / 2 - this.slopeZ) * lean_
+    // The body stands as high as the floor right below it. On a slope or a step it comes down further, until the leg that stands lower reaches.
+    let sink = ground >= 0.02 || state[Slide] > 0.02 ? lowest * 0.9 : 0
     if (ground >= 0.02) {
-      // The pelvis comes down when one foot stands lower.
-      this.drop += (lowest * 0.85 - this.drop) * ease(dt, 0.07)
+      const long = (lengths.thigh + lengths.shin) * 0.992
+      for (let i = 0; i < 2; i++) if (feet[i].held) {
+        const th = a.thigh[i] * 3, o = i * 8, e = this.ankle
+        spin(v0, 0, turn, p * 4, bones.offset[th], bones.offset[th + 1], bones.offset[th + 2], at[p * 3], at[p * 3 + 1], at[p * 3 + 2])
+        const flat = long * long - (e[o] - v0[0]) ** 2 - (e[o + 2] - v0[2]) ** 2
+        sink = Math.max(Math.min(sink, e[o + 1] + Math.sqrt(Math.max(0, flat)) - v0[1]), sink - 0.12)
+      }
+    }
+    this.drop += (sink - this.drop) * lean_
+    if (ground >= 0.02) {
       const shift = this.drop * ground
       if (Math.abs(shift) > 1e-4) for (let b = p; b < bones.count; b++) if (!a.lower[b] || b === p) at[b * 3 + 1] += shift
       for (let i = 0; i < 2; i++) {
@@ -731,20 +782,20 @@ export class RunnerRig {
         spin(at, th * 3, turn, p * 4, bones.offset[th * 3], bones.offset[th * 3 + 1], bones.offset[th * 3 + 2], at[p * 3], at[p * 3 + 1], at[p * 3 + 2])
         reach(at, turn, th, sh, lengths.thigh, lengths.shin, e[o], e[o + 1], e[o + 2], e[o + 4], e[o + 5], e[o + 6], -1, fo)
       }
-    } else this.drop = 0
+    }
     for (let i = 0; i < 2; i++) {
       const fo = a.foot[i], to = a.toe[i]
       spin(at, to * 3, turn, fo * 4, bones.offset[to * 3], bones.offset[to * 3 + 1], bones.offset[to * 3 + 2], at[fo * 3], at[fo * 3 + 1], at[fo * 3 + 2])
       mul(turn, to * 4, turn, fo * 4, this.toes, i * 4)
       // The toes bend up where the floor stops them.
-      const bend = bent(turn, to * 4, at[to * 3 + 1] - feet[i].under)
+      const bend = bent(turn, to * 4, at[to * 3 + 1] - floorAt(feet[i], at[to * 3], at[to * 3 + 2]), feet[i])
       if (bend > 0) { about(q0, 0, 1, 0, 0, bend); mul(turn, to * 4, turn, to * 4, q0, 0) }
     }
     // Into a slide and out of it the whole body stays above the floor with its knees and feet.
     const free = 1 - smooth(0.85, 1, ground)
     if (free > 0) {
       let deep = 0
-      for (let i = 0; i < 2; i++) { const fo = a.foot[i]; copy4(q2, 0, turn, fo * 4); deep = Math.max(deep, KNEE + feet[i].under - at[a.shin[i] * 3 + 1], sunk(q2, at[fo * 3 + 1] - feet[i].under)) }
+      for (let i = 0; i < 2; i++) { const fo = a.foot[i] * 3, sh = a.shin[i] * 3, f = feet[i]; copy4(q2, 0, turn, a.foot[i] * 4); deep = Math.max(deep, KNEE + floorAt(f, at[sh], at[sh + 2]) - at[sh + 1], sunk(q2, at[fo + 1] - floorAt(f, at[fo], at[fo + 2]), f)) }
       deep *= free
       if (deep > 0) for (let b = p; b < bones.count; b++) at[b * 3 + 1] += deep
     }
@@ -770,13 +821,16 @@ export class RunnerRig {
 }
 
 /** How far a foot has to rise until its sole is out of the floor. `high` is the ankle over the floor. */
-function sunk(q: Float64Array, high: number) {
-  const [x, y, z, w] = q, side = Math.abs(2 * (x * y + z * w)), up = 1 - 2 * (x * x + z * z), back = 2 * (y * z - x * w)
-  return Math.max(0, -high - (up * HEEL[0] + back * HEEL[1] - side * HEEL[2]), -high - (up * BALL[0] + back * BALL[1] - side * BALL[2]), -high - (up * TIP[0] + back * TIP[1]))
+function sunk(q: Float64Array, high: number, { ax, az }: Foot) {
+  const [x, y, z, w] = q, ny = 1 / Math.hypot(ax, 1, az), nx = -ax * ny, nz = -az * ny, far = high * ny
+  // The axes of the foot along the normal of the floor.
+  const side = Math.abs(nx * (1 - 2 * (y * y + z * z)) + ny * 2 * (x * y + z * w) + nz * 2 * (x * z - y * w)), up = nx * 2 * (x * y - z * w) + ny * (1 - 2 * (x * x + z * z)) + nz * 2 * (y * z + x * w), back = nx * 2 * (x * z + y * w) + ny * 2 * (y * z - x * w) + nz * (1 - 2 * (x * x + y * y))
+  return Math.max(0, -far - (up * HEEL[0] + back * HEEL[1] - side * HEEL[2]), -far - (up * BALL[0] + back * BALL[1] - side * BALL[2]), -far - (up * TIP[0] + back * TIP[1])) / ny
 }
 /** The angle by which toes have to bend up until they are out of the floor. `high` is their joint over the floor. */
-function bent(turn: Float64Array, i: number, high: number) {
-  const x = turn[i], y = turn[i + 1], z = turn[i + 2], w = turn[i + 3], up = 1 - 2 * (x * x + z * z), back = 2 * (y * z - x * w)
+function bent(turn: Float64Array, i: number, over: number, { ax, az }: Foot) {
+  const x = turn[i], y = turn[i + 1], z = turn[i + 2], w = turn[i + 3], ny = 1 / Math.hypot(ax, 1, az), nx = -ax * ny, nz = -az * ny, high = over * ny
+  const up = nx * 2 * (x * y - z * w) + ny * (1 - 2 * (x * x + z * z)) + nz * 2 * (y * z + x * w), back = nx * 2 * (x * z + y * w) + ny * 2 * (y * z - x * w) + nz * (1 - 2 * (x * x + y * y))
   let most = 0
   for (const [h, b] of TOES) {
     const c = up * h + back * b, s = back * h - up * b
@@ -789,12 +843,42 @@ function bent(turn: Float64Array, i: number, high: number) {
 const twist = (q: Float64Array, i: number) => 2 * Math.atan2(q[i + 1], q[i + 3])
 const f0 = new Float64Array(4), f1 = new Float64Array(4), f2 = new Float64Array(4)
 
-/** From the hip out to the drum on which the hip plate turns, and how fast the plate tilts to clear the thigh plate, one over the height that it turns about. */
-const LUG = 0.155, TILT = 6
+/** From the hip out to the drum on which the hip plate turns. */
+const LUG = 0.145
+/** The outside of the thigh plate: how far down the leg, then its radius from straight outward to straight ahead, every 30 degrees and starting 30 behind. Zero where the plate has no steel. */
+const THIGH = [[0.118, 0.131, 0.131, 0.132, 0, 0], [0.150, 0.130, 0.131, 0.132, 0.135, 0.131], [0.190, 0.124, 0.126, 0.127, 0.131, 0.131], [0.240, 0.114, 0.116, 0.112, 0.122, 0.122], [0.290, 0.103, 0.107, 0.104, 0.113, 0.113], [0.340, 0, 0, 0.100, 0.104, 0.103]]
+const STEEL = Float64Array.from(THIGH.flatMap(([down, ...r]) => r.flatMap((x, i) => x ? [x * Math.cos((i - 1) * Math.PI / 6), -down, -x * Math.sin((i - 1) * Math.PI / 6)] : [])))
 /** The Ram is a sleeve around the forearm. It is rolled down, so it does not hide the tool from the left. */
 const ROLL = 0.48
 /** Turn of a wrist for the forearm to share. Beyond 120 degrees it goes back to none at half a turn, where left and right are the same, so the forearm never snaps round. */
 const wring = (a: number) => Math.abs(a) < Math.PI * 2 / 3 ? a : Math.sign(a) * (Math.PI - Math.abs(a)) * 2
+const slid = new Float64Array(3)
+/**
+ * The hip plate for a thigh turned by `q`, into `f1` and `slid`. It hangs from a drum on the hip. It swings ahead a good third as far as a leg that goes straight,
+ * and all the way with a leg that also goes out, and it tilts out a little more than the leg. Then it leaves the drum along its own face, just far enough to lie on
+ * the thigh plate and never in it. A leg that goes very far out covers the drum itself. Then the plate goes along with the thigh.
+ */
+function hinge(q: Float64Array, side: number) {
+  const x = q[0], y = q[1], z = q[2], w = q[3], out = Math.max(0, -2 * (x * y - w * z) * side), ahead = 2 * (y * z + w * x), down = 1 - 2 * (x * x + z * z), m = smooth(0.5, 0.8, out)
+  about(f1, 0, 1, 0, 0, (0.38 + 0.62 * smooth(0, 0.3, out)) * Math.atan2(ahead, down) * (1 - out * out * out * out)); about(f2, 0, 0, 0, 1, 1.25 * side * Math.asin(Math.min(1, out))); mul(f1, 0, f1, 0, f2, 0)
+  const near = f1[0] * x + f1[1] * y + f1[2] * z + f1[3] * w < 0 ? -1 : 1
+  for (let k = 0; k < 4; k++) f1[k] += (q[k] * near - f1[k]) * m
+  normal4(f1, 0)
+  // Where the lug is, seen from the plate, and the thigh as the plate sees it.
+  const lug = side * LUG; spin(slid, 0, q, 0, lug * m, 0, 0, lug * (1 - m)); f2[0] = -f1[0]; f2[1] = -f1[1]; f2[2] = -f1[2]; f2[3] = f1[3]; spin(slid, 0, f2, 0, slid[0], slid[1], slid[2], -lug)
+  mul(f2, 0, f2, 0, q, 0)
+  const ax = f2[0], ay = f2[1], az = f2[2], aw = f2[3], xx = 1 - 2 * (ay * ay + az * az), xy = 2 * (ax * ay - aw * az), xz = 2 * (ax * az + aw * ay), yx = 2 * (ax * ay + aw * az), yy = 1 - 2 * (ax * ax + az * az), yz = 2 * (ay * az - aw * ax), zx = 2 * (ax * az - aw * ay), zy = 2 * (ay * az + aw * ax), zz = 1 - 2 * (ax * ax + ay * ay)
+  let off = 0
+  for (let k = 0; k < STEEL.length; k += 3) {
+    const px = STEEL[k] * side, py = STEEL[k + 1], pz = STEEL[k + 2], deep = slid[1] - yx * px - yy * py - yz * pz, wide = Math.abs(zx * px + zy * py + zz * pz - slid[2])
+    if (wide > 0.11 || deep < -0.05 || deep > 0.24) continue
+    // The inner face of the plate bends in at its edges and at its lower end.
+    const face = LUG - 0.009 - 0.27 * Math.max(0, wide - 0.028) - 0.12 * Math.max(0, deep - 0.115)
+    off = Math.max(off, ((xx * px + xy * py + xz * pz - slid[0]) * side - face + 0.002) * (1 - smooth(0.07, 0.11, wide)) * smooth(-0.05, -0.02, deep) * (1 - smooth(0.2, 0.24, deep)))
+  }
+  slid[0] += side * off
+}
+
 /** Moves the bones that follow others. tools/forge/runner/motion.py does the same for the pictures. */
 export function follow(a: Anatomy, at: Float64Array, turn: Float64Array, ram: number, clip: Float64Array | null) {
   const { bones } = a
@@ -812,12 +896,8 @@ export function follow(a: Anatomy, at: Float64Array, turn: Float64Array, ram: nu
     about(f1, 0, 0, 1, 0, -t); mul(f0, 0, f0, 0, f1, 0); part4(f1, 0, f0, 0, 0.6); put(a.pauldron[s], f1)
     local(f0, a.hand[s]); about(f1, 0, 0, 1, 0, 0.62 * wring(wrap(twist(f0, 0)))); put(a.foretwist[s], f1)
     local(f0, a.shin[s]); part4(f1, 0, f0, 0, 0.5); put(a.knee[s], f1)
-    // The hip plate stays flat against the outside of the leg. Around its hinge it lags: it swings ahead a good third as far as the leg does.
-    local(f0, a.thigh[s]); about(f1, 0, 1, 0, 0, -0.62 * wrap(2 * Math.atan2(f0[0], f0[3]))); mul(f1, 0, f0, 0, f1, 0)
-    // Its lug stays on the drum. When the leg goes out, the lower end tilts away and slides over the thigh plate.
-    const x = (s ? -1 : 1) * LUG, i = a.skirt[s] * 3, wide = 2 * (f1[1] * f1[1] + f1[2] * f1[2])
-    about(f0, 0, 0, 0, 1, Math.atan(x * wide * TILT)); mul(f1, 0, f1, 0, f0, 0); put(a.skirt[s], f1)
-    spin(at, i, turn, a.skirt[s] * 4, -2 * x * (f1[1] * f1[1] + f1[2] * f1[2]), 2 * x * (f1[0] * f1[1] - f1[3] * f1[2]), 2 * x * (f1[0] * f1[2] + f1[3] * f1[1]), at[i], at[i + 1], at[i + 2])
+    local(f0, a.thigh[s]); hinge(f0, s ? -1 : 1); put(a.skirt[s], f1); const i = a.skirt[s] * 3
+    spin(at, i, turn, a.skirt[s] * 4, slid[0], slid[1], slid[2], at[i], at[i + 1], at[i + 2])
   }
   about(f1, 0, 0, 1, 0, ROLL); put(a.ram, f1); turnTo(f1, 0, 0, 0, 0, 1); put(a.ramhead, f1); push(at, turn, a.ramhead, ram)
   if (clip) { mulInv(f1, 0, bones.turn, a.ramvent * 4, clip, a.ramvent * 4); normal4(f1, 0) }

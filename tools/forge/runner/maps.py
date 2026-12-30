@@ -82,32 +82,56 @@ def lin(h):
 
 STEEL = lin('#9d9a93')
 PRIMER = lin('#38393a')
-DUST = lin('#83786a')
+DUST = lin('#72695d')
 GRIME = lin('#171718')
 # Arms and tool are held in front of the trunk, so their dark parts are a step lighter than it.
 ARM = ('biceps', 'pauldron3', 'forearmplate', 'elbow', 'handplate', 'knuckle')
 # How much each part rubs against something. Everything else keeps its paint.
-CONTACT = {'toecap': 1.0, 'heel': 0.7, 'knee': 0.75, 'elbow': 0.7, 'ramhead': 1.0, 'ramhouse': 0.5, 'ramcover': 0.35, 'handplate': 0.8, 'knuckle': 0.8, 'gauntlet': 0.30, 'wristring': 0.7,
-           'pauldron1': 0.50, 'lock': 0.9, 'pauldron2': 0.55, 'pauldron3': 0.4, 'tasset': 0.62, 'cuisse': 0.20, 'greave': 0.38, 'belt': 0.35, 'buckle': 0.5, 'carriers': 0.5, 'collar': 0.22, 'brow': 0.08, 'instep': 0.4, 'key': 0.3,
-           'plastron': 0.08, 'blades': 0.15, 'rump': 0.30, 'cheeks': 0.04}
+CONTACT = {'toecap': 1.0, 'heel': 0.8, 'knee': 1.0, 'elbow': 1.0, 'ramhead': 1.0, 'ramhouse': 0.5, 'ramcover': 0.52, 'handplate': 0.8, 'knuckle': 0.8, 'gauntlet': 0.56, 'wristring': 0.7,
+           'pauldron1': 0.70, 'lock': 0.9, 'pauldron2': 0.80, 'pauldron3': 0.45, 'tasset': 0.72, 'cuisse': 0.40, 'greave': 0.62, 'belt': 0.45, 'buckle': 0.75, 'carriers': 0.6, 'collar': 0.36, 'brow': 0.26, 'instep': 0.4, 'key': 0.4,
+           'plastron': 0.26, 'blades': 0.34, 'rump': 0.46, 'cheeks': 0.22, 'lame': 0.35, 'hips': 0.3}
 
 # Where two pressings of a large plate meet: 0 on the line, in metres, in the frame of the part.
 LINES = {
-    'brow': lambda p: np.where(p[2] > 0.12, p[1] + F(0.030), F(1)),
-    'plastron': lambda p: np.where(np.abs(p[0]) > 0.034, p[2] - F(0.088) + np.abs(p[0]) * F(0.30), F(1)),
     'blades': lambda p: p[2] - F(0.100) - np.abs(p[0]) * F(0.25),
     'collar': lambda p: np.where(p[1] < 0, np.abs(p[0]) - F(0.062), F(1)),
     'cuisse': lambda p: p[2] - F(0.205) - p[1] * F(0.35),
-    'greave': lambda p: p[2] - F(0.265) - np.abs(p[1]) * F(0.30),
     'rump': lambda p: np.abs(p[0]) - F(0.050),
 }
+# Pieces of one part that were coated on different days: the piece is the side of 0 on which a point lies.
+PIECES = {
+    'brow': lambda p: p[1] + F(0.030),
+    'cheeks': lambda p: np.abs(p[0]) - F(0.043) - p[2] * F(0.16),
+    'plastron': lambda p: p[2] - F(0.078) - np.abs(p[0]) * F(0.26),
+    'gauntlet': lambda p: p[2] - F(0.150) - np.abs(p[1]) * F(0.35),
+    'greave': lambda p: np.abs(np.arctan2(p[0], p[1])) * F(0.090) - F(0.036),
+}
+# Cloth of the suit: the bone it follows, how far it reaches around it, and the number of cords that run along it.
+CLOTH = (('upperarm', 0.075, 60), ('forearm', 0.062, 52), ('thigh', 0.115, 88), ('shin', 0.085, 70))
+
+
+def limbs(p, body):
+    """Turn around the nearest limb (0 to 1), way along it in metres, and its number of cords, for cloth in the rest pose."""
+    best = np.full(p.shape[1], F(1.5), F)
+    turn, along, cords = (np.arctan2(p[0], p[1] + F(0.01)) / F(2 * np.pi)).astype(F), p[2].astype(F).copy(), np.full(p.shape[1], F(120), F)
+    for (name, reach, n), end in zip(CLOTH, ('forearm', 'hand', 'shin', 'foot')):
+        for s in 'RL':
+            at = body.frame(name + s)
+            q = at.local(p)
+            size = float(np.sqrt(((at.o - body.frame(end + s).o) ** 2).sum()))
+            off = np.sqrt(q[0] ** 2 + q[1] ** 2 + np.maximum(np.maximum(-q[2], q[2] - F(size)), 0) ** 2) / F(reach)
+            near = off < best
+            best = np.where(near, off, best)
+            turn = np.where(near, np.arctan2(q[1], q[0]) / F(2 * np.pi), turn).astype(F)
+            along, cords = np.where(near, q[2], along).astype(F), np.where(near, F(n), cords).astype(F)
+    return turn, along, cords
 
 
 def contact(name):
     return max((v for k, v in CONTACT.items() if name.startswith(k)), default=0.0)
 
 
-def paint(part, p, local, up, curv, wide, ao, glow, zone, inside):
+def paint(part, p, local, up, curv, wide, ao, glow, zone, inside, body=None):
     """Colour, roughness, metalness, team mask and height for the texels of one part.
 
     up is 1 where a face looks at the sky, curv is the sharpness of small edges (positive on ridges), wide the same over a larger reach.
@@ -139,6 +163,9 @@ def paint(part, p, local, up, curv, wide, ao, glow, zone, inside):
         wash = noise(p, 0.19, 2, seed + 71, (1, 1, 1.7))
         rough = 0.45 + 0.07 * big + 0.05 * mid if fired else 0.68 + tone + 0.20 * wash + 0.10 * big + 0.09 * mid + 0.04 * fine
         base = base * (1 + (0.10 if fired else 0.26) * wash)
+        if name.startswith(('gauntlet', 'ramcover')):
+            # Sleeves, straps and tools have rubbed the forearm smooth in places.
+            rough = rough + mix(-0.13, 0.08, step(-0.35, 0.45, noise(local, 0.042, 3, seed + 95, (1, 1, 2.0))))
         # Each plate is a little darker toward its lower end, so it reads as one piece with a top and a bottom.
         lie = p[2] if part.bone is None or part.bone in ('head', 'chest', 'pelvis', 'spine1', 'spine2') else -local[2] if part.bone[:-1] in ('thigh', 'shin', 'upperarm', 'forearm') else p[2]
         ends = np.percentile(lie, (4, 96))
@@ -150,6 +177,12 @@ def paint(part, p, local, up, curv, wide, ao, glow, zone, inside):
         rough = rough + (0.05 if fired else 0.09) * stain
         # Large plates are pressed from two pieces. The joint is filled and painted over, and only just shows.
         line = next((f for k, f in LINES.items() if name.startswith(k)), None)
+        piece = line or next((f for k, f in PIECES.items() if name.startswith(k)), None)
+        if piece and not fired:
+            batch = step(-0.0008, 0.0008, piece(local)) * 2 - 1
+            batch = batch * (1 if np.sin(seed * 7.77) > 0 else -1)
+            base = base * (1 + 0.075 * batch)
+            rough = rough - 0.055 * batch
         joint = (1 - step(0.0006, 0.0017, np.abs(line(local)))) * (1 - inside) if line else np.zeros(p.shape[1], F)
         base = base * (1 - 0.30 * joint)
         # Long, faint scuffs where a plate is touched often.
@@ -157,29 +190,37 @@ def paint(part, p, local, up, curv, wide, ao, glow, zone, inside):
         base = base * (1 + 0.16 * scuff)
         rough = rough + (0.10 if fired else -0.13) * scuff
         # Paint gathers and darkens in seams. Over ridges hands and straps have polished it thin.
-        ridge = np.clip(edge * 1.1 - 0.12 + 0.25 * mid, 0, 1) * (1 - inside)
+        ridge = np.clip(edge * 1.25 - 0.12 + 0.25 * mid, 0, 1) * (1 - inside)
         # The light finds such an edge by its gloss. A paler colour there would draw an outline around every plate.
         base = mix(base * (1 - 0.55 * seam), base * 1.10, ridge)
         rough = rough - 0.24 * ridge
         # Faces that look up are bleached and those below are not, which keeps the outline apart from a dark wall.
         base = base * (1 + 0.30 * np.clip(up, 0, 1) - 0.12 * np.clip(-up, 0, 1))
-        height = 0.000004 * noise(p, 0.0010, 2, seed + 31) if fired else 0.000012 * noise(p, 0.0016, 2, seed + 31) + 0.00016 * noise(p, 0.045, 2, seed + 33) - 0.00035 * joint
+        height = 0.000004 * noise(p, 0.0010, 2, seed + 31) if fired else 0.000034 * noise(p, 0.0034, 2, seed + 31) + 0.00016 * noise(p, 0.045, 2, seed + 33) - 0.00035 * joint
         if fired:
             # An edge that was hit has lost a flake and shows the paler core.
-            chip = step(0.86, 0.96, edge * 1.10 + fine * 0.42 + mid * 0.40 + big * 0.22 - (1 - rub) * 0.40) * (1 - inside)
-            base = mix(base, lin('#85888a'), chip)
+            chip = step(0.90, 1.00, edge * 1.10 + fine * 0.42 + mid * 0.40 + big * 0.40 - (1 - rub) * 0.46) * (1 - inside)
+            base = mix(base, lin('#6f7275'), chip)
             rough = mix(rough, 0.80, chip)
             height = height - 0.00030 * chip
+            if getattr(part, 'ring', None):
+                ring = 1 - step(0.0052, 0.0062, part.ring(local))
+                base = mix(base * 0.42, lin('#505153') * (1 + 0.14 * mid + 0.35 * edge), ring)
+                rough, metal = mix(rough + 0.12, 0.42 + 0.06 * mid, ring), 0.45 * ring
         elif rub:
-            k = edge * 1.10 - inside + wide * 0.30 + fine * 0.38 + mid * 0.42 + big * 0.48 - (1 - rub) * 0.46
-            bare, ring = step(0.80, 0.90, k), step(0.71, 0.79, k)
-            base = mix(mix(base, PRIMER, ring), STEEL, bare)
+            spot = step(0.02, 0.42, noise(p, 0.060, 2, seed + 91) + 0.30 * (rub - 0.5) + 0.25 * np.clip(wide, 0, 1))
+            k = (edge * 1.10 - inside + wide * 0.30 + fine * 0.38 + mid * 0.42 + big * 0.30 - (1 - rub) * 0.40) * (0.35 + 0.65 * spot)
+            bare, ring = step(0.92, 1.02, k), step(0.72, 0.80, k)
+            base = mix(mix(base, PRIMER, ring), STEEL * 0.72, bare)
             rough = mix(mix(rough, 0.68, ring), 0.38 + 0.08 * fine, bare)
             metal = bare.copy()
             team = team * (1 - ring) * (1 - bare)
             height = height - 0.00016 * ring
         # Dust from the ground: thick on the feet, a breath of it up to the hips, more where a face looks up.
-        dust = np.clip(1 - p[2] / F(0.95), 0, 1) ** 2 * (0.42 + 1.0 * np.maximum(big + mid * 0.5, 0) + 0.16 * np.clip(up, 0, 1))
+        dust = np.clip(1 - p[2] / F(0.95), 0, 1) ** 1.9 * (0.20 + 0.65 * np.maximum(big + mid * 0.5, 0) + 0.16 * np.clip(up, 0, 1))
+        # Below the knee it lies in every wet stain and along the lower edges.
+        shin = np.clip(1 - p[2] / F(0.52), 0, 1)
+        dust = dust + shin * (0.05 + 0.24 * step(-0.10, 0.55, 0.7 * big + 0.45 * mid + 0.25 * fine) + 0.14 * stain)
         dirt = np.clip(hollow * (0.42 + 0.35 * mid) + dust * (1 - inside), 0, 0.75)
         base = mix(base, mix(GRIME, DUST, np.clip(low * 0.9 + 0.08, 0, 1)), dirt)
         rough = mix(rough, 0.82, dirt)
@@ -201,17 +242,34 @@ def paint(part, p, local, up, curv, wide, ao, glow, zone, inside):
         u, v = local[0] + local[1] + local[2], local[0] + local[1] - local[2]
         warp, weft = np.sin(u * F(2 * np.pi / s)), np.sin(v * F(2 * np.pi / s))
         knit = np.where(warp * weft > 0, np.abs(warp), np.abs(weft)).astype(F)
+        tuck = thread = np.zeros(p.shape[1], F)
+        if part.bone is None:
+            turn, along, cords = limbs(p, body)
+            row = np.sin(turn * cords * F(2 * np.pi))
+            # Every second row is shifted by half a loop, as in a rib knit.
+            loop = np.sin(along * F(2 * np.pi / 0.0085) + np.where(np.floor(turn * cords) % 2 > 0, F(np.pi), F(0)))
+            knit = (0.72 * (0.5 + 0.5 * row) ** 0.7 + 0.28 * (0.5 + 0.5 * loop) * (0.5 + 0.5 * row)).astype(F)
+            # Two flat seams run down every limb, each sewn on both sides.
+            for at in (0.13, 0.62):
+                off = (turn - F(at) + F(0.5)) % 1 - F(0.5)
+                off = off * cords * F(0.0078)
+                flat = 1 - step(0.0050, 0.0064, np.abs(off))
+                knit = mix(knit, F(0.45), flat)
+                tuck = np.maximum(tuck, 1 - step(0.0006, 0.0016, np.abs(off)))
+                dash = step(-0.35, 0.05, np.sin(along * F(2 * np.pi / 0.0095)))
+                thread = np.maximum(thread, (1 - step(0.0007, 0.0014, np.abs(np.abs(off) - F(0.0034)))) * dash)
         folds = noise(p, 0.030, 2, seed + 41, (2.6, 2.6, 0.8))
-        cloth = lin('#363a3e' if glove else '#2c2f34') * np.ones_like(c) * (1 + 0.14 * big + 0.09 * mid + 0.22 * (knit - F(0.6)))
+        cloth = lin('#363a3e' if glove else '#2c2f34') * np.ones_like(c) * (1 + 0.14 * big + 0.09 * mid + (0.22 if part.bone else 0.62) * (knit - F(0.6)))
         faded = step(0.10, 0.70, curv * 0.6 + wide * 0.5 + folds * 0.45 + fine * 0.2)
         cloth = mix(cloth, cloth * 1.4 + 0.006, faded)
+        cloth = mix(cloth * (1 - 0.6 * tuck), lin('#77756d'), thread * 0.8)
         # Rubber: near black and dull, grey only where it bends and rubs.
-        skin = lin('#212325' if glove else '#1f2123') * np.ones_like(c) * (1 + 0.10 * big)
+        skin = lin('#212325' if glove else '#2b2d30' if name == 'bellows' else '#1f2123') * np.ones_like(c) * (1 + 0.10 * big)
         worn = step(0.40, 0.85, curv * 0.95 + fine * 0.3)
         skin = mix(skin, lin('#3e3e3d'), worn * 0.5)
         base = mix(cloth, skin, gum)
-        rough = mix(0.93 - 0.04 * faded + 0.02 * mid, 0.74 + (0.08 if glove else 0) + 0.05 * mid + 0.08 * worn, gum)
-        height = mix((0.00026 if glove else 0.00022) * knit + (0.0003 if glove else 0.00085) * folds, (0.00016 * noise(p, 0.0017, 2, seed + 7) if glove else 0.00003 * noise(p, 0.003, 2, seed + 7)), gum)
+        rough = mix(0.93 - 0.04 * faded + 0.02 * mid, 0.84 + (0.08 if glove else 0) + 0.05 * mid + 0.08 * worn, gum)
+        height = mix((0.00026 if glove else 0.00055) * knit + (0.0003 if glove else 0.00085) * folds - 0.0008 * tuck + 0.0004 * thread, (0.00016 * noise(p, 0.0017, 2, seed + 7) if glove else 0.00003 * noise(p, 0.003, 2, seed + 7)), gum)
         if getattr(part, 'stitch', None):
             # Heavy thread along both sides of the seam.
             t = part.stitch(local)
@@ -245,8 +303,9 @@ def paint(part, p, local, up, curv, wide, ao, glow, zone, inside):
         metal[:] = 0.30
         rough[:] = 0.52 + 0.06 * mid + 0.04 * cast
         height = 0.00006 * cast
-        worn = step(0.62, 0.86, edge * 1.1 + wide * 0.5 + fine * 0.28 + mid * 0.24 - (1 - rub) * 0.30)
-        base = mix(base, lin('#94908a'), worn)
+        spot = step(-0.05, 0.45, noise(p, 0.050, 2, seed + 91) + 0.35 * (rub - 0.6))
+        worn = step(0.62, 0.86, edge * 1.1 + wide * 0.5 + fine * 0.28 + mid * 0.24 - (1 - rub) * 0.30) * (0.22 + 0.78 * spot)
+        base = mix(base, lin('#86827c'), worn)
         rough = mix(rough, 0.35, worn)
         metal = mix(metal, 1.0, worn)
         dirt = np.clip(hollow * 0.7, 0, 0.85)
@@ -334,7 +393,7 @@ def sample(parts, body, size, ao, fine):
         lit = part.glow(y) if part.glow else None
         zone = part.zone(P.T.astype(F)) if getattr(part, 'zone', None) else None
         shade = ao[ys // fine, xs // fine]
-        c, rough, metal, team, height, glow = paint(part, P.T.astype(F), y, world[:, 2].astype(F), bends[0], bends[1], shade, lit, zone, backs(part, y, hi))
+        c, rough, metal, team, height, glow = paint(part, P.T.astype(F), y, world[:, 2].astype(F), bends[0], bends[1], shade, lit, zone, backs(part, y, hi), body)
         # The fine height becomes a normal through its slope along the texture axes.
         H = np.zeros((size, size), F)
         H[ys, xs] = height

@@ -1,6 +1,6 @@
 // The look that all runners share. The art brings the maps. The state of each runner comes from its meshes, so all of them use one material.
-import { Color, LightingNode, Vector3, type NodeBuilder, type Object3D, type Texture } from 'three/webgpu'
-import { float, mix, normalView, normalWorld, positionViewDirection, positionWorld, texture, uniform, uv, vec3 } from 'three/tsl'
+import { Color, LightingNode, NormalGAPacking, Vector3, type NodeBuilder, type Object3D, type Texture } from 'three/webgpu'
+import { float, mix, normalMap as leaning, normalView, normalWorld, positionViewDirection, positionWorld, texture, uniform, uv, vec3 } from 'three/tsl'
 import type { Light } from '../light/rig.ts'
 import { luminance, noise, rgb, type Scalar, type Vec3 } from '../tsl.ts'
 import { LitMaterial } from './lit.ts'
@@ -23,6 +23,7 @@ export const runnerState = (color: Color): RunnerState => ({ color, edge: 1, lif
 
 export interface RunnerMaps {
   map?: Texture | null
+  /** How far a face leans to the right in the colour and how far up in the opacity. */
   normalMap?: Texture | null
   /** Occlusion, roughness, metalness. */
   orm?: Texture | null
@@ -36,7 +37,15 @@ function stateOf(object: Object3D | null): RunnerState {
 }
 const perRunner = <T>(start: T, read: (state: RunnerState, self: any) => void) => (uniform(start as any) as any).onObjectUpdate(({ object }: any, self: any) => read(stateOf(object), self)) as any
 
+/** The colour of a team as its paint shows it: red a little duller and further from orange at the same brightness, blue a little lighter, because it fades first against machinery. */
+export function paint({ r, g, b }: Color, to: Color): Color {
+  const high = Math.max(r, g, b, 1e-6), warm = Math.max(0, r - b) / high, cold = Math.max(0, b - r) / high
+  const light = (r: number, g: number, b: number) => r * 0.2126 + g * 0.7152 + b * 0.0722, gray = light(r, g, b), keep = 1 - 0.08 * warm
+  const x = gray + (r - gray) * keep, y = (gray + (g - gray) * keep) * (1 - 0.10 * warm), z = gray + (b - gray) * keep, k = gray / (light(x, y, z) || 1) * (1 + 0.05 * cold)
+  return to.setRGB(x * k, y * k, z * k)
+}
 const color = rgb(perRunner(new Color(), (state, self) => { self.value.copy(state.color) }))
+const coat = rgb(perRunner(new Color(), (state, self) => { paint(state.color, self.value) }))
 const edge = perRunner(1, (state, self) => { self.value = state.edge }) as Scalar
 const lift = perRunner(1, (state, self) => { self.value = state.lift }) as Scalar
 const shield = perRunner(1, (state, self) => { self.value = state.shield }) as Scalar
@@ -85,13 +94,17 @@ export class RunnerMaterial extends LitMaterial {
     super(rig)
     this.name = 'runner'
     this.map = map
-    this.normalMap = normalMap
+    if (normalMap) {
+      const lean = leaning(texture(normalMap)) as any
+      lean.unpackNormalMode = NormalGAPacking
+      this.normalNode = lean
+    }
     this.roughnessMap = this.metalnessMap = this.aoMap = orm
     this.roughness = orm ? 1 : 0.6
     this.metalness = orm ? 1 : 0
     const parts = mask ? texture(mask, uv()) : vec3(0, 0, 0)
     const base = map ? (texture(map, uv()) as any).rgb as Vec3 : vec3(0.32)
-    this.colorNode = mix(base, base.mul(color).mul(2), (parts as any).x) as any
+    this.colorNode = mix(base, base.mul(coat).mul(2), (parts as any).x) as any
 
     // The edge light is brightest from above and never on the side that faces the eye. It lifts a runner off any background.
     // Joints and the inside of a collar stay dark, or the armour would look lit from within.

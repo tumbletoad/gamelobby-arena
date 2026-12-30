@@ -3,7 +3,7 @@ import { Color, type Vector3 } from 'three/webgpu'
 import type { Frame, Slot, VisibleRunner } from '../net/client.ts'
 import type { Engine, View } from '../render/engine.ts'
 import { footing } from '../render/footing.ts'
-import { Runners, type Ground, type RunnerInput } from '../render/runner/index.ts'
+import { Runners, type Ground, type RunnerInput, type World } from '../render/runner/index.ts'
 import { ANGLE } from '../sim/math.ts'
 import { Blocks, createTrace } from '../sim/solids.ts'
 import type { Space } from '../sim/space.ts'
@@ -43,6 +43,17 @@ export async function createCrew(engine: Engine, { slots, self, colors }: CrewOp
     out.nx = under.nx; out.ny = under.ny; out.nz = under.nz
     return true
   }
+  /** What a fallen body meets. */
+  const world: World = {
+    walls(x0, y0, z0, x1, y1, z1, half, out) {
+      if (!space) return false
+      space.sweep(under, x0, y0, z0, x1, y1, z1, half, half, half, Blocks.runners)
+      out.t = under.t; out.nx = under.nx; out.ny = under.ny; out.nz = under.nz; out.inside = under.inside
+      return under.t < 1 || under.inside
+    },
+    surface: (x, y, z) => space ? space.water(x, y, z) : -Infinity,
+  }
+  for (const { body } of crew) body.rig.world = world
 
   function event(e: GameEvent, frame: Frame) {
     const one = crew[e.slot]
@@ -64,7 +75,7 @@ export async function createCrew(engine: Engine, { slots, self, colors }: CrewOp
         if (e.shield) { state.hit.set(e.x, e.y, e.z); state.hitAge = 0; state.hitPower = Math.min(1, 0.35 + e.amount / 80) }
         break
       }
-      case 'death': rig.die(e.vx, e.vy, e.vz); break
+      case 'death': rig.die(e.vx, e.vy, e.vz, e.cause === 'water'); break
     }
   }
 

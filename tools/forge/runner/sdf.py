@@ -250,11 +250,22 @@ def half(n, c):
     return Shape(lambda p: n @ p - o)
 
 
-def hull(c, planes, edge=0.006, k=0.0008, both=True):
+def rolled(sides, r):
+    """What lies inside all sides, as one curve: every edge between them is rolled with a radius of about r."""
+    top, sum_ = None, None
+    for e in sides:
+        e = e + F(r)
+        top = e if top is None else np.maximum(top, e)
+        e = np.maximum(e, 0)
+        sum_ = e * e if sum_ is None else sum_ + e * e
+    return np.minimum(top, 0) + np.sqrt(sum_) - F(r)
+
+
+def hull(c, planes, edge=0.006, k=0.0008, both=True, curve=0.0):
     """Forged block: what lies inside all planes. Faces stay truly flat and every edge gets a bevel of the same width.
 
     A plane is (yaw, pitch, distance from c) in degrees and metres. Yaw 0 faces ahead (+y), 90 outward (+x), 180 back.
-    With `both`, the block is the same on the two sides of x = 0.
+    With `both`, the block is the same on the two sides of x = 0. With `curve` its faces flow into each other over that radius instead.
     """
     c = np.asarray(c, float)
     rows = []
@@ -265,6 +276,9 @@ def hull(c, planes, edge=0.006, k=0.0008, both=True):
         if both and abs(n[0]) > 1e-6:
             rows.append((n * (-1, 1, 1), dist))
     N, D = np.array([x[0] for x in rows]), np.array([x[1] for x in rows])
+    if curve:
+        W = D + N @ c
+        return Shape(lambda p: rolled((F(n[0]) * p[0] + F(n[1]) * p[1] + F(n[2]) * p[2] - F(w) for n, w in zip(N, W)), curve))
     faces = len(N)
     for i in range(faces):
         for j in range(i):
@@ -290,10 +304,11 @@ def hull(c, planes, edge=0.006, k=0.0008, both=True):
     return Shape(f)
 
 
-def facet(angles, rows, chamfer=0.004, k=0.001, soft=0.003):
+def facet(angles, rows, chamfer=0.004, k=0.001, soft=0.003, curve=0.0):
     """A limb with flat sides. Each side faces an angle around z (0 outward, 90 ahead) and has its distance given at every height.
 
     rows: (z, distance of each side). Between rows the sides are flat, so every row leaves a ridge that is `soft` wide.
+    With `curve` the sides become one curve around the limb, as plate that was rolled over a former.
     """
     r = np.asarray(rows, float)
     n = 1600
@@ -312,13 +327,22 @@ def facet(angles, rows, chamfer=0.004, k=0.001, soft=0.003):
         sides.append((F(np.cos(t)), F(np.sin(t)), v.astype(F), np.gradient(v, step).astype(F)))
     z0 = F(grid[0])
 
-    def f(p):
+    def along(p):
         t = np.clip((p[2] - z0) / F(step), 0, n - 1.001)
         i = t.astype(np.int32)
         a = (t - i).astype(F)
-        d = None
         for nx, ny, v, s in sides:
-            e = (nx * p[0] + ny * p[1] - (v[i] + (v[i + 1] - v[i]) * a)) / np.sqrt(1 + s[i] ** 2)
+            yield (nx * p[0] + ny * p[1] - (v[i] + (v[i + 1] - v[i]) * a)) / np.sqrt(1 + s[i] ** 2)
+    if curve:
+        # A curve lies a little inside its sides. It grows by that, so the limb keeps its girth.
+        mid = float((r[0, 0] + r[-1, 0]) / 2)
+        spots = np.array([[np.cos(np.radians(a)) * h, np.sin(np.radians(a)) * h, mid] for a, h in ((a, np.interp(mid, r[:, 0], r[:, i + 1])) for i, a in enumerate(angles))], F).T
+        less = F(np.mean(rolled(along(spots), curve)) * 0.8)
+        return Shape(lambda p: rolled(along(p), curve) - less)
+
+    def f(p):
+        d = None
+        for e in along(p):
             d = e if d is None else bevel(d, e, k, chamfer)
         return d
     return Shape(f)

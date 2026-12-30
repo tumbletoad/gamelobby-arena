@@ -228,10 +228,29 @@ def twist_of(q):
     return t
 
 
-def hang(q):
-    """A hip plate stays flat against the outside of the leg. Around its hinge it lags: it swings ahead a good third as far as the leg does."""
-    around = np.degrees(np.arctan2(q[2, 1] - q[1, 2], q[1, 1] + q[2, 2]))
-    return q @ rotation((1, 0, 0), -0.62 * around)
+LUG = 0.145
+OUTSIDE = [(0.118, 0.131, 0.131, 0.132, 0, 0), (0.150, 0.130, 0.131, 0.132, 0.135, 0.131), (0.190, 0.124, 0.126, 0.127, 0.131, 0.131), (0.240, 0.114, 0.116, 0.112, 0.122, 0.122), (0.290, 0.103, 0.107, 0.104, 0.113, 0.113),
+           (0.340, 0, 0, 0.100, 0.104, 0.103)]
+STEEL = np.array([(x * np.cos(np.radians(i * 30 - 30)), x * np.sin(np.radians(i * 30 - 30)), -down) for down, *r in OUTSIDE for i, x in enumerate(r) if x])
+
+
+def hinge(q, side):
+    """The hip plate for a thigh turned by `q`: its own turn, and how far its lug leaves the drum. The game does the same in `hinge` in rig.ts, which explains it."""
+    def smooth(a, b, x):
+        t = np.clip((x - a) / (b - a), 0, 1)
+        return t * t * (3 - 2 * t)
+    out = min(1, max(0, -q[0, 2] * side))
+    m = smooth(0.5, 0.8, out)
+    ahead = (0.38 + 0.62 * smooth(0, 0.3, out)) * np.arctan2(-q[1, 2], q[2, 2]) * (1 - out ** 4)
+    turn = rotation((1, 0, 0), np.degrees(ahead)) @ rotation((0, -1, 0), 1.25 * side * np.degrees(np.arcsin(out)))
+    turn = turn @ half_turn(turn.T @ q, m)
+    lug = np.array([side * LUG, 0, 0])
+    at = lug * (1 - m) + q @ lug * m
+    p = ((STEEL * (side, 1, 1)) @ q.T - at) @ turn
+    wide, deep = np.abs(p[:, 1]), -p[:, 2]
+    face = -0.009 - 0.27 * np.maximum(0, wide - 0.028) - 0.12 * np.maximum(0, deep - 0.115)
+    off = (p[:, 0] * side - face + 0.002) * (1 - smooth(0.07, 0.11, wide)) * smooth(-0.05, -0.02, deep) * (1 - smooth(0.2, 0.24, deep))
+    return turn, turn.T @ at - lug + (side * max(0, off.max()), 0, 0)
 
 
 def wring(a):
@@ -256,12 +275,10 @@ def helpers(P, R):
         put('pauldron' + s, half_turn(arm @ euler(z=-t), 0.60))
         put('foretwist' + s, euler(z=0.62 * wring(twist_of(local('hand' + s)))))
         put('knee' + s, half_turn(local('shin' + s), 0.5))
-        thigh = local('thigh' + s)
-        # The lug of the hip plate stays on its drum. When the leg goes out, the lower end tilts away and slides over the thigh plate.
-        q, i, lug = hang(thigh), INDEX['skirt' + s], np.array([sk.SIDES[s] * 0.155, 0, 0])
-        q = q @ rotation((0, -1, 0), np.degrees(np.arctan(lug[0] * (1 - q[0, 0]) * 6)))
+        i = INDEX['skirt' + s]
+        q, slid = hinge(local('thigh' + s), sk.SIDES[s])
         put('skirt' + s, q)
-        P[i] = P[i] + R[i] @ (q.T @ lug - lug) / sk.SIZE
+        P[i] = P[i] + R[i] @ slid / sk.SIZE
 
 
 HELPERS = [n + s for s in 'RL' for n in ('armtwist', 'pauldron', 'foretwist', 'knee', 'skirt')]

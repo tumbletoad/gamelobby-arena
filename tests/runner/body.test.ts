@@ -42,6 +42,8 @@ const STRETCH = 2.5, SLACK = 0.040
 const LOOSE = 0.012, OPEN = 0.030
 /** The last level starts at 26 m, where a pixel of a picture 1080 lines high is 34 mm wide. */
 const LOOSE_FAR = 0.030
+/** How deep a hip plate may dip into the thigh plate. */
+const DEEP = 0.012
 /** Joints that plates cover on both sides. */
 const HINGES = [['pelvis', 'spine1'], ['spine1', 'spine2'], ['spine2', 'chest'], ['chest', 'clavicle'], ['clavicle', 'pauldron'], ['pelvis', 'skirt'], ['foot', 'toe'], ['forearm', 'hand'], ['ram', 'ramhead']]
 const hinged = (a: string, b: string) => HINGES.some(([x, y]) => [[a, b], [b, a]].some(([p, q]) => p.replace(/[LR]$/, '') === x && q.replace(/[LR]$/, '') === y))
@@ -110,15 +112,20 @@ function inspect(shape: Shape, some: Iterable<string>, spoil?: (bent: Float32Arr
   const near = (list: number[], to: number[], reach: number) => list.filter(i => between(at, [i], to, reach) < reach)
   const side = (some: number[]): Side => { const mine = new Set(some), faces: number[] = []; for (let t = 0; t < index.length; t += 3) if (mine.has(index[t]) || mine.has(index[t + 1]) || mine.has(index[t + 2])) faces.push(index[t] * 3, index[t + 1] * 3, index[t + 2] * 3); return { some, faces: Uint32Array.from(faces) } }
   const beside = plates.map(p => {
-    const out: Pair[] = []
+    let out: Pair[] = []
     const add = (q: number[], name: string, reach: number, hinge: boolean) => {
       const rest = between(at, p.some, q, 0.002)
       if (rest > reach) return
       const near_ = near(p.some, q, reach + 0.03), a = side(near_), b = side(near(q, near_, reach + 0.03))
       out.push({ name: `${p.name} and ${name}`, a, b, rest: surfaces(at, a, b, 0.0005), hinge })
     }
-    for (const q of plates) if (q.bone !== p.bone) add(q.some, q.name, 0.012, hinged(p.bone, q.bone))
+    // A hip plate hangs on its drum. When the leg goes out and covers that drum, the plate lies on the thigh plate.
+    for (const q of plates) if (q.bone !== p.bone) add(q.some, q.name, /skirt/.test(p.bone) && /thigh/.test(q.bone) ? 0.03 : 0.012, hinged(p.bone, q.bone))
     add(soft, 'the suit', 0.025, false)
+    // The thigh plate only counts for a hip plate that also has its drum, and the drum itself is fixed to the hip: its joint is looked at from the side of the plate.
+    const hip = (x: Pair) => /skirt/.test(x.name) && !/thigh/.test(x.name)
+    if (!out.some(hip)) out = out.filter(x => !/skirt/.test(x.name))
+    else if (p.bone === 'pelvis') out = []
     return { name: p.name, pairs: out }
   }).filter(b => b.pairs.length)
   const bent = new Float32Array(at.length), worst = { edge: [0, 'no edge'], loose: [0, 'no plate'], open: [0, 'no joint'] } as Record<string, [number, string]>, bad = new Map<string, { over: number; times: number; text: string }>()
@@ -139,13 +146,16 @@ function inspect(shape: Shape, some: Iterable<string>, spoil?: (bent: Float32Arr
     }
     for (const { name, pairs } of beside) {
       let least = Infinity
+      const opens: [string, number][] = []
       for (const { name, a, b, rest, hinge } of pairs) {
         // Vertices are quick to compare. Only where they part, the surfaces between them count.
         let wide = Math.max(0, between(bent, a.some, b.some, rest + 0.003) - rest)
         if (wide > 0.006) wide = Math.max(0, surfaces(bent, a, b, rest + 0.003) - rest)
         least = Math.min(least, wide)
-        if (hinge) note('open', name, wide, OPEN, () => `${pose}: ${mm(wide)} more between ${name}`)
+        if (hinge) opens.push([name, wide])
       }
+      // The drum of a hip is a joint that nobody sees as long as the plate lies on the thigh plate over it.
+      for (const [name, wide] of opens) if (!name.includes('skirt') || least === wide || least > LOOSE) note('open', name, wide, OPEN, () => `${pose}: ${mm(wide)} more between ${name}`)
       note('loose', name, least, loose, () => `${pose}: ${name} floats ${mm(least)} off everything beside it`)
     }
   }
@@ -157,6 +167,41 @@ for (const level of [0, 1, 2]) test(`level ${level}: nothing tears and no plate 
   console.log(`level ${level}: ${count}. Worst: ${Object.values(worst).map(w => w[1]).join('; ')}`)
   assert.ok(plates.length > [40, 30, 15][level], plates.length + ' plates')
   assert.equal(bad.length, 0, `${bad.length} places fail\n${bad.slice(0, 24).join('\n')}`)
+})
+
+test('no hip plate goes into the thigh plate, in any clip, fall or moment of play', () => {
+  const shape = whole(0), { plates } = parts(shape), { at, index } = shape, skinned = new Float32Array(bones.count * 16)
+  // Both plates are rigid, so one of them can stay still: the thigh plate at rest, with the hip plate moving over it. Around the bone it is a map of radii, one per degree and 4 mm.
+  const TURNS = 360, STEP = 0.004, ROWS = 100
+  const sides = ['R', 'L'].map(s => {
+    const thigh = bones.id('thigh' + s), shin = bones.id('shin' + s), hip = Array.from(bones.restAt.subarray(thigh * 3, thigh * 3 + 3)), knee = bones.restAt.subarray(shin * 3, shin * 3 + 3)
+    const long = Math.hypot(...hip.map((x, k) => knee[k] - x)), z = hip.map((x, k) => (knee[k] - x) / long), x = [1, 0, 0].map((v, k) => v - z[0] * z[k]), l = Math.hypot(...x), ux = x.map(v => v / l)
+    const uy = [z[1] * ux[2] - z[2] * ux[1], z[2] * ux[0] - z[0] * ux[2], z[0] * ux[1] - z[1] * ux[0]]
+    /** Angle in degrees, distance down the bone and distance from it. */
+    const around = (px: number, py: number, pz: number) => { const p = [px - hip[0], py - hip[1], pz - hip[2]], d = (v: number[]) => p[0] * v[0] + p[1] * v[1] + p[2] * v[2], i = d(ux), j = d(uy); return [(Math.atan2(j, i) * 180 / Math.PI + 360) % 360, d(z), Math.hypot(i, j)] }
+    const map = new Float32Array(TURNS * ROWS), mine = new Set(plates.filter(p => p.bone === 'thigh' + s).flatMap(p => p.some))
+    for (let t = 0; t < index.length; t += 3) if (mine.has(index[t])) for (let i = 0; i <= 24; i++) for (let j = 0; i + j <= 24; j++) {
+      const w = [i / 24, j / 24, 1 - (i + j) / 24], [turn, down, wide] = around(...[0, 1, 2].map(k => w[0] * at[index[t] * 3 + k] + w[1] * at[index[t + 1] * 3 + k] + w[2] * at[index[t + 2] * 3 + k]) as [number, number, number]), row = Math.floor(down / STEP)
+      if (row >= 0 && row < ROWS) { const o = row * TURNS + Math.floor(turn) % TURNS; map[o] = Math.max(map[o], wide) }
+    }
+    return { s, thigh, hip: bones.id('skirt' + s), some: plates.filter(p => p.bone === 'skirt' + s).flatMap(p => p.some), around, map }
+  })
+  let worst = 0, where = 'never', count = 0
+  const look = (what: string, m: Float32Array) => {
+    count++
+    for (const { s, thigh, hip, some, around, map } of sides) for (const i of some) {
+      const t = thigh * 16, h = hip * 16, x = at[i * 3], y = at[i * 3 + 1], z = at[i * 3 + 2]
+      const p = [0, 1, 2].map(k => m[h + k] * x + m[h + 4 + k] * y + m[h + 8 + k] * z + m[h + 12 + k] - m[t + 12 + k]), q = [0, 1, 2].map(k => p[0] * m[t + k * 4] + p[1] * m[t + k * 4 + 1] + p[2] * m[t + k * 4 + 2])
+      const [turn, down, wide] = around(q[0], q[1], q[2]), row = Math.floor(down / STEP)
+      if (row < 0 || row >= ROWS) continue
+      const deep = map[row * TURNS + Math.floor(turn) % TURNS] - wide
+      if (deep > worst) { worst = deep; where = `${what}: ${s}, ${(deep * 1000).toFixed(0)} mm` }
+    }
+  }
+  for (const pose of poses()) look(pose, matrices)
+  for (const scene of scenes) { let k = 0; play(anatomy, scene, (rig, _, t) => { if (k++ % 3) return; rig.skin(skinned); look(`${scene.name} at ${t.toFixed(2)} s`, skinned) }) }
+  console.log('deepest hip plate:', where, 'in', count, 'poses')
+  assert.ok(worst < DEEP, where)
 })
 
 test('nobody sinks into the floor', () => {
@@ -192,20 +237,23 @@ function meets(at: Float32Array, index: ArrayLike<number>, some: number[], from:
   return best
 }
 
-/** Middles of the triangles of the sight that look ahead. */
-const sight = (level: number) => {
+/** Points on the triangles of the sight that look ahead, at the middles of the parts when every side is cut in `cuts`. */
+const sight = (level: number, cuts = 1) => {
   const { at, index } = shapes.find(s => s.name === 'optic_' + level)!, out: { mid: number[]; size: number }[] = []
   for (let t = 0; t < index.length; t += 3) {
     const [a, b, c] = [0, 1, 2].map(k => index[t + k] * 3), u = [0, 1, 2].map(k => at[b + k] - at[a + k]), v = [0, 1, 2].map(k => at[c + k] - at[a + k])
     const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], size = Math.hypot(...n)
-    if (n[2] < -0.5 * size) out.push({ mid: [0, 1, 2].map(k => (at[a + k] + at[b + k] + at[c + k]) / 3), size })
+    if (n[2] < -0.5 * size) for (let i = 0; i < cuts; i++) for (let j = 0; j < 2 * (cuts - i) - 1; j++) {
+      const x = (i + (j % 2 ? 2 : 1) / 3) / cuts, y = ((j >> 1) + (j % 2 ? 2 : 1) / 3) / cuts
+      out.push({ mid: [0, 1, 2].map(k => at[a + k] + u[k] * x + v[k] * y), size: size / cuts ** 2 })
+    }
   }
   return out
 }
 
 test('the sight shows equally well at every level of detail, from ahead, both sides and above', () => {
   const ways = { ahead: [0, 0, -1], left: [-0.6, 0, -0.8], right: [0.6, 0, -0.8], above: [0, 0.35, -0.94] }, seen = [0, 1, 2].map(level => {
-    const shape = whole(level), all = Array.from({ length: shape.index.length / 3 }, (_, i) => i * 3).filter(t => shape.at[shape.index[t] * 3 + 1] > 1.3), points = sight(level)
+    const shape = whole(level), all = Array.from({ length: shape.index.length / 3 }, (_, i) => i * 3).filter(t => shape.at[shape.index[t] * 3 + 1] > 1.3), points = sight(level, 4)
     return Object.values(ways).map(way => points.reduce((s, p) => s + (meets(shape.at, shape.index, all, p.mid.map((x, k) => x + way[k] * 0.001), way) > 1 ? p.size : 0), 0) / points.reduce((s, p) => s + p.size, 0))
   })
   console.log(`share of the sight that shows ${Object.keys(ways).join(', ')}:`, seen.map(s => s.map(x => Math.round(x * 100) + '%').join(' ')).join(' | '))
@@ -255,4 +303,44 @@ test('the check fails on a body that is torn or loses a plate', () => {
   assert.ok(lost.bad.some(b => b.includes('floats')), 'a lost plate passes')
   const { soft } = parts(shape), torn = inspect(shape, one(), bent => { bent[soft[0] * 3] += 0.3 })
   assert.ok(torn.bad.some(b => b.includes('an edge')), 'a torn suit passes')
+})
+
+/** What a picture of a bent shape shows, seen level from a side: how near its outside and its inside lie in every point. */
+function picture(shape: Shape, at: Float32Array, angle: number, [x0, y0, z0]: number[]) {
+  const wide = 200, high = 200, scale = 90, outer = new Float32Array(wide * high).fill(-9), inner = new Float32Array(wide * high).fill(-9), p = new Float32Array(at.length), c = Math.cos(angle), s = Math.sin(angle)
+  for (let i = 0; i < at.length; i += 3) { const x = at[i] - x0, z = at[i + 2] - z0; p[i] = wide / 2 + (x * c + z * s) * scale; p[i + 1] = high / 2 - (at[i + 1] - y0) * scale; p[i + 2] = z * c - x * s }
+  for (let t = 0; t < shape.index.length; t += 3) {
+    const [a, b, d] = [0, 1, 2].map(k => shape.index[t + k] * 3), size = (p[b] - p[a]) * (p[d + 1] - p[a + 1]) - (p[b + 1] - p[a + 1]) * (p[d] - p[a]), to = size < 0 ? outer : inner
+    if (!size) continue
+    for (let y = Math.max(0, Math.ceil(Math.min(p[a + 1], p[b + 1], p[d + 1]))); y <= Math.min(high - 1, Math.max(p[a + 1], p[b + 1], p[d + 1])); y++) for (let x = Math.max(0, Math.ceil(Math.min(p[a], p[b], p[d]))); x <= Math.min(wide - 1, Math.max(p[a], p[b], p[d])); x++) {
+      const u = ((x - p[a]) * (p[d + 1] - p[a + 1]) - (y - p[a + 1]) * (p[d] - p[a])) / size, v = ((p[b] - p[a]) * (y - p[a + 1]) - (p[b + 1] - p[a + 1]) * (x - p[a])) / size
+      if (u >= 0 && v >= 0 && u + v <= 1) to[y * wide + x] = Math.max(to[y * wide + x], p[a + 2] + (p[b + 2] - p[a + 2]) * u + (p[d + 2] - p[a + 2]) * v)
+    }
+  }
+  return { outer, inner }
+}
+
+test('from afar the body keeps its outline and stays closed', () => {
+  const levels = [0, 1, 2].map(whole), skinned = new Float32Array(matrices.length), sum = levels.map(() => ({ body: 0, gone: 0, more: 0, open: 0 }))
+  for (const [name, moment] of [['aim_2', 1], ['run_0', 0.55], ['low_90', 0.8], ['slide', 0.6]] as const) {
+    let done = false
+    play(anatomy, scenes.find(s => s.name === name)!, (rig, _, t) => {
+      if (done || t < moment) return
+      done = true
+      rig.skin(skinned)
+      const bent = levels.map(shape => bend(shape, skinned)), low = [9, 9, 9], high = [-9, -9, -9]
+      bent[0].forEach((v, i) => { low[i % 3] = Math.min(low[i % 3], v); high[i % 3] = Math.max(high[i % 3], v) })
+      for (const angle of [0.3, 1.8, 3.5, 5]) {
+        const seen = levels.map((shape, k) => picture(shape, bent[k], angle, low.map((v, k) => (v + high[k]) / 2)))
+        for (const [k, { outer, inner }] of seen.entries()) for (let i = 0; i < outer.length; i++) {
+          const was = seen[0].outer[i] > -9, is = outer[i] > -9
+          if (was) sum[k].body++
+          if (was && !is) sum[k].gone++; else if (!was && is) sum[k].more++; else if (is && inner[i] > outer[i] + 0.004) sum[k].open++
+        }
+      }
+    })
+  }
+  const share = sum.map(s => [s.gone, s.more, s.open].map(n => n / s.body))
+  console.log('gone, more and open from afar:', share.map(s => s.map(x => (x * 100).toFixed(1) + '%').join(' ')).join(' | '))
+  for (const [k, [gone, more, open]] of share.entries()) assert.ok(gone < 0.02 * (k + 1) && more < 0.02 && open < 0.01, `level ${k}: ${(gone * 100).toFixed(1)}% of the body is gone, ${(more * 100).toFixed(1)}% stands out, ${(open * 100).toFixed(1)}% shows its inside`)
 })

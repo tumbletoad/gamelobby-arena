@@ -1,12 +1,20 @@
 // A falling body made of points and rods. It starts from the pose and speed of the living one.
-import type { Anatomy, Ground } from './rig.ts'
+import type { Anatomy, Ground, World } from './rig.ts'
 import { follow } from './rig.ts'
 import { clamp, copy4, fromAxes, mix4, mul, mulInv, part4, smooth, spin } from './pose.ts'
 
 const PELVIS = 0, CHEST = 1, HEAD = 2, HIP = 3, SHOULDER = 5, ELBOW = 7, WRIST = 9, KNEE = 11, ANKLE = 13, BALL = 15, CROWN = 17, COUNT = 18
-/** How thick the body is around each point. */
-const THICK = [0.125, 0.15, 0.13, 0.11, 0.11, 0.115, 0.13, 0.055, 0.085, 0.045, 0.06, 0.07, 0.07, 0.05, 0.05, 0.034, 0.034, 0.09]
+/** How thick the body is around each point. The Ram makes the left arm the thicker one. */
+const THICK = [0.125, 0.15, 0.13, 0.135, 0.135, 0.115, 0.13, 0.06, 0.10, 0.045, 0.085, 0.07, 0.07, 0.05, 0.05, 0.042, 0.042, 0.09]
 const STEP = 1 / 120
+/** Parts between two points that also stay out of what is solid, with their thickness. */
+const SPANS = [[PELVIS, CHEST, 0.11], [HIP, KNEE, 0.07], [HIP + 1, KNEE + 1, 0.07], [KNEE, ANKLE, 0.055], [KNEE + 1, ANKLE + 1, 0.055], [SHOULDER, ELBOW, 0.06], [SHOULDER + 1, ELBOW + 1, 0.06], [ELBOW, WRIST, 0.06], [ELBOW + 1, WRIST + 1, 0.10]] as const
+/** The point that each point hangs on. */
+const PARENT = [CHEST, PELVIS, CHEST, PELVIS, PELVIS, CHEST, CHEST, SHOULDER, SHOULDER + 1, ELBOW, ELBOW + 1, HIP, HIP + 1, KNEE, KNEE + 1, ANKLE, ANKLE + 1, HEAD]
+/** What is left of the weight of each point under water. The trunk sinks first, arms and legs trail behind. */
+const HEAVY = [0.23, 0.21, 0.14, 0.21, 0.21, 0.17, 0.17, 0.06, 0.08, 0.05, 0.06, 0.13, 0.13, 0.10, 0.10, 0.07, 0.07, 0.12]
+/** How fast water takes the speed away, per second, and how much more of it per metre of way. */
+const DRAG = 4.2, BLUNT = 2.5
 
 interface Rod { a: number; b: number; length: number; /** 0 both ways, 1 only keeps apart, -1 only keeps together. */ way: number; firm: number; /** Works only once the body is down. */ late: boolean }
 
@@ -30,8 +38,15 @@ export class Ragdoll {
   private floorAt = 0
   private placed = false
   private readonly speed: [number, number, number]
+  private readonly drowned: boolean
+  /** The way that the blow sends the body. */
+  private readonly way = [0, 0, 0]
+  private world: World | null = null
+  /** The last free place of every point and of the middle of every span. */
+  private readonly free = new Float64Array((COUNT + SPANS.length) * 3)
 
-  constructor(anatomy: Anatomy, at: Float64Array, turn: Float64Array, yaw: number, vx: number, vy: number, vz: number) {
+  constructor(anatomy: Anatomy, at: Float64Array, turn: Float64Array, yaw: number, vx: number, vy: number, vz: number, drowned = false) {
+    this.drowned = drowned
     this.anatomy = anatomy
     const a = anatomy, { p } = this
     const put = (i: number, b: number, x = 0, y = 0, z = 0) => spin(p, i * 3, turn, b * 4, x, y, z, at[b * 3], at[b * 3 + 1], at[b * 3 + 2])
@@ -82,16 +97,27 @@ export class Ragdoll {
   }
 
   /** Puts the points in the world, with the speed of the runner and a turn that comes from the blow. */
-  private place(r: { x: number; y: number; z: number }) {
-    const { p, old, from } = this, s = Math.sin(from.yaw), c = Math.cos(from.yaw), [vx, vy, vz] = this.speed
+  private place(r: { x: number; y: number; z: number }, world: World | null) {
+    const { p, old, from } = this, s = Math.sin(from.yaw), c = Math.cos(from.yaw), { speed } = this
     from.x = r.x; from.y = r.y; from.z = r.z
     this.floorAt = r.y
     for (let i = 0; i < COUNT; i++) {
       const x = p[i * 3], z = p[i * 3 + 2]
       p[i * 3] = r.x + x * c + z * s; p[i * 3 + 1] += r.y; p[i * 3 + 2] = r.z - x * s + z * c
     }
+    // The tool or an elbow may reach into a wall at that moment. Free is what the middle of the runner reaches.
+    if (world) for (let i = 0; i < COUNT + SPANS.length; i++) {
+      this.probe(i)
+      const y = Math.max(M[1], r.y + 0.15)
+      const free = world.walls(r.x, y, r.z, M[0], M[1], M[2], M[3], hit) ? hit.inside ? 0 : hit.t : 1
+      this.free[i * 3] = r.x + (M[0] - r.x) * free; this.free[i * 3 + 1] = y + (M[1] - y) * free; this.free[i * 3 + 2] = r.z + (M[2] - r.z) * free
+    }
+    // Water takes the force out of a blow.
+    const wet = this.drowned || !!world && world.surface(p[0], p[1], p[2]) > p[1]
+    if (wet) { const slow = Math.min(0.35, 1.1 / (Math.hypot(...this.speed) || 1)); for (let k = 0; k < 3; k++) this.speed[k] *= slow }
     // The blow lands high, so the head goes with it and the feet stay behind. A body never stands still as it dies.
-    const push = Math.hypot(vx, vz), k = push > 0.6 ? 1 : 0, bx = k ? vx / push : s, bz = k ? vz / push : c, extra = clamp(1.9 - push * 0.12, 0.5, 1.9)
+    const [vx, vy, vz] = speed, push = Math.hypot(vx, vz), k = push > 0.6 ? 1 : 0, bx = k ? vx / push : s, bz = k ? vz / push : c, extra = wet ? 0.35 : clamp(1.9 - push * 0.12, 0.5, 1.9)
+    this.way[0] = bx; this.way[2] = bz
     for (let i = 0; i < COUNT; i++) {
       const high = clamp((p[i * 3 + 1] - r.y) / 1.5, 0, 1.1) - 0.45, j = i * 3
       const x = vx + bx * high * extra * 1.6, y = vy, z = vz + bz * high * extra * 1.6
@@ -100,8 +126,10 @@ export class Ragdoll {
     this.placed = true
   }
 
-  step(dt: number, r: { x: number; y: number; z: number }, ground: Ground | null) {
-    if (!this.placed) this.place(r)
+  /** Without a `world` the body falls on `ground` alone, or on a flat floor. */
+  step(dt: number, r: { x: number; y: number; z: number }, ground: Ground | null, world: World | null = null) {
+    this.world = world
+    if (!this.placed) this.place(r, world)
     this.time += dt
     if (this.still) return
     this.rest_ += dt
@@ -109,41 +137,112 @@ export class Ragdoll {
     for (; this.rest_ >= STEP; this.rest_ -= STEP) {
       let fastest = 0
       // A little tone is left in the muscles at first and fades within a second.
-      const tone = 1 - smooth(0.1, 0.9, this.time)
+      const surface = world ? world.surface(p[0], p[1], p[2]) : -Infinity, deep = clamp((surface - p[1]) / 0.4 + 0.5, 0, 1)
+      const tone = (1 - smooth(0.1, 0.9, this.time)) * (1 - deep), limp = 1 - 0.85 * deep
       // Once the trunk has hit the floor the body falls together, and after a second it lies for good.
-      if (this.down > 0) this.down += STEP
+      if (this.down > 0) this.down += STEP * (1 - 0.7 * deep)
       const rest = smooth(0.45, 1.40, this.down)
       for (let j = 0; j < COUNT * 3; j++) {
-        const v = (p[j] - old[j]) * (0.9965 - 0.002 * tone) * (1 - 0.10 * rest)
-        old[j] = p[j]; p[j] += v + (j % 3 === 1 ? -20.3 * 0.86 * STEP * STEP : 0)
+        // Water carries most of the weight and brakes. A slow swell moves the arms.
+        const i = j / 3 | 0, k = j % 3, wet = deep && clamp((surface - p[i * 3 + 1]) / 0.25, 0, 1)
+        const v = (p[j] - old[j]) * (0.9965 - 0.002 * tone) * (1 - 0.10 * rest) * (1 - wet * Math.min(0.6, DRAG * STEP + BLUNT * Math.abs(p[j] - old[j])))
+        // Who kneels on the bottom tips over after a while, and the arms come down as well.
+        const tip = i === CHEST || i === HEAD || i === CROWN ? 2.6 : i === PELVIS || i === HIP || i === HIP + 1 ? -1.3 : 0, sink = i >= ELBOW && i < KNEE ? 0.09 * smooth(3, 6, this.time) : 0
+        const pull = k === 1 ? -17.5 * (1 + (HEAVY[i] + sink - 1) * wet) : wet * (1 - rest) * (0.35 * Math.sin(this.time * 1.3 + i + k) + tip * smooth(1, 3.5, this.time) * this.way[k])
+        old[j] = p[j]; p[j] += v + pull * STEP * STEP
         fastest = Math.max(fastest, Math.abs(v))
       }
-      for (let k = 0; k < 7; k++) {
+      const force = this.force()
+      for (let k = 0; k < 9; k++) {
+        // What stands in the way pushes back halfway as well, or a limb pressed into a corner would come out shorter than its bones.
+        if (world && (k === 3 || k === 6)) for (let i = COUNT + SPANS.length - 1; i >= 0; i--) this.keepOut(i, world, -1)
         for (const { a, b, length, way, firm, late } of rods) {
           if (late && !this.down) continue
           const i = a * 3, j = b * 3, x = p[j] - p[i], y = p[j + 1] - p[i + 1], z = p[j + 2] - p[i + 2], l = Math.sqrt(x * x + y * y + z * z) || 1e-6
           if (way > 0 && l > length || way < 0 && l < length) continue
-          const f = (l - length) / l * firm * (firm < 0.1 ? 1 + 5 * tone : 1) / (mass[a] + mass[b]), m = f * mass[a], n = f * mass[b]
+          // Soft ones are muscles, and those have a greatest speed. Without it they would throw a folded body off the floor.
+          const soft = firm < 0.1, most = (0.5 + 4 * tone) * STEP / 9
+          const f = (soft ? clamp((l - length) * firm * (limp + 5 * tone), -most, most) : (l - length) * firm) / l / (mass[a] + mass[b]), m = f * mass[a], n = f * mass[b]
           p[i] += x * m; p[i + 1] += y * m; p[i + 2] += z * m; p[j] -= x * n; p[j + 1] -= y * n; p[j + 2] -= z * n
         }
         this.bend(ELBOW, SHOULDER, WRIST, SHOULDER, 1); this.joints()
       }
-      for (let i = 0; i < COUNT; i++) {
+      if (world) {
+        // Joints come last, so they end up free.
+        for (let i = COUNT + SPANS.length - 1; i >= 0; i--) this.keepOut(i, world, rest)
+      } else for (let i = 0; i < COUNT; i++) {
         const j = i * 3
         let y = this.floorAt, nx = 0, ny = 1, nz = 0
-        if (ground && ground(p[j], p[j + 1] + 0.35, p[j + 2], hit)) { y = hit.y; nx = hit.nx; ny = hit.ny; nz = hit.nz }
+        if (ground && ground(p[j], p[j + 1] + 0.35, p[j + 2], floor)) { y = floor.y; nx = floor.nx; ny = floor.ny; nz = floor.nz }
         else if (ground) y = -1e6
         const deep = (y - p[j + 1]) * ny + THICK[i]
-        if (deep <= 0) continue
-        if (!this.down && (i <= CHEST || i >= HIP && i < ELBOW)) this.down = STEP
-        p[j] += nx * deep; p[j + 1] += ny * deep; p[j + 2] += nz * deep
-        // Cloth and rubber grip, plates slide a little.
-        const vx = p[j] - old[j], vy = p[j + 1] - old[j + 1], vz = p[j + 2] - old[j + 2], n = vx * nx + vy * ny + vz * nz, grip = (i === CROWN || i === HEAD ? 0.10 : i >= ANKLE ? 0.16 : 0.12) * (1 - rest) + 0.75 * rest
-        const tx = vx - nx * n, ty = vy - ny * n, tz = vz - nz * n, bounce = n < 0 ? 0 : n
-        old[j] = p[j] - tx * (1 - grip) - nx * bounce * 0.2; old[j + 1] = p[j + 1] - ty * (1 - grip) - ny * bounce * 0.2; old[j + 2] = p[j + 2] - tz * (1 - grip) - nz * bounce * 0.2
+        if (deep > 0) this.push(i, nx, ny, nz, nx * deep, ny * deep, nz * deep, rest)
       }
-      if (this.down > 0.7 && fastest < 0.0008 || this.down > 1.8) { this.still = true; break }
+      // Joints and walls take force from a body and never add any, or one that is folded up against a wall would leap off the floor.
+      const more = this.force()
+      if (more > force) { const k = 1 - Math.sqrt(force / more); for (let j = 0; j < COUNT * 3; j++) old[j] += (p[j] - old[j]) * k }
+      if (this.down > 0.7 && fastest < 0.0008 || this.down > 1.8 + deep) { this.still = true; break }
     }
+  }
+
+  /** The energy of all movement. */
+  private force() {
+    const { p, old, mass } = this
+    let sum = 0
+    for (let i = 0; i < COUNT; i++) { const x = p[i * 3] - old[i * 3], y = p[i * 3 + 1] - old[i * 3 + 1], z = p[i * 3 + 2] - old[i * 3 + 2]; sum += (x * x + y * y + z * z) / mass[i] }
+    return sum
+  }
+
+  /** Moves a point that touches something, and takes speed from it unless `rest` is negative. */
+  private push(i: number, nx: number, ny: number, nz: number, x: number, y: number, z: number, rest: number) {
+    const { p, old } = this, j = i * 3
+    if (!this.down && ny > 0.5 && (i <= CHEST || i >= HIP && i < ELBOW)) this.down = STEP
+    p[j] += x; p[j + 1] += y; p[j + 2] += z
+    if (rest < 0) return
+    // Cloth and rubber grip, plates slide a little.
+    const vx = p[j] - old[j], vy = p[j + 1] - old[j + 1], vz = p[j + 2] - old[j + 2], n = vx * nx + vy * ny + vz * nz, grip = (i === CROWN || i === HEAD ? 0.10 : i >= ANKLE ? 0.16 : 0.12) * (1 - rest) + 0.75 * rest
+    const tx = vx - nx * n, ty = vy - ny * n, tz = vz - nz * n, bounce = n < 0 ? 0 : n
+    old[j] = p[j] - tx * (1 - grip) - nx * bounce * 0.2; old[j + 1] = p[j + 1] - ty * (1 - grip) - ny * bounce * 0.2; old[j + 2] = p[j + 2] - tz * (1 - grip) - nz * bounce * 0.2
+  }
+
+  /** Place and thickness of a point, or of the middle of a span, in M. */
+  private probe(i: number) {
+    const { p } = this
+    if (i < COUNT) { for (let k = 0; k < 3; k++) M[k] = p[i * 3 + k]; M[3] = THICK[i] * 0.9; return }
+    const [a, b, thick] = SPANS[i - COUNT]
+    for (let k = 0; k < 3; k++) M[k] = (p[a * 3 + k] + p[b * 3 + k]) / 2
+    M[3] = thick
+  }
+
+  /** Follows a point from its last free place and slides it along whatever stands in between, so nothing ever ends up inside a wall. */
+  private keepOut(i: number, world: World, rest: number) {
+    const { free } = this, j = i * 3
+    this.probe(i)
+    const x = M[0], y = M[1], z = M[2], half = M[3]
+    let nx = 0, ny = 0, nz = 0, met = false
+    for (let turn = 0; turn < 3; turn++) {
+      if (!world.walls(free[j], free[j + 1], free[j + 2], M[0], M[1], M[2], half, hit)) break
+      if (hit.inside) {
+        // Something moved over it, such as a gate. It goes on from the point that it hangs on.
+        if (turn || i >= COUNT) return
+        const o = PARENT[i] * 3
+        for (let k = 0; k < 3; k++) free[j + k] = free[o + k]
+        continue
+      }
+      met = true; nx = hit.nx; ny = hit.ny; nz = hit.nz
+      // In a corner the third wall holds it where it is.
+      const over = turn < 2 ? (M[0] - free[j]) * (1 - hit.t) * nx + (M[1] - free[j + 1]) * (1 - hit.t) * ny + (M[2] - free[j + 2]) * (1 - hit.t) * nz : 0
+      if (turn < 2) { M[0] -= nx * over; M[1] -= ny * over; M[2] -= nz * over }
+      else for (let k = 0; k < 3; k++) M[k] = free[j + k] + (M[k] - free[j + k]) * hit.t
+    }
+    for (let k = 0; k < 3; k++) free[j + k] = M[k]
+    if (!met) return
+    // What was inside a wall at the moment of death comes out within a tenth of a second and not at once.
+    let mx = M[0] - x, my = M[1] - y, mz = M[2] - z
+    const far = Math.hypot(mx, my, mz), most = this.time < 0.15 ? 0.04 : 0.5
+    if (far > most) { const k = most / far; mx *= k; my *= k; mz *= k }
+    if (i < COUNT) this.push(i, nx, ny, nz, mx, my, mz, rest)
+    else { const [a, b] = SPANS[i - COUNT]; this.push(a, nx, ny, nz, mx, my, mz, rest); this.push(b, nx, ny, nz, mx, my, mz, rest) }
   }
 
   /** Keeps elbows and knees from folding the wrong way. */
@@ -154,10 +253,10 @@ export class Ragdoll {
       // Right along the hips or shoulders, and ahead of the trunk.
       const rx = p[l] - p[l + 3], ry = p[l + 1] - p[l + 4], rz = p[l + 2] - p[l + 5]
       const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[b], vy = p[c + 1] - p[b + 1], vz = p[c + 2] - p[b + 2]
-      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, side = (nx * rx + ny * ry + nz * rz) * sign
-      if (side >= 0) continue
-      // Push the joint across the line between its ends, by a share of its distance to it.
-      const mx = (p[a] + p[c]) / 2 - p[b], my = (p[a + 1] + p[c + 1]) / 2 - p[b + 1], mz = (p[a + 2] + p[c + 2]) / 2 - p[b + 2], k = 0.22
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, side = (nx * rx + ny * ry + nz * rz) * sign / (Math.hypot(nx, ny, nz) * Math.hypot(rx, ry, rz) || 1)
+      if (side >= -0.1) continue
+      // Push the joint across the line between its ends, by a share of its distance to it. An arm that turns on its own axis comes back gently.
+      const mx = (p[a] + p[c]) / 2 - p[b], my = (p[a + 1] + p[c + 1]) / 2 - p[b + 1], mz = (p[a + 2] + p[c + 2]) / 2 - p[b + 2], k = 0.22 * smooth(0.1, 0.6, -side)
       p[b] += mx * k; p[b + 1] += my * k; p[b + 2] += mz * k
       p[c] -= mx * k * 0.5; p[c + 1] -= my * k * 0.5; p[c + 2] -= mz * k * 0.5
     }
@@ -202,10 +301,10 @@ export class Ragdoll {
 
   /** Bones from points, in the space of a root that stands at the runner and has its yaw. */
   write(at: Float64Array, turn: Float64Array, r: { x: number; y: number; z: number; yaw: number }) {
-    const a = this.anatomy, { bones } = a, { p } = this, s = Math.sin(r.yaw), c = Math.cos(r.yaw)
+    const a = this.anatomy, { bones } = a, { p } = this, s_ = Math.sin(r.yaw), c = Math.cos(r.yaw)
     for (let i = 0; i < COUNT; i++) {
       const x = p[i * 3] - r.x, z = p[i * 3 + 2] - r.z
-      l[i * 3] = x * c - z * s; l[i * 3 + 1] = p[i * 3 + 1] - r.y; l[i * 3 + 2] = x * s + z * c
+      l[i * 3] = x * c - z * s_; l[i * 3 + 1] = p[i * 3 + 1] - r.y; l[i * 3 + 2] = x * s_ + z * c
     }
     turn[0] = turn[1] = turn[2] = 0; turn[3] = 1; at[0] = at[1] = at[2] = 0
     const pe = a.pelvis, ch = a.chest
@@ -235,11 +334,17 @@ export class Ragdoll {
       link(a.fore[s]); link(a.hand[s])
       // Hands and fingers keep the bend that they had, a little opened.
       mulInv(q, 0, this.start, a.fore[s] * 4, this.start, a.hand[s] * 4); part4(q, 0, q, 0, 0.6); mul(turn, a.hand[s] * 4, turn, a.fore[s] * 4, q, 0)
-      for (const b of a.fingers[s]) {
-        const o = bones.parent[b]
-        link(b)
-        mulInv(q, 0, this.start, o * 4, this.start, b * 4); mix4(q, 0, q, 0, bones.turn, b * 4, 0.45 * smooth(0, 0.4, this.time)); mul(turn, b * 4, turn, o * 4, q, 0)
+      const fingers = () => {
+        for (const b of a.fingers[s]) {
+          const o = bones.parent[b]
+          link(b)
+          mulInv(q, 0, this.start, o * 4, this.start, b * 4); mix4(q, 0, q, 0, bones.turn, b * 4, 0.45 * smooth(0, 0.4, this.time)); mul(turn, b * 4, turn, o * 4, q, 0)
+        }
       }
+      fingers()
+      // The hand gives way to what its fingers touch, on the floor and at a wall. Between the two it lies along the edge.
+      B[0] = B[1] = B[2] = 0
+      for (let k = 0; k < 4 && this.yields(at, turn, s, r, s_, c); k++) fingers()
       link(a.thigh[s])
       this.limb(at, turn, a.thigh[s], a.shin[s], HIP + s, KNEE + s, ANKLE + s, 2 + s, HIP, -1)
       link(a.shin[s]); link(a.foot[s])
@@ -260,6 +365,50 @@ export class Ragdoll {
       link(a.toe[s]); mul(turn, a.toe[s] * 4, turn, a.foot[s] * 4, bones.turn, a.toe[s] * 4)
     }
     follow(a, at, turn, 0, null)
+  }
+
+  /** Turns a hand around its wrist until its fingers lie along what they met. Returns whether they met anything. */
+  private yields(at: Float64Array, turn: Float64Array, side: number, r: { x: number; y: number; z: number }, s: number, c: number) {
+    const { world, free } = this, hand = this.anatomy.hand[side], h = hand * 3, w = (WRIST + side) * 3
+    if (!world) return false
+    let most = 0.004, nx = 0, ny = 0, nz = 0, x = 0, y = 0, z = 0, mx = 0, my = 0, mz = 0
+    for (const b of this.anatomy.fingers[side]) {
+      const dx = at[b * 3] - at[h], dy = at[b * 3 + 1] - at[h + 1], dz = at[b * 3 + 2] - at[h + 2], far = Math.hypot(dx, dy, dz)
+      if (far < 0.08) continue
+      mx += dx; my += dy; mz += dz
+      // From the free place in the palm to a little beyond the joint.
+      const k = 1 + 0.025 / far, px = at[h] + dx * k, py = at[h + 1] + dy * k, pz = at[h + 2] + dz * k
+      const ex = r.x + px * c + pz * s, ey = r.y + py, ez = r.z - px * s + pz * c
+      if (!world.walls(free[w], free[w + 1], free[w + 2], ex, ey, ez, 0.012, hit) || hit.inside) continue
+      const over = -((ex - free[w]) * hit.nx + (ey - free[w + 1]) * hit.ny + (ez - free[w + 2]) * hit.nz) * (1 - hit.t)
+      if (over > most) { most = over; nx = hit.nx * c - hit.nz * s; ny = hit.ny; nz = hit.nx * s + hit.nz * c; x = dx * k; y = dy * k; z = dz * k }
+    }
+    if (most <= 0.004) return false
+    // The turn takes the farthest finger from its place to the nearest one that is free, at the same distance from the wrist.
+    let ex = ny * B[2] - nz * B[1], ey = nz * B[0] - nx * B[2], ez = nx * B[1] - ny * B[0]
+    const edge = Math.hypot(ex, ey, ez), sx = nx + B[0], sy = ny + B[1], sz = nz + B[2]
+    B[0] = nx; B[1] = ny; B[2] = nz
+    if (edge > 0.4) {
+      // It met something else before. All fingers together turn along the edge between the two, and a little off it.
+      const long = Math.hypot(mx, my, mz) || 1, way = (mx * ex + my * ey + mz * ez < 0 ? -1 : 1) / edge
+      ex = ex * way + sx * 0.12; ey = ey * way + sy * 0.12; ez = ez * way + sz * 0.12
+      const k = long / Math.hypot(ex, ey, ez)
+      this.swing(turn, hand, mx, my, mz, ex * k, ey * k, ez * k)
+      return true
+    }
+    const far = Math.hypot(x, y, z), low = x * nx + y * ny + z * nz, high = Math.min(0.96 * far, low + most), along = Math.sqrt(far * far - high * high), flat = Math.hypot(x - nx * low, y - ny * low, z - nz * low) || 1e-6, k = along / flat
+    const tx = (x - nx * low) * k + nx * high, ty = (y - ny * low) * k + ny * high, tz = (z - nz * low) * k + nz * high
+    this.swing(turn, hand, x, y, z, tx, ty, tz)
+    return true
+  }
+
+  /** Turns a bone by the shortest turn from one direction to another of the same length. */
+  private swing(turn: Float64Array, bone: number, x: number, y: number, z: number, tx: number, ty: number, tz: number) {
+    let qx = y * tz - z * ty, qy = z * tx - x * tz, qz = x * ty - y * tx, qw = x * x + y * y + z * z + x * tx + y * ty + z * tz
+    const n = 1 / (Math.hypot(qx, qy, qz, qw) || 1); qx *= n; qy *= n; qz *= n; qw *= n
+    q[0] = qx; q[1] = qy; q[2] = qz; q[3] = qw
+    copy4(v4, 0, turn, bone * 4)
+    mul(turn, bone * 4, q, 0, v4, 0)
   }
 
   /** Two bones through three points. The hinge comes from the bend, or from the last frame when the limb is straight. */
@@ -284,10 +433,10 @@ export class Ragdoll {
   }
 }
 
-const l = new Float64Array(COUNT * 3), q = new Float64Array(4), v = new Float64Array(3)
-const hit = { y: 0, nx: 0, ny: 1, nz: 0 }
+const l = new Float64Array(COUNT * 3), q = new Float64Array(4), v = new Float64Array(3), v4 = new Float64Array(4)
+const floor = { y: 0, nx: 0, ny: 1, nz: 0 }, hit = { t: 1, nx: 0, ny: 0, nz: 0, inside: false }, M = new Float64Array(4)
 
-const X = new Float64Array(3), Y = new Float64Array(3), Z = new Float64Array(3), N = new Float64Array(3), A = new Float64Array(3)
+const X = new Float64Array(3), Y = new Float64Array(3), Z = new Float64Array(3), N = new Float64Array(3), A = new Float64Array(3), B = new Float64Array(3)
 /** Right, up and back of the hips or the shoulders, in X, Y and Z. */
 function axes(p: Float64Array, pair: number) {
   trunkFrame(p, pair, q)
