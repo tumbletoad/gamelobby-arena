@@ -40,13 +40,24 @@ interface Place { x: number; y: number; z: number }
 const metres = (a: Place, b: Place) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
 const nearest = (angle: number) => angle - Math.round(angle / turn) * turn
 
+/** What is left of an event without the one who made it: things that stay where they happen. A shot leaves its mark, and nothing that tells from where it came. */
+function withoutSource(e: GameEvent): GameEvent | undefined {
+  switch (e.type) {
+    case 'explode': case 'impact': case 'bounce': case 'return': case 'map': case 'hit': case 'death': case 'spawn': return e
+    case 'shot':
+      if (!e.surface || e.tool === Tool.arc) return undefined
+      return { type: 'impact', tick: e.tick, slot: e.slot, kind: 'rivet', x: e.tx + e.nx * 0.1, y: e.ty + e.ny * 0.1, z: e.tz + e.nz * 0.1, nx: e.nx, ny: e.ny, nz: e.nz, surface: e.surface }
+    default: return undefined
+  }
+}
+
 export function createCamera(slot: number) {
   const view: View = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, fov: 1.8, zoom: 1 }
   const hit = createTrace(), stood = { x: 0, y: 0, z: 0 }
   /** The look back after a death: from the place of the eyes, by `back`, towards `mark`. `carrier` is the moving part that the place lies on. */
   const from = { x: 0, y: 0, z: 0 }, back = { x: 0, y: 0, z: 0 }, lies = { x: 0, y: 0, z: 0 }, mark = { x: 0, y: 0, z: 0 }
-  /** Opponents on the picture of a look back. */
-  const shown = new Set<number>()
+  /** Opponents on the picture of a look back, and those whom the last one left out. */
+  const shown = new Set<number>(), hidden = new Set<number>()
   let looking = false, carrier = -1, marked = false, begun = false, news = false, room = 0, pace = 0, wait = 0
   /** How far the picture still is from where it belongs, for `left` of `time` seconds. */
   const lag = { x: 0, y: 0, z: 0, left: 0, time: 1 }
@@ -55,6 +66,8 @@ export function createCamera(slot: number) {
   /** Whether the player chose whom to watch, and for how long the watched one has had no opponent in view. */
   let chosen = false, quiet = 0, glance = 0
   let offset = 0, dip = 0, dipSpeed = 0, roll = 0, away = 0, killer = -1, alive = false, gone = 0, watching = -1, fallen = 0, way = 0, fell = false, dropped = false
+  /** The way the look back faces: to who did it, or else as the fallen one did. */
+  let course = 0
 
   function event(e: GameEvent, motion: boolean) {
     if (e.type === 'death' && e.slot === (watching >= 0 ? watching : slot)) { killer = e.attacker !== e.slot ? e.attacker : -1; fell = e.cause === 'fall'; news = true }
@@ -151,7 +164,7 @@ export function createCamera(slot: number) {
     // Word of the death may come later than the death. Whoever fell sees the edge by then.
     const first = !begun || news && !dropped
     news = false
-    if (!begun) { away = pace = wait = 0; looking = false }
+    if (!begun) { away = pace = wait = 0; looking = false; hidden.clear() }
     if (first) {
       begun = true
       const { x, y, z } = dead
@@ -166,19 +179,22 @@ export function createCamera(slot: number) {
         const pose = space.machine.poses[carrier], c = Math.cos(pose.yaw), s = Math.sin(pose.yaw), dx = from.x - pose.x, dz = from.z - pose.z
         lies.x = c * dx - s * dz; lies.y = from.y - pose.y; lies.z = c * dz + s * dx
       }
-      marked = dropped || other !== undefined
-      if (marked) { const { x, y, z } = dropped ? dead : other!; mark.x = x; mark.y = y; mark.z = z }
+      marked = dropped
+      mark.x = x; mark.y = y; mark.z = z
     } else if (carrier >= 0) {
       const pose = space.machine.poses[carrier], c = Math.cos(pose.yaw), s = Math.sin(pose.yaw)
       from.x = pose.x + c * lies.x + s * lies.z; from.y = pose.y + lies.y; from.z = pose.z + c * lies.z - s * lies.x
     }
-    // The picture follows whoever did it only as long as the place of the death sees them.
-    if (!first && other && !dropped && space.sees(from.x, from.y, from.z, other.x, other.y + other.eye, other.z)) { mark.x = other.x; mark.y = other.y; mark.z = other.z }
+    // The picture turns to whoever did it only while the place of the death sees them. Friends may see more, and a turn would give that away. A killer who does
+    // not show at once is not looked for later: the picture stays the way the fallen one looked.
+    if (other && !dropped && (first || marked && !hidden.has(other.slot)) && sees(frame, other)) { marked = true; mark.x = other.x; mark.y = other.y; mark.z = other.z }
 
     const dx = mark.x - from.x, dz = mark.z - from.z, flat = Math.hypot(dx, dz), turning = marked && flat > 0.5 && motion
-    const yaw = turning ? Math.atan2(-dx, -dz) : view.yaw, pitch = turning ? clamp(Math.atan2(mark.y - from.y + 0.8, flat) * 0.6 - 0.15, -0.6, feel.upMost) : Math.min(view.pitch, feel.upMost)
+    if (turning) course = Math.atan2(-dx, -dz)
+    else if (first) course = view.yaw
+    const yaw = course, pitch = turning ? clamp(Math.atan2(mark.y - from.y + 0.8, flat) * 0.6 - 0.15, -0.6, feel.upMost) : Math.min(view.pitch, feel.upMost)
     if (first) stepBack(frame, yaw, pitch, dropped ? 1.1 : dead.eye)
-    if (turning) {
+    if (motion) {
       const t = 1 - Math.exp(-feel.deathTurn * dt), middle = Math.atan2(back.x, back.z)
       view.yaw += nearest(middle + clamp(nearest(yaw + way * feel.swing - middle), -feel.aside, feel.aside) - view.yaw) * t
       view.pitch += (pitch - view.pitch) * t
@@ -203,6 +219,9 @@ export function createCamera(slot: number) {
     if (lag.left && !clear(frame, view.x, view.y, view.z, 0.05)) { lag.left = 0; view.x = x; view.y = y; view.z = z }
     return view
   }
+
+  /** Whether the eyes at the place of the death see any part of a runner. */
+  const sees = ({ space }: Frame, o: Runner) => space.shows({ x: from.x, y: from.y - body.eye, z: from.z }, o)
 
   /** Something came over the place of the body. The picture leaves for the nearest free place above it. */
   function escape(frame: Frame, yaw: number, pitch: number, eye: number, dt: number): boolean {
@@ -327,20 +346,36 @@ export function createCamera(slot: number) {
    * player and the eyes of a friend get the frame as it is.
    */
   function seen(frame: Frame): Frame {
-    const { self, runners, space, projectiles } = frame
-    if (alive || watching >= 0 && runners.some(o => o.slot === watching && o.alive)) { looking = false; return frame }
+    const { runners, space, projectiles } = frame
+    hidden.clear()
+    if (alive || guide(frame)) { looking = false; return frame }
     if (frame.phase === 'over') return frame
-    const place = { x: from.x, y: from.y - body.eye, z: from.z }, out = new Set<number>()
     for (const o of runners) {
-      if (o.slot === slot || self.team !== -1 && o.team === self.team) continue
-      if (space.shows(place, o) && (!looking || shown.has(o.slot) || !open(frame, o))) shown.add(o.slot)
-      else { shown.delete(o.slot); out.add(o.slot) }
+      if (!against(frame, o)) continue
+      if (sees(frame, o) && (!looking || shown.has(o.slot) || !open(frame, o))) shown.add(o.slot)
+      else { shown.delete(o.slot); hidden.add(o.slot) }
     }
     // Whom the host left out has to come back in the same way.
     for (const other of shown) if (!runners.some(o => o.slot === other)) shown.delete(other)
     looking = true
-    return out.size ? { ...frame, runners: runners.filter(o => !out.has(o.slot)), projectiles: projectiles.filter(p => !out.has(p.stuck)) } : frame
+    // What they fired shows from where the place of the death sees it. A rivet that sits on them goes with them.
+    return hidden.size ? { ...frame, runners: runners.filter(o => !hidden.has(o.slot)), projectiles: projectiles.filter(p => !hidden.has(p.stuck) && (!hidden.has(p.owner) || space.sees(from.x, from.y, from.z, p.x, p.y, p.z))) } : frame
   }
 
-  return { event, update, view, next, choices, seen, /** Slot of the runner whose eyes the picture uses, or -1 for the own ones. */ get watching() { return watching } }
+  const against = ({ self }: Frame, o: Runner) => o.slot !== slot && (self.team === -1 || o.team !== self.team)
+  /** The living friend through whose eyes the picture looks. */
+  const guide = (frame: Frame) => watching >= 0 ? frame.runners.find(o => o.slot === watching && o.alive) : undefined
+
+  /**
+   * What the picture may draw of an event, asked with the frame from `seen`. During a long wait the host tells what any living friend sees, so whoever made it may
+   * be somebody whom these eyes do not see. Sounds do not ask here.
+   */
+  function drawn(e: GameEvent, frame: Frame): GameEvent | undefined {
+    if (alive || frame.phase === 'over' || e.slot === slot) return e
+    const o = frame.runners.find(r => r.slot === e.slot), friend = guide(frame)
+    const plain = o && (!friend || o === friend || !against(frame, o) || frame.space.shows({ x: friend.x, y: friend.y + friend.eye - body.eye, z: friend.z }, o))
+    return plain ? e : withoutSource(e)
+  }
+
+  return { event, update, view, next, choices, seen, drawn, /** Slot of the runner whose eyes the picture uses, or -1 for the own ones. */ get watching() { return watching } }
 }

@@ -101,7 +101,6 @@ export async function play(session: GameSession, map: MapPackage): Promise<void>
     for (const event of frame.events) {
       hearing.hear(event, ears)
       camera.event(event, preferences.motion)
-      hud.event(event, shown)
       if (event.type === 'pickup' && event.slot === slot && preferences.autoSwitch) {
         const tool = toolNames.indexOf(event.kind as typeof toolNames[number])
         // A new tool comes up by itself, unless the hands are busy firing.
@@ -116,10 +115,14 @@ export async function play(session: GameSession, map: MapPackage): Promise<void>
     if (camera.watching >= 0 && firing && !fired) camera.next(frame)
     fired = firing
     const view = camera.update(frame, input.aim(), preferences)
-    hud.watch(camera.watching, camera.watching >= 0 && camera.choices(frame).length > 1)
-    // After a death the picture shows only whom the fallen one sees.
+    // After a death the picture shows only whom the fallen one sees, and nothing that points at anybody else.
     const seen = camera.seen(shown)
-    for (const event of frame.events) { cast.event(event, seen); place.event?.(event, seen) }
+    for (const event of frame.events) {
+      hud.event(event, seen)
+      const drawn = camera.drawn(event, seen)
+      if (drawn) { cast.event(drawn, seen); place.event?.(drawn, seen) }
+    }
+    hud.watch(camera.watching, camera.watching >= 0 && camera.choices(frame).length > 1)
     place.update(seen)
     cast.update(seen, view, preferences, camera.watching)
     speed.x = self.vx; speed.y = self.vy; speed.z = self.vz

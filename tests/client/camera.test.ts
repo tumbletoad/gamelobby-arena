@@ -6,10 +6,13 @@ import type { Frame } from '../../src/net/client.ts'
 import type { View } from '../../src/render/engine.ts'
 import { Space } from '../../src/sim/space.ts'
 import { createRunner, equip } from '../../src/sim/runner.ts'
+import { Tool } from '../../src/sim/types.ts'
 import { Blocks, createTrace } from '../../src/sim/solids.ts'
 import { ANGLE, ANGLE_STEPS } from '../../src/sim/math.ts'
-import type { Cause } from '../../src/sim/types.ts'
-import { yard } from '../sim/yard.ts'
+import type { Cause, EventBody, GameEvent } from '../../src/sim/types.ts'
+import { Interest } from '../../src/net/interest.ts'
+import { capture } from '../../src/net/snapshot.ts'
+import { put, start, yard } from '../sim/yard.ts'
 
 const preferences = (motion = true) => readPreferences({ sensitivity: 1, zoomSensitivity: 100, fov: 100, volume: 50, motion })
 function setup() {
@@ -462,4 +465,98 @@ test('Nobody steps out of the air in front of the look back', () => {
   // Whom the host leaves out for a moment has to come in the same way.
   frame.runners.pop(); shows(); frame.runners.push(other)
   assert.ok(!shows())
+})
+
+/** Beside the south end of the wall in the east. An opponent stands behind it, where only a friend sees them. */
+function corner() {
+  const all = setup(), { self, frame } = all, [other, friend] = [1, 2].map(slot => Object.assign(createRunner(slot, slot % 2), { alive: true }))
+  self.team = 0
+  Object.assign(self, { x: 19.4, z: 26 }); Object.assign(other, { x: 24, z: 25 }); Object.assign(friend, { x: 25, z: 24 })
+  frame.runners.push(other, friend)
+  Object.assign(frame, { projectiles: [] })
+  assert.ok(!frame.space.shows(self, other) && frame.space.shows(friend, other), 'the place is what the test takes it for')
+  return { ...all, other, friend }
+}
+const spot = ({ x, y, z, yaw, pitch }: View) => [x, y, z, yaw, pitch]
+
+test('A killer whom only a friend sees leaves no trace in the look back', () => {
+  for (const cause of ['charge', 'fall'] as const) for (let turn = 0; turn < 12; turn++) {
+    const looks = [1, -1].map(attacker => {
+      const all = corner(), { self, other, frame, camera } = all, aim = { yaw: Math.floor(ANGLE_STEPS * turn / 12), pitch: 0 }, views: number[][] = []
+      camera.update(frame, aim, preferences()); camera.seen(frame)
+      if (cause === 'fall') Object.assign(self, { x: 62, y: -9 })
+      die(all, cause, attacker, view => {
+        other.z -= 0.02
+        assert.ok(!camera.seen(frame).runners.includes(other))
+        views.push(spot(view))
+      }, 180)
+      return views
+    })
+    assert.deepEqual(looks[0], looks[1], `${cause} ${turn}: the same as when nobody knows who did it`)
+  }
+})
+
+test('A killer who leaves sight takes the look back along no further, also when they are back before the picture shows them', () => {
+  const views = [0, 4].map(aside => {
+    const all = corner(), { other, frame, camera } = all
+    Object.assign(other, { x: 12, z: 14 })
+    camera.update(frame, ahead, preferences())
+    die(all, 'riveter', 1, (_, i) => {
+      if (i === 60) Object.assign(other, { x: 26, z: 14 })
+      if (i > 60 && i < 90) other.z -= 0.1 * aside
+      // Back in the middle of the picture, where the place of the death sees them, and to one side.
+      if (i === 90) Object.assign(other, { x: 12, z: 14 })
+      if (i > 90) other.x -= 0.02 * aside
+      assert.equal(camera.seen(frame).runners.includes(other), i < 60)
+    })
+    return spot(camera.view)
+  })
+  assert.deepEqual(views[0], views[1])
+})
+
+const event = (slot: number, body: EventBody) => ({ tick: 1, slot, ...body }) as GameEvent
+const shot = (slot: number, x: number, z: number, more: object = {}) => event(slot, { type: 'shot', tool: Tool.plumbline, x, y: 1.6, z, tx: 10, ty: 1, tz: 30, nx: 0, ny: 1, nz: 0, surface: 'concrete', victim: -1, ...more })
+
+test('What somebody out of sight does makes no picture after a death, and a mark of their shot does not tell from where it came', () => {
+  const all = corner(), { self, other, friend, frame, camera } = all, picture = (e: GameEvent) => camera.drawn(e, camera.seen(frame))
+  const at = { x: 24, y: 3, z: 25 }, up = { nx: 0, ny: 1, nz: 0 }
+  const made: EventBody[] = [{ type: 'fire', tool: Tool.riveter, alt: false }, { type: 'tether', on: true, ...at }, { type: 'ram', on: 'air', ...at }, { type: 'land', speed: 9, surface: null }, { type: 'shield-return' }, { type: 'pickup', item: 0, kind: 'piledriver' }]
+  camera.update(frame, ahead, preferences())
+  for (const body of made) assert.ok(picture(event(1, body)), 'a living one gets what the host tells')
+  die(all, 'riveter', 1, () => camera.seen(frame))
+  for (const body of made) {
+    assert.equal(picture(event(1, body)), undefined, body.type)
+    for (const slot of [self.slot, friend.slot]) { const e = event(slot, body); assert.equal(picture(e), e, body.type) }
+  }
+  const marks = [[24, 25], [40, -9]].map(([x, z]) => picture(shot(1, x, z)))
+  assert.deepEqual(marks[0], marks[1], 'the same mark from everywhere')
+  assert.deepEqual(marks[0], event(1, { type: 'impact', kind: 'rivet', x: 10, y: 1.1, z: 30, ...up, surface: 'concrete' }))
+  for (const more of [{ surface: null }, { surface: null, victim: 2 }, { tool: Tool.arc }]) assert.equal(picture(shot(1, 24, 25, more)), undefined, 'nothing stays of it')
+  // What has a place of its own stays, whoever sent it.
+  for (const body of [{ type: 'explode', kind: 'charge', radius: 3, ...at }, { type: 'bounce', kind: 'puck', ...at, ...up, surface: null }] as EventBody[]) { const e = event(1, body); assert.equal(picture(e), e) }
+  // A slug comes into the picture where the place of the death sees it.
+  Object.assign(frame, { projectiles: [{ owner: 1, stuck: -1, x: 24, y: 2, z: 20 }, { owner: 1, stuck: -1, x: 12, y: 2, z: 20 }, { owner: 2, stuck: -1, x: 24, y: 2, z: 20 }] })
+  assert.deepEqual(camera.seen(frame).projectiles.map(p => [p.owner, p.x]), [[1, 12], [2, 24]])
+  // With the opponent in the open, beside the picture, everything is back.
+  Object.assign(other, { x: 19, z: camera.view.z + (Math.cos(camera.view.yaw) > 0 ? 14 : -14) })
+  for (const e of [event(1, made[0]), shot(1, other.x, other.z)]) assert.equal(picture(e), e)
+})
+
+test('The host tells a waiting player what every friend sees, and the picture through the eyes of one draws only what that one sees', () => {
+  const w = start([0, 0, 0, 1]), [a, watched, , enemy] = [put(w, 0, 27, 0.004, 0), put(w, 1, 27, 0.004, 4), put(w, 2, 13, 0.004, 6), put(w, 3, 13, 0.004, 0)]
+  const told: GameEvent[] = [], host = new Interest(e => { if (e.type !== 'cue') told.push(e) }), camera = createCamera(0), e = shot(3, enemy.x, enemy.z)
+  const frame = { self: a, runners: w.runners, dt: 1 / 120, time: 0, phase: 'live', space: w.space, projectiles: [] } as unknown as Frame
+  camera.update(frame, ahead, preferences())
+  Object.assign(a, { alive: false, respawnLeft: 600 * 120 })
+  for (let i = 0; i < 240; i++) camera.update(frame, ahead, preferences())
+  while (camera.watching !== watched.slot) camera.next(frame)
+  const picture = () => { told.length = 0; host.filter(w, a, capture(w), [e]); camera.update(frame, ahead, preferences()); return camera.drawn(told[0], camera.seen(frame)) }
+  assert.ok(!w.space.shows(watched, enemy))
+  assert.equal(picture()?.type, 'impact', 'only the mark')
+  assert.deepEqual(told, [e], 'the other friend sees who fired')
+  camera.next(frame)
+  assert.equal(picture(), e)
+  camera.next(frame)
+  Object.assign(enemy, { x: 24, z: 2 })
+  assert.equal(picture(), e, 'in view of the watched one')
 })
