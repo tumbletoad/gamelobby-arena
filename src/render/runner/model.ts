@@ -4,11 +4,14 @@ import type { Assets, Model } from '../assets.ts'
 import type { Materials } from '../material/index.ts'
 import { LitMaterial } from '../material/lit.ts'
 import { carried, runnerState, type RunnerState } from '../material/runner.ts'
-import { optic } from './optic.ts'
+import { lens, optic } from './optic.ts'
 import { Bones, smooth, type RigSource } from './pose.ts'
 import { Anatomy, RunnerRig, type RunnerInput } from './rig.ts'
 
 const LEVELS = 3
+/** The folder with the files that every runner wears, and the glass that belongs to them. This one name changes the look of all runners. */
+export const RUNNER: 'runner' | 'wedge' = 'wedge'
+const GLASS = { runner: optic, wedge: lens }
 /** Metres at which the next level takes over, for a view of 60 degrees. */
 const SWITCH = [9, 26]
 /** Strength of the coloured light on the outline, close by and far away. Close by more of it would turn bevels into neon. Far away it keeps helmet and boots apart from a dark wall. */
@@ -75,11 +78,11 @@ export class Runners {
   /** `load` reads a file of the core package. */
   static async load(assets: Assets, materials: Materials, load: (path: string) => Promise<ArrayBuffer>): Promise<Runners> {
     const sheet = async (name: string) => {
-      const [map, normalMap, orm, mask] = await Promise.all([assets.shared(`runner/${name}_base.ktx2`, 'color'), ...['normal', 'orm', 'mask'].map(k => assets.shared(`runner/${name}_${k}.ktx2`, 'data'))])
+      const [map, normalMap, orm, mask] = await Promise.all([assets.shared(`${RUNNER}/${name}_base.ktx2`, 'color'), ...['normal', 'orm', 'mask'].map(k => assets.shared(`${RUNNER}/${name}_${k}.ktx2`, 'data'))])
       return materials.runner({ map, normalMap, orm, mask })
     }
-    const [model, body, arms] = await Promise.all([load('runner/runner.glb').then(file => assets.model(file)), sheet('body'), sheet('arms')])
-    return new Runners(model, { body, arms, optic: optic(materials) })
+    const [model, body, arms] = await Promise.all([load(RUNNER + '/runner.glb').then(file => assets.model(file)), sheet('body'), sheet('arms')])
+    return new Runners(model, { body, arms, optic: GLASS[RUNNER](materials) })
   }
 
   /** `seed` keeps runners who stand still from breathing in step. */

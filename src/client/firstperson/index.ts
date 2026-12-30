@@ -5,6 +5,7 @@ import type { Frame } from '../../net/client.ts'
 import type { Load } from '../../render/assets.ts'
 import type { Engine, LitMaterial, View } from '../../render/engine.ts'
 import { runnerState } from '../../render/engine.ts'
+import { RUNNER } from '../../render/runner/index.ts'
 import { DT, tools as rules } from '../../sim/tuning.ts'
 import { Button, Tool, toolNames, type GameEvent } from '../../sim/types.ts'
 import { Arms } from './arms.ts'
@@ -213,8 +214,8 @@ export async function createFirstPerson(engine: Engine, { load, self, color }: F
 /** The arms come from the art of the runner, in the colour of the player. */
 async function loadArms(engine: Engine, load: Load, color: string): Promise<Arms> {
   const { assets, materials } = engine
-  const map = (name: string, use: 'color' | 'data') => assets.shared(`runner/arms_${name}.ktx2`, use)
-  const [{ scene }, base, normal, orm, mask] = await Promise.all([load('runner/arms.glb').then(file => assets.model(file)), map('base', 'color'), map('normal', 'data'), map('orm', 'data'), map('mask', 'data')])
+  const map = (name: string, use: 'color' | 'data') => assets.shared(`${RUNNER}/arms_${name}.ktx2`, use)
+  const [{ scene }, base, normal, orm, mask] = await Promise.all([load(RUNNER + '/arms.glb').then(file => assets.model(file)), map('base', 'color'), map('normal', 'data'), map('orm', 'data'), map('mask', 'data')])
   const material = materials.runner({ map: base, normalMap: normal, orm, mask }) as LitMaterial
   material.aoNode = (texture(orm, uv()) as any).x.max(feel.arms.open)
   scene.traverse(node => { if (node instanceof Mesh) { node.material = material; node.receiveShadow = true } })

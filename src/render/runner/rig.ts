@@ -37,7 +37,7 @@ export interface World {
 const WAYS = ['f', 'fl', 'l', 'bl', 'b', 'br', 'r', 'fr'] as const
 /** Metres that one full cycle covers, and the share of it in which a foot stands. Ahead, backward and sideways, as in tools/forge/runner/gaits.py. */
 export const GAITS = {
-  run: { stride: [8.1 * 0.52, 8.1 * 0.48, 8.1 * 0.44], stand: [0.86 / (8.1 * 0.52), 0.84 / (8.1 * 0.48), 0.72 / (8.1 * 0.44)], speed: 8.1 },
+  run: { stride: [8.1 * 0.52, 8.1 * 0.48, 8.1 * 0.44], stand: [0.92 / (8.1 * 0.52), 0.84 / (8.1 * 0.48), 0.74 / (8.1 * 0.44)], speed: 8.1 },
   walk: { stride: [2.6 * 0.8, 2.6 * 0.72, 2.6 * 0.8], stand: [0.86 / (2.6 * 0.8), 0.78 / (2.6 * 0.72), 0.86 / (2.6 * 0.8)], speed: 2.6 },
   low: { stride: [4 * 0.58, 4 * 0.54, 4 * 0.58], stand: [0.82 / (4 * 0.58), 0.74 / (4 * 0.54), 0.82 / (4 * 0.58)], speed: 4 },
 } as const
@@ -224,6 +224,10 @@ export class RunnerRig {
   private back = 0; private backSpeed = 0; private rise = 0; private riseSpeed = 0; private shove = 0
   private sway = 0; private nod = 0
   private facing = 0
+  /** Radians a second that the runner turns, a little late. */
+  private turning = 0
+  /** Seconds since the last turn. Then the feet come under the body again. */
+  private calm = 0
   private dive = 0
   private aimTurn = 0
   private drop = 0
@@ -237,6 +241,8 @@ export class RunnerRig {
   /** The left hand on its way between two tools: place and turn. */
   private readonly left = { on: 0, since: 9, from: new Float64Array(7), last: new Float64Array(7) }
   private busy = 0
+  /** How far the left elbow swings in, a little late. */
+  private tuck = 0
 
   constructor(anatomy: Anatomy, seed = 0) {
     this.anatomy = anatomy
@@ -367,6 +373,7 @@ export class RunnerRig {
     }
     const backward = (ways[3] + ways[4] + ways[5]) / sum, sideways = (ways[2] + ways[6]) / sum
     this.moving += (smooth(0.3, 1.5, speed) - this.moving) * ease(dt, 0.06)
+    this.backing = backward
     const go = this.moving, low = this.crouch, fast = smooth(2.4, 5.8, speed)
     const share = { run: (1 - low) * fast, walk: (1 - low) * (1 - fast), low }
     let stride = 0, stand = 0
@@ -446,6 +453,10 @@ export class RunnerRig {
     if (along > hang) to = clamp(Math.abs(travel) > 2.2 ? wrap(travel + Math.PI) : travel, -1.15, 1.15) * (speed > 0.6 ? 1 : 0)
     else if (hang > 0.01) to = clamp(this.aimTurn, -1.2, 1.2) * 0.75
     this.facing += wrap(to - this.facing) * ease(dt, 0.08)
+    // In a turn on the spot the hips go ahead of the shoulders, and the feet step after them.
+    this.turning += (clamp(wrap(r.yaw - this.was.yaw) / Math.max(dt, 1e-3), -14, 14) - this.turning) * ease(dt, 0.05)
+    this.calm = Math.abs(this.turning) < 0.4 ? this.calm + dt : 0
+    const still = ground * (1 - this.moving)
     const swim = state[Swim]
     this.dive += ((swim > 0.01 ? Math.atan2(r.vy, Math.max(speed, 0.5)) : 0) - this.dive) * ease(dt, 0.15)
 
@@ -470,7 +481,7 @@ export class RunnerRig {
     const steep = Math.hypot(this.slopeX, this.slopeZ)
     // A slide lies on the slope.
     if (state[Slide] > 0.01 && steep > 0.01) { about(q1, 0, -this.slopeZ / steep, 0, this.slopeX / steep, Math.atan(steep) * state[Slide]); mul(q0, 0, q1, 0, q0, 0) }
-    about(q1, 0, 0, 1, 0, this.facing * Math.max(along, hang))
+    about(q1, 0, 0, 1, 0, this.facing * Math.max(along, hang) + clamp(this.turning * 0.035, -0.26, 0.26) * still)
     mul(q0, 0, q0, 0, q1, 0)
     if (swim > 0.01) { about(q1, 0, 1, 0, 0, clamp(this.dive, -1, 1) * 0.65 * swim); mul(q0, 0, q0, 0, q1, 0) }
     // The lean pivots near the feet, so the body moves over them.
@@ -504,10 +515,12 @@ export class RunnerRig {
     mix4(H, 0, h.chest, f * 4, h.chest, f * 4 + 4, u)
     // At speed the chest leans the way it goes, over the tool. The clips lean the hips.
     const go = state[Ground_] * (1 - this.crouch) / 8.1, s = Math.sin(r.yaw), cos = Math.cos(r.yaw), ahead = clamp((-r.vx * s - r.vz * cos) * go, -1, 1), side = clamp((r.vx * cos - r.vz * s) * go, -1, 1), { brace } = this
-    brace.ahead += ((ahead > 0 ? ahead * 0.17 : ahead * -0.03) + Math.abs(side) * 0.07 - brace.ahead) * ease(dt, 0.09)
+    brace.ahead += ((ahead > 0 ? ahead * 0.31 : ahead * -0.03) + Math.abs(side) * 0.07 - brace.ahead) * ease(dt, 0.09)
     // Sideways the hips lead. The shoulders stay behind them, level at first, and follow only a little.
     brace.right += (side * 0.05 - this.tip * 0.5 - brace.right) * ease(dt, 0.12)
     brace.on += (Math.min(1, Math.hypot(ahead, side)) - brace.on) * ease(dt, 0.09)
+    // With each step the shoulders turn against the hips.
+    about(q1, 0, 0, 1, 0, -0.13 * brace.on * (1 - 2 * this.backing) * Math.cos(this.phase * 2 * Math.PI - 0.4)); mul(H, 0, q1, 0, H, 0)
     lean(q1, 0, -brace.ahead, brace.right, 0)
     mul(H, 0, q1, 0, H, 0)
     const hang = state[Hang], yaw = hang > 0.01 ? clamp(this.aimTurn, -1.5, 1.5) * hang : 0
@@ -547,6 +560,8 @@ export class RunnerRig {
   }
   private sample = 2
   /** The lean of the chest at speed, and how far the shoulders come ahead behind the tool. */
+  /** Share of the steps that go backward. */
+  private backing = 0
   private brace = { ahead: 0, right: 0, on: 0 }
   /** How far the whole body leans to the right to gain or lose speed. */
   private tip = 0
@@ -599,7 +614,12 @@ export class RunnerRig {
     // Then the right elbow drops too, so that the forearm passes under the chin.
     const deep = this.crouch * smooth(0.5, 1.2, -pitch)
     pole[1] -= deep * 0.7
-    const ox = this.sway * 0.10 + strike * 0.10 + high * 0.08, oy = -sp * this.back - this.dip * 0.22 + over * 0.15 - high * 0.08 - strike * 0.05 - deep * (0.07 + Math.max(0, v0[1]) * 0.65), oz = cp * this.back - over * 0.10 - high * 0.15 - deep * 0.16 + strike * 0.07
+    // The tool has weight: it comes after the shoulders, and it sinks into the hands as a foot takes the load. It points where it did.
+    const beat = this.phase * 2 * Math.PI, load = this.brace.on * (1 - strike) * 0.022
+    const long = (AHEAD[held] ?? 0) * (1 + 1.6 * this.crouch * smooth(0.2, 0.9, -pitch))
+    // Upright and level, it is held a little high and to the right, clear of the Ram.
+    const clear = (held > 2 ? 0.012 : 0.03) * (1 - this.crouch) * smooth(1.4, 0, Math.abs(pitch)) * (1 - strike)
+    const ox = clear + this.sway * 0.10 + strike * 0.10 + high * 0.08 + load * 0.5 * Math.cos(beat - 1.2), oy = sp * long + clear - sp * this.back - load * (0.5 + 0.5 * Math.cos(2 * beat - 2)) - this.dip * 0.22 + over * 0.15 - high * 0.08 - strike * 0.05 - deep * (0.07 + Math.max(0, v0[1]) * 0.65), oz = cp * (this.back - long) - over * 0.10 - high * 0.15 - deep * 0.16 + strike * 0.07
     const c = a.chest * 3
     spin(wrist, 0, D, 0, v0[0] + ox, v0[1] + oy, v0[2] + oz, at[c], at[c + 1], at[c + 2])
     lean(q1, 0, this.rise, 0, this.sway)
@@ -611,6 +631,15 @@ export class RunnerRig {
     mul(otherTurn, 0, wristTurn, 0, q2, 0)
     // From one tool to the next it reaches over instead of jumping. `last` is where it was in the frame before.
     const { left } = this
+    // The elbow makes way for the Ram.
+    const [low, level, up] = TUCK[held] ?? TUCK[0], tuck = level + (low - level) * smooth(0, 0.7, -pitch) + (up - level) * smooth(0, 0.7, pitch), l = a.upper[1] * 3
+    this.tuck += (tuck - this.tuck) * (this.fresh ? 1 : ease(dt, 0.06))
+    let ux = other[0] - at[l], uy = other[1] - at[l + 1], uz = other[2] - at[l + 2]
+    const wide = Math.hypot(ux, uy, uz) || 1; ux /= wide; uy /= wide; uz /= wide
+    about(q1, 0, ux, uy, uz, -this.tuck); spin(otherPole, 0, q1, 0, otherPole[0], otherPole[1], otherPole[2])
+    // Where the left arm is too short for its grip, as in a slide with the aim up, both hands bring the tool closer.
+    const short = clamp(wide - (lengths.upper + lengths.fore) * 0.975, 0, 0.26) * (1 - this.armLeft_) * (1 - strike)
+    wrist[0] -= ux * short; wrist[1] -= uy * short; wrist[2] -= uz * short; other[0] -= ux * short; other[1] -= uy * short; other[2] -= uz * short
     if (this.fresh) left.on = held
     if (held !== left.on) { left.on = held; left.since = 0; left.from.set(left.last) }
     left.since += dt
@@ -719,11 +748,15 @@ export class RunnerRig {
           const off = Math.hypot(f.ox, f.oz)
           if (standing) {
             // A foot that is left behind takes a step to its place.
-            if (f.step >= 1 && feet[1 - i].step >= 1 && (off > 0.13 || Math.abs(f.oyaw) > 0.55)) { f.step = 0; f.sx = f.ox; f.sz = f.oz; f.syaw = f.oyaw }
+            // Beyond a turn of an ankle it pivots on its ball.
+            if (Math.abs(f.oyaw) > 0.95) { f.oyaw = Math.sign(f.oyaw) * 0.95; f.yaw = r.yaw + f.oyaw }
+            // In a fast turn it goes sooner and faster, the foot on the inside first, and it lands ahead of the body instead of behind it.
+            const { turning } = this, hurry = smooth(1.5, 7, Math.abs(turning)), twist = this.calm > 0.3 ? 0.2 : 0.55 - 0.23 * hurry, other = feet[1 - i], late = (i ? turning : -turning) < -1.5 && Math.abs(other.oyaw) > Math.max(twist * 0.7, Math.abs(f.oyaw) - 0.1)
+            if (f.step >= 1 && other.step >= 1 - 0.45 * hurry && !late && (off > 0.13 || Math.abs(f.oyaw) > twist)) { f.step = 0; f.sx = f.ox; f.sz = f.oz; f.syaw = f.oyaw }
             if (f.step < 1) {
-              f.step = Math.min(1, f.step + dt / 0.23)
-              const k = 1 - smooth(0.05, 0.95, f.step)
-              f.ox = f.sx * k; f.oz = f.sz * k; f.oyaw = f.syaw * k
+              f.step = Math.min(1, f.step + dt / (0.23 - 0.10 * hurry))
+              const k = 1 - smooth(0.05, 0.95, f.step), lead = clamp(turning * 0.055, -0.5, 0.5) * (1 - k), sl = Math.sin(r.yaw + lead), cl = Math.cos(r.yaw + lead)
+              f.ox = f.sx * k + r.x + bx * cl + bz * sl - x; f.oz = f.sz * k + r.z - bx * sl + bz * cl - z; f.oyaw = f.syaw * k + lead
               f.x = x + f.ox; f.z = z + f.oz; f.yaw = r.yaw + f.oyaw
               f.lift = Math.sin(Math.PI * f.step) * 0.075
             }
@@ -848,8 +881,12 @@ const LUG = 0.145
 /** The outside of the thigh plate: how far down the leg, then its radius from straight outward to straight ahead, every 30 degrees and starting 30 behind. Zero where the plate has no steel. */
 const THIGH = [[0.118, 0.131, 0.131, 0.132, 0, 0], [0.150, 0.130, 0.131, 0.132, 0.135, 0.131], [0.190, 0.124, 0.126, 0.127, 0.131, 0.131], [0.240, 0.114, 0.116, 0.112, 0.122, 0.122], [0.290, 0.103, 0.107, 0.104, 0.113, 0.113], [0.340, 0, 0, 0.100, 0.104, 0.103]]
 const STEEL = Float64Array.from(THIGH.flatMap(([down, ...r]) => r.flatMap((x, i) => x ? [x * Math.cos((i - 1) * Math.PI / 6), -down, -x * Math.sin((i - 1) * Math.PI / 6)] : [])))
-/** The Ram is a sleeve around the forearm. It is rolled down, so it does not hide the tool from the left. */
-const ROLL = 0.48
+/** The Ram is a sleeve around the forearm. It is rolled down, so it hides the tool neither from ahead nor from the left. */
+const ROLL = 0.78
+/** How far the left elbow swings in, in radians, aiming down, level and up: the head of the Ram then passes the tool instead of standing in it. The wider the tool, the further. */
+const TUCK = [[0.30, 0, 0], [0.50, 0.30, 0.34], [0.26, 0, 0], [0.58, 0.16, 0.30], [0.30, 0, 0]] as const
+/** Metres that the long tools are held further ahead, so that their end stays clear of the collar. Low and aiming at the floor it is more. */
+const AHEAD = [0, 0.03, 0, 0.03, 0.03] as const
 /** Turn of a wrist for the forearm to share. Beyond 120 degrees it goes back to none at half a turn, where left and right are the same, so the forearm never snaps round. */
 const wring = (a: number) => Math.abs(a) < Math.PI * 2 / 3 ? a : Math.sign(a) * (Math.PI - Math.abs(a)) * 2
 const slid = new Float64Array(3)

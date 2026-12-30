@@ -91,7 +91,8 @@ export async function runner(engine: Engine) {
 /** Seconds of the film. */
 const FILM = 19
 
-/** Run, stop, turn, run back, jump, slide, fire two tools, ram, throw and fall, by both teams side by side. The camera goes along. Make it with --camera film --turntable 19 --out film.mp4. */
+/** Run, stop, turn, run back, jump, slide, fire two tools, ram, throw and fall, by both teams side by side. The camera goes along. Make it with --camera film --turntable 19 --out film.mp4.
+ * Two more run on and on in a place of their own, for a look at the steps: --camera side or --camera ahead, with --fps 120 for slow motion. */
 export async function runnerFilm(engine: Engine) {
   const { materials } = engine, [kit, things] = await Promise.all([Runners.load(engine.assets, materials, engine.assets.load), createThings(engine, engine.assets.load)])
   // The sun stands behind the camera, which stays on one side of the pair.
@@ -150,12 +151,31 @@ export async function runnerFilm(engine: Engine) {
     if (at(16.6)) { r.alive = false; rig.die(1.5 * way, 2.5, 4) }
     if (r.alive) { r.x += r.vx * dt; r.z += r.vz * dt }
   }
+  // The pair that only runs. One is a step ahead of the other, so both show from the side.
+  const lane = 80, pair = TEAMS.map((color, k) => {
+    const body = kit.create(new Color(color), k)
+    body.carry(toolNames.map(tool => things.tool(tool)))
+    engine.scene.add(body.root)
+    const r: RunnerInput = { x: lane + (k ? 0.75 : -0.75), y: 0, z: k ? -1 : 1, vx: 0, vy: 0, vz: -8.1, yaw: 0, pitch: 0, eye: 1.62, grounded: true, sliding: false, water: 0, tool: k, tether: false, tetherX: 0, tetherY: 0, tetherZ: 0, alive: true }
+    for (let i = 0; i < 90 + k * 8; i++) { r.z -= 8.1 / 60; body.rig.update(r, 1 / 60) }
+    r.z = k ? -1 : 1
+    return { body, r }
+  })
+  for (let i = -60; i < 6; i++) {
+    const line = new Mesh(new BoxGeometry(5, 0.012, 0.03), materials.lit({ color: '#4a4c4a', roughness: 0.9, name: 'line' }))
+    line.position.set(lane, 0.004, i)
+    engine.still.add(line)
+  }
+  const side = look([lane - 5, 1.1, 0], [lane, 0.95, 0], 34), ahead = look([lane, 1.45, -6.5], [lane, 0.95, 0], 28)
   const film = look([-4, 1.6, 5], [0, 1, 9], 40), eye = new Vector3(-4.5, 1.5, 4.5), at = new Vector3(0, 0.95, 8)
   let now = 0
   /** Places of the camera around the pair by time: seconds, right, up, ahead (towards -z), and the field of view. */
   const path = [[0, -2.6, 1.5, 4.4, 40], [1, -4.6, 1.25, 1.8, 42], [2.9, -4.4, 1.3, 1.2, 42], [4.2, -3.4, 1.5, 3.4, 42], [5, -5.4, 1.2, -1.5, 46], [6.4, -5.2, 0.95, -2.4, 42], [7.8, -3.2, 1.4, 3.0, 40], [10, -2.2, 1.5, 4.4, 38], [12, -1.8, 1.5, 3.9, 38], [14.5, -2.6, 1.4, 3.6, 38], [16.4, -1.6, 1.6, 4.4, 40], [FILM, -1.8, 2.2, 3.8, 40]]
-  return { cameras: { film }, update(time: number, passed: number) {
+  return { cameras: { film, side, ahead }, update(time: number, passed: number) {
     if (!passed) return
+    for (const { body, r } of pair) { r.z -= 8.1 * passed; body.update(r, passed, 4) }
+    const gone = (pair[0]!.r.z + pair[1]!.r.z) / 2
+    Object.assign(side, look([lane - 5, 1.1, gone], [lane, 0.95, gone], 34)); Object.assign(ahead, look([lane, 1.45, gone - 6.5], [lane, 0.95, gone], 28))
     for (now += passed; crew[0]!.frame * dt < now;) for (const [k, one] of crew.entries()) {
       tick(one.r, one.body.rig, one.frame++ * dt - one.late, k ? 1 : -1)
       one.body.update(one.r, dt, 4)

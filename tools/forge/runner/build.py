@@ -1,13 +1,15 @@
 """Builds the runner's game mesh and maps. Each stage reads what the one before it left in the scratch folder.
 
 node tools/forge/blender.mjs tools/forge/runner/build.py low ao maps mesh
-node tools/forge/runner/pack.mjs                          the files in assets/runner
+node tools/forge/runner/pack.mjs                          the files in assets/wedge
 
 low     light meshes, texture layout, weights
 ao      ambient occlusion in Cycles
 maps    normals, wear and paint of both sheets, or of one with maps:a or maps:b
 mesh    clips, runner.raw.glb and arms.raw.glb
 layout  pictures of the texture sheets
+
+RUNNER=runner builds the suit before this one, for assets/runner. Its own shapes and paint stand in first/, everything else is shared.
 """
 import os
 import pickle
@@ -17,9 +19,12 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
-OUT = os.path.join(ROOT, '.audit', 'runner', 'build')
+NAME = os.environ.get('RUNNER', 'wedge')
+OUT = os.path.join(ROOT, '.audit', 'runner', 'build_' + NAME)
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.dirname(HERE))
+if NAME == 'runner':
+    sys.path.insert(0, os.path.join(HERE, 'first'))
 import bpy                      # noqa: E402
 import armour                   # noqa: E402
 import design                   # noqa: E402
@@ -30,22 +35,23 @@ import sdf                      # noqa: E402
 SIZE = int(os.environ.get('RUNNER_SIZE', 2048))
 # Triangles before hidden faces go, and texture density relative to its neighbours.
 BUDGET = {
-    'undersuit': (6200, 0.85), 'helmet': (1900, 1.15), 'brow': (1200, 1.5), 'cheeks': (1100, 1.6), 'optic': (300, 1.4), 'sightplate': (520, 1.9), 'neckseal': (420, 0.8),
+    'undersuit': (6200, 0.85), 'helmet': (1900, 1.15), 'brow': (1700, 1.5), 'cheeks': (1200, 1.6), 'optic': (300, 1.4), 'sightplate': (900, 1.3), 'sightlip': (460, 2.2), 'jaw': (1100, 1.3), 'neckseal': (420, 0.8),
     'cuirass': (1900, 0.9), 'plastron': (1400, 1.1), 'blades': (1300, 1.05), 'key': (320, 1.2), 'spineblock': (700, 1.0), 'collar': (1000, 1.2), 'lining': (560, 0.8),
     'bellows': (1100, 0.9), 'lame': (520, 1.0), 'lumbar': (200, 1.0), 'belt': (1000, 1.1), 'buckle': (420, 1.4), 'hips': (1100, 0.95), 'rump': (900, 1.05), 'carriers': (360, 1.0), 'drums': (320, 1.0),
-    'yoke': (260, 0.9), 'pauldron1': (900, 1.3), 'lock': (120, 1.7), 'pauldron2': (620, 1.1), 'pauldron3': (460, 1.0), 'biceps': (460, 1.0),
+    'yoke': (260, 0.9), 'pauldron1': (900, 1.3), 'lock': (120, 1.7), 'pauldron2': (620, 1.1), 'pauldron3': (460, 1.0), 'biceps': (620, 1.1), 'latch': (220, 1.7),
     'tasset': (560, 1.1), 'cuisse': (760, 1.05), 'ham': (340, 0.9), 'knee': (560, 1.1), 'greave': (900, 1.15), 'calf': (600, 0.95),
     'boot': (620, 0.75), 'sole': (820, 0.7), 'toecap': (300, 1.0), 'heel': (300, 0.95), 'instep': (300, 1.0),
     # The arms fill the lower half of the player's own view, the Ram most of it.
     'glove': (3600, 1.45), 'handplate': (260, 1.4), 'knuckle_thumb': (260, 1.7), 'knuckle': (110, 1.4), 'gauntlet': (900, 1.3), 'forearmplate': (420, 0.9), 'wristring': (360, 1.1), 'elbow': (300, 0.7),
     'ramhouse': (1300, 1.25), 'ramcover': (700, 1.35), 'ramvent': (420, 1.1), 'ramhead': (2000, 1.35), 'ramrods': (240, 0.8), 'ramseal': (700, 1.2), 'gauge': (240, 1.7), 'lampgauge': (160, 1.4), 'sleeve': (1700, 0.75),
 }
-ARMS = ('glove', 'handplate', 'knuckle', 'gauntlet', 'forearmplate', 'wristring', 'elbow', 'biceps', 'ram', 'gauge', 'lampgauge', 'sleeve')
+BUDGET.update(getattr(armour, 'BUDGET', {}))
+ARMS = ('glove', 'handplate', 'knuckle', 'gauntlet', 'forearmplate', 'wristring', 'elbow', 'biceps', 'latch', 'ram', 'gauge', 'lampgauge', 'sleeve')
 
 
 # What bends or folds. Everything else is a plate with flat faces and creases.
 SOFT = ('undersuit', 'sleeve', 'glove', 'neckseal', 'bellows', 'boot')
-THIN = ('pauldron2', 'pauldron3', 'biceps', 'yoke', 'tasset', 'heel', 'ham', 'instep')
+THIN = ('pauldron2', 'pauldron3', 'biceps', 'latch', 'yoke', 'tasset', 'heel', 'ham', 'instep')
 
 
 def look_up(name):

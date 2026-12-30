@@ -30,17 +30,52 @@ def sewn(d, across, along, pitch=0.0105):
 
 # Helmet ------------------------------------------------------------------------------------------
 
-# Few and large faces, like a block that came out of a die: a low, flat crown with one broad chamfer all around it, a brow slab, a broad jaw with a blunt front.
-HEAD = hull((0, 0, 0.085), [(0, 6, 0.124), (0, 90, 0.088), (0, 54, 0.1085), (180, 46, 0.117), (180, 2, 0.120), (90, 7, 0.097), (90, 46, 0.1045), (46, 6, 0.119), (138, 4, 0.117), (0, -8, 0.1176), (44, -12, 0.1231),
-                            (90, -10, 0.1030), (0, -50, 0.1485), (50, -46, 0.1555), (90, -50, 0.1385), (180, -36, 0.120)], curve=0.0075)
-TEMPLE = Outline([(-0.048, 0.064, 0.004), (-0.082, 0.052, 0.004), (-0.104, 0.060, 0.004), (-0.104, 0.112, 0.004), (-0.088, 0.128, 0.004), (-0.046, 0.128, 0.004)])
+# Few and large faces, like a block that came out of a die: a flat crown that falls straight to the brow, upright temples, a jaw of two breaks.
+# The crown: a long forehead that leans back from the brow, a top that climbs to its highest point behind the pin, and one large plane at each temple.
+_FLAT = [(0, 61.2, 0.0797), (0, 83.9, 0.0763), (72, 40.8, 0.0780), (180, 42.4, 0.1066), (128, 42, 0.1112)]
+_WALL = [(0, 3, 0.1240), (52, 2, 0.1120), (90, 5, 0.0945), (180, 6, 0.1160), (134, 3, 0.1110)]
+_JAW = [(0, -16, 0.1150), (0, -52, 0.1440), (50, -16, 0.1120), (50, -48, 0.1430), (90, -16, 0.0930), (90, -50, 0.1290), (180, -36, 0.120)]
+HEAD = hull((0, 0, 0.085), [*_FLAT, *_WALL, *_JAW], edge=0.006, k=0.0012)
+# The plates on it, 11 mm out. Over the slot the brow stands out farthest of the whole face.
+CROWN = hull((0, 0, 0.085), [*[(a, e, d + 0.0110) for a, e, d in _FLAT], (0, 3, 0.1405), (52, 2, 0.1225), (90, 5, 0.1055), (180, 6, 0.1270), (134, 3, 0.1220),
+                             (90, -16, 0.1040), (180, -36, 0.1310)], edge=0.006, k=0.0012)
+
+
+def _side(yaw, pitch, dist):
+    """Distance to one plane of the crown on both sides of the head."""
+    a, e = np.radians(yaw), np.radians(pitch)
+    x, y, z = np.sin(a) * np.cos(e), np.cos(a) * np.cos(e), np.sin(e)
+    return lambda p: np.abs(p[0]) * F(x) + p[1] * F(y) + (p[2] - F(0.085)) * F(z) - F(dist)
+
+
+_TEMPLE, _BESIDE = _side(72, 40.8, 0.0890), _side(52, 2, 0.1225)
+_AROUND = [_side(0, 61.2, 0.0907), _side(0, 83.9, 0.0873 - 0.0050), _side(128, 42, 0.1222 - 0.0020), _side(90, 5, 0.1055), _side(0, 3, 0.1405)]
+
+
+def temple(p):
+    """The plate at the temple covers its plane and folds down beside the slot. Below 0 inside its border."""
+    d = _AROUND[0](p)
+    for f in _AROUND[1:]:
+        d = np.maximum(d, f(p))
+    return d - np.maximum(_TEMPLE(p), _BESIDE(p)) + F(0.0022)
+
+
 SIGHT = 0.110                                       # Radius of the cylinder on which the sight is drawn.
-# The cut for the lens. It runs on under the brow and the cheeks, so no edge of it shows.
+# The cut for the lens. It runs on under the shell, so no edge of it shows.
 SLOT = Outline([(0, 0.106), (0.050, 0.107), (0.128, 0.117, 0.004), (0.143, 0.098, 0.004), (0.122, 0.076, 0.004), (0.052, 0.057), (0.026, 0.050),
                 (-0.026, 0.050), (-0.052, 0.057), (-0.122, 0.076, 0.004), (-0.143, 0.098, 0.004), (-0.128, 0.117, 0.004), (-0.050, 0.107)])
-BROW = Outline([(0.20, 0.088), (0.0, 0.1165), (-0.020, 0.106, 0.004), (-0.040, 0.050, 0.004), (-0.084, 0.036, 0.004), (-0.20, 0.056), (-0.20, 0.30), (0.20, 0.30)])
-GUARDED = 0.012                                     # Height of the guard on the chin.
-JAW = Outline([(0.20, 0.040), (0.105, 0.0555), (0.030, 0.076), (-0.004, 0.086), (-0.028, 0.044), (-0.028, 0.004), (0.010, -0.040), (0.055, -0.10), (0.20, -0.10)])
+# The opening in the face, seen from ahead: high before the glass, and a slit on the other side. The step between them is the one break of the brow.
+OPENING = Outline([(0.0800, 0.0830, 0.003), (0.0690, 0.0995, 0.003), (0.0480, 0.0995, 0.003), (-0.0170, 0.0930, 0.002), (-0.0330, 0.0860, 0.002), (-0.0610, 0.0860, 0.002), (-0.0700, 0.0770, 0.002), (-0.0700, 0.0500, 0.002), (-0.026, 0.0500, 0.002),
+                   (-0.012, 0.0470, 0.002), (0.0620, 0.0470, 0.002), (0.0680, 0.0640, 0.003)])
+# The shell from the side, down to the seam under the guards and to the nape.
+SHELL = Outline([(0.20, 0.030), (0.020, 0.030, 0.004), (-0.030, 0.016, 0.004), (-0.066, 0.016, 0.004), (-0.090, 0.062, 0.004), (-0.106, 0.070, 0.004), (-0.20, 0.070), (-0.20, 0.30), (0.20, 0.30)])
+# The guards of the jaw from the side. An arm runs from each of them up to its pivot at the temple.
+PIVOT = (-0.0640, 0.0930)
+CHEEK = Outline([(0.20, 0.0640), (0.062, 0.0640, 0.002), (0.050, 0.0740, 0.004), (0.012, 0.0740, 0.006), (-0.0500, 0.1085, 0.012), (-0.0800, 0.1085, 0.010), (-0.0815, 0.0800, 0.010), (-0.0300, 0.0420, 0.008), (-0.0220, 0.0020, 0.004),
+                 (0.012, -0.040, 0.004), (0.055, -0.10), (0.20, -0.10)])
+# The guards from ahead. They meet below the gap in the crown. The inlet is cut from the corner of the smaller one.
+RIGHT = Outline([(0.20, 0.20), (-0.0235, 0.20), (-0.0235, 0.0300), (-0.0180, -0.10), (0.20, -0.10)])
+LEFT = Outline([(-0.20, 0.20), (-0.0275, 0.20), (-0.0275, 0.0170, 0.002), (-0.0520, 0.0170, 0.004), (-0.0610, 0.0080, 0.004), (-0.0560, -0.0300, 0.004), (-0.0490, -0.0370, 0.004), (-0.0247, -0.0370, 0.002), (-0.0220, -0.10), (-0.20, -0.10)])
 
 
 # The sight glass lies off the middle, before the eye that aims. Place along the face and upward, half its width and height.
@@ -48,7 +83,6 @@ LENS = (0.0310, 0.0752, 0.0470, 0.0130)
 PORT = Outline([(-0.0160, 0.0715, 0.002), (-0.0020, 0.0592, 0.002), (0.0580, 0.0662, 0.002), (0.0780, 0.0795, 0.002), (0.0680, 0.0915, 0.002), (0.0050, 0.0846, 0.002)])
 # What must stay open in front of the glass.
 WINDOW = PORT
-FLUTE = Outline([(-0.0960, 0.0880, 0.003), (-0.0430, 0.0790, 0.003), (-0.0360, 0.0725, 0.003), (-0.0430, 0.0672, 0.003), (-0.0960, 0.0762, 0.003)])
 
 
 def across(p):
@@ -63,88 +97,104 @@ def sight_(p):
 
 
 def optic(b, line):
-    """A plate of dark ceramic from temple to temple with one port. The glass is thick and domed and lies deep behind a bevelled ring."""
+    """A dark plate from temple to temple with one port. The port has a machined lip, a step behind it, and the glass lies at the bottom."""
     whole = wrap(line.grow(0.004), SIGHT)
-    port = lambda p: PORT(across(p), p[2])
+    port = lambda p: np.maximum(PORT(across(p), p[2]), F(0.03) - p[1])
 
     def plate(p):
-        d = sight_(p) + F(0.0080)
-        o = np.maximum(port(p), F(0.03) - p[1])
-        s = smax(d, whole(p), 0.0015)
-        s = raise_(s, o - F(0.0052), 0.0032, 0.0006, 0.6)
-        s = pocket(s, np.maximum(FLUTE(across(p), p[2]), F(0.03) - p[1]), p[2] - F(0.0735) - np.abs(across(p)) * F(0.165), 0.0045, 0.0070)
-        s = bevel(s, -o, 0.0006, 0.0030)
-        return smax(s, -(d + F(0.018)), 0.001)
+        d = sight_(p) + F(0.0065)
+        s = smax(smax(d, whole(p), 0.0015), HEAD(p) + F(0.0030), 0.001)
+        return smax(smax(s, F(0.0030) - port(p), 0.001), -(d + F(0.016)), 0.001)
     b.add('sightplate', 'head', shape(plate), SLATE, ((-0.13, -0.05, 0.02), (0.13, 0.14, 0.15)), 0.0012)
     b.dark(lambda p: F(-1) + 0 * p[0])
-    b.parts[-1].ring = lambda p: np.where(p[1] > 0.03, port(p), F(1))
+
+    def lip(p):
+        """The barrel: a flat machined face, a wall that leans in, and a shelf that carries the glass."""
+        d = sight_(p) + F(0.0010)
+        o = port(p)
+        s = bevel(d, o - F(0.0062), 0.0004, 0.0016)
+        wall = -o - np.maximum(-d, 0) * F(0.22)
+        s = bevel(s, wall, 0.0004, 0.0016)
+        shelf = np.maximum(d + F(0.0090), F(-0.0022) - o)
+        return smax(np.minimum(s, np.maximum(shelf, o)), -(d + F(0.022)), 0.0005)
+    b.add('sightlip', 'head', shape(lip), IRON, ((-0.05, 0.03, 0.03), (0.12, 0.15, 0.12)), 0.0009)
 
     def lens(p):
-        o = np.maximum(port(p), F(0.03) - p[1])
-        t_ = 1 - np.clip(-o / F(0.014), 0, 1)
-        d = sight_(p) + F(0.0215) - F(0.0045) * (1 - t_ * t_)
-        return smax(smax(d, o - F(0.0015), 0.0005), -(sight_(p) + F(0.0265)), 0.0005)
+        o = port(p) + F(0.0012)
+        t_ = 1 - np.clip(-o / F(0.012), 0, 1)
+        d = sight_(p) + F(0.0135) - F(0.0030) * (1 - t_ * t_)
+        return smax(smax(d, o, 0.0005), -(sight_(p) + F(0.0195)), 0.0005)
     b.add('optic', 'head', shape(lens), GLASS, ((-0.13, 0.0, 0.03), (0.13, 0.14, 0.13)), 0.0011)
 
 
 def helmet(b):
     slot = wrap(SLOT, SIGHT)
+    opening = lambda p: np.where(p[1] > 0.03, OPENING(p[0], p[2]), F(1))
+    side = lambda p: F(0.05) - np.abs(p[0])
 
     def core(p):
         s = HEAD(p)
         d = smax(s, -np.maximum(slot(p) - F(0.002), -(s + F(0.046))), 0.001)
-        nape = np.where(p[1] < 0.03, F(-0.018) - p[2] - p[1] * F(0.30), F(-0.050) - p[2])
+        nape = np.where(p[1] < 0.03, F(-0.012) - p[2] - p[1] * F(0.20), F(-0.050) - p[2])
         d = bevel(d, nape, 0.001, 0.004)
-        for z in (0.030, 0.004):
-            d = groove(d, np.where(p[1] < -0.05, p[2] - F(z), F(1)), 0.007, 0.006, 0.0015)
+        # The nape is a stack of folds of the same graphite.
+        for z in (0.056, 0.038, 0.020):
+            d = groove(d, np.where(p[1] < -0.05, p[2] - F(z), F(1)), 0.0050, 0.0050, 0.0012)
         # The hollow for the neck.
         return smax(d, -np.maximum(np.sqrt(p[0] ** 2 + (p[1] + F(0.004)) ** 2) - F(0.076), p[2] - F(0.02)), 0.003)
-    b.add('helmet', 'head', shape(core), SLATE, ((-0.13, -0.15, -0.08), (0.13, 0.16, 0.22)), 0.0016)
+    b.add('helmet', 'head', shape(core), SLATE, ((-0.13, -0.15, -0.08), (0.13, 0.16, 0.22)), 0.0014)
 
-    # The cap is a second pressing behind the brow slab. The joint runs over the crown into the pockets at the temples.
-    joint = lambda p: np.where((p[2] > 0.126) & (np.abs(p[0]) > 0.034), p[1] + F(0.030) + np.maximum(F(0.150) - p[2], 0) * F(0.70), F(1))
-    caps = bolts(lambda p: HEAD(p) - F(0.0125), [(m * 0.047, -0.050, 0.30) for m in (1, -1)], (0, 0, -1))
+    def saw(p):
+        """Four blades that lie across the inlet, one over the other: out at the lower edge, and deep under the next one."""
+        t = (p[2] * F(0.94) + p[0] * F(0.34)) / F(0.0118) + F(0.10)
+        t = t - np.floor(t)
+        return np.interp(t, (0, 0.50, 0.58, 0.92, 1), (0, 0.22, 1, 1, 0)).astype(F)
 
-    # The lower edge falls toward the middle, so the runner looks stern and the sight lies in its shadow.
-    frown = lambda p: np.where(p[1] > 0, np.maximum(F(0.090) - np.abs(p[0]), 0) * F(0.115), F(0))
+    def jaw(p):
+        """The inlet behind the guards: blades of gun metal in the gap that the guards leave, off the middle."""
+        s = HEAD(p) - F(0.0020) + np.where(np.abs(p[2] + F(0.010)) < 0.0290, saw(p), 1) * F(0.0140)
+        o = np.maximum(np.maximum(p[2] - F(0.0500), -(p[2] + F(0.075))), np.maximum(np.abs(p[0] + F(0.024)) - F(0.052), F(0.04) - p[1]))
+        d = bevel(s, o, 0.0008, 0.0040)
+        return smax(d, -(HEAD(p) + F(0.0230)), 0.001)
+    b.add('jaw', 'head', shape(jaw), SLATE, ((-0.10, 0.03, -0.09), (0.08, 0.17, 0.07)), 0.0011)
+
+    # The crown is two plates. The smaller one lies lower, and the joint between them starts at the break of the brow.
+    joint = lambda p: p[0] + F(0.0220) + np.maximum(F(0.050) - p[1], 0) * F(0.10)
+    arm = lambda p: np.maximum(CHEEK(p[1], p[2]), side(p))
 
     def brow(p):
-        # The brow is a slab of its own that lies over the crown, from temple to temple.
-        o = BROW(p[1], p[2] + frown(p))
-        ledge = np.maximum(p[2] + frown(p) - F(0.122) + np.maximum(F(0.10) - p[1], 0) * F(0.10), F(0.040) - p[1])
-        ridge = np.maximum(np.abs(p[0]) - F(0.029) - np.maximum(p[1], 0) * F(0.09), np.where(p[1] > 0, F(0.112) - p[2], F(-1)))
-        s = raise_(HEAD(p) - F(0.0125), np.minimum(ledge, ridge), 0.0050, 0.0006, 0.9)
-        d = bevel(s, o, 0.001, 0.0050)
-        # A seam runs along the edge that carries the load, and the hinge of the cheek guards lies in a pocket at the temple.
-        d = groove(d, np.where(p[2] < 0.15, o + F(0.0165), F(1)), 0.0040, 0.0035)
-        d = sink(d, np.maximum(TEMPLE(p[1], p[2]), F(0.05) - np.abs(p[0])), 0.0045, 0.0008)
-        d = groove(d, joint(p), 0.0052, 0.0075)
-        for c in caps:
-            d = fastener(d, p, c, 0.0072)
-        r = np.sqrt((p[1] + F(0.072)) ** 2 + (p[2] - F(0.094)) ** 2)
-        d = smin(d, np.maximum(bevel(s + F(0.0012), r - F(0.0155), 0.0006, 0.0025), F(0.05) - np.abs(p[0])), 0.0006)
-        d = smax(d, -np.maximum(np.maximum(r - F(0.0065), -(s + F(0.005))), F(0.05) - np.abs(p[0])), 0.0008)
+        """One pressing from the brow over the crown to the nape. It runs down on both sides of the slot, so the face hangs on it."""
+        s = HEAD(p) - F(0.0110)
+        # One mass from the crown to the guards. The slot is cut into it, so the brow and the walls beside the slot are the same plate.
+        d = smin(s, bevel(CROWN(p), np.where(p[1] > 0.03, F(0.0670) - p[2], F(-0.1)), 0.0008, 0.0030), 0.0008)
+        d = sink(d, np.maximum(joint(p), np.where(p[1] > 0, F(0.0200) - p[2], F(0.050) - p[2])), 0.0045, 0.0008, 0.5)
+        # The plate at the temple lies on the crown and ends in its own thickness, with a seam of shadow along it.
+        d = raise_(d, np.maximum(temple(p), F(0.0670) - p[2]), 0.0040, 0.0007, 0.45)
+        d = bevel(d, SHELL(p[1], p[2]), 0.001, 0.0040)
+        # Between the two plates the graphite below shows, from the break of the brow to the nape.
+        d = bevel(d, F(0.0055) - np.maximum(np.abs(joint(p) + F(0.0055)), F(0.0600) - p[2]), 0.0008, 0.0030)
+        d = bevel(d, -opening(p), 0.0008, 0.0030)
+        # The bed in which the arm of the guard lies.
+        d = sink(d, arm(p) - F(0.0050), 0.0055, 0.0008, 0.3)
         return smax(d, -(s + F(0.018)), 0.001)
-    b.add('brow', 'head', shape(brow), TEAM, ((-0.14, -0.16, 0.02), (0.14, 0.17, 0.23)), 0.0016)
-    b.dark(lambda p: np.minimum(np.maximum(TEMPLE(p[1], p[2]) + F(0.0015), F(0.05) - np.abs(p[0])), np.abs(joint(p)) - F(0.0022)))
+    b.add('brow', 'head', shape(brow), TEAM, ((-0.14, -0.16, 0.0), (0.14, 0.17, 0.23)), 0.0014)
+    b.dark(lambda p: np.maximum(arm(p) - F(0.0045), F(0.004) - p[2]))
 
     def cheek(p):
-        """The guard around the jaw: a broad chin block that stands proud, and a cheek plate on either side of it, each on one bolt."""
-        s = HEAD(p) - F(0.0095)
-        d = bevel(s, JAW(p[1], p[2]), 0.0008, 0.0042)
-        d = raise_(d, np.maximum(np.maximum(split(p) + F(0.0046), JAW(p[1], p[2]) + F(0.0050)), F(0.04) - p[1]), 0.0030, 0.0008, 0.9)
-        d = groove(d, split(p), 0.0064, 0.0100)
-        d = groove(d, np.where((p[1] > 0.04) & (split(p) < 0), p[2] - F(GUARDED), F(1)), 0.0056, 0.0085)
-        d = raise_(d, np.maximum(np.maximum(guard(p) + F(0.0030), split(p) + F(0.0055)), JAW(p[1], p[2]) + F(0.0045)), 0.0040, 0.0008, 0.8)
-        for c in pins:
-            d = fastener(d, p, c, 0.0066)
-        return smax(d, -(s + F(0.014)), 0.001)
-    # The lower half of the chin is a guard of its own, made of what takes the blows.
-    guard = lambda p: np.where((p[1] > 0.04) & (split(p) < 0), p[2] - F(GUARDED), F(1))
-    split = lambda p: np.where(p[1] > 0.04, np.abs(p[0]) - F(0.043) - p[2] * F(0.16), F(1))
-    pins = [c for m in (1, -1) for c in bolts(lambda p: HEAD(p) - F(0.0095), [(m * 0.3, 0.030, 0.030)], (-m, 0, 0))]
-    b.add('cheeks', 'head', shape(cheek), TEAM, ((-0.14, -0.06, -0.10), (0.14, 0.17, 0.11)), 0.0014)
-    b.dark(lambda p: np.minimum(np.abs(split(p)) - F(0.0027), guard(p)))
+        """The guards of the jaw. Each is one plate that lies over the face and turns on one pin at the temple."""
+        # Flush with the shell at the pin, and the full thickness prouder over the jaw.
+        lift = F(0.0125) + F(0.0045) * np.clip((p[1] + F(0.030)) / F(0.050), 0, 1)
+        s = HEAD(p) - lift
+        o = np.maximum(CHEEK(p[1], p[2]), np.where(p[1] > 0.03, np.minimum(RIGHT(p[0], p[2]), LEFT(p[0], p[2])), F(-1)))
+        o = np.maximum(o, np.where(p[1] > 0.03, p[2] - F(0.0600) - np.clip(np.maximum(F(-0.012) - p[0], p[0] - F(0.060)) / F(0.014), 0, 1) * F(0.0040) - np.maximum(np.abs(p[0]) - F(0.082), 0) * 2, F(-1)))
+        d = bevel(s, o, 0.0008, 0.0042)
+        r = np.sqrt((p[1] - F(PIVOT[0])) ** 2 + (p[2] - F(PIVOT[1])) ** 2)
+        d = sink(d, np.maximum(r - F(0.0105), side(p)), 0.0040, 0.0006, 0.2)
+        pin = np.maximum(bevel(s + F(0.0012), r - F(0.0082), 0.0005, 0.0016), side(p))
+        d = np.minimum(d, pin)
+        d = smax(d, -np.maximum(np.maximum(np.maximum(r - F(0.0055), np.abs(p[2] - F(PIVOT[1])) - F(0.0013)), -(s + F(0.0050))), side(p)), 0.0005)
+        return smax(d, -(s + F(0.0120)), 0.001)
+    b.add('cheeks', 'head', shape(cheek), TEAM, ((-0.14, -0.11, -0.10), (0.14, 0.17, 0.13)), 0.0013)
     optic(b, SLOT)
     neckseal(b, 0.074)
 
@@ -414,7 +464,7 @@ def yoke(b, s, top, m=SLATE):
     b.add('yoke' + s, 'clavicle' + s, shape(f), m, ((lo, -0.12, -0.10), (hi, 0.08, 0.14)), 0.0020)
 
 
-SLEEVE = facet(RING, [(0.040, *[0.061] * 8), (0.090, *[0.068] * 8), (0.130, *[0.076] * 8)], curve=0.036, soft=0.04)
+SLEEVE = facet(RING, [(0.040, *[0.061] * 8), (0.090, *[0.068] * 8), (0.130, *[0.076] * 8)], curve=0.010, soft=0.03)
 
 
 def shoulder(b, s):
@@ -455,14 +505,33 @@ def shoulder(b, s):
         o = np.maximum(np.maximum(F(0.052) - p[2], p[2] - F(0.130) + np.abs(p[1]) * F(0.25)), F(-0.004) - p[0])
         return smax(bevel(s_, o, 0.0008, 0.005), -(s_ + F(0.009)), 0.001)
     b.add('pauldron3' + s, 'upperarm' + s, shape(sleeve), SLATE, ((-0.03, -0.10, 0.04), (0.10, 0.10, 0.15)), 0.0018)
-    outer = facet(RING, [(0.10, 0.066, 0.068, 0.066, 0.06, 0.06, 0.06, 0.064, 0.067), (0.20, 0.064, 0.066, 0.064, 0.06, 0.06, 0.06, 0.062, 0.065), (0.26, 0.060, 0.061, 0.058, 0.06, 0.06, 0.06, 0.057, 0.060)], curve=0.036, soft=0.04)
+    outer = facet(RING, [(0.10, 0.066, 0.068, 0.066, 0.06, 0.06, 0.06, 0.064, 0.067), (0.20, 0.064, 0.066, 0.064, 0.06, 0.06, 0.06, 0.062, 0.065), (0.26, 0.060, 0.061, 0.058, 0.06, 0.06, 0.06, 0.057, 0.060)], curve=0.009, soft=0.03)
+    round_ = lambda p: np.arctan2(p[1], np.maximum(p[0], F(1e-3))) * F(0.066)
 
     def biceps(p):
+        """A clamp around the arm: two halves that meet in a step along the arm. The half in front lies over the other one."""
         s_ = outer(p)
-        o = np.maximum(np.maximum(F(0.120) - p[2], p[2] - F(0.236) + np.abs(p[1]) * F(0.30)), F(0.012) - p[0])
-        d = groove(bevel(s_, o, 0.0008, 0.005), p[2] - F(0.196) + np.abs(p[1]) * F(0.30), 0.0150, 0.0035, 0.001)
+        a = round_(p)
+        o = np.maximum(np.maximum(F(0.120) - p[2], p[2] - F(0.238) + p[1] * F(0.22)), F(0.012) - p[0])
+        d = bevel(s_, o, 0.0008, 0.0045)
+        front = np.maximum(np.maximum(F(-0.0100) - a, o + F(0.0030)), F(0.1360) - p[2])
+        d = raise_(d, front, 0.0040, 0.0008, 0.9)
+        # The bed of the latch.
+        d = sink(d, np.maximum(np.abs(p[2] - F(0.1830)) - F(0.0205), np.abs(a + F(0.0040)) - F(0.0330)), 0.0050, 0.0008, 0.2)
         return smax(d, -(s_ + F(0.009)), 0.001)
     b.add('biceps' + s, 'upperarm' + s, shape(biceps), SLATE, ((-0.02, -0.09, 0.09), (0.09, 0.09, 0.26)), 0.0018)
+    b.dark(lambda p: np.maximum(np.abs(p[2] - F(0.1830)) - F(0.0200), np.abs(round_(p) + F(0.0040)) - F(0.0325)))
+
+    def latch(p):
+        """The lever that pulls the halves together. It turns on a pin at its rear end, and a finger or a tool fits the slot at the other."""
+        a = round_(p)
+        s_ = outer(p) - F(0.0062)
+        bar = np.maximum(np.abs(p[2] - F(0.1830)) - F(0.0160), np.abs(a + F(0.0030)) - F(0.0285))
+        d = bevel(s_, bar, 0.0006, 0.0030)
+        d = sink(d, np.maximum(np.abs(p[2] - F(0.1830)) - F(0.0055), np.abs(a - F(0.0090)) - F(0.0110)), 0.0045, 0.0006, 0.2)
+        d = groove(d, a + F(0.0215), 0.0030, 0.0030, 0.0005)
+        return smax(d, -(s_ + F(0.0130)), 0.0005)
+    b.add('latch' + s, 'upperarm' + s, shape(latch), IRON, ((-0.01, -0.06, 0.16), (0.09, 0.06, 0.21)), 0.0011)
 
 
 GAUNTLET = facet(RING, [(-0.030, 0.072, 0.078, 0.064, 0.056, 0.054, 0.060, 0.070, 0.078), (0.055, 0.084, 0.088, 0.076, 0.064, 0.058, 0.066, 0.078, 0.088),
@@ -520,7 +589,8 @@ def elbow(b, s):
 
 HOUSE = facet(RING, [(0.000, 0.106, 0.098, 0.070, 0.066, 0.052, 0.066, 0.070, 0.098), (0.050, 0.124, 0.122, 0.086, 0.076, 0.056, 0.076, 0.086, 0.122), (0.150, 0.124, 0.122, 0.086, 0.074, 0.054, 0.074, 0.086, 0.122),
                      (0.192, 0.112, 0.108, 0.074, 0.066, 0.050, 0.066, 0.074, 0.108)], curve=0.024, soft=0.02)
-ROLL = 0.48
+ROLL = 0.78
+PALM = ((0.0, 0.058, 0.036), (ROLL + 0.57, 0.066, 0.044))    # Channels in the hammer for the hand: their turn, half their width, and how far they reach in.
 HAMMER = Outline([(-0.012, -0.060, 0.010), (0.018, -0.094, 0.008), (0.116, -0.094, 0.008), (0.156, -0.058, 0.008), (0.156, 0.058, 0.008), (0.116, 0.094, 0.008), (0.018, 0.094, 0.008), (-0.012, 0.060, 0.010)])
 
 
@@ -589,8 +659,7 @@ def ram(b, HOUSE=HOUSE, HAMMER=HAMMER, reach=0.352):
         bar = np.minimum(np.abs(p[1]) - F(0.011), np.abs(p[0] - F(0.074)) - F(0.011))
         d = smin(d, np.maximum(np.maximum(bar, o + F(0.012)), np.abs(p[2] - F(reach - 0.014)) - F(0.012)), 0.002)
         # The channel for the hand, straight for the view of the player and turned for the others, who see the Ram rolled down, see ROLL in rig.ts.
-        turned = p[0] * F(np.cos(ROLL)) + p[1] * F(np.sin(ROLL)), p[1] * F(np.cos(ROLL)) - p[0] * F(np.sin(ROLL))
-        hollow = np.minimum(*(np.maximum(np.abs(y) - F(0.058), x - F(0.036)) for x, y in ((p[0], p[1]), turned)))
+        hollow = np.minimum(*(np.maximum(np.abs(p[1] * F(np.cos(a)) - p[0] * F(np.sin(a))) - F(wide), p[0] * F(np.cos(a)) + p[1] * F(np.sin(a)) - F(deep)) for a, wide, deep in PALM))
         hollow = np.maximum(hollow, F(0.20) - p[2])
         d = smax(d, -hollow, 0.006)
         # The back: a machined pocket with the seats of piston and guides, a rib on each side and four bolts.

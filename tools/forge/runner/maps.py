@@ -4,6 +4,7 @@ Images here have row 0 at v = 0. They are flipped once, when written.
 """
 import numpy as np
 import sdf
+from armour import sight_
 from sdf import F, evaluate, gradient
 from design import SUIT, TEAM, METAL, IRON, RUBBER, GLASS, SLATE, LAMP
 
@@ -85,6 +86,8 @@ PRIMER = lin('#38393a')
 DUST = lin('#72695d')
 GRIME = lin('#171718')
 # Arms and tool are held in front of the trunk, so their dark parts are a step lighter than it.
+# What lies behind the paint of the face is one dark family, so the slot, the gap and the inlet read as one cut.
+FACE = ('helmet', 'sightplate', 'jaw')
 ARM = ('biceps', 'pauldron3', 'forearmplate', 'elbow', 'handplate', 'knuckle')
 # How much each part rubs against something. Everything else keeps its paint.
 CONTACT = {'toecap': 1.0, 'heel': 0.8, 'knee': 1.0, 'elbow': 1.0, 'ramhead': 1.0, 'ramhouse': 0.5, 'ramcover': 0.52, 'handplate': 0.8, 'knuckle': 0.8, 'gauntlet': 0.56, 'wristring': 0.7,
@@ -100,8 +103,8 @@ LINES = {
 }
 # Pieces of one part that were coated on different days: the piece is the side of 0 on which a point lies.
 PIECES = {
-    'brow': lambda p: p[1] + F(0.030),
-    'cheeks': lambda p: np.abs(p[0]) - F(0.043) - p[2] * F(0.16),
+    'brow': lambda p: p[0] + F(0.0275),
+    'cheeks': lambda p: p[0] + F(0.0255),
     'plastron': lambda p: p[2] - F(0.078) - np.abs(p[0]) * F(0.26),
     'gauntlet': lambda p: p[2] - F(0.150) - np.abs(p[1]) * F(0.35),
     'greave': lambda p: np.abs(np.arctan2(p[0], p[1])) * F(0.090) - F(0.036),
@@ -148,6 +151,11 @@ def paint(part, p, local, up, curv, wide, ao, glow, zone, inside, body=None):
     seam = np.clip(-curv * 1.3, 0, 1)
     hollow = np.clip(seam + (1 - step(0.20, 0.80, ao)) * 0.55, 0, 1)
     rub = contact(name)
+    if name == 'cheeks':
+        # The guards wear at the rim below the slot, where hands take the helmet, and where the lining of the collar rubs them.
+        lining = next(q for q in body.parts if q.name == 'lining')
+        touch = 1 - step(0.004, 0.018, lining.shape(body.frame('chest').local(p)))
+        rub = 0.08 + 0.50 * np.maximum(step(0.050, 0.060, local[2]) * step(0.03, 0.05, local[1]), touch)
     # Paint wears on the outer edges of a plate. The lips of a groove lie too low to touch anything.
     edge = np.clip(curv, 0, 1) * step(0.08, 0.42, wide)
     if m in (TEAM, SLATE):
@@ -157,12 +165,19 @@ def paint(part, p, local, up, curv, wide, ao, glow, zone, inside, body=None):
         tone = 0.085 * np.sin(seed * 12.9898)
         dark = np.ones(p.shape[1], F) if m == SLATE else zone if zone is not None else np.zeros(p.shape[1], F)
         dark = np.maximum(dark, inside)
-        base = mix(lin('#8b8372'), lin(('#5a6066' if name.startswith(ARM) else '#42474c') if fired else '#474b4f'), dark) * (1 + tone + (0.04 if fired else 0.12) * big + (0.02 if fired else 0.075) * mid)
+        base = mix(lin('#8b8372'), lin(('#5a6066' if name.startswith(ARM) else '#282c2f' if name in FACE else '#42474c') if fired else '#2c3033' if name in ('brow', 'cheeks') else '#474b4f'), dark) * (1 + tone + (0.04 if fired else 0.12) * big + (0.02 if fired else 0.075) * mid)
         team = 0.86 * (1 - dark)
         # Broad patches where hands, rain and heat have left the coat duller or tighter.
         wash = noise(p, 0.19, 2, seed + 71, (1, 1, 1.7))
         rough = 0.45 + 0.07 * big + 0.05 * mid if fired else 0.68 + tone + 0.20 * wash + 0.10 * big + 0.09 * mid + 0.04 * fine
         base = base * (1 + (0.10 if fired else 0.26) * wash)
+        if name in FACE:
+            rough = rough + 0.13
+        if name == 'cheeks':
+            # The large flat guards get duller toward the chin, where breath and dust settle.
+            fall = 1 - step(-0.050, 0.050, local[2] + 0.012 * big)
+            rough = rough + 0.13 * fall - 0.05 * (1 - fall)
+            base = base * (1 - 0.09 * fall)
         if name.startswith(('gauntlet', 'ramcover')):
             # Sleeves, straps and tools have rubbed the forearm smooth in places.
             rough = rough + mix(-0.13, 0.08, step(-0.35, 0.45, noise(local, 0.042, 3, seed + 95, (1, 1, 2.0))))
@@ -186,7 +201,7 @@ def paint(part, p, local, up, curv, wide, ao, glow, zone, inside, body=None):
         joint = (1 - step(0.0006, 0.0017, np.abs(line(local)))) * (1 - inside) if line else np.zeros(p.shape[1], F)
         base = base * (1 - 0.30 * joint)
         # Long, faint scuffs where a plate is touched often.
-        scuff = step(0.42, 0.74, noise(local, 0.0024, 2, seed + 61, (1, 1, 16))) * step(0.0, 0.6, noise(p, 0.055, 2, seed + 63)) * min(rub * 1.6, 1) * (1 - inside)
+        scuff = step(0.42, 0.74, noise(local, 0.0024, 2, seed + 61, (1, 1, 16))) * step(0.0, 0.6, noise(p, 0.055, 2, seed + 63)) * np.minimum(rub * 1.6, 1) * (1 - inside)
         base = base * (1 + 0.16 * scuff)
         rough = rough + (0.10 if fired else -0.13) * scuff
         # Paint gathers and darkens in seams. Over ridges hands and straps have polished it thin.
@@ -207,7 +222,7 @@ def paint(part, p, local, up, curv, wide, ao, glow, zone, inside, body=None):
                 ring = 1 - step(0.0052, 0.0062, part.ring(local))
                 base = mix(base * 0.42, lin('#505153') * (1 + 0.14 * mid + 0.35 * edge), ring)
                 rough, metal = mix(rough + 0.12, 0.42 + 0.06 * mid, ring), 0.45 * ring
-        elif rub:
+        elif np.any(rub):
             spot = step(0.02, 0.42, noise(p, 0.060, 2, seed + 91) + 0.30 * (rub - 0.5) + 0.25 * np.clip(wide, 0, 1))
             k = (edge * 1.10 - inside + wide * 0.30 + fine * 0.38 + mid * 0.42 + big * 0.30 - (1 - rub) * 0.40) * (0.35 + 0.65 * spot)
             bare, ring = step(0.92, 1.02, k), step(0.72, 0.80, k)
@@ -298,7 +313,7 @@ def paint(part, p, local, up, curv, wide, ao, glow, zone, inside, body=None):
     elif m == IRON:
         # Forged parts keep the skin of the hammer: dark, fine-grained, bright only where they strike.
         cast = noise(p, 0.0026, 3, seed + 9)
-        base = lin('#6e6f6f' if name.startswith('ram') else '#5d5e5e') * np.ones_like(c) * (1 + 0.14 * big + 0.10 * mid + 0.08 * cast) * (1 - 0.4 * seam)
+        base = lin('#6e6f6f' if name.startswith('ram') else '#393c3f' if name == 'sightlip' else '#5d5e5e') * np.ones_like(c) * (1 + 0.14 * big + 0.10 * mid + 0.08 * cast) * (1 - 0.4 * seam)
         # The skin is oxide, which takes light like a dull stone. So the part also shows in the dark, where metal has nothing to mirror.
         metal[:] = 0.30
         rough[:] = 0.52 + 0.06 * mid + 0.04 * cast
@@ -312,6 +327,12 @@ def paint(part, p, local, up, curv, wide, ao, glow, zone, inside, body=None):
         base = mix(base, GRIME, dirt)
         rough = mix(rough, 0.8, dirt)
         metal = metal * (1 - dirt * 0.7)
+        if name == 'sightlip':
+            # The face of the barrel is turned metal. At a grazing look it takes the light of the place, so the ring stands off the dark housing also in shade. The wall inside stays dark.
+            face = step(-0.0030, -0.0012, sight_(body.frame('head').local(p)) + F(0.0010)) * (1 - 0.6 * dirt)
+            base = mix(base, lin('#8b9093') * (1 + 0.06 * mid), face)
+            rough = mix(rough, 0.40 + 0.04 * mid, face)
+            metal = mix(metal, 0.85, face)
     if glow is None:
         glow = np.zeros(p.shape[1], F)
     return np.clip(base, 0, 1), np.clip(rough, 0.05, 1), np.clip(metal, 0, 1), np.clip(team, 0, 1), height, glow

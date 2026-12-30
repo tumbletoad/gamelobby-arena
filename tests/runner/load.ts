@@ -3,12 +3,12 @@ import { NodeIO, type Mesh } from '@gltf-transform/core'
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions'
 import { MeshoptDecoder } from 'meshoptimizer'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { Anatomy, Bones, type RigSource } from '../../src/render/runner/index.ts'
+import { Anatomy, Bones, RUNNER, type RigSource } from '../../src/render/runner/index.ts'
 
 export interface Shape { name: string; at: Float32Array; uv: Float32Array; joints: Uint16Array; weights: Float32Array; index: Uint32Array }
 
 /** `from` is the folder with the model. The variable RUNNER_SET names another one, to look at a build that does not ship yet. */
-export async function load(file: 'runner' | 'arms', from = process.env.RUNNER_SET ? pathToFileURL(process.env.RUNNER_SET + '/') : new URL('../../assets/runner/', import.meta.url)) {
+export async function load(file: 'runner' | 'arms', from = process.env.RUNNER_SET ? pathToFileURL(process.env.RUNNER_SET + '/') : new URL(`../../assets/${RUNNER}/`, import.meta.url)) {
   await MeshoptDecoder.ready
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder })
   const root = (await io.read(fileURLToPath(new URL(file + '.glb', from)))).getRoot()

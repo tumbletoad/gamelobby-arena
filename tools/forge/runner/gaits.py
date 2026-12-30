@@ -14,20 +14,22 @@ HIPS = {'f': 0, 'fl': 34, 'l': 58, 'bl': -40, 'b': 0, 'br': 40, 'r': -58, 'fr': 
 class Gait:
     """Numbers of one way of moving. Distances run along the direction of travel, 0 under the hips."""
 
+    off = 0.095  # Metres that the body keeps back against the lean, so that the helmet stays where shots look for the head.
+
     def __init__(self, **k):
         self.__dict__.update(k)
 
 
-RUN = Gait(speed=8.1, cycle=0.52, fps=60, touch=0.40, leave=-0.46, drop=-0.066, bob=0.024, lean=-17, sway=0.012, roll=4.5, yaw=9, width=0.052,
+RUN = Gait(speed=8.1, cycle=0.52, fps=60, touch=0.36, leave=-0.56, drop=-0.076, bob=0.020, lean=-26, sway=0.016, roll=4.5, yaw=11, width=0.066, off=0.172,
            # Swing of the ankle: phase after contact, along, up.
-           swing=[(0.315, -0.56, 0.47), (0.43, -0.30, 0.555), (0.55, 0.04, 0.475), (0.68, 0.335, 0.43), (0.80, 0.50, 0.375), (0.905, 0.465, 0.215)],
-           foot=[(0.0, -9), (0.07, -5), (0.13, -24), (0.20, -60)], ankle=[(0.32, -34), (0.45, -16), (0.62, 2), (0.80, 6), (0.93, -8)])
+           swing=[(0.335, -0.67, 0.385), (0.445, -0.43, 0.470), (0.56, -0.05, 0.400), (0.69, 0.24, 0.320), (0.81, 0.385, 0.265), (0.91, 0.390, 0.185)],
+           foot=[(0.0, -7), (0.07, -4), (0.135, -22), (0.215, -62)], ankle=[(0.32, -34), (0.45, -16), (0.62, 2), (0.80, 6), (0.93, -8)])
 BACK = Gait(speed=8.1, cycle=0.48, fps=60, touch=0.44, leave=-0.40, drop=-0.105, bob=0.018, lean=-9, sway=0.012, roll=3.5, yaw=7, width=0.075,
             swing=[(0.33, -0.44, 0.245), (0.46, -0.27, 0.36), (0.60, 0.02, 0.41), (0.76, 0.33, 0.37), (0.90, 0.53, 0.235)],
             foot=[(0.0, -34), (0.08, -10), (0.15, -1), (0.21, 10)], ankle=[(0.34, 6), (0.50, 2), (0.70, -12), (0.90, -26)])
 # Sideways the steps are shorter and quicker, so the legs do not open like scissors for somebody ahead.
-SIDE = Gait(speed=8.1, cycle=0.44, fps=60, touch=0.35, leave=-0.37, drop=-0.074, bob=0.018, lean=-17, sway=0.012, roll=4.0, yaw=8, width=0.060,
-            swing=[(0.315, -0.46, 0.36), (0.43, -0.25, 0.455), (0.55, 0.03, 0.42), (0.68, 0.27, 0.375), (0.80, 0.42, 0.32), (0.905, 0.40, 0.19)],
+SIDE = Gait(speed=8.1, cycle=0.44, fps=60, touch=0.33, leave=-0.41, drop=-0.074, bob=0.018, lean=-20, sway=0.012, roll=4.0, yaw=8, width=0.060,
+            swing=[(0.320, -0.50, 0.335), (0.43, -0.29, 0.405), (0.55, 0.00, 0.360), (0.68, 0.22, 0.300), (0.80, 0.36, 0.250), (0.905, 0.37, 0.160)],
             foot=[(0.0, -9), (0.07, -5), (0.13, -24), (0.20, -60)], ankle=[(0.32, -34), (0.45, -16), (0.62, 2), (0.80, 6), (0.93, -8)])
 WALK = Gait(speed=2.6, cycle=0.80, fps=30, touch=0.43, leave=-0.43, drop=-0.074, bob=-0.016, lean=-3, sway=0.020, roll=3.0, yaw=6, width=0.070,
             swing=[(0.55, -0.46, 0.235), (0.68, -0.14, 0.225), (0.80, 0.16, 0.165), (0.92, 0.33, 0.145)],
@@ -154,7 +156,7 @@ def gait(name, g, way, hips):
     elif back:
         off = [-0.015 * np.sin(a), 0.015]
     else:
-        off = [-0.080 * np.sin(a) * g.speed / 8.1, (0.095 * np.cos(a) + 0.030 * abs(np.sin(a))) * g.speed / 8.1]
+        off = [-0.080 * np.sin(a) * g.speed / 8.1, (g.off * np.cos(a) + 0.030 * abs(np.sin(a))) * g.speed / 8.1]
     for part in ('pelvis', 'ballR', 'ballL'):
         c.data[part][:, :2] -= off
     return c

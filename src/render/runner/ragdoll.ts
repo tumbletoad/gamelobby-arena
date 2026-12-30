@@ -153,15 +153,15 @@ export class Ragdoll {
         fastest = Math.max(fastest, Math.abs(v))
       }
       const force = this.force()
-      for (let k = 0; k < 9; k++) {
-        // What stands in the way pushes back halfway as well, or a limb pressed into a corner would come out shorter than its bones.
-        if (world && (k === 3 || k === 6)) for (let i = COUNT + SPANS.length - 1; i >= 0; i--) this.keepOut(i, world, -1)
+      for (let k = 0; k < 12; k++) {
+        // What stands in the way pushes back on the way as well, or a limb pressed into a corner would come out shorter than its bones.
+        if (world && k % 3 === 2) for (let i = COUNT + SPANS.length - 1; i >= 0; i--) this.keepOut(i, world, -1)
         for (const { a, b, length, way, firm, late } of rods) {
           if (late && !this.down) continue
           const i = a * 3, j = b * 3, x = p[j] - p[i], y = p[j + 1] - p[i + 1], z = p[j + 2] - p[i + 2], l = Math.sqrt(x * x + y * y + z * z) || 1e-6
           if (way > 0 && l > length || way < 0 && l < length) continue
           // Soft ones are muscles, and those have a greatest speed. Without it they would throw a folded body off the floor.
-          const soft = firm < 0.1, most = (0.5 + 4 * tone) * STEP / 9
+          const soft = firm < 0.1, most = (0.5 + 4 * tone) * STEP / 12
           const f = (soft ? clamp((l - length) * firm * (limp + 5 * tone), -most, most) : (l - length) * firm) / l / (mass[a] + mass[b]), m = f * mass[a], n = f * mass[b]
           p[i] += x * m; p[i + 1] += y * m; p[i + 2] += z * m; p[j] -= x * n; p[j + 1] -= y * n; p[j + 2] -= z * n
         }

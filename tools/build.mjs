@@ -44,8 +44,8 @@ await build({ ...bundle, entryPoints: ['src/core.ts'], outfile: 'dist/core.js', 
 await build({ ...bundle, entryPoints: ['src/authority.ts'], outfile: 'dist/authority.mjs', format: 'esm', platform: 'node', target: 'node22',
   banner: { js: '/*\n' + notices[0] + '\n*/' } })
 
-// Every map brings the surfaces it uses. The kit is for those who make maps.
-await copy(join(root, 'assets'), join(dist, 'core'), ['surfaces', 'kit'])
+// Every map brings the surfaces it uses. The kit is for those who make maps. `RUNNER` in src/render/runner/model.ts names the set that runners wear, the other stays here.
+await copy(join(root, 'assets'), join(dist, 'core'), ['surfaces', 'kit', 'runner'])
 await mkdir(join(dist, 'core/basis'), { recursive: true })
 for (const name of basisFiles) await writeFile(join(dist, 'core/basis', name), await readBasis(name))
 report('core', weigh(join(dist, 'core')))
