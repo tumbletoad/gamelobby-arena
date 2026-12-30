@@ -34,7 +34,7 @@ const look = {
   /** For every point its viewer earns by holding, the frame beats once: how much brighter, and seconds until it is quiet again. The sun in panel.ts beats as long. */
   pulse: 0.6, beat: 0.45,
   /** Whatever moves only gets brighter in the light. Nothing pale is laid over its colour. In the Throat the floor and the walls behind people are lit as well, so there they keep their own shade. */
-  runner: 0.8, indoors: 0,
+  runner: 0.4, indoors: 0,
 }
 /** The mirror that throws the light stands this far from the middle of the tower, so that the beam clears its neck. */
 const arm = 3.4, narrow = 1.3
