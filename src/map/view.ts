@@ -47,6 +47,11 @@ export interface MapView {
 
 export interface MapPackage {
   sim: MapSim
-  /** Resolves when everything is loaded and ready to be drawn without a hitch. */
-  view(kit: ViewKit): Promise<MapView>
+  /** Resolves when everything is loaded and ready to be drawn without a hitch. Without it the core draws the plain solids. */
+  view?(kit: ViewKit): Promise<MapView>
+}
+
+declare global {
+  /** The core puts this in place. The script of a map calls it once with its package. */
+  var arena: (map: MapPackage) => void
 }

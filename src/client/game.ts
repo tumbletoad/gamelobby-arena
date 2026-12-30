@@ -1,0 +1,135 @@
+import * as THREE from 'three/webgpu'
+import * as TSL from 'three/tsl'
+import type { GameSession } from 'gamelobby-sdk'
+import { createAudio, createHearing, type HearingView } from '../audio/index.ts'
+import { createHud } from '../hud/index.ts'
+import type { MapPackage, ViewKit } from '../map/view.ts'
+import { createClient, type Frame } from '../net/client.ts'
+import { teamIds } from '../net/slots.ts'
+import { createEngine } from '../render/engine.ts'
+import { has } from '../sim/hands.ts'
+import { ramReady } from '../sim/runner.ts'
+import { Blocks, createTrace } from '../sim/solids.ts'
+import { TICK } from '../sim/tuning.ts'
+import { Button, Tool, toolNames } from '../sim/types.ts'
+import { createCamera } from './camera.ts'
+import { createCast } from './cast.ts'
+import { Input, listen } from './input.ts'
+import { wear } from './palette.ts'
+import { plainView } from './plain.ts'
+import { readPreferences } from './preferences.ts'
+
+const teamNames = teamIds.map(id => id[0].toUpperCase() + id.slice(1))
+
+/** Loads one round, tells the lobby when its first picture is complete, and plays until the lobby closes it. */
+export async function play(session: GameSession, map: MapPackage): Promise<void> {
+  const canvas = document.getElementById('world') as HTMLCanvasElement
+  const screen = document.getElementById('screen')!
+  let preferences = readPreferences(session.localSettings)
+  const { sim } = map
+  const client = createClient({ map: sim, match: session.match, selfId: session.selfId, send: payload => session.send(payload) })
+  session.onMessage((_, payload) => client.receive(payload, performance.now()))
+  const { slot, slots } = client
+  const colors = wear(slots), team = slots[slot].team
+  const input = new Input(preferences)
+
+  const line = createTrace()
+  let frame: Frame | null = null
+  const audio = createAudio(path => session.asset('core', path), {
+    mapLoad: path => session.asset('map', path), volume: preferences.volume, headphones: preferences.headphones,
+    trace: (a, b) => frame !== null && frame.space.ray(line, a.x, a.y, a.z, b.x, b.y, b.z, Blocks.sight).t < 1,
+  })
+  const engine = await createEngine(canvas, {
+    load: path => session.asset('core', path), quality: preferences.quality, onlost: () => session.failed(),
+  })
+  const resize = () => engine.resize(innerWidth, innerHeight, devicePixelRatio)
+  resize()
+  addEventListener('resize', resize)
+
+  const hud = createHud(screen, { slots, self: slot, colors, teamNames: sim.teams ? teamNames : [], preferences })
+  const kit: ViewKit = {
+    THREE, TSL, engine, audio, level: sim.level, file: path => session.asset('map', path),
+    panel: hud.panel, team, slot, names: slots.map(s => s.name), colors,
+  }
+  const [place, cast] = await Promise.all([
+    map.view ? map.view(kit) : plainView(kit, sim),
+    createCast(engine, { slots, self: slot, colors, level: sim.level }),
+    audio.ready,
+  ])
+  const hearing = createHearing(audio), camera = createCamera(slot)
+  const ears: HearingView = { self: slot, runners: [] }
+
+  session.onLocalSettings(next => {
+    preferences = readPreferences(next)
+    input.configure(preferences); hud.configure(preferences); audio.settings(preferences)
+    void engine.setQuality(preferences.quality)
+  })
+
+  await engine.compile()
+  // The waiting picture looks at the place from a first spawn.
+  const start = sim.level.spawns.find(s => s.team === team) ?? sim.level.spawns[0]
+  Object.assign(camera.view, { x: start.at[0], y: start.at[1] + 1.62, z: start.at[2], yaw: start.yaw * Math.PI / 180, fov: preferences.fov * Math.PI / 180 })
+  engine.render(camera.view, 0)
+
+  let before = 0, fps = 0, counted = Infinity, ended = false
+  const body = { health: 0, shield: 0, shieldReturning: false, water: 0, ramReady: false }
+  const speed = { x: 0, y: 0, z: 0 }
+
+  function picture(now: number) {
+    requestAnimationFrame(picture)
+    const dt = before ? (now - before) / 1000 : 0
+    before = now
+    if (dt > 0) fps += (1 / dt - fps) * Math.min(1, dt * 3)
+    frame = client.frame(now, input)
+    if (!frame) { engine.render(camera.view, dt); return }
+    const { self } = frame
+    if (frame.spawn) input.face(frame.spawn.yaw, frame.spawn.pitch)
+    input.carry(self)
+    input.zoomed = self.tool === Tool.plumbline && self.alive && (self.held & Button.alt) !== 0
+
+    ears.runners = frame.runners; ears.items = frame.items; ears.projectiles = frame.projectiles
+    for (const event of frame.events) {
+      hearing.hear(event, ears)
+      camera.event(event, preferences.motion)
+      hud.event(event, frame)
+      cast.event(event, frame)
+      place.event?.(event, frame)
+      if (event.type === 'pickup' && event.slot === slot && preferences.autoSwitch) {
+        const tool = toolNames.indexOf(event.kind as typeof toolNames[number])
+        // A new tool comes up by itself, unless the hands are busy firing.
+        if (tool > 0 && tool > self.toolNext && has(self, tool) && !(self.held & Button.fire)) input.request(tool)
+      }
+    }
+    announce(frame)
+
+    const view = camera.update(frame, input.aim(), preferences)
+    place.update(frame)
+    cast.update(frame, view, preferences)
+    speed.x = self.vx; speed.y = self.vy; speed.z = self.vz
+    audio.listener(view, view.yaw, view.pitch, speed)
+    body.health = self.alive ? self.health : 0; body.shield = self.shield; body.water = self.water
+    body.shieldReturning = self.shieldWait === 0 && self.shield < 100; body.ramReady = ramReady(self) === 1
+    audio.state(body)
+    hearing.frame(ears, dt)
+    hud.update(frame, input.aim().yaw, input.scores, { fps, gpu: engine.stats.gpu ?? 0, backend: engine.stats.backend })
+    engine.render(view, dt)
+  }
+
+  function announce(frame: Frame) {
+    const left = Math.ceil((frame.liveFrom - frame.tick) / TICK)
+    if (left < counted) {
+      if (left > 0 && left <= 3) audio.play('countdown')
+      else if (left <= 0 && counted !== Infinity && counted > 0) audio.play('start')
+      counted = left
+    }
+    if (frame.phase === 'over' && !ended) {
+      ended = true
+      const winner = frame.outcome?.winner ?? null
+      audio.play(winner === null ? 'draw' : winner === (sim.teams ? team : slot) ? 'won' : 'lostRound')
+    }
+  }
+
+  listen(canvas, input, () => {})
+  session.onStart(() => canvas.focus())
+  requestAnimationFrame(now => { picture(now); session.ready() })
+}

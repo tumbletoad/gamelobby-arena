@@ -1,0 +1,62 @@
+import type { Frame } from '../net/client.ts'
+import { element, type HudOptions } from './index.ts'
+
+/** The score table, held open by the player and shown after the round. */
+export function createTable(parent: HTMLElement, { slots, self, colors, teamNames }: HudOptions) {
+  const box = element(parent, 'table hidden')
+  let shown = false, written = ''
+
+  function cell(row: HTMLElement, value: string | number, tag = 'td') {
+    const node = element(row, '', tag)
+    node.textContent = String(value)
+    return node
+  }
+
+  function title(frame: Frame): [string, string] {
+    if (frame.phase !== 'over') return ['Scores', '']
+    const winner = frame.outcome?.winner ?? null
+    if (winner === null) return ['Draw', '']
+    const teams = teamNames.length > 0
+    const won = teams ? winner === slots[self].team : winner === self
+    return [teams ? teamNames[winner] + ' wins' : slots[winner].name + ' wins', won ? 'Victory' : 'Defeat']
+  }
+
+  function write(frame: Frame) {
+    const order = slots.map((_, i) => i).sort((a, b) =>
+      slots[a].team - slots[b].team || frame.points[b] - frame.points[a] || frame.tally[b].kills - frame.tally[a].kills)
+    const [left, right] = title(frame)
+    const key = JSON.stringify([left, order, frame.points, frame.teamPoints, frame.tally.map(t => [t.kills, t.deaths]), frame.runners.map(r => r.alive)])
+    if (key === written) return
+    written = key
+    box.replaceChildren()
+    const head = element(box, '', 'h2')
+    cell(head, left, 'span'); cell(head, right, 'span')
+    const table = element(box, '', 'table')
+    const first = element(table, '', 'tr')
+    for (const label of ['Runner', 'Points', 'Kills', 'Deaths', 'Damage']) cell(first, label, 'th')
+    let team = -1
+    for (const slot of order) {
+      const s = slots[slot], t = frame.tally[slot]
+      if (s.team !== team && s.team >= 0) {
+        team = s.team
+        const row = element(table, 'total', 'tr')
+        row.style.color = colors[slot]
+        cell(row, teamNames[team]); cell(row, Math.round(frame.teamPoints[team] ?? 0)); cell(row, ''); cell(row, ''); cell(row, '')
+      }
+      const alive = frame.runners.find(r => r.slot === slot)?.alive ?? true
+      const row = element(table, (slot === self ? 'own ' : '') + (alive ? '' : 'dead'), 'tr')
+      const name = element(row, '', 'td')
+      element(name, '', 'i').style.background = colors[slot]
+      name.append(s.name)
+      if (s.bot) cell(name, 'bot', 'small')
+      cell(row, Math.round(frame.points[slot])); cell(row, t.kills); cell(row, t.deaths); cell(row, Math.round(t.damage))
+    }
+  }
+
+  return {
+    update(frame: Frame, show: boolean) {
+      if (show) write(frame)
+      if (show !== shown) box.classList.toggle('hidden', !(shown = show))
+    },
+  }
+}

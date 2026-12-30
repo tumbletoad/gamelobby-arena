@@ -1,0 +1,220 @@
+import type { Frame, Slot } from '../net/client.ts'
+import { ANGLE } from '../sim/math.ts'
+import { TICK, tools, vitals } from '../sim/tuning.ts'
+import { ramReady } from '../sim/runner.ts'
+import { Tool, toolNames, type Cause, type GameEvent } from '../sim/types.ts'
+import type { ItemKind } from '../map/contract.ts'
+import type { Preferences } from '../client/preferences.ts'
+import { crosshair } from './crosshair.ts'
+import { createTable } from './table.ts'
+import { style } from './style.ts'
+
+export const toolLabels = ['Riveter', 'Breaker', 'Arc', 'Piledriver', 'Plumbline'] as const
+const labels: Record<ItemKind, string> = {
+  breaker: 'Breaker', arc: 'Arc', piledriver: 'Piledriver', plumbline: 'Plumbline',
+  health: '+25 health', 'health-large': '+50 health', plate: '+50 shield plate', charges: '+2 charges',
+}
+const causes: Record<Cause, string> = {
+  riveter: 'Riveter', breaker: 'Breaker', arc: 'Arc', piledriver: 'Piledriver', plumbline: 'Plumbline',
+  charge: 'Charge', ram: 'Ram', fall: 'Fall', machine: 'Machine',
+}
+
+export function element(parent: Element, name: string, tag = 'div'): HTMLElement {
+  const node = document.createElement(tag)
+  if (name) node.className = name
+  parent.append(node)
+  return node
+}
+
+/** Writes to the page only when a value changed. */
+function text(node: HTMLElement) {
+  let shown = ''
+  return (value: string | number) => { const next = String(value); if (next !== shown) node.textContent = shown = next }
+}
+function toggle(node: Element, name: string) {
+  let on: boolean | null = null
+  return (value: boolean) => { if (value !== on) node.classList.toggle(name, on = value) }
+}
+function scale(node: HTMLElement) {
+  let shown = -1
+  return (value: number) => { if (Math.abs(value - shown) > 0.002) node.style.transform = `scaleX(${shown = Math.max(0, Math.min(1, value))})` }
+}
+
+export interface HudOptions {
+  slots: readonly Slot[]
+  self: number
+  colors: readonly string[]
+  teamNames: readonly string[]
+  preferences: Preferences
+}
+
+export interface Readout { fps: number; gpu: number; backend: string }
+
+export function createHud(root: HTMLElement, options: HudOptions) {
+  const { slots, self, colors } = options
+  element(root, '', 'style').textContent = style
+  const hud = element(root, 'hud')
+  const rim = element(hud, 'rim')
+  const aim = crosshair(hud)
+  aim.configure(options.preferences)
+  const hurt = element(hud, 'hurt')
+
+  const vitalsBox = element(hud, 'vitals')
+  function gauge(name: string) {
+    const box = element(vitalsBox, 'gauge ' + name)
+    const number = text(element(box, '', 'b'))
+    const bar = element(box, 'bar')
+    const late = scale(element(bar, 'late', 'i')), now = scale(element(bar, '', 'i')), extra = scale(element(bar, 'extra', 'i'))
+    return { number, late, now, extra, danger: toggle(box, 'danger'), filling: toggle(box, 'filling') }
+  }
+  const health = gauge('health'), shield = gauge('shield')
+
+  const carry = element(hud, 'carry')
+  const toolName = text(element(carry, 'name'))
+  const ammoLine = element(carry, 'ammo')
+  const ammo = text(element(ammoLine, '', 'span'))
+  const chargeBox = element(ammoLine, 'charges', 'span')
+  const chargePips = Array.from({ length: tools.charge.most }, () => toggle(element(chargeBox, '', 'i'), 'on'))
+  const rack = element(carry, 'rack')
+  const rackSlots = toolNames.map((_, i) => {
+    const node = element(rack, '', 'span')
+    node.textContent = String(i + 1)
+    return { on: toggle(node, 'on'), none: toggle(node, 'none') }
+  })
+
+  const panel = element(hud, 'panel')
+  const feed = element(hud, 'feed')
+  const notice = element(hud, 'notice'), taken = element(hud, 'taken')
+  const countBox = element(hud, 'count hidden')
+  const count = text(element(countBox, '', 'span')), countNote = text(element(countBox, '', 'small'))
+  const showCount = toggle(countBox, 'hidden')
+  const death = element(hud, 'death hidden')
+  const deathWho = element(death, '', 'span'), deathName = element(death, '', 'b'), deathHow = element(death, '', 'span')
+  const respawn = scale(element(element(death, 'line'), '', 'i'))
+  const showDeath = toggle(death, 'hidden')
+  const net = element(hud, 'net'), netText = text(net), showNet = toggle(net, 'hidden')
+  const trouble = element(hud, 'trouble hidden')
+  trouble.textContent = 'Connection problem'
+  const showTrouble = toggle(trouble, 'hidden')
+  const table = createTable(hud, options)
+
+  let preferences = options.preferences
+  let respawnTotal: number = vitals.respawn
+  let readoutAt = 0
+  let troubleSince = 0
+  const name = (slot: number) => slots[slot]?.name ?? ''
+  const fade = [{ opacity: 1 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }]
+
+  function say(message: string, ms = 1500) {
+    notice.textContent = message
+    notice.animate(fade, { duration: ms, fill: 'forwards' })
+  }
+  function named(slot: number) {
+    const node = document.createElement('span')
+    node.textContent = name(slot)
+    node.style.color = colors[slot]
+    return node
+  }
+
+  function event(e: GameEvent, frame: Frame) {
+    switch (e.type) {
+      case 'hit':
+        if (e.attacker === self && e.slot !== self) aim.hit(e.amount, e.head, false)
+        if (e.slot === self && e.attacker >= 0 && e.attacker !== self) point(e, frame)
+        if (e.slot === self) {
+          rim.animate([{ opacity: Math.min(0.9, 0.2 + e.amount / 110) * (e.shield ? 0.35 : 1) }, { opacity: 0 }], { duration: 320, easing: 'ease-out' })
+        }
+        break
+      case 'death': {
+        const line = element(feed, e.slot === self || e.attacker === self ? 'own' : '')
+        const how = document.createElement('em')
+        how.textContent = causes[e.cause]
+        if (e.attacker >= 0 && e.attacker !== e.slot) line.append(named(e.attacker), how, named(e.slot))
+        else line.append(how, named(e.slot))
+        while (feed.children.length > 5) feed.firstElementChild!.remove()
+        line.animate(fade, { duration: 5500 }).onfinish = () => line.remove()
+        if (e.attacker === self && e.slot !== self) { aim.hit(100, false, true); say('You took out ' + name(e.slot)) }
+        if (e.slot === self) {
+          respawnTotal = Math.max(1, frame.self.respawnLeft)
+          const by = e.attacker >= 0 && e.attacker !== self
+          deathWho.textContent = by ? 'Taken out by' : ''
+          deathName.textContent = by ? name(e.attacker) : e.cause === 'fall' ? 'You fell' : e.cause === 'machine' ? 'Caught by the machine' : 'Your own ' + causes[e.cause]
+          deathName.style.color = by ? colors[e.attacker] : ''
+          deathHow.textContent = by ? causes[e.cause] : ''
+        }
+        break
+      }
+      case 'pickup':
+        if (e.slot !== self) break
+        taken.textContent = labels[e.kind]
+        taken.animate([{ opacity: 0, transform: 'translate(-50%, .5em)' }, { opacity: 1, transform: 'translate(-50%, 0)', offset: 0.1 }, { opacity: 1, transform: 'translate(-50%, 0)', offset: 0.7 }, { opacity: 0, transform: 'translate(-50%, 0)' }], { duration: 1300 })
+        break
+      case 'spawn':
+        if (e.slot === self) { hurt.replaceChildren(); aim.clear() }
+    }
+  }
+
+  /** Shows where a hit came from, turning with the view until it fades. */
+  const wounds: { node: HTMLElement; x: number; z: number; until: number }[] = []
+  function point(e: Extract<GameEvent, { type: 'hit' }>, frame: Frame) {
+    const from = frame.runners.find(r => r.slot === e.attacker)
+    const x = from ? from.x : e.x, z = from ? from.z : e.z
+    const known = wounds.find(w => Math.abs(w.x - x) + Math.abs(w.z - z) < 3)
+    const wound = known ?? { node: element(hurt, '', 'i'), x, z, until: 0 }
+    wound.x = x; wound.z = z; wound.until = frame.time + 0.9
+    if (!known) wounds.push(wound)
+    wound.node.animate([{ opacity: Math.min(1, 0.55 + e.amount / 100) }, { opacity: 0 }], { duration: 900, easing: 'cubic-bezier(.5,0,.9,.6)', fill: 'forwards' })
+  }
+
+  function update(frame: Frame, yaw: number, scores: boolean, readout: Readout) {
+    const r = frame.self
+    const alive = r.alive
+    health.number(Math.ceil(r.health)); health.now(r.health / 100); health.late(r.health / 100)
+    health.danger(alive && r.health <= 35)
+    const base = Math.min(1, r.shield / 100)
+    shield.number(Math.ceil(r.shield)); shield.now(base); shield.late(base); shield.extra(Math.max(0, (r.shield - 100) / 100))
+    shield.danger(alive && r.shield <= vitals.low)
+    shield.filling(alive && r.shieldWait === 0 && r.shield < 100)
+
+    toolName(toolLabels[r.tool])
+    ammo(r.tool === Tool.riveter ? '∞' : r.ammo[r.tool])
+    chargePips.forEach((pip, i) => pip(i < r.charges))
+    rackSlots.forEach((slot, i) => {
+      slot.none((r.owned & (1 << i)) === 0 || (i > 0 && r.ammo[i] === 0))
+      slot.on(i === r.toolNext)
+    })
+    vitalsBox.style.opacity = carry.style.opacity = alive ? '' : '.25'
+    aim.update(ramReady(r), alive && frame.phase !== 'over', r.tool, r.ready[r.tool] / Math.max(1, tools[toolNames[r.tool]].wait))
+
+    for (let i = wounds.length - 1; i >= 0; i--) {
+      const w = wounds[i]
+      if (frame.time > w.until || !alive) { w.node.remove(); wounds.splice(i, 1); continue }
+      const bearing = Math.atan2(w.x - r.x, -(w.z - r.z)) + yaw * ANGLE
+      w.node.style.transform = `rotate(${bearing}rad)`
+    }
+
+    const wait = (frame.liveFrom - frame.tick) / TICK
+    showCount(!(frame.phase === 'countdown' || (frame.phase === 'live' && wait > -0.8)))
+    count(wait > 0 ? Math.ceil(wait) : 'Go')
+    countNote(wait > 0 && !document.pointerLockElement ? 'Click to take control' : '')
+    showDeath(alive || frame.phase !== 'live')
+    respawn(1 - r.respawnLeft / respawnTotal)
+    table.update(frame, scores || frame.phase === 'over')
+
+    showNet(!preferences.frameRate)
+    if (preferences.frameRate && frame.time - readoutAt > 0.4) {
+      readoutAt = frame.time
+      netText(`${Math.round(readout.fps)} fps   ${readout.gpu ? readout.gpu.toFixed(1) + ' ms gpu   ' : ''}${Math.round(frame.net.rttMs)} ms   ${readout.backend}`)
+    }
+    const bad = frame.net.pending > 40 || frame.net.loss > 0.15
+    if (!bad) troubleSince = frame.time
+    showTrouble(frame.time - troubleSince < 0.7)
+  }
+
+  return {
+    panel, event, update, say,
+    configure(next: Preferences) { preferences = next; aim.configure(next) },
+    dispose() { root.replaceChildren() },
+  }
+}
+export type Hud = ReturnType<typeof createHud>
