@@ -20,7 +20,7 @@ if (!(limit > 0) || dash !== '--' || !command) {
   console.error('node tools/heavy.mjs [--light | --quiet] <minutes> -- <command> [args]')
   process.exit(2)
 }
-const spare = kind === 'light' ? 4 : 6.5
+const spare = kind === 'light' ? 5 : 6.5
 const windows = process.platform === 'win32'
 const what = basename(command)
 let noted = ''
@@ -88,14 +88,16 @@ async function enter(lane, all) {
 await enter(kind === 'light' ? 'light' : 'heavy', kind === 'quiet')
 if (kind === 'quiet') await enter('light', true)
 
-// Whoever just started has not taken its memory yet, so for 20 s every start asks 2 GB more of the next one.
+// Whoever just started has not taken its memory yet, so for 40 s every start asks 3 GB more of the next one. A browser with a match takes about that.
 const starts = join(tmpdir(), 'arena-starts')
 mkdirSync(starts, { recursive: true })
 await sleep(Math.random() * 1500)
 for (const since = Date.now(); ;) {
   let need = spare
-  for (const name of readdirSync(starts)) if (Date.now() - Number(name.split('-')[0]) < 20_000) need += 2; else rmSync(join(starts, name), { force: true })
+  for (const name of readdirSync(starts)) if (Date.now() - Number(name.split('-')[0]) < 40_000) need += 3; else rmSync(join(starts, name), { force: true })
   if (kind === 'heavy') for (const place of places.heavy) if (!taken.has(place)) need += await growth(place)
+  // A bake in its first minutes still takes more.
+  if (kind === 'light') for (const place of places.heavy) if (/for [0-2] minutes/.test(await ask(place))) need += 2
   // Short jobs would eat the memory that a long one waits for, so they let it go first for two minutes.
   if (kind === 'light' && Date.now() - since < 2 * 60_000) for (const place of places.heavy) if (/waiting for memory/.test(await ask(place))) need += 6.5
   const free = freemem() / 2 ** 30
