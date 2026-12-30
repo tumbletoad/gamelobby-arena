@@ -1,6 +1,6 @@
 // Shares this machine between jobs, for example a bake or a browser with a GPU.
 // node tools/heavy.mjs [--light | --quiet] <minutes> -- <command> [args]
-// Two heavy jobs run at a time. --light has four places of its own, for looks and checks that need little memory. Blender grows while it works, so it is never light.
+// Two heavy jobs run at a time. --light has four places of its own, for looks and checks that need little memory. Blender grows while it works, so it is never light. A browser always is, or the line for the card would wait for a bake to end.
 // --quiet waits until nothing else runs and keeps it that way. Use it for timing, for a minute at most.
 // Whoever asks first goes first. A quiet job passes only those who came in the last four minutes. Jobs start only while enough memory is free, and run below normal priority.
 // A heavy job beside another one needs twice as much free, because the other one still grows. After three minutes it has done most of that.
@@ -17,12 +17,14 @@ import { setTimeout as sleep } from 'node:timers/promises'
 const input = process.argv.slice(2)
 const asked = ['--light', '--quiet'].includes(input[0]) ? input.shift().slice(2) : 'heavy'
 const [minutes, dash, command, ...args] = input
-const kind = asked === 'light' && /blender/i.test(command) ? 'heavy' : asked
 const limit = Number(minutes) * 60_000
 if (!(limit > 0) || dash !== '--' || !command) {
   console.error('node tools/heavy.mjs [--light | --quiet] <minutes> -- <command> [args]')
   process.exit(2)
 }
+/** What a job does with the card, empty when it does not need it. Only bakes share it with each other. For `blender.mjs --processor` the card is `none`. */
+const card = /blender/i.test(command) ? process.env.ARENA_CARD === 'none' ? '' : 'bake' : !args.some(arg => /typescript/.test(arg)) && args.some(arg => /browser|chrome|capture/i.test(arg) || /\.m?[jt]s$/.test(arg) && existsSync(arg) && /playwright/.test(readFileSync(arg, 'utf8'))) ? 'draw' : ''
+const kind = asked === 'quiet' ? asked : card === 'draw' ? 'light' : /blender/i.test(command) ? 'heavy' : asked
 const spare = kind === 'light' ? 5 : 6.5
 const windows = process.platform === 'win32'
 /** Counts for both lanes, so a quiet job that waited in the first does not start again at the end of the second. */
@@ -59,8 +61,6 @@ const ask = place => new Promise(done => {
   socket.on('data', text => { socket.destroy(); done(String(text)) })
 })
 
-/** What a job does with the card, empty when it does not need it. Only bakes share it with each other. For `blender.mjs --processor` the card is `none`. */
-const card = /blender/i.test(command) ? process.env.ARENA_CARD === 'none' ? '' : 'bake' : !args.some(arg => /typescript/.test(arg)) && args.some(arg => /browser|chrome|capture/i.test(arg) || /\.m?[jt]s$/.test(arg) && existsSync(arg) && /playwright/.test(readFileSync(arg, 'utf8'))) ? 'draw' : ''
 /** Whether a server of GameLobby listens on its usual port. */
 const served = () => new Promise(done => {
   const socket = createConnection({ host: '127.0.0.1', port: 4200, timeout: 1000 })
@@ -109,8 +109,10 @@ async function takeCard() {
 }
 // A job inside another one that has the card would wait for itself.
 const inside = ['bake', 'draw'].includes(process.env.ARENA_CARD)
-if (card && !inside) await takeCard()
-if (!card && !inside && kind !== 'light') for (let why; why = await wanted(); await sleep(5000)) note('Waiting: ' + why)
+const unwanted = async () => { for (let why; why = await wanted(); await sleep(5000)) note('Waiting: ' + why) }
+// Whoever has every place needs no turn at the card, and would hold up its line while a long bake runs.
+if (card && !inside && kind !== 'quiet') await takeCard()
+else if (!inside && kind !== 'light') await unwanted()
 
 /** Takes one place of a lane, or all of them. Everybody who waits keeps a file fresh. Its name is the time of arrival, and an old file belongs to a process that is gone. */
 async function enter(lane, all) {
@@ -145,7 +147,7 @@ async function enter(lane, all) {
   }
 }
 await enter(kind === 'light' ? 'light' : 'heavy', kind === 'quiet')
-if (kind === 'quiet') await enter('light', true)
+if (kind === 'quiet') { await enter('light', true); if (!inside) await unwanted() }
 
 // Whoever just started has not taken its memory yet, so for 40 s, or until it ends, every start asks 3 GB more of the next one. A browser with a match takes about that, a light job without the card less.
 const starts = join(tmpdir(), 'arena-starts')
