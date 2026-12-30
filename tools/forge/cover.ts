@@ -1,5 +1,6 @@
 // Compares the picture of a map with its collision, by rays from every place where a runner can be. Cover must tell the truth: what stops a shot must look
 // closed, and what looks closed must stop it. In a drop the drawn walls must stand where the solid ones do, or whoever falls ends up inside them.
+// It also finds flush faces: two surfaces in one plane claim the same pixels and can flicker, so one of them has to lie a millimetre lower.
 // node tools/forge/cover.ts <map> [folder of a bake] [--closed grating] [--all] [--known]
 // cover.json holds what the tool must know of each map. `moves` names the parts of moving.glb that together stand for a mover of the level. `still` names those
 // that stand or only turn in their place, if need be after a turn by some degrees. `known` holds the faults that a map has already.
@@ -21,7 +22,7 @@ import { cast, plant, triangles, type Tree, type Tri, type Vec } from './rays.ts
 
 /** What was found at one solid or one drawn thing, within a cube of `CUBE` metres. `deep` is the worst case, seen from `eye` at `at`. */
 interface Find { kind: Kind; name: string; n: number; low: number[]; high: number[]; deep: number; eye: number[]; at: number[] }
-type Kind = 'through' | 'early' | 'ghost' | 'inside' | 'air'
+type Kind = 'through' | 'early' | 'ghost' | 'flush' | 'inside' | 'air'
 interface Part { name: string; mover: string; tree: Tree; names: string[] }
 interface Task { id: string; seed: number; tree: Tree; names: string[]; of: Int32Array; drops: Float32Array; reached: Uint8Array; grid: Grid; parts: (Part & { of: Int32Array })[] }
 interface Grid { low: Vec; size: Vec }
@@ -36,8 +37,11 @@ const HOLE = 0.015, COVER = 0.12
 const CELL = 0.5, BODY = { side: 0.35, up: 0.45 }, JUMP = 6, DRIFT = 0.65
 /** How far drawn and solid walls may differ in a drop. */
 const LOOSE = 0.3
+/** Two faces with less than this between them claim the same pixel. The rounding of a model file is about as large. */
+const FLUSH = 0.0003
 const titles: Record<Kind, string> = {
   through: 'Seen through, but stops shots', early: 'Shots stop in the air before what one sees', ghost: 'Looks solid, but shots pass and somebody can be behind it',
+  flush: 'Two surfaces lie in one plane and claim the same pixels',
   inside: 'In a drop, a body gets into what is drawn', air: 'In a drop, a body meets something that is not drawn',
 }
 
@@ -58,9 +62,10 @@ async function open(id: string) {
 
 /** One thread. */
 async function shoot({ id, seed, tree, names, of, drops, reached, grid, parts }: Task): Promise<{ finds: Find[]; moved: Moved[] }> {
+  const surfaces = names.map(name => name.slice(name.lastIndexOf('(') + 1, -1))
   const { map, space, nav } = await open(id), random = createRandom(seed), a = createTrace(), b = createTrace(), finds = new Map<string, Find>()
   const note = (kind: Kind, name: string, at: number[], eye: number[], deep: number) => {
-    const key = [kind, name, ...at.map(v => Math.floor(v / CUBE))].join('|'), f = finds.get(key) ?? { kind, name, n: 0, low: [...at], high: [...at], deep: -1, eye, at }
+    const key = [kind, name, ...at.map(v => Math.floor(v / CUBE))].join('|'), f = finds.get(key) ?? { kind, name, n: 0, low: [...at], high: [...at], deep: -Infinity, eye, at }
     f.n++; at.forEach((v, c) => { f.low[c] = Math.min(f.low[c], v); f.high[c] = Math.max(f.high[c], v) })
     if (deep > f.deep) Object.assign(f, { deep, eye, at })
     finds.set(key, f)
@@ -107,16 +112,28 @@ async function shoot({ id, seed, tree, names, of, drops, reached, grid, parts }:
     for (let t = sight + 0.3; t < stop; t += 0.4) if (stands(along(o, d, t))) return { kind: 'ghost', name: names[of[hit.tri]], at: along(o, d, sight), deep: stop - sight }
     return null
   }
+  const normal = (tri: number): number[] => {
+    const c = tree.corners, p = tri * 9, u = [0, 1, 2].map(k => c[p + 3 + k] - c[p + k]), v = [0, 1, 2].map(k => c[p + 6 + k] - c[p + k])
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], long = Math.hypot(...n) || 1
+    return n.map(w => w / long)
+  }
+  /** Whether a second surface lies in the plane of what one sees. The nearest place says most, so it counts as the deepest. */
+  const twin = (o: number[], d: number[]): void => {
+    const hit = see(o, d)
+    if (!hit) return
+    const from = along(o, d, hit.t - 0.002), other = cast(tree, from[0], from[1], from[2], d[0], d[1], d[2], 0.004, false, hit.tri), [mine, its] = [hit.tri, other?.tri ?? hit.tri].map(t => surfaces[of[t]])
+    if (!other || mine === its) return
+    const n = normal(hit.tri), m = normal(other.tri), slope = n[0] * d[0] + n[1] * d[1] + n[2] * d[2], side = -Math.sign(slope) * n[1]
+    if (Math.abs(n[0] * m[0] + n[1] * m[1] + n[2] * m[2]) < 0.9998 || Math.abs((other.t - 0.002) * slope) > FLUSH) return
+    const at = along(o, d, hit.t), pair = [mine, its].sort().join(' and ')
+    note('flush', Math.abs(side) > 0.99 ? `${pair}, ${side > 0 ? 'top' : 'underside'} at ${(+at[1].toFixed(2) + 0).toFixed(2)}` : `${pair}, ${Math.abs(side) > 0.05 ? 'slope' : 'wall'}`, at, o, -hit.t)
+  }
   for (let i = 0; i < RAYS; i++) {
     const k = Math.floor(random() * nav.x.length), o = [nav.x[k] + (random() - 0.5) * 0.3, nav.y[k] + (random() < 0.3 ? 1 : 1.62), nav.z[k] + (random() - 0.5) * 0.3], d = way(0.95), found = judge(o, d)
+    if (!a.inside) twin(o, d)
     if (found && wide(o, d, Math.hypot(...found.at.map((v, c) => v - o[c])), found.kind === 'ghost' ? COVER : HOLE, e => judge(o, e)?.kind === found.kind)) note(found.kind, found.name, found.at, o, found.deep)
   }
 
-  const inwards = (tri: number): number[] => {
-    const c = tree.corners, p = tri * 9, u = [0, 1, 2].map(k => c[p + 3 + k] - c[p + k]), v = [0, 1, 2].map(k => c[p + 6 + k] - c[p + k])
-    const n = [u[2] * v[1] - u[1] * v[2], u[0] * v[2] - u[2] * v[0], u[1] * v[0] - u[0] * v[1]], long = Math.hypot(...n) || 1
-    return n.map(w => w / long)
-  }
   for (let i = 0; i < FALLS && drops.length; i++) {
     const k = Math.floor(random() * drops.length / 3) * 3, o = [0, 1, 2].map(c => drops[k + c] + (random() - 0.5) * 0.3), d = way(0.8)
     meet(a, o, d, FAR, Blocks.runners)
@@ -124,7 +141,7 @@ async function shoot({ id, seed, tree, names, of, drops, reached, grid, parts }:
     const stop = a.t * FAR, hit = see(o, d), sight = hit?.t ?? FAR
     if (hit) {
       // The middle of a body keeps its distance from what is solid. How far behind the drawn face can it still be, before it comes out at the other side?
-      const at = along(o, d, sight), n = inwards(hit.tri), sign = n[0] * d[0] + n[1] * d[1] + n[2] * d[2] < 0 ? -1 : 1
+      const at = along(o, d, sight), n = normal(hit.tri), sign = n[0] * d[0] + n[1] * d[1] + n[2] * d[2] < 0 ? -1 : 1
       const thick = cast(tree, ...along(at, n, sign * 0.002) as Vec, ...n.map(v => v * sign) as Vec, 6, true)?.t ?? 6
       let deep = 0
       while (deep < thick && reached[cellOf(grid, ...along(at, n, sign * (deep + BODY.side)) as Vec)]) deep += 0.1
@@ -264,7 +281,7 @@ async function main(): Promise<void> {
       if (isNew) fresh.push(`${titles[kind]}: ${name}`)
       if (n <= 12 && !options.all) continue
       lines.push(`${String(n).padStart(7)}  ${name.padEnd(34)}${isNew ? ' NEW' : ''} ${say([0, 1, 2].map(c => Math.min(...own.map(f => f.low[c]))))} to ${say([0, 1, 2].map(c => Math.max(...own.map(f => f.high[c]))))}`)
-      for (const f of own.slice(0, options.all ? own.length : 1)) lines.push(`${' '.repeat(9)}${f.n} at ${say(f.at)}, ${f.deep.toFixed(2)} m deep, seen from ${say(f.eye)}`)
+      for (const f of own.slice(0, options.all ? own.length : 1)) lines.push(`${' '.repeat(9)}${f.n} at ${say(f.at)}, ${kind === 'flush' ? `${(-f.deep).toFixed(1)} m away` : `${f.deep.toFixed(2)} m deep`}, seen from ${say(f.eye)}`)
     }
   }
   parts.forEach(({ name }, i) => {

@@ -74,8 +74,8 @@ export function plant(corners: number[], both: number[]): Tree {
 
 const stack = new Int32Array(256)
 export interface Hit { t: number; tri: number }
-/** The first triangle that shows on the way, in metres along a direction of length one. With `any` it counts from behind too. */
-export function cast({ corners: c, two, box, kids, order }: Tree, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, far: number, any = false): Hit | null {
+/** The first triangle that shows on the way, in metres along a direction of length one. With `any` it counts from behind too. The triangle `but` is left out. */
+export function cast({ corners: c, two, box, kids, order }: Tree, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, far: number, any = false, but = -1): Hit | null {
   const ix = 1 / dx, iy = 1 / dy, iz = 1 / dz
   let top = kids.length ? 1 : 0, best = far, tri = -1
   stack[0] = 0
@@ -87,6 +87,7 @@ export function cast({ corners: c, two, box, kids, order }: Tree, ox: number, oy
     if (kids[at * 3] === 1) { stack[top++] = kids[at * 3 + 1]; stack[top++] = kids[at * 3 + 2]; continue }
     for (let i = kids[at * 3 + 1]; i < kids[at * 3 + 2]; i++) {
       const t = order[i], p = t * 9
+      if (t === but) continue
       const ax = c[p + 3] - c[p], ay = c[p + 4] - c[p + 1], az = c[p + 5] - c[p + 2], bx = c[p + 6] - c[p], by = c[p + 7] - c[p + 1], bz = c[p + 8] - c[p + 2]
       const hx = dy * bz - dz * by, hy = dz * bx - dx * bz, hz = dx * by - dy * bx, det = ax * hx + ay * hy + az * hz
       if (any || two[t] ? Math.abs(det) < 1e-10 : det < 1e-10) continue
