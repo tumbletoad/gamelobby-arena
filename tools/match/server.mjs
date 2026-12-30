@@ -23,8 +23,11 @@ async function files(folder) {
   return found
 }
 
-/** `map` is the one to compile. `authority` can name another entry, for example one without bots. `built` plays what lies in dist/ instead of the source. */
-export async function startMatch({ map = 'sluice', port = 0, built = false, authority = built ? dist + '/authority.mjs' : 'src/authority.ts', entry } = {}) {
+/**
+ * `map` is the one to compile. `authority` can name another entry, for example one without bots. `built` plays what lies in dist/ instead of the source.
+ * `before` is a match that this one takes the place of, once everything is compiled. A page that shows it starts again.
+ */
+export async function startMatch({ map = 'sluice', port = 0, before, built = false, authority = built ? dist + '/authority.mjs' : 'src/authority.ts', entry } = {}) {
   const options = { bundle: true, write: false, target: 'es2022', sourcemap: 'inline', logLevel: 'warning', absWorkingDir: source, define: { 'import.meta.url': '"https://arena.invalid/"' } }
   const plain = `import { sim } from './maps/${map}/sim.ts'\narena({ sim })`
   const own = entry ?? `maps/${map}/index.ts`
@@ -44,7 +47,7 @@ export async function startMatch({ map = 'sluice', port = 0, built = false, auth
       ...(await files('assets/surfaces')).map(f => ['surfaces/' + f, 'assets/surfaces/' + f])]),
   }
   const frame = (await readFile(join(source, 'src/index.html'), 'utf8')).replace('<!--gamelobby-->', () => `<script>${puppet.replaceAll('</script', '<\\/script')}</script>`)
-  const page = '<!doctype html><meta charset="utf-8"><title>Match</title><link rel="icon" href="data:,"><style>html,body{margin:0;height:100%;background:#111;overflow:hidden}body{display:flex}iframe{flex:1;border:0;min-width:0}</style><script src="/host.js"></script>'
+  const page = `<!doctype html><html data-map="${map}"><meta charset="utf-8"><title>Match</title><link rel="icon" href="data:,"><style>html,body{margin:0;height:100%;background:#111;overflow:hidden}body{display:flex}iframe{flex:1;border:0;min-width:0}</style><script src="/host.js"></script>`
   const made = {
     '/': [page, 'text/html'], '/host.js': [host, 'text/javascript'], '/worker.js': [worker, 'text/javascript'],
     '/scripts.json': [JSON.stringify([core, mapScript]), 'application/json'], '/assets.json': [JSON.stringify({ core: Object.keys(assets.core), map: Object.keys(assets.map) }), 'application/json'],
@@ -59,6 +62,8 @@ export async function startMatch({ map = 'sluice', port = 0, built = false, auth
     try {
       if (path === '/frame') return send(frame, 'text/html', { 'content-security-policy': policy })
       if (made[path]) return send(...made[path])
+      // An open line. It breaks when another match takes over, and the page calls again.
+      if (path === '/alive') return response.writeHead(200, { 'content-type': 'text/event-stream' }).write('retry: 200\n\n')
       const [, pkg, ...rest] = path.split('/')
       const file = Object.hasOwn(assets, pkg) && assets[pkg][rest.join('/')]
       // Unfinished core assets can be tried from another folder.
@@ -67,8 +72,9 @@ export async function startMatch({ map = 'sluice', port = 0, built = false, auth
       response.writeHead(404).end()
     } catch (error) { response.writeHead(500).end(String(error.message)) }
   })
+  await before?.close()
   await new Promise((done, fail) => server.once('error', fail).listen(port, '127.0.0.1', done))
-  return { url: `http://127.0.0.1:${server.address().port}/`, close: () => { server.closeAllConnections(); server.close() } }
+  return { url: `http://127.0.0.1:${server.address().port}/`, close: () => new Promise(done => { server.close(done); server.closeAllConnections() }) }
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {

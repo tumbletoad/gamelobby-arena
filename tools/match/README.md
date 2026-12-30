@@ -16,6 +16,7 @@ node tools/match/run.mjs <script.mjs> --map sluice --query "seats=2&bots=4&delay
 | `rules=minutes:10` | Settings of the map |
 | `pilots=hard` | A bot of this skill plays every seat, through the same events |
 | `auto=false` | Wait for `(await match).start()` |
+| `play` | For a person. A click captures the mouse, and the page starts again when the match is replaced |
 
 `--built` plays the packages in `dist/` instead of the source, which is the check before a release. `MATCH_DIST=<folder>` names another folder with packages. `MATCH_SOURCE=<folder>` compiles another copy of the source, `MATCH_ASSETS=<folder>` tries unfinished core assets.
 

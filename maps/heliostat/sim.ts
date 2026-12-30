@@ -319,8 +319,8 @@ function rules({ settings, slots, random }: RulesOptions): Rules {
       const time = (state.go - tick + courses[to][state.next].steps) / TICK
       if (span(places[state.next].at) / pace.run > time - 3) list.push(spot(state.next, 8, 'reach'))
     }
-    // Whoever holds the light can be shot from above.
-    if (state.holder >= 0 && state.holder !== r.slot && !now.moving) for (const [x, y, z] of places[to].perches) list.push({ x, y, z, radius: 1.5, value: r.y > 3.5 ? 14 : 7, act: 'reach' })
+    // Whoever holds the light can be shot from above, best by those who already stand up there. A ride in a vent does not count.
+    if (state.holder >= 0 && state.holder !== r.slot && !now.moving) for (const [x, y, z] of places[to].perches) list.push({ x, y, z, radius: 1.5, value: r.grounded && r.y > y - 1 ? 14 : 7, act: 'reach' })
     // A wheel near by takes the light away from them.
     if (state.holder !== r.slot && state.holder !== NOBODY && !state.called && away > 10 && r.ramWait < steps(1)) places.forEach(({ wheel }, i) => {
       if (i === to || tick < state['wheel' + i]) return

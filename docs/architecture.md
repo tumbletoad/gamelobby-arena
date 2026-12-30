@@ -11,7 +11,7 @@ src/audio/      Mixer, positional sound, acoustics.
 src/hud/        The in-game screen.
 src/core.ts     Browser entry of the core package.
 src/authority.ts  Node entry. Contains the core and the rules of every reviewed map. Never served.
-maps/<id>/      One package per map. Layout, rules, view, art and sound. Nothing here is imported by src/ except in authority.ts.
+maps/<id>/      One package per map. Layout, rules, view, art and sound. Only src/maps.ts imports from here, and tools/maps.mjs writes that file.
 assets/         Finished core assets that ship. Made by tools/, committed with their recipe.
 tools/          Asset recipes for Blender and sound, the build, capture and drills.
 tests/          Behaviour tests on the simulation, the protocol and the packages.

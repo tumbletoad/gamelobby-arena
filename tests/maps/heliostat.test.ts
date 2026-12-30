@@ -353,6 +353,17 @@ describe('the vents', () => {
     assert.ok(r.alive && r.grounded && Math.abs(r.y - to[1]) < 0.1, `${name}: ${r.x.toFixed(1)} ${r.y.toFixed(1)} ${r.z.toFixed(1)}`)
   })
 
+  test('the draught carries somebody onto the Crown who steers as late as at the top', () => {
+    for (const from of [-2, 0, 1]) for (const off of [-1, 0, 1]) for (const turn of [-0.35, 0, 0.35]) {
+      const { x, z } = vents.draught, world = begin(1)
+      const r = put(world, 0, x + off, 0.02, z + from, { vz: from < -1 ? 8 : 0, grounded: true })
+      let t = 0
+      do world.step([press({ yaw: angle(Math.PI + turn), forward: t > 0.7 * TICK ? 1 : 0 })])
+      while (++t < 4 * TICK && !(t > 60 && r.grounded))
+      assert.ok(r.y > top - 0.1 && r.z > 14, `from ${off} ${from}, turned ${turn}: ${r.x.toFixed(1)} ${r.y.toFixed(1)} ${r.z.toFixed(1)}`)
+    }
+  })
+
   test('carry to the same height however one enters', () => {
     const heights: number[] = []
     for (let i = 0; i < 8; i++) for (const speed of [0, 8, 14]) {

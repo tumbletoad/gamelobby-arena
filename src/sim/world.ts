@@ -192,9 +192,9 @@ export class World implements Outside {
     this.emit(r, { type: 'spawn' })
   }
 
-  /** Far from enemies, out of their sight, and not the place used a moment ago. */
+  /** Far from enemies, out of their sight, and not the place used a moment ago. At the opening no part of an enemy may be in view. */
   private chooseSpawn(r: Runner): Spawn {
-    const { spawns } = this.map.level
+    const { spawns } = this.map.level, opening = this.tick <= this.liveFrom
     let best = -Infinity, choice = spawns[0], index = 0
     spawns.forEach((spot, i) => {
       if (spot.team !== -1 && spot.team !== r.team) return
@@ -207,7 +207,8 @@ export class World implements Outside {
         if (distance < 1.4) blocked = true
         if (other.team === r.team && r.team !== -1) continue
         near = Math.min(near, distance)
-        if (distance < 60 && this.space.sees(x, y + 1.5, z, other.x, other.y + eyeHeight(other), other.z)) seen++
+        if (opening) { if (this.space.shows({ x, y, z }, other) || this.space.shows(other, { x, y, z })) seen += 9 }
+        else if (distance < 60 && this.space.sees(x, y + 1.5, z, other.x, other.y + eyeHeight(other), other.z)) seen++
       }
       if (blocked) return
       const rested = Math.min(1, (this.tick - this.lastSpawn[i]) / 600)

@@ -1,5 +1,5 @@
 import { strict as assert } from 'node:assert'
-import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { test } from 'node:test'
 import { createHearing, type HearingView, type Params } from '../../src/audio/index.ts'
 import { attenuation, doppler } from '../../src/audio/mix.ts'
@@ -168,7 +168,7 @@ test('coarse flight and beam reports expire and visibility starts a new stride',
 })
 
 test('banks fit their packages and cover the simulation inventory', () => {
-  for (const folder of ['assets/sound', 'maps/sluice/sound', 'maps/heliostat/sound', 'maps/counterweight/sound']) {
+  for (const folder of ['assets/sound', ...readdirSync('maps').map(id => `maps/${id}/sound`).filter(existsSync)]) {
     const bytes = readdirSync(folder).filter(name => /\.(json|ogg)$/.test(name))
       .reduce((n, file) => n + statSync(folder + '/' + file).size, 0)
     assert.ok(bytes > 0 && bytes < (folder.startsWith('assets') ? 12e6 : 6e6))

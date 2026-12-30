@@ -8,10 +8,13 @@ addEventListener('error', event => fail(event.error?.stack ?? event.message))
 addEventListener('unhandledrejection', event => fail(event.reason?.stack ?? event.reason))
 
 let captured = false
-Object.defineProperty(document, 'pointerLockElement', { get: () => captured ? document.getElementById('world') : null })
 const capture = (on: boolean) => { captured = on; document.dispatchEvent(new Event('pointerlockchange')) }
-HTMLCanvasElement.prototype.requestPointerLock = async () => capture(true)
-document.exitPointerLock = () => capture(false)
+// A person has a mouse of their own.
+if (location.search !== '?play') {
+  Object.defineProperty(document, 'pointerLockElement', { get: () => captured ? document.getElementById('world') : null })
+  HTMLCanvasElement.prototype.requestPointerLock = async () => capture(true)
+  document.exitPointerLock = () => capture(false)
+}
 
 let turning: { until: number; from: number; x: number; y: number; dx: number; dy: number } | null = null
 function turn(dx: number, dy: number) { if (dx || dy) document.dispatchEvent(new PointerEvent('pointermove', { movementX: dx, movementY: dy, bubbles: true })) }

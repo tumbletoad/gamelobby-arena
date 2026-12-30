@@ -9,7 +9,7 @@
   "scripts": {
     "check": "tsc",
     "build": "tsc && node tools/build.mjs",
-    "test": "node --test \"tests/**/*.test.ts\" \"maps/*/*.test.ts\""
+    "test": "node --test \"tests/**/*.test.ts\" \"maps/*/*.test.ts\" \"tools/map-starter/*.test.ts\""
   },
   "dependencies": {
     "gamelobby-sdk": "file:../gamelobby/sdk",

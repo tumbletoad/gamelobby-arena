@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { test } from 'node:test'
+import game from '../../game.json' with { type: 'json' }
 import { buildNav, printOf } from '../../src/bots/build.ts'
 import { createBots, type Skill } from '../../src/bots/index.ts'
 import { VERSION } from '../../src/bots/nav.ts'
@@ -165,7 +166,7 @@ test('without navigation bots still walk and fight', () => {
   assert.equal(Button.fire, 4)
 })
 
-for (const id of ['heliostat', 'sluice']) test(`the navigation data of ${id} belongs to its level`, async () => {
+for (const { id } of game.maps) test(`the navigation data of ${id} belongs to its level`, async () => {
   assert.ok(existsSync(navPath(id)), 'run: node tools/play/nav.ts --map ' + id)
   const data = readNav(id)!, map = await loadMap(id)
   assert.equal(data.version, VERSION)

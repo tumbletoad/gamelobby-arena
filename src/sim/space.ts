@@ -1,6 +1,10 @@
 import type { Level, Machine } from '../map/contract.ts'
 import { Blocks, SolidSet, clearTrace, createTrace, type Trace } from './solids.ts'
 import { cos, sin } from './math.ts'
+import { body } from './tuning.ts'
+
+interface Place { x: number; y: number; z: number }
+const outline = [[0, 0], [body.half, body.half], [-body.half, body.half], [body.half, -body.half], [-body.half, -body.half]]
 
 /** The level and its machine at one step. Answers every question about where things are. */
 export class Space {
@@ -62,6 +66,12 @@ export class Space {
   sees(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): boolean {
     const hit = this.ray(this.probe, x0, y0, z0, x1, y1, z1, Blocks.sight)
     return hit.t === 1 && !hit.inside
+  }
+
+  /** True when somebody who stands at one place sees any part of a body that stands at the other. */
+  shows(a: Place, b: Place): boolean {
+    for (const [x, z] of outline) for (const up of [0.1, 0.9, body.eye, body.tall]) if (this.sees(a.x, a.y + body.eye, a.z, b.x + x, b.y + up, b.z + z)) return true
+    return false
   }
 
   /** Height of the water above a point, or -Infinity outside any water box. */

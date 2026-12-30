@@ -58,11 +58,11 @@ export function collect() {
 }
 
 /** Turns layout.ts into generated/level.json. Nine decimals keep every plane well inside the skin of the sweep and the file small. */
-export async function writeLevel(id) {
-  const level = (await import(pathToFileURL(join(root, 'maps', id, 'layout.ts')).href)).build()
-  await mkdir(join(root, 'maps', id, 'generated'), { recursive: true })
+export async function writeLevel(id, folder = 'maps/' + id) {
+  const level = (await import(pathToFileURL(join(root, folder, 'layout.ts')).href)).build()
+  await mkdir(join(root, folder, 'generated'), { recursive: true })
   const compact = (_, v) => typeof v === 'number' ? Math.round(v * 1e9) / 1e9 + 0 : v
-  return write(`maps/${id}/generated/level.json`, JSON.stringify(level, compact).replaceAll('{"planes"', '\n{"planes"') + '\n')
+  return write(folder + '/generated/level.json', JSON.stringify(level, compact).replaceAll('{"planes"', '\n{"planes"') + '\n')
 }
 
 export const limit = 100_000_000
@@ -93,17 +93,26 @@ export function report(name, { all, ...parts }) {
   if (all > limit) throw new Error(`${name} is larger than ${limit / 1e6} MB, the most that the lobby takes`)
 }
 
-/** The names of the materials in a .glb file. */
+/** The materials in a .glb file: their names, and whether there is more to them than a name and the grey of a new material. */
 function materials(file) {
-  const bytes = readFileSync(file)
-  return (JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12))).materials ?? []).map(material => material.name)
+  const bytes = readFileSync(file), { materials = [] } = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)))
+  return materials.map(({ name, emissiveFactor, emissiveTexture, normalTexture, pbrMetallicRoughness: { baseColorFactor = [0.8], baseColorTexture } = {} }) =>
+    ({ name, bare: !(emissiveFactor || emissiveTexture || normalTexture || baseColorTexture) && baseColorFactor.slice(0, 3).every(part => Math.abs(part - 0.8) < 1e-3) }))
 }
 /** Gives a map the surfaces it names in its models and in its own scripts, and nothing else of the library. */
 async function packSurfaces(id, scripts, out) {
   const library = JSON.parse(read('assets/surfaces/surfaces.json')), folder = join(root, 'maps', id, 'assets'), used = new Set()
-  if (existsSync(folder)) for (const file of readdirSync(folder, { recursive: true })) if (file.endsWith('.glb')) for (const name of materials(join(folder, file))) used.add(name)
-  for (const path of scripts) for (const [, asked, name] of read(path).matchAll(/(\.surface\(\s*)?['"`](\w+)['"`]/g)) {
-    if (asked && !library[name]) throw new Error(`${path} asks for the surface "${name}". There are: ${Object.keys(library).join(', ')}`)
+  const changed = new Set(), known = `There are: ${Object.keys(library).filter(name => library[name].maps.base).join(', ')}`
+  for (const path of scripts) {
+    for (const [, asked, name] of read(path).matchAll(/(\.surface\(\s*)?['"`](\w+)['"`]/g)) {
+      if (asked && !library[name]) throw new Error(`${path} asks for the surface "${name}". ${known}`)
+      used.add(name)
+    }
+    for (const [, name] of read(path).matchAll(/(\w+)['"`]?\s*:/g)) changed.add(name)
+  }
+  if (existsSync(folder)) for (const file of readdirSync(folder, { recursive: true })) if (file.endsWith('.glb')) for (const { name, bare } of materials(join(folder, file))) {
+    // A material without a colour of its own must be a surface, or a name in the looks of the map's scripts.
+    if (bare && !library[name] && !changed.has(name)) throw new Error(`maps/${id}/assets/${file.replaceAll('\\', '/')} has the material "${name}", which is no surface and has no colour. ${known}`)
     used.add(name)
   }
   const index = {}
@@ -129,6 +138,7 @@ export async function packMap(id, out) {
   for (const input of inputs) {
     if (!input.startsWith(`maps/${id}/`) && !lent.has(input)) throw new Error(`${id} packs ${input}. A map imports only types from the core, and the helpers in ${[...lent].join(' and ')}.`)
   }
+  if (!existsSync(join(root, 'maps', id, 'sound/bank.json'))) throw new Error(`maps/${id}/sound/bank.json is missing. For a map without sounds of its own it holds {}.`)
   await copy(join(root, 'maps', id, 'assets'), out)
   await copy(join(root, 'maps', id, 'sound'), join(out, 'sound'))
   await packSurfaces(id, inputs.filter(input => input.endsWith('.ts')), out)

@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { strict as assert } from 'node:assert'
 import { rate } from './forge.mjs'
 
@@ -76,7 +76,7 @@ export const shortlist = ['riveter.fire', 'breaker.fire', 'arc.fire', 'piledrive
 export function inspect() {
   mkdirSync(output, { recursive: true })
   const results = {}, gallery = []
-  for (const root of ['assets/sound', 'maps/sluice/sound', 'maps/heliostat/sound', 'maps/counterweight/sound']) {
+  for (const root of ['assets/sound', ...readdirSync('maps').map(id => `maps/${id}/sound`).filter(existsSync)]) {
     const index = JSON.parse(readFileSync(root + '/bank.json'))
     const files = {}
     for (const [id, cue] of Object.entries(index)) {

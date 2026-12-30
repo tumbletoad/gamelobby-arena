@@ -8,6 +8,8 @@ export type Turn = { scripts: string[] } | { capture: boolean } | { turn: [numbe
 
 const query = new URLSearchParams(location.search)
 const number = (name: string, otherwise: number) => Number(query.get(name) ?? otherwise)
+/** For a person: the mouse is really captured, and the page starts again when the map changes. */
+const play = query.has('play')
 const wait = (ms: number) => new Promise(done => setTimeout(done, ms))
 /** `name:value,name:value`, typed after the defaults. */
 function change(settings: Settings, name: string): Settings {
@@ -31,7 +33,7 @@ class Seat {
     this.id = id
     const frame = document.createElement('iframe')
     frame.sandbox.add('allow-scripts', 'allow-pointer-lock')
-    frame.src = '/frame'
+    frame.src = '/frame' + (play ? '?play' : '')
     this.ready = new Promise((done, stop) => {
       addEventListener('message', event => {
         if (event.source !== frame.contentWindow) return
@@ -65,7 +67,7 @@ const failed = (why: string) => { problems.push(why); console.error(why) }
 
 async function open() {
   const [game, scripts, list] = await Promise.all(['game.json', 'scripts.json', 'assets.json'].map(path => fetch(path).then(r => r.json()))) as [GameDefinition, string[], Record<'core' | 'map', string[]>]
-  const map = game.maps.find(m => m.id === (query.get('map') ?? 'sluice'))!
+  const map = game.maps.find(m => m.id === (query.get('map') ?? document.documentElement.dataset.map))!
   const packages = await Promise.all((['core', 'map'] as const).map(async pkg =>
     [pkg, new Map(await Promise.all(list[pkg].map(async path => [path, await (await fetch(`/${pkg}/${path}`)).blob()] as const)))] as const))
   const assets = Object.fromEntries(packages)
@@ -100,7 +102,7 @@ async function open() {
     seats, problems, loaded, wait, get result() { return result }, get late() { return late },
     start() {
       tell({ type: 'start' })
-      for (const seat of seats) { seat.port!.postMessage({ type: 'start' }); seat.send({ capture: true }) }
+      for (const seat of seats) { seat.port!.postMessage({ type: 'start' }); if (!play) seat.send({ capture: true }) }
     },
   }
 }
@@ -108,3 +110,7 @@ async function open() {
 declare global { interface Window { match: ReturnType<typeof open> } }
 window.match = open()
 if (query.get('auto') !== 'false') void window.match.then(match => match.start())
+if (play) {
+  let known = false
+  new EventSource('/alive').onopen = () => { if (known) location.reload(); known = true }
+}

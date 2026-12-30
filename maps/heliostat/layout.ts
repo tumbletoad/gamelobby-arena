@@ -228,13 +228,15 @@ export function build(): Level {
 
   // The Crown: a deck above the Field.
   prism('crown/deck', [[7, 16.5], [17, 16.5], [19, 18.5], [19, 27.5], [7, 27.5]], 8.5, top, { surface: 'concrete' })
+  // It reaches out to the draught, so a ride that is steered late still lands.
+  box('crown/apron', [9, 8.5, 15], [14, top, 16.5], { surface: 'concrete' })
   // A tongue reaches for the gallery. The gap is a plain jump.
   box('crown/tongue', [4.2, 8.5, 15.4], [9, top, 17.4], { surface: 'concrete' })
   for (const [i, [x, z]] of ([[8.2, 17.8], [17, 18.6], [9.4, 26.2], [17.8, 26.2]] as Flat[]).entries()) box(`crown/pier ${i}`, [x - 0.6, upper, z - 0.6], [x + 0.6, 8.5, z + 0.6], { surface: 'concrete' })
   wedge('crown/stair east', [25.8, upper, 23.5], [19, top, 23.5], 4, upper, { surface: 'concrete' })
   // Whoever comes up the long ramp turns left and is on the way to the Crown.
   wedge('crown/stair west', [0.1, upper, 26], [7, top, 26], 3, upper, { surface: 'concrete' })
-  box('crown/shield', [7, top, 21.2], [7.3, top + 1.1, 24], { surface: 'iron' })
+  // No shield towards the west. From the Field one can shoot at whoever stands in the light.
 
   // Loose stone on the west yard and the east road.
   // Two blocks make steps to the Field for those who jump well.
@@ -275,22 +277,27 @@ export function build(): Level {
   b.item('health', [23, upper, 19.4])
   b.item('health', [5.9, upper, 1])
   b.item('health', [12.4, 0, 20.4])
-  b.item('charges', [1, top, -8.4])
+  b.item('charges', [3.8, top, 11])
   b.item('charges', [-21, upper, 8.6])
 
-  // Places to begin. Yaw 0 looks north, 90 west.
-  b.spawn([-25.6, 0, -12.4], 297)
-  b.spawn([-29.4, upper, -12.8], 266)
-  b.spawn([-13.3, upper, -28.2], 186)
-  b.spawn([7.8, upper, -27.8], 130)
-  b.spawn([15.8, 0, -11.3], 185)
-  b.spawn([20.4, 0, -15.8], 80)
-  b.spawn([18.3, 0, 18.8], 335)
-  b.spawn([25.2, upper, 28.2], 340)
-  b.spawn([6.8, upper, 28.7], 86)
-  b.spawn([-9.8, upper, 28.9], 306)
-  b.spawn([-28.8, upper, 27.2], 345)
+  // Places to begin and to return to. Each looks along a way out, with the tower, the great mirror or a station in view.
+  // At the opening the core takes eight of them that do not see each other. Yaw 0 looks north, 90 west.
+  b.spawn([-13.3, upper, -28.2], 210)
+  b.spawn([-23.2, upper, -23.7], 260)
+  b.spawn([16.8, upper, -23.7], 175)
+  b.spawn([19.8, 0, -18.2], 95)
+  b.spawn([16.8, upper, -15.2], 175)
+  b.spawn([-26.7, 0, -14.2], 280)
+  b.spawn([10.8, 0, -9.7], 85)
+  b.spawn([-12.7, 0, -8.7], 290)
+  b.spawn([-26.7, 0, -6.7], 270)
   b.spawn([-18.8, 0, 15.4], 15)
+  b.spawn([6.8, 0, 15.8], 60)
+  b.spawn([25.3, upper, 20.3], 65)
+  b.spawn([16.8, 0, 20.8], 50)
+  b.spawn([-25.2, upper, 23.8], 355)
+  b.spawn([8.8, upper, 28.3], 15)
+  b.spawn([17.8, upper, 28.3], 30)
 
   // Names for rules, bots, sound and art.
   for (const name of stationNames) {
