@@ -7,44 +7,36 @@ A map is a place with a machine in it and a complete way to win. It is one folde
 ```sh
 node tools/map.mjs new boiler-room     # a small map that works, in maps/boiler-room
 node tools/map.mjs play boiler-room    # prints an address. Open it and click to take control
+node tools/map.mjs look boiler-room    # draws a plan and four views at eye height, in .audit/look
 node tools/map.mjs check boiler-room   # says in plain words what is wrong
 ```
 
-An id has small letters, digits and hyphens. While `play` runs, change any file of the map and the page starts again. A new shape takes some seconds more, because the bots learn their ways by trying them.
+An id has small letters, digits and hyphens. While `play` runs, change any file of the map and the page starts again. A new shape takes some seconds more, because the bots learn their ways by trying them. Run `check` after every change of the shape. A round does not show when two starts see each other.
 
 The new map has a column that rises when somebody rams a wheel. Whoever is on it at the top gets a point. Change it step by step into your own map, or empty the files and keep their frame.
 
-| File | What it holds |
-|---|---|
-| `map.json` | Name, goal in one line, players, teams (0 or 2) and settings, for the lobby. `work` names the column of the results that counts what a runner did for the machine. [Sluice](../maps/sluice/map.json) has a choice among its settings |
-| `plan.ts` | Places and sizes that several files share |
-| `layout.ts` | The shape |
-| `sim.ts` | The rules and the machine |
-| `index.ts` | What only this map shows and plays |
-| `sim.test.ts` | What must stay true |
-| `sound/` | Its own sounds. `bank.json` holds `{}` while there are none |
-| `assets/` | Finished models and light, once it has art |
-| `generated/` | Written by the tools. Commit it, never edit it |
+Its `README.md` says what each file holds. `map.json` is for the lobby: name, goal in one line, players, teams (0 or 2) and settings, for example a choice as in [Sluice](../maps/sluice/map.json). `work` names the column of the results that counts what a runner did for the machine.
 
-The tools also write the map into `game.json`, `src/maps.ts` and the table of the [README](../README.md). Commit those too. A `lobby.webp` in the folder is its picture in the lobby.
+The tools write `generated/`, and the map into `game.json`, `src/maps.ts` and the table of the [README](../README.md). Commit all of it and edit none. To remove a map, delete its folder and run `make` on another one.
 
 ## The shape
 
-`layout.ts` builds the solids that stop runners, shots and eyes. Units are metres. X is east, Y is up, north is -Z. Yaw 0 looks north, 90 west, 180 south and 270 east. These lines show the calls, and their places are only examples.
+`layout.ts` builds the solids that stop runners, shots and eyes. Units are metres. X is east, Y is up, north is -Z. Yaw 0 looks north, 90 west, 180 south and 270 east. The places in these lines are only examples.
 
 ```ts
 b.box([-4, 0, -2], [4, 3, 2], { name: 'wall/north', surface: 'tile' })   // two corners
 b.ramp([0, 0, 8], [0, 4.5, 0], 4, 0.4)                                    // middle of both ends on the surface, width, thickness
 b.prism([[0, 0], [4, 0], [2, 3]], 0, 6)                                   // an outline of [x, z], bottom, top
 b.cylinder(6, 0, 1, 0, 9)                                                 // x, z, radius, bottom, top
-b.mover('column', () => b.box([-2, -1, -2], [2, 0, 2]))                   // a part that the machine moves
+b.hull([[0, 0, 0], [4, 0, 0], [0, 0, 4], [0, 3, 0]])                      // the tightest solid around these points
+b.mover('column', () => b.box([-2, -1, -2], [2, 0, 2]))                   // a part that the machine moves, built around its own 0, 0, 0
 b.water('basin', [-9, -3, -9], [9, 6, 9])                                 // a box that can hold water
 b.item('health', [5, 0, 3])
 b.spawn([20, 0, 15], 90)                                                  // a start. A team map adds 0 or 1
 b.mark('wheel/0', [10.8, 1.3, 0])                                         // a named place, read as level.marks
 ```
 
-Every solid is convex. Surfaces are `concrete`, `tile`, `iron`, `grate`, `stone`, `sand`, `wood`, `glass` and `rubber`. They decide the sound and the marks of shots. Items are `piledriver`, `plumbline`, `breaker`, `arc`, `charges`, `plate`, `health` and `health-large`.
+Every solid is convex. Surfaces are `concrete`, `tile`, `iron`, `grate`, `stone`, `sand`, `wood`, `glass` and `rubber`, for the sound and the marks of shots. Items are `piledriver`, `plumbline`, `breaker`, `arc`, `charges`, `plate`, `health` and `health-large`.
 
 | Move | Reach |
 |---|---|
@@ -64,11 +56,10 @@ What makes a shape good:
 - Crossing it takes 8 to 10 s at a run. Most fights happen at 6 to 20 m. Sightlines break at 30 m, with one or two longer ones that can be seen from a second side.
 - Passages are 4.5 to 6 m wide and at least 4 m high. Doors are at least 3 x 3 m.
 - No dead ends. A strong place has three ways in, one of which asks for skill.
-- Big simple volumes. Each place has a name of one word that people would shout.
+- Big simple volumes and large closed walls. Each place has a name of one word that people would shout.
 - Stairs are ramps in the collision. Nothing sticks out by a few centimetres. What looks usable is usable.
-- Large closed walls hide what is behind them, which also keeps the picture fast.
 - Items lie where two routes cross. The strongest tool lies in the open.
-- Give one and a half to two times as many starts as runners. Each looks 12 m or more along a way out, with something to recognise in view. The core never deals two enemies a start in each other's view, if there are enough hidden ones.
+- Give one and a half to two times as many starts as runners. Each looks 12 m or more along a way out, with something to recognise in view. The core never opens with two enemies in each other's view, if there are enough hidden starts. Whoever returns starts out of sight, at best 32 m from the nearest enemy, and in a free for all nearer to the best place of `goals()`.
 - Everybody can see the machine from most of the map, and knows within ten seconds what it wants from them.
 
 ## The rules
@@ -79,7 +70,7 @@ What makes a shape good:
 |---|---|
 | `state`, `fields` | The numbers that everybody knows, and how finely each is sent. 1 means whole numbers |
 | `points`, `teamPoints`, `score` | The score, and what the core writes at the top of the screen |
-| `targets` | Places that a Ram can work, such as a wheel. Walls stop a Ram |
+| `targets` | Places that a Ram can work, such as a wheel. Walls stop a Ram. `machine` may move them, and bots follow |
 | `machine(tick, out)` | Sets the height, place and turn of every moving part, and the water |
 | `affect(runner, command, tick)` | Pushes a runner, for a vent or a belt |
 | `rammed`, `died`, `step` | Change the score and the state. Only the host calls them |
@@ -93,31 +84,41 @@ Three rules keep the game the same on every computer:
 - Use `sin` and `cos` from `src/sim/math.ts`. Browsers disagree on the built-in ones. Take chance only from the `random` that `rules()` receives.
 - A step is 1/120 s. `TICK` is one second of them.
 
-A lift carries whoever stands on it. A part that presses a runner into a wall or the floor ends that life. Show such a place clearly, or leave 2 m of room.
+A part that presses a runner into a wall or the floor ends that life. Show such a place clearly, or leave 2 m of room.
 
 ## Bots
 
-Bots try every walk, fall and jump of the map with the real movement and remember what works. They need two things from you.
+Bots try every walk, fall and jump with the real movement and remember what works. They need two things from you.
 
-- `goals()` returns places with a value. Bots compare the goals with each other, so a goal of 16 matters twice as much as one of 8. How they weigh the best goal against items and fights is the same on every map. The act is `hold` to stand there, `ram` to work a target and `reach` to come near.
-- `scenes` lists up to eight states of the machine, such as a lift below, half way and at the top. Bots learn their ways in each one. The navigation stores them by number, so keep their order. On a team map, every state needs its mirror image in the list, or one side gets the better bots.
+- `goals()` returns places with a value. Bots compare the goals with each other, so a goal of 16 matters twice as much as one of 8, and one that is 9 s away counts half. The act is `hold` to stand there, `ram` to work a target and `reach` to come near.
+- `scenes` lists up to eight states of the machine, such as a lift below, half way and at the top. Bots learn their ways in each one. On a team map, every state needs its mirror image in the list, or one side gets the better bots.
 
-`node tools/play/match.ts --map <id> --bots 6 --rounds 20` plays whole rounds in seconds. It prints how long they last, who wins, how fights go, where bots get stuck and which items nobody takes.
+## What good numbers are
+
+`node tools/play/match.ts --map <id> --bots 6 --rounds 20` plays whole rounds in seconds and ends with a judgement. Play them again with `--skill expert,regular` to see what being better is worth. `--set minutes=4` changes a setting. Rules also get names that `map.json` lacks, which helps to compare variants.
+
+| 4 to 8 bots | Healthy | Sluice and Heliostat |
+|---|---|---|
+| Match | 3 to 12 minutes | 3.7 to 9.7 |
+| Life | 10 to 25 s | 12 to 23 |
+| New life to first enemy | 1 to 5 s | 1.4 to 3.2 |
+| Time without an enemy | up to 25% | 1 to 8% |
+| Stuck | up to 3% | 1.5 to 2.3% |
+| Leads at half time and loses | 15 to 70% | 32 to 67% |
+| Rounds that the experts win | 70% or more | 100% |
+
+Its pictures in `.audit/play/<id>` show where runners were, fell and saw each other. `node tools/play/returns.ts --map <id>` tells which starts are unsafe or far from the next fight.
 
 ## What only this map shows
 
-`index.ts` calls `arena({ sim, view })`. `view(kit)` gets three.js, the engine, the sound and an empty `kit.panel` below the score. `kit.plain()` draws the bare shape, so you can play from the first minute. [view.ts](../src/map/view.ts) describes every part.
+`index.ts` calls `arena({ sim, view })`. `view(kit)` gets three.js, the engine, the sound and an empty `kit.panel` below the score. `kit.plain()` draws the bare shape, so you can play from the first minute. [view.ts](../src/map/view.ts) describes every part. Models, light and sound have [their own page](map-art.md).
 
 - `goal` is one sentence for the countdown. `{ram}` becomes the key of the Ram.
 - `prompt` says what a Ram would do to a target right now, or `null`.
 - `signs` mark up to six places through walls.
 - `update(frame)` runs for every picture and `event(e, frame)` for everything that happens.
 
-**Light.** `kit.engine.light.set({ sun: { azimuth: 120, elevation: 35, color: '#ffe2b8', power: 9 } })` sets the sun. Sky, haze and exposure are in the same object, see `Environment` in [rig.ts](../src/render/light/rig.ts).
-
-**Art.** Put `.glb` files in `assets/` and read them with `kit.file('hall.glb')`. A material with the name of a surface in [surfaces.json](../assets/surfaces/surfaces.json) gets that surface through `kit.engine.materials.dress(model)`. The build finds the names, packs those textures with your map and stops at a name it does not know. `kit.engine.place(kit.file)` loads a place whose light was baked.
-
-**Sound.** `kit.audio.room('hall')` or `'open'` sets the echo, and `kit.audio.score()` plays the music of a close end, as in the new map. Own sounds go into one `.ogg` with an index in `sound/bank.json`. [The sound of Heliostat](../maps/heliostat/sound/index.ts) is a good example.
+Make materials with `kit.engine.materials.lit({ color })`. Lit materials of three.js itself draw black. Yellow is only for what a Ram can work, ember and tide only for the teams.
 
 ## Limits
 
@@ -129,5 +130,5 @@ Bots try every walk, fall and jump of the map with the real movement and remembe
 ## Before you share it
 
 1. `node tools/map.mjs check <id>` says that nothing is wrong. Read its hints too.
-2. Open the address of `play` with `/?seats=2&bots=2` for a host and a guest side by side. `delay=60&loss=0.01` adds a bad line, see [the match tool](../tools/match/README.md). Then play a round with a friend in GameLobby.
+2. Open the address of `play` with `/?seats=2&bots=4`. `bots` counts all runners, so this is a host, a guest and two bots. `delay=60&loss=0.01` adds a bad line, see [the match tool](../tools/match/README.md). Then play a round with a friend in GameLobby.
 3. Write one page in the map's `README.md`: the idea, the places, the routes, and what you measured.

@@ -84,6 +84,9 @@ export const vitals = {
   respawn: steps(2),
 }
 
+/** Metres to the nearest enemy for whoever returns. More than `far` is worth nothing, less than `near` is a risk. */
+export const returns = { far: 32, near: 16 }
+
 export const ram = {
   reach: 2.5,
   /** Half size of the box that looks for a surface. */

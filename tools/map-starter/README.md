@@ -20,5 +20,6 @@ A free for all for up to 6 runners in a hall of 44 x 36 m, with galleries at 4.5
 | `sim.ts` | The rules and the machine |
 | `index.ts` | What only this map shows: signs, a line below the score, words |
 | `sim.test.ts` | What must stay true |
-| `sound/bank.json` | The index of the map's own sounds. It has none yet |
+| `sound/bank.json` | The index of the map's own sounds. It has none yet, so it holds `{}` |
+| `assets/` | Finished models and light, once it has art |
 | `generated/` | Written by `tools/map.mjs`. Commit it, never edit it |

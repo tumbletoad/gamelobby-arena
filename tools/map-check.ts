@@ -1,9 +1,8 @@
 // Looks for what is wrong with a map and says it in plain words. tools/map.mjs calls it.
 import { spawnSync } from 'node:child_process'
-import { readdirSync, readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs'
+import { readdirSync, readFileSync, mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { availableParallelism } from 'node:os'
 import type { MapSim, Point } from '../src/map/contract.ts'
 import { idle } from '../src/sim/runner.ts'
 import { createRandom } from '../src/sim/random.ts'
@@ -11,7 +10,7 @@ import { Blocks, createTrace, type Solid } from '../src/sim/solids.ts'
 import { Space } from '../src/sim/space.ts'
 import { TICK, body } from '../src/sim/tuning.ts'
 import { World } from '../src/sim/world.ts'
-import { loadMap, makeNav, navPath, optionsFor } from './play/maps.ts'
+import { loadMap, optionsFor, readNav } from './play/maps.ts'
 import { playRound } from './play/round.ts'
 
 type Say = (text: string) => void
@@ -115,8 +114,8 @@ function rules(sim: MapSim, about: About, wrong: Say) {
   return new Set(announcements)
 }
 
-/** Returns whether nothing is wrong. `pack` writes the package to a folder and says what it weighs. */
-export async function check(id: string, root: string, pack: (out: string) => Promise<void>): Promise<boolean> {
+/** Returns whether nothing is wrong. `ways` brings the ways of the bots up to date and returns what is wrong with them. `pack` writes the package to a folder and says what it weighs. */
+export async function check(id: string, root: string, ways: () => Promise<string[]>, pack: (out: string) => Promise<void>): Promise<boolean> {
   const folder = join(root, 'maps', id), about = JSON.parse(readFileSync(join(folder, 'map.json'), 'utf8')) as About
   const faults: string[] = [], hints: string[] = [], wrong: Say = text => faults.push(text), hint: Say = text => hints.push(text)
   const sim = await loadMap(id), scenes = (await optionsFor(id)).scenes ?? [{}]
@@ -151,14 +150,12 @@ export async function check(id: string, root: string, pack: (out: string) => Pro
   }
 
   console.log('Where bots can go')
-  const { data, report: nav } = await makeNav(id, Math.min(6, Math.max(1, Math.floor(availableParallelism() / 2))))
-  writeFileSync(navPath(id), JSON.stringify(data) + '\n')
   // The same place is often wrong in several scenes.
-  for (const problem of new Set(nav.problems.map(text => text.replace(/, scene \d+/, '')))) wrong(problem[0].toUpperCase() + problem.slice(1) + '.')
+  for (const problem of new Set((await ways()).map(text => text.replace(/, scene \d+/, '')))) wrong(problem[0].toUpperCase() + problem.slice(1) + '.')
 
   console.log('A round with bots')
   const count = Math.max(2, about.players[1]), settings = Object.fromEntries(about.settings.map(s => [s.id, s.default]))
-  const round = playRound({ map: sim, nav: data, bots: count, skills: ['hard'], seed: 1, settings, trace: false })
+  const round = playRound({ map: sim, nav: readNav(id), bots: count, skills: ['hard'], seed: 1, settings, trace: false })
   const best = Math.max(...round.course.flat(), 0)
   console.log(`  ${count} bots, ${(round.seconds / 60).toFixed(1)} minutes, ${round.kills.length} kills, best score ${best}, ${round.winner === null ? 'a draw' : `won by ${sim.teams ? 'team' : 'slot'} ${round.winner}`}`)
   if (round.seconds >= 59 * 60) wrong('The round with bots never ended.')
@@ -175,6 +172,6 @@ export async function check(id: string, root: string, pack: (out: string) => Pro
 
   for (const text of hints) console.log('Look at  ' + text)
   for (const text of faults) console.log('Wrong    ' + text)
-  console.log(faults.length ? `${faults.length} things are wrong with ${about.name}.` : `Nothing is wrong with ${about.name}.`)
+  console.log(faults.length ? `${faults.length} ${faults.length > 1 ? 'things are' : 'thing is'} wrong with ${about.name}.` : `Nothing is wrong with ${about.name}.`)
   return !faults.length
 }

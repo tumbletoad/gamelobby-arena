@@ -1,0 +1,63 @@
+{
+  "arena": {
+    "out": "art/arena.webp",
+    "map": "sluice",
+    "state": { "balance": -850000, "pump0": -1, "pump1": -1, "pump2": -1 },
+    "lead": 3,
+    "bare": true,
+    "light": {
+      "sun": { "azimuth": 182.3, "elevation": 30, "power": 14, "color": "#ffcf98" },
+      "picture": { "exposure": 0.8, "contrast": 1.08, "saturation": 1.08, "shadows": "#e2ebff", "highlights": "#fff4e2", "bloom": 0.07 },
+      "sky": { "brightness": 9, "haze": 4, "clouds": 0.2 }
+    },
+    "camera": { "eye": [9.35, 10.4, 2.5], "at": [13.364, 13.01, 1.142], "fov": 66, "roll": 10 },
+    "runners": [
+      {
+        "at": [12.424, 9.819, 1.015], "speed": [-3.4, 0, 2.2], "tool": "arc", "team": 0,
+        "does": [
+          { "from": -1, "aim": [-0.705, -1.0, 0.868], "aimed": true, "forward": 0 },
+          { "from": 0.0, "aim": [-0.705, -1.0, 0.868], "aimed": true, "forward": 0, "press": ["jump"] },
+          { "from": 0.08, "aim": [-0.705, -1.0, 0.868], "aimed": true, "forward": 0, "press": ["fire"] }
+        ]
+      },
+      {
+        "at": [13.76, 11.986, -0.99], "speed": [-1, 0, 1.5], "tool": "riveter", "team": 1,
+        "does": [
+          { "from": -1, "aim": [-0.12, 0.12, 0.95], "aimed": true, "forward": 0 },
+          { "from": 0.25, "aim": [-0.12, 0.12, 0.95], "aimed": true, "forward": 0, "press": ["fire"] }
+        ]
+      }
+    ],
+    "moment": 0.26
+  },
+  "sluice": {
+    "out": "maps/sluice/lobby.webp",
+    "map": "sluice",
+    "state": { "balance": -850000, "pump0": 1, "pump1": 1, "pump2": -1 },
+    "lead": 3,
+    "bare": true,
+    "light": {
+      "sun": { "azimuth": 157, "elevation": 41, "power": 7.2, "color": "#ffd9a8" },
+      "picture": { "exposure": 0.96, "contrast": 1.14, "saturation": 1.12 }
+    },
+    "camera": { "eye": [-32.2, 6.4, 9.6], "at": [-27.4, 3.5, 2.4], "fov": 84, "roll": -4 },
+    "runners": [
+      {
+        "at": [-31.2, 0.32, 5.2], "speed": [4.4, 0, 0], "tool": "riveter", "team": 1, "shield": 100,
+        "does": [
+          { "from": 0, "aim": [-26.0, 5.9, 4.6], "forward": 1 },
+          { "from": 0.6, "aim": [-26.0, 5.9, 4.6], "forward": 1, "press": ["fire"] }
+        ]
+      },
+      {
+        "at": [-21.7, 4.87, 4.6], "speed": [-6.6, 0, 0], "tool": "breaker", "team": 0, "shield": 100,
+        "does": [
+          { "from": 0, "aim": [-28.2, 2.2, 4.8], "forward": 1 },
+          { "from": 0.03, "aim": [-28.2, 2.2, 4.8], "forward": 1, "press": ["jump"] },
+          { "from": 0.66, "aim": [-28.2, 2.2, 4.8], "forward": 1, "press": ["fire"] }
+        ]
+      }
+    ],
+    "moment": 0.7
+  }
+}

@@ -1,10 +1,8 @@
 // The texture decoder that three.js ships builds its call wrappers from text, which the lobby's content policy forbids.
 // This hands out the same decoder with wrappers made from plain functions, the way Emscripten builds them with DYNAMIC_EXECUTION=0.
 import { readFile } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const folder = resolve(fileURLToPath(new URL('../node_modules/three/examples/jsm/libs/basis', import.meta.url)))
 export const basisFiles = ['basis_transcoder.js', 'basis_transcoder.wasm']
 
 const invoker = `function craftInvokerFunction(humanName,argTypes,classType,cppInvokerFunc,cppTargetFunc,isAsync){
@@ -31,7 +29,7 @@ function swap(text, from, to, made) {
 }
 
 export async function readBasis(name) {
-  const file = await readFile(join(folder, name))
+  const file = await readFile(fileURLToPath(import.meta.resolve('three/examples/jsm/libs/basis/' + name)))
   if (name !== 'basis_transcoder.js') return file
   let text = file.toString('utf8')
   text = swap(text, 'function newFunc(', 'var __embind_register_class_constructor=', invoker)

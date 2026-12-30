@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -50,6 +50,12 @@ async function main() {
   const skills = values.skill.split(',') as Skill[]
   if (skills.some(s => !skillNames.includes(s)) || !(count >= 2 && count <= 8) || !(rounds > 0)) { console.log(help); process.exitCode = 2; return }
   const settings = Object.fromEntries(values.set.map(s => { const [k, v] = s.split('='); return [k, v === 'true' ? true : v === 'false' ? false : v !== '' && !Number.isNaN(Number(v)) ? Number(v) : v] }))
+  const about = resolve(fileURLToPath(import.meta.url), '../../../maps', id, 'map.json')
+  if (existsSync(about)) {
+    // A trial of a rule may use a name that players do not get. A slip looks the same, so say it.
+    const known = (JSON.parse(readFileSync(about, 'utf8')).settings as { id: string }[]).map(s => s.id)
+    for (const name of Object.keys(settings)) if (!known.includes(name)) console.error(`map.json has no setting "${name}". ${known.length ? `It has ${known.join(', ')}. ` : ''}The rules get it anyway.`)
+  }
   change(values.tools)()
   const map = await loadMap(id)
   const nav = await ensureNav(id, Number(values.threads) || 6, text => console.error(text))

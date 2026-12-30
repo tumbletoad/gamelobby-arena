@@ -5,6 +5,7 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 import type { MapSim } from '../../src/map/contract.ts'
 import { createBuilder, printOf, type BuildOptions, type Found, type NavReport, type Scene } from '../../src/bots/build.ts'
 import { VERSION, type NavData } from '../../src/bots/nav.ts'
+import { Space } from '../../src/sim/space.ts'
 
 // Finds a map by its id and keeps its navigation data up to date.
 
@@ -72,16 +73,33 @@ if (!isMainThread && (workerData as Job | null)?.nav) {
   })
 }
 
-/** Navigation data that fits the level as it is now. Builds it when it is missing or old. */
-export async function ensureNav(id: string, threads = 8, log: (text: string) => void = () => {}): Promise<NavData> {
-  const map = await loadMap(id)
-  const old = readNav(id)
-  if (old && old.version === VERSION && old.print === printOf(map.level)) return old
-  log(old ? 'The level changed. Building navigation again.' : 'Building navigation.')
-  const { data, report } = await makeNav(id, threads, log)
-  for (const problem of report.problems) log('PROBLEM ' + problem)
-  const file = navPath(id)
+/** Whether the ways were tried with the machine where the scenes of the map put it now. */
+function sameScenes(map: MapSim, scenes: Scene[] = [{}], old: NavData): boolean {
+  return scenes.length === old.scenes.length && scenes.every((scene, i) => {
+    const { machine } = new Space(map.level), live = map.rules({ settings: {}, slots: 8, level: map.level, random: () => 0.5 })
+    Object.assign(live.state, scene.state)
+    live.machine(scene.tick ?? 0, machine)
+    const { poses, water } = old.scenes[i], near = (a: number, b: number) => Math.abs(a - b) < 1e-6
+    return machine.poses.every((p, m) => near(p.x, poses[m].x) && near(p.y, poses[m].y) && near(p.z, poses[m].z) && near(p.yaw, poses[m].yaw)) &&
+      machine.water.every((h, w) => near(Number.isFinite(h) ? h : -9999, water[w]))
+  })
+}
+
+/** Builds the ways and writes them down. Returns them with what is wrong. */
+export async function writeNav(id: string, threads = 8, log?: (text: string) => void): Promise<{ data: NavData; problems: string[] }> {
+  const { data, report } = await makeNav(id, threads, log), file = navPath(id)
   mkdirSync(dirname(file), { recursive: true })
   writeFileSync(file, JSON.stringify(data) + '\n')
+  return { data, problems: report.problems }
+}
+
+/** Navigation data that fits the level and the scenes as they are now. Builds it when it is missing or old. */
+export async function ensureNav(id: string, threads = 8, log: (text: string) => void = () => {}): Promise<NavData> {
+  const map = await loadMap(id), old = readNav(id)
+  const shaped = old?.version === VERSION && old.print === printOf(map.level)
+  if (shaped && sameScenes(map, (await optionsFor(id)).scenes, old)) return old
+  log(!old ? 'Building navigation.' : `The ${shaped ? 'scenes' : 'level'} changed. Building navigation again.`)
+  const { data, problems } = await writeNav(id, threads, log)
+  for (const problem of problems) log('PROBLEM ' + problem)
   return data
 }

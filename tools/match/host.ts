@@ -65,11 +65,18 @@ class Seat {
 const problems: string[] = []
 const failed = (why: string) => { problems.push(why); console.error(why) }
 
+/** A file of this page, or an error with what the server says about it. */
+async function read(path: string) {
+  const answer = await fetch(path)
+  if (!answer.ok) throw new Error(`${path}: ${await answer.text() || answer.status}`)
+  return answer
+}
+
 async function open() {
-  const [game, scripts, list] = await Promise.all(['game.json', 'scripts.json', 'assets.json'].map(path => fetch(path).then(r => r.json()))) as [GameDefinition, string[], Record<'core' | 'map', string[]>]
+  const [game, scripts, list] = await Promise.all(['game.json', 'scripts.json', 'assets.json'].map(path => read(path).then(r => r.json()))) as [GameDefinition, string[], Record<'core' | 'map', string[]>]
   const map = game.maps.find(m => m.id === (query.get('map') ?? document.documentElement.dataset.map))!
   const packages = await Promise.all((['core', 'map'] as const).map(async pkg =>
-    [pkg, new Map(await Promise.all(list[pkg].map(async path => [path, await (await fetch(`/${pkg}/${path}`)).blob()] as const)))] as const))
+    [pkg, new Map(await Promise.all(list[pkg].map(async path => [path, await (await read(`/${pkg}/${path}`)).blob()] as const)))] as const))
   const assets = Object.fromEntries(packages)
   const names = ['Mika', 'Jonas', 'Aya', 'Bram', 'Lena', 'Omar', 'Ines', 'Tove']
   const count = number('seats', 1)

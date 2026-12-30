@@ -10,7 +10,8 @@ node tools/match/run.mjs <script.mjs> --map sluice --query "seats=2&bots=4&delay
 | Query | Meaning |
 |---|---|
 | `seats` | Players on this page, side by side |
-| `bots`, `skill` | As in the lobby |
+| `bots` | The number of all runners. Bots fill up what the seats leave free |
+| `skill` | As in the lobby |
 | `delay`, `jitter`, `loss` | One way, in ms, and a chance from 0 to 1 |
 | `set=quality:high,fov:110` | Preferences |
 | `rules=minutes:10` | Settings of the map |

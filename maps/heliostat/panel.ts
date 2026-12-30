@@ -2,11 +2,12 @@ import type { Sign, ViewFrame, ViewKit } from '../../src/map/view.ts'
 import type { GameEvent } from '../../src/sim/types.ts'
 import { TICK } from '../../src/sim/tuning.ts'
 import { stationNames } from './plan.ts'
-import { CONTESTED, clock, lightAt, worth, type Light } from './sim.ts'
+import { CONTESTED, NOBODY, clock, lightAt, worth, type Light } from './sim.ts'
 
 // Says where the light is, who holds it and where it goes next. The ring around the sun is the way to the next
 // point of the holder and wears their colour, also while somebody contests them, because they stay worth five.
-// Two signs in the picture show the same two stations. The first one rides above the holder while they are in sight.
+// Two signs in the picture show the same two stations: a full one where the light is, an empty one where it goes next.
+// The first one rides above the holder while they are in sight.
 
 const sun = '#fff1d2', quiet = '#c9d0d0', around = 2 * Math.PI * 15
 const names = stationNames.map(name => name[0].toUpperCase() + name.slice(1))
@@ -16,7 +17,7 @@ const style = `
 .sun { display: inline-flex; align-items: center; gap: .55em; padding: .25em .9em .3em .5em; background: var(--plate); text-align: left; white-space: nowrap }
 .sun svg { width: 2.7em; height: 2.7em; flex: none; color: ${quiet} }
 .sun circle { fill: none; stroke-width: 4 }
-.sun .disc { fill: currentColor }
+.sun .disc { fill: currentColor; transform-origin: 50% 50% }
 .sun.split .disc { fill: ${quiet} }
 .sun .rest { stroke: rgba(255,255,255,.2) }
 .sun .beat { stroke: currentColor; stroke-dasharray: ${around}; transform: rotate(-90deg); transform-origin: 50% 50% }
@@ -32,10 +33,10 @@ const style = `
 export function createPanel({ panel, slot, names: runners, colors }: Pick<ViewKit, 'panel' | 'slot' | 'names' | 'colors'>) {
   panel.innerHTML = `<style>${style}</style><div class="sun"><svg viewBox="0 0 40 40"><circle class="rest" cx="20" cy="20" r="15"/><circle class="beat" cx="20" cy="20" r="15"/><circle class="disc" cx="20" cy="20" r="8"/></svg><div><span class="where"></span><span class="who"></span></div><div class="next none"><span>Next</span><b></b></div></div><p class="sunword"></p>`
   const part = <T extends Element = HTMLElement>(name: string) => panel.querySelector<T>(name)!
-  const box = part('.sun'), face = part<SVGElement>('svg'), beat = part<SVGElement>('.beat'), where = part('.where'), who = part('.who'), next = part('.next'), to = part('.next b'), word = part('.sunword')
+  const box = part('.sun'), face = part<SVGElement>('svg'), beat = part<SVGElement>('.beat'), disc = part<SVGElement>('.disc'), where = part('.where'), who = part('.who'), next = part('.next'), to = part('.next b'), word = part('.sunword')
   const light: Light = { x: 0, y: 0, z: 0, above: 0, moving: false }
-  const here: Sign = { x: 0, y: 0, z: 0, color: sun, full: false, text: '' }, there: Sign = { ...here, hidden: true }
-  let fades: Animation | undefined, holder = -9, owner = -9, place = '', ring = -1, soon = ''
+  const here: Sign = { x: 0, y: 0, z: 0, color: sun, full: true, text: '' }, there: Sign = { ...here, full: false, hidden: true }
+  let fades: Animation | undefined, holder = -9, owner = -9, place = '', ring = -1, soon = '', own = 0
 
   function say(message: string, color = '') {
     word.textContent = message
@@ -50,7 +51,7 @@ export function createPanel({ panel, slot, names: runners, colors }: Pick<ViewKi
     prompt(target: number, { state, tick }: ViewFrame) {
       return state.called || target === state.to || tick < state['wheel' + target] ? null : 'Call the light here'
     },
-    update({ state, tick, dt, runners: seen }: ViewFrame) {
+    update({ state, tick, dt, points, runners: seen }: ViewFrame) {
       const gone = state.next >= 0 && tick >= state.go, at = gone ? state.next : state.to, coming = gone ? -1 : state.next
       lightAt(state, tick, light)
       const body = state.who >= 0 && state.who !== slot ? seen.find(r => r.slot === state.who && r.alive) : undefined
@@ -62,15 +63,18 @@ export function createPanel({ panel, slot, names: runners, colors }: Pick<ViewKi
       if (title !== place) where.textContent = place = title
       if (state.holder !== holder || state.who !== owner) {
         holder = state.holder; owner = state.who
-        const split = holder === CONTESTED, color = owner >= 0 ? readable(colors[owner]) : split ? quiet : sun
-        here.full = holder >= 0
+        // Half a second outside the light saves no holder. Nothing is held then, and they are worth as much as before.
+        const split = holder === CONTESTED, left = owner >= 0 && holder === NOBODY, color = owner >= 0 ? readable(colors[owner]) : split ? quiet : sun
         here.color = owner >= 0 ? color : sun
-        box.classList.toggle('split', split)
+        box.classList.toggle('split', split || left)
         face.style.color = color
         who.style.color = owner >= 0 ? color : quiet
         const name = owner === slot ? 'Yours' : owner >= 0 ? runners[owner] : ''
-        who.textContent = split ? name ? name + ', contested' : 'Contested' : !name ? 'Empty' : owner === slot ? 'You hold it' : name
+        who.textContent = left ? `Still worth ${worth.holder}` : split ? name ? name + ', contested' : 'Contested' : !name ? 'Empty' : owner === slot ? 'You hold it' : name
       }
+      // The sun beats once for every own point.
+      if (points[slot] > own) disc.animate([{ transform: 'scale(1.7)' }, { transform: 'none' }], { duration: 450, easing: 'ease-out' })
+      own = points[slot]
       const way = owner >= 0 ? state.beat / TICK : 0
       if (way !== ring) beat.style.strokeDashoffset = String(around * (1 - (ring = way)))
 

@@ -1,6 +1,7 @@
 import { resolve } from 'node:path'
 import type { MapSim } from '../../src/map/contract.ts'
 import { Nav, type NavData } from '../../src/bots/nav.ts'
+import { skillNames } from '../../src/bots/skill.ts'
 import { heat, lines, nearest, unvisited } from './floors.ts'
 import { hex } from './paint.ts'
 import type { RoundRecord } from './round.ts'
@@ -22,6 +23,37 @@ function luck(wins: number, games: number): number {
   let term = 1, tail = 0
   for (let k = 0; k <= games; k++) { if (k >= most) tail += term; term = term * (games - k) / (k + 1) }
   return Math.min(1, 2 * tail / 2 ** games)
+}
+
+/** What is healthy, taken from Sluice and Heliostat with 4 to 8 bots. The table in docs/maps.md says the same. */
+const healthy = {
+  minutes: [3, 12], life: [10, 25], firstEnemy: [1, 5], early: [0, 0.02], quiet: [0, 0.25], stuck: [0, 0.03], turned: [0.15, 0.7], better: [0.7, 1], side: [0.05, 1],
+} as const satisfies Record<string, readonly [number, number]>
+interface Judged { minutes: number; life: number; firstEnemy: number; early: number; quiet: number; stuck: number; /** Null where it cannot be known. */ turned: number | null; better: number | null; side: number | null }
+
+/** The numbers that matter most, each as one sentence with a judgement. */
+export function verdict(v: Judged, rounds: number, best: string): string[] {
+  const says: Record<keyof Judged, [text: string, low: string, high: string]> = {
+    minutes: [`A match lasts ${v.minutes.toFixed(1)} minutes.`, 'Ask for more points.', 'Ask for fewer points, or let the machine give them faster.'],
+    life: [`A life lasts ${v.life.toFixed(0)} s.`, 'Give more cover, or starts farther from the fights.', 'Fights are rare or easy to leave. Bring the routes together.'],
+    firstEnemy: [`A new life sees an enemy after ${v.firstEnemy.toFixed(1)} s.`, 'Hide the starts better.', 'The way back is long. Move the starts closer or make the map smaller.'],
+    early: [`${part(v.early)} of the lives end within 3 s.`, '', 'Some starts are not safe. tools/play/returns.ts names them.'],
+    quiet: [`Runners meet nobody for ${part(v.quiet)} of the time.`, '', 'The map is too large, or gives no reason to meet.'],
+    stuck: [`Bots are stuck for ${part(v.stuck)} of the time.`, '', 'The places stand above, after Stuck. People get caught there too.'],
+    turned: [`Who leads at half time still loses ${part(v.turned ?? 0)} of the rounds.`, 'The first half decides. Give those behind a way back.', 'The first half counts for nothing. Let an early point stay worth something.'],
+    better: [`The ${best} runners win ${part(v.better ?? 0)} of the rounds.`, 'Being better is worth too little. Look at how points are made.', ''],
+    side: ['Both teams win about as often.', 'One team wins more than chance explains. Look for what differs between the sides.', ''],
+  }
+  const lines = (Object.keys(healthy) as (keyof Judged)[]).flatMap(key => {
+    const value = v[key], [least, most] = healthy[key], [text, low, high] = says[key]
+    if (value === null) return []
+    if (value >= least && value <= most) return ['Good     ' + text]
+    return [`Look at  ${key === 'side' ? low : `${text} ${value < least ? low : high}`}`]
+  })
+  if (v.turned === null) lines.push('Unknown  Whether the first half decides. Play 20 rounds with one skill.')
+  if (v.better === null) lines.push('Unknown  What being better is worth. Play again with --skill expert,regular.')
+  if (rounds < 16) lines.push(`Careful  ${rounds} rounds are few. Take 20 or more before you change something.`)
+  return lines
 }
 
 export function summary(map: MapSim, data: NavData, records: RoundRecord[], wall: number) {
@@ -146,8 +178,17 @@ export function summary(map: MapSim, data: NavData, records: RoundRecord[], wall
   const failed: string[] = []
   if (stuck > 0.02) failed.push('stuck')
   if (stays.length) failed.push('stays')
+  const decided = records.filter(r => r.winner !== null), best = [...skillNames].reverse().find(name => records[0].skills.includes(name))!
+  const mixed = new Set(records[0].skills).size > 1, strong = decided.filter(r => r.skills[teams ? r.teams.indexOf(r.winner!) : r.winner!] === best).length
+  const judged: Judged = {
+    minutes: at(records.map(r => r.seconds), 0.5) / 60, life: at(kills.map(k => k.life), 0.5), firstEnemy: at(records.flatMap(r => r.firstSight), 0.5), early: early / Math.max(1, lives),
+    quiet: quiet / Math.max(1, alive), stuck, // The better ones keep a lead on any map.
+    turned: mixed || halves < 8 ? null : turned / halves, better: !mixed || !decided.length ? null : strong / decided.length, side: side && side.chance,
+  }
+  out.push('', 'IN SHORT', ...verdict(judged, records.length, best))
+
   const numbers = {
-    map: map.id, rounds: records.length, bots: count, skills: records[0].skills, seconds: records.map(r => r.seconds), leadChanges: mean(records.map(r => r.leadChanges)),
+    map: map.id, judged, rounds: records.length, bots: count, skills: records[0].skills, seconds: records.map(r => r.seconds), leadChanges: mean(records.map(r => r.leadChanges)),
     comeback: halves ? turned / halves : null, margins, wins, side, killsPerMinute: fair.length / minutes, timeToKill: fair.map(k => k.time), ranges: fair.map(k => k.range),
     tools, fired, struck, firstSight: records.flatMap(r => r.firstSight), firstDamage: records.flatMap(r => r.firstDamage),
     earlyDeaths: early / Math.max(1, lives), quiet: quiet / Math.max(1, alive), plans, stuck, stays, items, ways, unvisited: empty, announced: said, cost: mean(records.map(r => r.cost)),

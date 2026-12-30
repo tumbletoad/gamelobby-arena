@@ -130,6 +130,14 @@ async function packSurfaces(id, scripts, out) {
   for (const file of new Set(Object.values(index).flatMap(({ maps }) => Object.values(maps)))) await cp(join(root, 'assets/surfaces', file), join(out, 'surfaces', file))
 }
 
+/** Where the scripts of a map make a material of three.js that waits for the lights of three.js. The engine has none of those, so it draws black. */
+export function unlit(paths) {
+  return paths.flatMap(path => read(path).split('\n').flatMap((line, i) => {
+    const name = /new\s+(?:[\w.]+\.)?(Mesh(?:Standard|Physical|Lambert|Phong|Toon)(?:Node)?Material)\b/.exec(line)?.[1]
+    return name ? [`${path}:${i + 1} makes a ${name}, which draws black. Make it with kit.engine.materials.lit({ color, roughness, metalness }).`] : []
+  }))
+}
+
 // The few pure helpers a map may carry itself. Anything else would pack the core twice.
 const lent = new Set(['src/sim/math.ts', 'src/sim/tuning.ts'])
 /** Writes the package of one map to `<out>.js` and the folder `<out>`, and returns what it weighs. */
@@ -139,9 +147,11 @@ export async function packMap(id, out) {
   for (const input of inputs) {
     if (!input.startsWith(`maps/${id}/`) && !lent.has(input)) throw new Error(`${id} packs ${input}. A map imports only types from the core, and the helpers in ${[...lent].join(' and ')}.`)
   }
+  const scripts = inputs.filter(input => input.endsWith('.ts')), [dark] = unlit(scripts)
+  if (dark) throw new Error(dark)
   if (!existsSync(join(root, 'maps', id, 'sound/bank.json'))) throw new Error(`maps/${id}/sound/bank.json is missing. For a map without sounds of its own it holds {}.`)
   await copy(join(root, 'maps', id, 'assets'), out)
   await copy(join(root, 'maps', id, 'sound'), join(out, 'sound'))
-  await packSurfaces(id, inputs.filter(input => input.endsWith('.ts')), out)
+  await packSurfaces(id, scripts, out)
   return weigh(out)
 }

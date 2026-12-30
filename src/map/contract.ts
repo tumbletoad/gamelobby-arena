@@ -38,7 +38,7 @@ export interface Machine {
 /** Something a Ram can work. */
 export interface Target { id: number; x: number; y: number; z: number; radius: number }
 
-/** A place bots care about. A higher value matters more. */
+/** A place that matters now. A higher value matters more. Bots go there, and in a free for all runners return nearer to the best ones. */
 export interface Goal { x: number; y: number; z: number; radius: number; value: number; act: 'hold' | 'ram' | 'reach' }
 
 export interface Outcome { /** Slot number, team number, or null for a draw. */ winner: number | null }

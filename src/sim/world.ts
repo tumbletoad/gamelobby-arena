@@ -1,4 +1,4 @@
-import type { Goal, MapSim, Outcome, Rules, Spawn } from '../map/contract.ts'
+import type { Goal, MapSim, Outcome, Point, Rules, Spawn } from '../map/contract.ts'
 import { Blocks, createTrace, type Trace } from './solids.ts'
 import { Space } from './space.ts'
 import { snap } from './math.ts'
@@ -7,7 +7,7 @@ import { eyeHeight, free, moveRunner, settle } from './move.ts'
 import { take, useHands, type Outside } from './hands.ts'
 import { createRunner, equip, idle } from './runner.ts'
 import { gap, meetRunner, type Meeting } from './shapes.ts'
-import { body, countdown, credit, items, outro, push, ram, rewind, tools, vitals } from './tuning.ts'
+import { body, countdown, credit, items, outro, push, ram, returns, rewind, tools, vitals } from './tuning.ts'
 import {
   Tool, toolNames,
   type Cause, type Command, type EventBody, type Feat, type GameEvent, type Item, type Projectile, type ProjectileKind, type Runner,
@@ -194,27 +194,33 @@ export class World implements Outside {
     this.emit(r, { type: 'spawn' })
   }
 
-  /** Far from enemies, out of their sight, and not the place used a moment ago. At the opening no part of an enemy may be in view. */
+  /**
+   * Out of sight of every enemy, and not the place used a moment ago. At the opening no part of an enemy may be in view, and farther is better.
+   * Whoever returns needs no more than `far` metres to the nearest enemy, and in a free for all starts nearer to what the round is about.
+   */
   private chooseSpawn(r: Runner): Spawn {
-    const { spawns } = this.map.level, opening = this.tick <= this.liveFrom
+    const { spawns } = this.map.level, { far, near } = returns, opening = this.tick <= this.liveFrom
+    const goals = opening || r.team !== -1 ? [] : this.rules.goals(this, r), top = Math.max(...goals.map(g => g.value))
+    const away = (a: Goal | Runner, [x, y, z]: Point) => Math.sqrt((a.x - x) * (a.x - x) + (a.y - y) * (a.y - y) + (a.z - z) * (a.z - z))
     let best = -Infinity, choice = spawns[0], index = 0
     spawns.forEach((spot, i) => {
       if (spot.team !== -1 && spot.team !== r.team) return
       const [x, y, z] = spot.at
-      let near = 45, seen = 0, blocked = false
+      let least = 45, seen = 0, blocked = false
       for (const other of this.runners) {
         if (!other.alive || other === r) continue
-        const dx = other.x - x, dy = other.y - y, dz = other.z - z
-        const distance = Math.sqrt(dx * dx + dy * dy + dz * dz)
+        const distance = away(other, spot.at)
         if (distance < 1.4) blocked = true
         if (other.team === r.team && r.team !== -1) continue
-        near = Math.min(near, distance)
+        least = Math.min(least, distance)
         if (opening) { if (this.space.shows({ x, y, z }, other) || this.space.shows(other, { x, y, z })) seen += 9 }
         else if (distance < 60 && this.space.sees(x, y + 1.5, z, other.x, other.y + eyeHeight(other), other.z)) seen++
       }
       if (blocked) return
+      const way = goals.length ? Math.min(60, ...goals.filter(g => g.value === top).map(g => away(g, spot.at))) : 0
+      const place = opening ? least - seen * 16 : Math.min(far, least) * 2 - Math.max(0, near - least) * 3 - seen * 40 - way * 0.7
       const rested = Math.min(1, (this.tick - this.lastSpawn[i]) / 600)
-      const score = near - seen * 16 + rested * 10 + this.random() * 9
+      const score = place + rested * 10 + this.random() * 9
       if (score > best) { best = score; choice = spot; index = i }
     })
     this.lastSpawn[index] = this.tick
