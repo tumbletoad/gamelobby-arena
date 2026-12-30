@@ -234,7 +234,6 @@ function rules({ settings, slots, random }: RulesOptions): Rules {
       state.go = state.next === id ? Math.min(state.go, soon) : soon
       if (state.next >= 0 && state.next !== id) swing(state.next, false, tick)
       state.next = id; state.called = 1
-      self.work![runner.slot]++
       swing(id, true, tick)
       say(world, 'call', id, places[id].wheel.at, runner.slot)
     },

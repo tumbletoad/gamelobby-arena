@@ -15,7 +15,7 @@ import { loadMap, makeNav, navPath, optionsFor } from './play/maps.ts'
 import { playRound } from './play/round.ts'
 
 type Say = (text: string) => void
-interface About { name: string; description: string; teams: number; players: [number, number]; settings: { id: string; kind: string; default: string | number | boolean; min?: number; max?: number; step?: number; options?: { value: string }[] }[] }
+interface About { work?: string; name: string; description: string; teams: number; players: [number, number]; settings: { id: string; kind: string; default: string | number | boolean; min?: number; max?: number; step?: number; options?: { value: string }[] }[] }
 
 const place = (p: Point) => `(${p.map(v => Math.round(v * 10) / 10).join(', ')})`
 
@@ -106,7 +106,8 @@ function rules(sim: MapSim, about: About, wrong: Say) {
   const settings = Object.fromEntries(about.settings.map(s => [s.id, s.default])), slots = about.players[1]
   const world = new World(sim, { teams: Array.from({ length: slots }, (_, i) => sim.teams ? i % sim.teams : -1), settings, random: createRandom(1), countdown: 0 })
   for (let i = 0; i < TICK; i++) world.step(world.runners.map(() => idle(i, 0, 0)))
-  const { state, fields, announcements = [], points, score } = world.rules
+  const { state, fields, announcements = [], points, score, work } = world.rules
+  if (!work !== !about.work) wrong(work ? 'sim.ts counts work, and map.json gives that column no name in "work".' : 'map.json names a column in "work", and sim.ts has no work.')
   for (const name of Object.keys(state)) if (!(name in fields)) wrong(`sim.ts: state.${name} is missing in fields, so nobody but the host gets it.`)
   for (const [name, value] of Object.entries(state)) if (!Number.isFinite(value)) wrong(`sim.ts: state.${name} is ${value}. Only numbers are sent.`)
   if (points.length !== slots) wrong(`sim.ts: points has ${points.length} places for ${slots} slots.`)

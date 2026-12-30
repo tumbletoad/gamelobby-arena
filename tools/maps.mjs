@@ -23,6 +23,7 @@ function entry(id) {
   return {
     id, name: about.name, description: about.description, format: about.teams ? 'Two teams' : 'Free for all', image: id + '.webp',
     minPlayers: about.players[0], maxPlayers: about.players[1], teams: teams.slice(0, about.teams), settings: about.settings,
+    ...about.work && { stats: [{ id: 'machine', label: about.work }] },
   }
 }
 

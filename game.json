@@ -22,10 +22,6 @@
     {
       "id": "accuracy",
       "label": "Accuracy %"
-    },
-    {
-      "id": "machine",
-      "label": "Machine"
     }
   ],
   "settings": [
@@ -432,6 +428,12 @@
             }
           ]
         }
+      ],
+      "stats": [
+        {
+          "id": "machine",
+          "label": "Pumps turned"
+        }
       ]
     },
     {
@@ -462,6 +464,12 @@
           "max": 20,
           "step": 1,
           "unit": "min"
+        }
+      ],
+      "stats": [
+        {
+          "id": "machine",
+          "label": "Light seconds"
         }
       ]
     }

@@ -199,7 +199,7 @@ export class ArenaAuthority implements Authority {
     const stats: Record<string, Scores> = Object.fromEntries(this.slots.map(({ slot, id }) => {
       const { kills, deaths, damage, hits, shots } = w.tally[slot]
       return [id, { kills, deaths, damage: Math.round(damage), accuracy: shots ? Math.min(100, Math.round(100 * hits / shots)) : 0,
-        machine: w.rules.work?.[slot] ?? 0 }]
+        ...w.rules.work && { machine: w.rules.work[slot] } }]
     }))
     const winner = w.outcome?.winner
     const id = winner == null ? null : w.map.teams ? teamIds[winner] : this.slots[winner].id

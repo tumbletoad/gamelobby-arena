@@ -3,6 +3,7 @@
   "description": "A solar furnace in the high desert. Stand alone in the moving shaft of sunlight to score, or bring down whoever does.",
   "teams": 0,
   "players": [1, 8],
+  "work": "Light seconds",
   "settings": [
     {
       "id": "target",

@@ -240,7 +240,7 @@ describe('a wheel', () => {
     state.go = world.tick + 100000
     assert.deepEqual(ram(world, 0, 'lip'), ['call'])
     assert.equal(state.next, id('lip'))
-    assert.deepEqual(world.rules.work, [1])
+    assert.deepEqual(world.rules.work, [0])
     assert.deepEqual(ram(world, 0, 'dish'), [])
     const heard = run(world, clock.call / TICK - 0.1)
     assert.deepEqual(heard, [])

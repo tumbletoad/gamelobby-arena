@@ -16,7 +16,7 @@ The new map has a column that rises when somebody rams a wheel. Whoever is on it
 
 | File | What it holds |
 |---|---|
-| `map.json` | Name, goal in one line, players, teams (0 or 2) and settings, for the lobby. [Sluice](../maps/sluice/map.json) has a choice among its settings |
+| `map.json` | Name, goal in one line, players, teams (0 or 2) and settings, for the lobby. `work` names the column of the results that counts what a runner did for the machine. [Sluice](../maps/sluice/map.json) has a choice among its settings |
 | `plan.ts` | Places and sizes that several files share |
 | `layout.ts` | The shape |
 | `sim.ts` | The rules and the machine |
