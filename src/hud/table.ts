@@ -4,13 +4,16 @@ import { element, type HudOptions } from './index.ts'
 /** The score table, held open by the player and shown after the round. */
 export function createTable(parent: HTMLElement, { slots, self, colors, teamNames }: HudOptions) {
   const box = element(parent, 'table hidden')
-  let shown = false, written = '', at = 0, earns = ''
+  let shown = false, written = '', at = 0, earns = '', teamScoreLabel = ''
 
   function cell(row: HTMLElement, value: string | number, tag = 'td') {
     const node = element(row, '', tag)
     node.textContent = String(value)
     return node
   }
+
+  /** The first cell of a row. Its parts stand side by side, and a name that is too long ends in dots. */
+  const parts = (row: HTMLElement) => element(element(row, '', 'td'), '', 'div')
 
   function title(frame: Frame): [string, string] {
     if (frame.phase !== 'over') return ['Scores', '']
@@ -44,14 +47,17 @@ export function createTable(parent: HTMLElement, { slots, self, colors, teamName
         team = s.team
         const row = element(table, 'total', 'tr')
         row.style.color = colors[slot]
-        cell(row, teamNames[team]); cell(row, Math.round(frame.teamPoints[team] ?? 0)); cell(row, ''); cell(row, '')
-        if (over) cell(row, '')
+        const line = parts(row), number = Math.round(frame.teamPoints[team] ?? 0)
+        cell(line, teamNames[team], 'span')
+        // A number with a word of its own is none of the points below it, so it stands beside the word and in no column.
+        if (teamScoreLabel) { cell(line, teamScoreLabel, 'span'); cell(line, number, 'b') } else cell(row, number)
+        for (let empty = (teamScoreLabel ? 3 : 2) + (over ? 1 : 0); empty--;) cell(row, '')
       }
       const alive = frame.runners.find(r => r.slot === slot)?.alive ?? true
       const row = element(table, (slot === self ? 'own ' : '') + (alive ? '' : 'dead'), 'tr')
-      const name = element(row, '', 'td')
+      const name = parts(row)
       element(name, '', 'i').style.background = colors[slot]
-      name.append(s.name)
+      cell(name, s.name, 'span')
       if (s.bot) cell(name, 'bot', 'small')
       cell(row, Math.round(frame.points[slot])); cell(row, t.kills); cell(row, t.deaths)
       if (over) cell(row, Math.round(t.damage))
@@ -61,6 +67,8 @@ export function createTable(parent: HTMLElement, { slots, self, colors, teamName
   return {
     /** What a runner gets points for, in the words of the map. */
     set earns(value: string) { earns = value },
+    /** What the number of a team counts, in the words of the map. Without it the number stands with the points. */
+    set teamScoreLabel(value: string) { teamScoreLabel = value },
     update(frame: Frame, show: boolean) {
       if (show) write(frame)
       if (show !== shown) box.classList.toggle('hidden', !(shown = show))

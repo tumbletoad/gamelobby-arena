@@ -134,6 +134,7 @@ export function createPanel({ panel, newsLine, team, names, level: { marks } }: 
   return {
     goal: 'Be the last team standing. Every loss lifts your deck',
     earns: `A kill is ${worth.kill} points, a turned winch ${worth.winch}`,
+    teamScoreLabel: 'Rounds won',
     signs: [wheelSign, high, step],
     prompt(_target: number, { state, tick }: ViewFrame) {
       return ready(state, tick) ? 'Lift our deck' : null

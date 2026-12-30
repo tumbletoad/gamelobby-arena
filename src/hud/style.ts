@@ -159,16 +159,24 @@ export const style = `
 .hud .death .line i { display: block; height: 100%; background: #f6f2ea; transform-origin: 0 50% }
 .hud .net { left: 1.6em; top: 1.3em; opacity: .85; font-size: .92em; white-space: pre }
 .hud .trouble { left: 50%; top: max(34%, 13.4em); transform: translateX(-50%); padding: .3em .8em; background: rgba(150,30,14,.72) }
-.hud .table { left: 50%; top: 50%; transform: translate(-50%, -52%); min-width: 44em; background: rgba(13,17,19,.88); padding: 1.1em 1.4em 1.3em; text-shadow: none }
+.hud .table { left: 0; right: 0; top: 50%; width: fit-content; min-width: min(44em, 100% - 4.8em); max-width: calc(100% - 4.8em); margin: 0 auto; transform: translateY(-52%); background: rgba(13,17,19,.88); padding: 1.1em 1.4em 1.3em; text-shadow: none }
 .hud .table h2 { margin: 0 0 .7em; font-size: 1.8em; font-weight: 600; display: flex; justify-content: space-between; gap: 1em }
+.hud .table h2 span + span { flex: none }
 .hud .table .earns { margin: -.9em 0 .9em; font-size: .92em; opacity: .6; white-space: nowrap }
 .hud .table table { border-collapse: collapse; width: 100% }
 .hud .table th { font-weight: 500; opacity: .6; text-align: right; padding: .2em .8em; font-size: .92em }
 .hud .table td { text-align: right; padding: .34em .8em; border-top: 1px solid rgba(246,242,234,.13); font-size: 1.12em }
 .hud .table th:first-child, .hud .table td:first-child { text-align: left; min-width: 15em }
-.hud .table td:first-child i { display: inline-block; width: .7em; height: .7em; margin-right: .6em }
+/* Only the first column gives way. In it the names get shorter, and the number of a team, the sign of a bot and the colour stay whole. */
+.hud .table td div { display: grid; grid-template-columns: auto minmax(0, auto) auto; justify-content: start; align-items: baseline }
+.hud .table td span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.hud .table td i { width: .7em; height: .7em; margin-right: .6em }
 .hud .table .own td { background: rgba(246,242,234,.1) }
 .hud .table .dead { opacity: .55 }
 .hud .table small { opacity: .6; margin-left: .5em }
 .hud .total td { font-weight: 600; font-size: 1.25em; border-top: 2px solid currentColor }
+.hud .table .total td { min-width: 0 }
+.hud .table .total div { grid-template-columns: minmax(0, auto) minmax(0, auto) auto }
+.hud .total span + span { margin: 0 .45em 0 1em; font-size: .8em; font-weight: 500 }
+.hud .total b { font-size: 1.2em; font-weight: 700; line-height: 1 }
 `

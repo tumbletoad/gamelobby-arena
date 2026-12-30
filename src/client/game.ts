@@ -66,6 +66,7 @@ export async function play(session: GameSession, map: MapPackage): Promise<void>
   ])
   hud.goal = place.goal ?? ''
   hud.earns = place.earns ?? ''
+  hud.teamScoreLabel = place.teamScoreLabel ?? ''
   const hearing = createHearing(audio), camera = createCamera(slot), steady = createSteady()
   const ears: HearingView = { self: slot, runners: [] }
 

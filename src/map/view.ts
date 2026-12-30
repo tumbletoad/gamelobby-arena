@@ -78,6 +78,8 @@ export interface MapView {
   readonly goal?: string
   /** What a runner gets points for, in one short line under the heading of the score table. Take the numbers from the rules. */
   readonly earns?: string
+  /** What the number of a team counts, in one or two words, for example "Floods". Stands before it in the score table. */
+  readonly teamScoreLabel?: string
   /** What a Ram would do to a target right now, for example "Open the pump". Shown with the key when the runner faces it. */
   prompt?(target: number, frame: ViewFrame): string | null
   /** At most six. Keep the same objects and change them in `update`. */

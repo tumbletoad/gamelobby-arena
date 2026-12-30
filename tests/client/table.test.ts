@@ -1,4 +1,4 @@
-// The line under the heading of the score table: what gives points, in the words and with the numbers of the map.
+// The score table: what gives points and what the number of a team counts, in the words of the map.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readPreferences } from '../../src/client/preferences.ts'
@@ -14,19 +14,21 @@ import * as sluice from '../../maps/sluice/panel.ts'
 import * as pumps from '../../maps/sluice/sim.ts'
 import { Page } from './page.ts'
 
-const maps: [string, (kit: ViewKit) => { earns: string }, typeof pumps.sim, Record<string, number>][] = [
+const maps: [string, (kit: ViewKit) => { earns: string; teamScoreLabel?: string }, typeof pumps.sim, Record<string, number>][] = [
   ['Sluice', sluice.createPanel, pumps.sim, pumps.worth],
   ['Heliostat', heliostat.createPanel, light.sim, light.worth],
   ['Counterweight', counterweight.createPanel, winches.sim, winches.worth],
 ]
+/** The panel of a map without a screen, with its words. */
+function words(createPanel: typeof maps[number][1], level: ViewKit['level']) {
+  const panel = Object.assign(new Page(), { querySelectorAll: () => Array.from({ length: 9 }, () => new Page()) })
+  return createPanel({ panel, newsLine: () => () => () => {}, slot: 0, team: 0, names: ['Me', 'Flint'], colors: ['#888', '#c33'], level } as unknown as ViewKit)
+}
 const numbers = (text: string) => (text.match(/\d+/g) ?? []).map(Number).sort((a, b) => a - b)
 
 test('Every map says what gives points, with all numbers of its rules and no others', () => {
   for (const [name, createPanel, { level }, worth] of maps) {
-    const line = () => {
-      const panel = Object.assign(new Page(), { querySelectorAll: () => Array.from({ length: 9 }, () => new Page()) })
-      return createPanel({ panel, newsLine: () => () => () => {}, slot: 0, team: 0, names: ['Me', 'Flint'], colors: ['#888', '#c33'], level } as unknown as ViewKit).earns
-    }
+    const line = () => words(createPanel, level).earns
     const now = line(), real = { ...worth }
     assert.deepEqual(numbers(now), Object.values(real).sort((a, b) => a - b), `${name}: ${now}`)
     assert.doesNotMatch(now, /\b1 points|\b([2-9]|\d\d+) point\b/, now)
@@ -56,5 +58,26 @@ test('The line stands between the heading and the columns, during the round and 
     assert.equal(lines[1]!.textContent, 'A kill is 1 point')
     createTable(silent as never, options).update(frame(phase), true)
     assert.equal(silent.all('table')[0]!.children.length, 2)
+  }
+})
+
+test('The row of a team names what its number counts, and that number stands in no column', () => {
+  const four = [0, 1, 2, 3].map(i => ({ id: `${i}`, name: `Runner ${i}`, team: i >> 1, bot: i > 0 }))
+  const teams = { ...options, slots: four, colors: ['#e53', '#e53', '#39f', '#39f'], teamNames: ['Ember', 'Tide'] } as unknown as typeof options
+  const cells = (label: string | undefined, phase: 'live' | 'over') => {
+    const root = new Page(), table = createTable(root as never, teams)
+    if (label) table.teamScoreLabel = label
+    table.update({ ...frame(phase), points: [33, 2, 31, 22], teamPoints: [0, 102], tally: four.map(() => ({ kills: 1, deaths: 0, damage: 0 })) } as unknown as Frame, true)
+    const rows = root.all('table')[0]!.children.at(-1)!.children
+    for (const row of rows) assert.equal(row.children.length, phase === 'over' ? 5 : 4, 'every row has all columns')
+    return rows.filter(row => row.is('total')).map(row => row.children.map(cell => cell.textContent.trim()))
+  }
+  const said = Object.fromEntries(maps.map(([name, createPanel, { level }]) => [name, words(createPanel, level).teamScoreLabel]))
+  assert.deepEqual(said, { Sluice: 'Floods', Heliostat: undefined, Counterweight: 'Rounds won' })
+  for (const phase of ['live', 'over'] as const) {
+    const rest = phase === 'over' ? ['', '', '', ''] : ['', '', '']
+    for (const label of [said.Sluice!, said.Counterweight!]) assert.deepEqual(cells(label, phase), [[`Ember ${label} 0`, ...rest], [`Tide ${label} 102`, ...rest]])
+    // A map that says nothing keeps the number with the points.
+    assert.deepEqual(cells(undefined, phase), [['Ember', '0', ...rest.slice(1)], ['Tide', '102', ...rest.slice(1)]])
   }
 })

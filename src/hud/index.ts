@@ -385,6 +385,8 @@ export function createHud(root: HTMLElement, options: HudOptions) {
     set goal(value: string) { goal = value; writeGoal() },
     /** The line under the heading of the score table. */
     set earns(value: string) { table.earns = value },
+    /** What the number of a team counts, for its row in the score table. */
+    set teamScoreLabel(value: string) { table.teamScoreLabel = value },
     configure(next: Preferences) { preferences = next; aim.configure(next); writeGoal() },
     dispose() { root.replaceChildren() },
   }
