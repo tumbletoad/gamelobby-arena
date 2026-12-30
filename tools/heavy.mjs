@@ -1,8 +1,8 @@
 // Shares this machine between jobs, for example a bake or a browser with a GPU.
 // node tools/heavy.mjs [--light | --quiet] <minutes> -- <command> [args]
-// Two heavy jobs run at a time. --light has three places of its own, for looks and checks that need little memory.
+// Two heavy jobs run at a time. --light has four places of its own, for looks and checks that need little memory.
 // --quiet waits until nothing else runs and keeps it that way. Use it for timing, for a minute at most.
-// Whoever asks first goes first, and quiet jobs before the others because they are short. Jobs start only while enough memory is free, and run below normal priority.
+// Whoever asks first goes first. A quiet job passes only those who came in the last four minutes. Jobs start only while enough memory is free, and run below normal priority.
 import { spawn, spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createConnection, createServer } from 'node:net'
@@ -25,7 +25,7 @@ let noted = ''
 const note = text => { if (text !== noted) console.error(noted = text) }
 
 // The system owns a place: it ends with the process that holds it, and nobody else can remove it.
-const places = { heavy: ['arena-heavy', 'arena-heavy-2'], light: ['arena-light', 'arena-light-2', 'arena-light-3'] }
+const places = { heavy: ['arena-heavy', 'arena-heavy-2'], light: ['arena-light', 'arena-light-2', 'arena-light-3', 'arena-light-4'] }
 const address = place => windows ? '\\\\.\\pipe\\' + place : { host: '127.0.0.1', port: 47116 + [...places.heavy, ...places.light].indexOf(place) }
 const take = place => new Promise(done => {
   const server = createServer(socket => { socket.on('error', () => {}); socket.write(what) })
@@ -41,7 +41,7 @@ let leaving = []
 
 /** Takes one place of a lane, or all of them. Everybody who waits keeps a file fresh. Its name is the time of arrival, and an old file belongs to a process that is gone. */
 async function enter(lane, all) {
-  const queue = join(tmpdir(), `arena-${lane}.line`), ticket = `${kind === 'quiet' ? 0 : ''}${Date.now()}-${process.pid}${all ? '-all' : ''}`
+  const queue = join(tmpdir(), `arena-${lane}.line`), ticket = `${Date.now() - (kind === 'quiet' ? 240_000 : 0)}-${process.pid}${all ? '-all' : ''}`
   mkdirSync(queue, { recursive: true })
   const wait = () => writeFileSync(join(queue, ticket), '')
   const ahead = () => {

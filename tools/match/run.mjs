@@ -13,7 +13,7 @@ const { values: options, positionals: [script] } = parseArgs({
   args: inside ? input.slice(1) : input, allowPositionals: true,
   options: {
     out: { type: 'string', default: '.audit/match' }, map: { type: 'string', default: 'sluice' }, size: { type: 'string', default: '1920x1080' },
-    webgl: { type: 'boolean', default: false }, query: { type: 'string', default: 'bots=6' }, minutes: { type: 'string', default: '5' }, entry: { type: 'string' }, authority: { type: 'string' }, light: { type: 'boolean', default: false }, quiet: { type: 'boolean', default: false },
+    webgl: { type: 'boolean', default: false }, built: { type: 'boolean', default: false }, query: { type: 'string', default: 'bots=6' }, minutes: { type: 'string', default: '5' }, entry: { type: 'string' }, authority: { type: 'string' }, light: { type: 'boolean', default: false }, quiet: { type: 'boolean', default: false },
   },
 })
 if (!script) { console.error('node tools/match/run.mjs <script.mjs> [options]'); process.exit(2) }
@@ -27,7 +27,7 @@ const { startMatch } = await import('./server.mjs')
 const { default: run } = await import(pathToFileURL(resolve(script)).href)
 const [width, height] = options.size.split('x').map(Number)
 mkdirSync(options.out, { recursive: true })
-const server = await startMatch({ map: options.map, entry: options.entry, authority: options.authority })
+const server = await startMatch({ map: options.map, built: options.built, entry: options.entry, authority: options.authority })
 const browser = await chromium.launch({
   channel: 'chrome', headless: true,
   args: ['--enable-unsafe-webgpu', '--enable-webgpu-developer-features', '--mute-audio', '--hide-scrollbars', '--autoplay-policy=no-user-gesture-required',

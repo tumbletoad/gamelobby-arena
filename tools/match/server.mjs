@@ -8,34 +8,38 @@ import { build } from 'esbuild'
 import { basisFiles, readBasis } from '../basis.mjs'
 
 const root = resolve(fileURLToPath(new URL('../..', import.meta.url)))
+// MATCH_SOURCE names another folder to compile, for example a copy that nobody is changing. The assets stay those of this folder.
+const source = resolve(process.env.MATCH_SOURCE ?? root)
+const trial = process.env.MATCH_ASSETS && resolve(process.env.MATCH_ASSETS)
 
 async function files(folder) {
   const found = []
-  if (!await stat(join(root, folder)).catch(() => null)) return found
-  for (const entry of await readdir(join(root, folder), { recursive: true, withFileTypes: true })) {
-    if (entry.isFile() && !/\.(ts|md|py|mjs)$/.test(entry.name)) found.push(relative(join(root, folder), join(entry.parentPath, entry.name)).replaceAll(sep, '/'))
+  if (!await stat(resolve(root, folder)).catch(() => null)) return found
+  for (const entry of await readdir(resolve(root, folder), { recursive: true, withFileTypes: true })) {
+    if (entry.isFile() && !/\.(ts|md|py|mjs)$/.test(entry.name)) found.push(relative(resolve(root, folder), join(entry.parentPath, entry.name)).replaceAll(sep, '/'))
   }
   return found
 }
 
-/** `map` is the one to compile. `authority` can name another entry, for example one without bots. */
-export async function startMatch({ map = 'sluice', port = 0, authority = 'src/authority.ts', entry } = {}) {
-  const options = { bundle: true, write: false, target: 'es2022', sourcemap: 'inline', logLevel: 'warning', absWorkingDir: root, define: { 'import.meta.url': '"https://arena.invalid/"' } }
+/** `map` is the one to compile. `authority` can name another entry, for example one without bots. `built` plays what lies in dist/ instead of the source. */
+export async function startMatch({ map = 'sluice', port = 0, built = false, authority = built ? 'dist/authority.mjs' : 'src/authority.ts', entry } = {}) {
+  const options = { bundle: true, write: false, target: 'es2022', sourcemap: 'inline', logLevel: 'warning', absWorkingDir: source, define: { 'import.meta.url': '"https://arena.invalid/"' } }
   const plain = `import { sim } from './maps/${map}/sim.ts'\narena({ sim })`
   const own = entry ?? `maps/${map}/index.ts`
   const script = async input => (await build({ ...options, format: 'iife', ...input })).outputFiles[0].text
   const [core, mapScript, worker, host, puppet] = await Promise.all([
-    script({ entryPoints: ['src/core.ts'] }),
-    await stat(join(root, own)).then(() => script({ entryPoints: [own] }), () => script({ stdin: { contents: plain, resolveDir: root, loader: 'ts' } })),
-    script({ stdin: { contents: `import { createAuthority } from './${authority}'\nimport { serve } from './tools/match/worker.ts'\nimport nav from './maps/${map}/generated/nav.json'\nserve(createAuthority, nav)`, resolveDir: root, loader: 'ts' } }),
+    built ? readFile(join(root, 'dist/core.js'), 'utf8') : script({ entryPoints: ['src/core.ts'] }),
+    built ? readFile(join(root, `dist/maps/${map}.js`), 'utf8') : await stat(join(source, own)).then(() => script({ entryPoints: [own] }), () => script({ stdin: { contents: plain, resolveDir: source, loader: 'ts' } })),
+    script({ stdin: { contents: `import { createAuthority } from '${built ? join(root, authority).replaceAll(sep, '/') : './' + authority}'\nimport { serve } from './tools/match/worker.ts'\nimport nav from './maps/${map}/generated/nav.json'\nserve(createAuthority, nav)`, resolveDir: source, loader: 'ts' } }),
     script({ entryPoints: ['tools/match/host.ts'] }),
     script({ entryPoints: ['tools/match/puppet.ts'] }),
   ])
-  const assets = {
-    core: Object.fromEntries([...(await files('assets')).map(f => [f, 'assets/' + f]), ...basisFiles.map(f => ['basis/' + f, f])]),
+  const pack = async folder => Object.fromEntries((await files(folder)).map(f => [f, `${folder}/${f}`]))
+  const assets = built ? { core: await pack('dist/core'), map: await pack('dist/maps/' + map) } : {
+    core: Object.fromEntries([...(await files('assets')).map(f => [f, 'assets/' + f]), ...(trial ? await files(trial) : []).map(f => [f, 'assets/' + f]), ...basisFiles.map(f => ['basis/' + f, f])]),
     map: Object.fromEntries([...(await files(`maps/${map}/assets`)).map(f => [f, `maps/${map}/assets/${f}`]), ...(await files(`maps/${map}/sound`)).map(f => ['sound/' + f, `maps/${map}/sound/${f}`])]),
   }
-  const frame = (await readFile(join(root, 'src/index.html'), 'utf8')).replace('<!--gamelobby-->', () => `<script>${puppet.replaceAll('</script', '<\\/script')}</script>`)
+  const frame = (await readFile(join(source, 'src/index.html'), 'utf8')).replace('<!--gamelobby-->', () => `<script>${puppet.replaceAll('</script', '<\\/script')}</script>`)
   const page = '<!doctype html><meta charset="utf-8"><title>Match</title><link rel="icon" href="data:,"><style>html,body{margin:0;height:100%;background:#111;overflow:hidden}body{display:flex}iframe{flex:1;border:0;min-width:0}</style><script src="/host.js"></script>'
   const made = {
     '/': [page, 'text/html'], '/host.js': [host, 'text/javascript'], '/worker.js': [worker, 'text/javascript'],
@@ -53,6 +57,8 @@ export async function startMatch({ map = 'sluice', port = 0, authority = 'src/au
       if (made[path]) return send(...made[path])
       const [, pkg, ...rest] = path.split('/')
       const file = Object.hasOwn(assets, pkg) && assets[pkg][rest.join('/')]
+      // Unfinished core assets can be tried from another folder.
+      if (file && trial && pkg === 'core' && await stat(join(trial, ...rest)).catch(() => null)) return send(await readFile(join(trial, ...rest)), 'application/octet-stream')
       if (file) return send(await (basisFiles.includes(file) ? readBasis(file) : readFile(join(root, file))), 'application/octet-stream')
       response.writeHead(404).end()
     } catch (error) { response.writeHead(500).end(String(error.message)) }
