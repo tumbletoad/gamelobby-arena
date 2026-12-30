@@ -619,7 +619,7 @@ export class RunnerRig {
     const long = (AHEAD[held] ?? 0) * (1 + 1.6 * this.crouch * smooth(0.2, 0.9, -pitch))
     // Upright and level, it is held a little high and to the right, clear of the Ram.
     const clear = (held > 2 ? 0.012 : 0.03) * (1 - this.crouch) * smooth(1.4, 0, Math.abs(pitch)) * (1 - strike)
-    const ox = clear + this.sway * 0.10 + strike * 0.10 + high * 0.08 + load * 0.5 * Math.cos(beat - 1.2), oy = sp * long + clear - sp * this.back - load * (0.5 + 0.5 * Math.cos(2 * beat - 2)) - this.dip * 0.22 + over * 0.15 - high * 0.08 - strike * 0.05 - deep * (0.07 + Math.max(0, v0[1]) * 0.65), oz = cp * (this.back - long) - over * 0.10 - high * 0.15 - deep * 0.16 + strike * 0.07
+    const ox = clear + this.sway * 0.10 + strike * 0.10 + high * 0.08 + load * 0.5 * Math.cos(beat - 1.2), oy = sp * long + clear - sp * this.back - load * (0.5 + 0.5 * Math.cos(2 * beat - 2)) - this.dip * 0.22 + over * (LIFT[held] ?? 0.15) - high * 0.08 - strike * 0.05 - deep * (0.07 + Math.max(0, v0[1]) * 0.65), oz = cp * (this.back - long) - over * 0.10 - high * 0.15 - deep * 0.16 + strike * 0.07
     const c = a.chest * 3
     spin(wrist, 0, D, 0, v0[0] + ox, v0[1] + oy, v0[2] + oz, at[c], at[c + 1], at[c + 2])
     lean(q1, 0, this.rise, 0, this.sway)
@@ -884,9 +884,11 @@ const STEEL = Float64Array.from(THIGH.flatMap(([down, ...r]) => r.flatMap((x, i)
 /** The Ram is a sleeve around the forearm. It is rolled down, so it hides the tool neither from ahead nor from the left. */
 const ROLL = 0.78
 /** How far the left elbow swings in, in radians, aiming down, level and up: the head of the Ram then passes the tool instead of standing in it. The wider the tool, the further. */
-const TUCK = [[0.30, 0, 0], [0.50, 0.30, 0.34], [0.26, 0, 0], [0.58, 0.16, 0.30], [0.30, 0, 0]] as const
+const TUCK = [[0.30, 0, 0], [0.70, 0.30, 0.34], [0.26, 0, -0.30], [0.58, 0.16, 0.30], [0.30, 0, 0]] as const
 /** Metres that the long tools are held further ahead, so that their end stays clear of the collar. Low and aiming at the floor it is more. */
 const AHEAD = [0, 0.03, 0, 0.03, 0.03] as const
+/** Metres that each tool comes up when the runner is low, over the knees. The Arc is at the cheek already and would stand before the glass. */
+const LIFT = [0.15, 0.15, 0, 0.15, 0.15] as const
 /** Turn of a wrist for the forearm to share. Beyond 120 degrees it goes back to none at half a turn, where left and right are the same, so the forearm never snaps round. */
 const wring = (a: number) => Math.abs(a) < Math.PI * 2 / 3 ? a : Math.sign(a) * (Math.PI - Math.abs(a)) * 2
 const slid = new Float64Array(3)
