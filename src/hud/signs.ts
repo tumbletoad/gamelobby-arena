@@ -62,9 +62,18 @@ export function createSigns(parent: HTMLElement) {
     return { node, color: '', x: NaN, y: NaN, light: 1, spot: { x: 0, y: 0, far: 0, out: false, side: 0 }, way, word: (value: string) => { name(value); letter(value.slice(0, 1)) }, full: toggle(node, 'full'), named: toggle(node, 'named') }
   }
 
+  // The browser builds shaders at the first look of each kind of sign, and a picture waits for them. This one goes through all of them during the countdown, too faint to see.
+  let trial: ReturnType<typeof make> | null = make(), looks = 0
+  function rehearse({ node, way, word, full, named }: ReturnType<typeof make>) {
+    if (looks % 6 === 0) { const step = looks / 6; way((['', 'left', '', 'up'] as const)[step % 4]); named(step % 4 === 2); full(step > 3); word('A' + step) }
+    node.style.color = '#fff'; node.style.opacity = '0.01'; node.style.transform = `translate(${looks}px,40px)`
+    if (++looks > 60) { node.remove(); trial = null }
+  }
+
   /** With `close` they stay on also near by. */
   return function update(signs: readonly Sign[] = [], view: View, on: boolean, close = false) {
     while (shown.length < signs.length) shown.push(make())
+    if (trial) rehearse(trial)
     // Very wide screens keep the signs where the eye can reach them.
     const edgeX = Math.min(wide / half, 1.9) * room.x
     left.length = right.length = 0
