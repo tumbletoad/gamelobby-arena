@@ -2,10 +2,11 @@ import type { Sign, ViewFrame, ViewKit } from '../../src/map/view.ts'
 import type { GameEvent } from '../../src/sim/types.ts'
 import { TICK } from '../../src/sim/tuning.ts'
 import { stationNames } from './plan.ts'
-import { CONTESTED, NOBODY, clock, lightAt, worth, type Light } from './sim.ts'
+import { CONTESTED, clock, lightAt, worth, type Light } from './sim.ts'
 
 // Says where the light is, who holds it and where it goes next. The ring around the sun is the way to the next
-// point of the holder and wears their colour. Two signs in the picture show the same two stations.
+// point of the holder and wears their colour, also while somebody contests them, because they stay worth five.
+// Two signs in the picture show the same two stations. The first one rides above the holder while they are in sight.
 
 const sun = '#fff1d2', quiet = '#c9d0d0', around = 2 * Math.PI * 15
 const names = stationNames.map(name => name[0].toUpperCase() + name.slice(1))
@@ -16,11 +17,12 @@ const style = `
 .sun svg { width: 2.7em; height: 2.7em; flex: none; color: ${quiet} }
 .sun circle { fill: none; stroke-width: 4 }
 .sun .disc { fill: currentColor }
+.sun.split .disc { fill: ${quiet} }
 .sun .rest { stroke: rgba(255,255,255,.2) }
 .sun .beat { stroke: currentColor; stroke-dasharray: ${around}; transform: rotate(-90deg); transform-origin: 50% 50% }
 .sun .where, .sun .who { display: block; line-height: 1.15 }
 .sun .where { font-size: 1.12em; font-weight: 700; color: ${sun} }
-.sun .who { min-width: 6.2em; max-width: 11em; overflow: hidden; text-overflow: ellipsis }
+.sun .who { min-width: 6.2em; max-width: 13em; overflow: hidden; text-overflow: ellipsis }
 .sun .next { margin-left: .4em; padding-left: .8em; border-left: 2px solid rgba(255,255,255,.22); color: ${sun} }
 .sun .next.none { visibility: hidden }
 .sun .next span { display: block; line-height: 1.15 }
@@ -30,10 +32,10 @@ const style = `
 export function createPanel({ panel, slot, names: runners, colors }: Pick<ViewKit, 'panel' | 'slot' | 'names' | 'colors'>) {
   panel.innerHTML = `<style>${style}</style><div class="sun"><svg viewBox="0 0 40 40"><circle class="rest" cx="20" cy="20" r="15"/><circle class="beat" cx="20" cy="20" r="15"/><circle class="disc" cx="20" cy="20" r="8"/></svg><div><span class="where"></span><span class="who"></span></div><div class="next none"><span>Next</span><b></b></div></div><p class="sunword"></p>`
   const part = <T extends Element = HTMLElement>(name: string) => panel.querySelector<T>(name)!
-  const face = part<SVGElement>('svg'), beat = part<SVGElement>('.beat'), where = part('.where'), who = part('.who'), next = part('.next'), to = part('.next b'), word = part('.sunword')
+  const box = part('.sun'), face = part<SVGElement>('svg'), beat = part<SVGElement>('.beat'), where = part('.where'), who = part('.who'), next = part('.next'), to = part('.next b'), word = part('.sunword')
   const light: Light = { x: 0, y: 0, z: 0, above: 0, moving: false }
   const here: Sign = { x: 0, y: 0, z: 0, color: sun, full: false, text: '' }, there: Sign = { ...here, hidden: true }
-  let fades: Animation | undefined, holder = -9, place = '', ring = -1, soon = ''
+  let fades: Animation | undefined, holder = -9, owner = -9, place = '', ring = -1, soon = ''
 
   function say(message: string, color = '') {
     word.textContent = message
@@ -48,23 +50,28 @@ export function createPanel({ panel, slot, names: runners, colors }: Pick<ViewKi
     prompt(target: number, { state, tick }: ViewFrame) {
       return state.called || target === state.to || tick < state['wheel' + target] ? null : 'Call the light here'
     },
-    update({ state, tick }: ViewFrame) {
+    update({ state, tick, dt, runners: seen }: ViewFrame) {
       const gone = state.next >= 0 && tick >= state.go, at = gone ? state.next : state.to, coming = gone ? -1 : state.next
       lightAt(state, tick, light)
-      here.x = light.x; here.y = light.y + 2.6; here.z = light.z
+      const body = state.who >= 0 && state.who !== slot ? seen.find(r => r.slot === state.who && r.alive) : undefined
+      const { x, y, z } = body ?? light, near = Math.hypot(x - here.x, y - here.y, z - here.z) < 12 ? 1 - Math.exp(-14 * dt) : 1
+      here.x += (x - here.x) * near; here.y += (y + 2.6 - here.y) * near; here.z += (z - here.z) * near
       here.text = names[at]
 
       const title = light.moving ? 'To ' + names[at] : names[at]
       if (title !== place) where.textContent = place = title
-      if (state.holder !== holder) {
-        holder = state.holder
+      if (state.holder !== holder || state.who !== owner) {
+        holder = state.holder; owner = state.who
+        const split = holder === CONTESTED, color = owner >= 0 ? readable(colors[owner]) : split ? quiet : sun
         here.full = holder >= 0
-        here.color = holder >= 0 ? readable(colors[holder]) : sun
-        face.style.color = holder >= 0 ? here.color : holder === NOBODY ? sun : quiet
-        who.style.color = holder >= 0 ? here.color : quiet
-        who.textContent = holder === slot ? 'You hold it' : holder >= 0 ? runners[holder] : holder === CONTESTED ? 'Contested' : 'Empty'
+        here.color = owner >= 0 ? color : sun
+        box.classList.toggle('split', split)
+        face.style.color = color
+        who.style.color = owner >= 0 ? color : quiet
+        const name = owner === slot ? 'Yours' : owner >= 0 ? runners[owner] : ''
+        who.textContent = split ? name ? name + ', contested' : 'Contested' : !name ? 'Empty' : owner === slot ? 'You hold it' : name
       }
-      const way = holder >= 0 ? state.beat / TICK : 0
+      const way = owner >= 0 ? state.beat / TICK : 0
       if (way !== ring) beat.style.strokeDashoffset = String(around * (1 - (ring = way)))
 
       there.hidden = coming < 0
