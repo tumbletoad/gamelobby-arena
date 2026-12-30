@@ -62,6 +62,27 @@ test('After a death the picture stays inside the room', () => {
   }
 })
 
+test('A second after a death the body lies in the picture, also in a corner under a killer on a roof', () => {
+  let near = 0
+  for (const [x, z] of [[0, -8], [19.5, 0], [19.5, -33], [-15.5, -18], [-59, -59]]) for (let turn = 0; turn < 12; turn++) for (const motion of [true, false]) {
+    const { self, frame, camera } = setup(), other = Object.assign(createRunner(1, -1), { alive: true, x: x + Math.sin(turn / 1.9) * 9, y: 6, z: z + Math.cos(turn / 1.9) * 9 })
+    Object.assign(self, { x, z }); frame.runners.push(other)
+    const aim = { yaw: Math.floor(ANGLE_STEPS * turn / 12), pitch: Math.floor(ANGLE_STEPS / 5) }
+    camera.update(frame, aim, preferences(motion))
+    self.alive = false; self.respawnLeft = 200
+    camera.event({ tick: 1, slot: 0, type: 'death', attacker: 1, cause: 'riveter', vx: 0, vy: 0, vz: 0, feat: null, run: 0 }, motion)
+    for (let i = 0; i < 120; i++) camera.update(frame, aim, preferences(motion))
+    const { view } = camera, dx = x - view.x, dy = 0.4 - view.y, dz = z - view.z, flat = Math.hypot(dx, dz)
+    if (Math.hypot(dx, dy, dz) < 1.4) near++
+    if (!motion) continue
+    const off = Math.atan2(-dx, -dz) - view.yaw
+    assert.ok(Math.cos(off) > 0.72, `${x} ${z} ${turn}: beside the picture`)
+    assert.ok(view.y > 1.2, 'above the floor')
+    assert.ok(Math.atan2(dy, flat) - view.pitch > -0.85, 'below the picture')
+  }
+  assert.equal(near, 0, 'never inside the body')
+})
+
 test('Whoever waits for the next round watches friends, and can change to another', () => {
   const runners = [1, 1, 0, 1].map((team, slot) => Object.assign(createRunner(slot, team), { alive: true, x: slot * 6, y: 0, z: 8 }))
   const [self] = runners

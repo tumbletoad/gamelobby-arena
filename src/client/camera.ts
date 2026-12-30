@@ -13,9 +13,13 @@ const feel = {
   dipPerSpeed: 0.0035, dipMost: 0.045, dipRate: 15,
   strafeRoll: 0.0011, slideRoll: 0.02, kickRoll: 0.022, rollRate: 11,
   zoomTime: 0.035,
-  deathDistance: 3.1, deathTurn: 2.6,
+  deathDistance: 3.1, deathRise: 0.7, deathTurn: 2.6,
+  /** Ways around the body, the straight one first. The picture turns along by `swing`, so the body and the killer share it. */
+  ways: [0, 0.7, -0.7, 1.4, -1.4], swing: 0.6,
   /** A longer wait than this is spent with a friend. */
   watchAfter: 2.4, watchDistance: 3.4, watchTurn: 9,
+  /** From behind somebody. A look further up would lower the picture into the floor. */
+  upMost: 0.1,
 }
 const turn = Math.PI * 2
 const nearest = (angle: number) => angle - Math.round(angle / turn) * turn
@@ -23,7 +27,7 @@ const nearest = (angle: number) => angle - Math.round(angle / turn) * turn
 export function createCamera(slot: number) {
   const view: View = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, fov: 1.8, zoom: 1 }
   const hit = createTrace()
-  let offset = 0, dip = 0, dipSpeed = 0, roll = 0, away = 0, killer = -1, alive = false, gone = 0, watching = -1
+  let offset = 0, dip = 0, dipSpeed = 0, roll = 0, away = 0, killer = -1, alive = false, gone = 0, watching = -1, way = 0
 
   function event(e: GameEvent, motion: boolean) {
     if (e.slot !== slot) return
@@ -59,7 +63,8 @@ export function createCamera(slot: number) {
     }
 
     // After a death the picture steps back from the body and turns to who did it.
-    if (alive) { alive = false; away = 0; gone = 0 }
+    const fell = alive
+    if (fell) { alive = false; away = 0; gone = 0 }
     gone += dt
     view.zoom += (1 - view.zoom) * (1 - Math.exp(-dt / feel.zoomTime))
     view.roll *= Math.exp(-6 * dt)
@@ -70,22 +75,33 @@ export function createCamera(slot: number) {
     }
     const px = r.x, py = r.y + 1.1, pz = r.z
     const other = killer >= 0 ? frame.runners.find(o => o.slot === killer && o.alive) : undefined
-    if (other && preferences.motion) {
-      const dx = other.x - px, dz = other.z - pz, flat = Math.hypot(dx, dz)
-      if (flat > 0.5) {
-        const t = 1 - Math.exp(-feel.deathTurn * dt)
-        view.yaw += nearest(Math.atan2(-dx, -dz) - view.yaw) * t
-        view.pitch += (clamp(Math.atan2(other.y + 0.8 - py, flat), -0.9, 0.6) * 0.7 - 0.12 - view.pitch) * t
-      }
+    const dx = other ? other.x - px : 0, dz = other ? other.z - pz : 0, flat = Math.hypot(dx, dz)
+    const turning = other !== undefined && flat > 0.5 && preferences.motion, yaw = turning ? Math.atan2(-dx, -dz) : view.yaw
+    if (fell) way = roomiest(frame, px, py, pz, yaw)
+    if (turning) {
+      const t = 1 - Math.exp(-feel.deathTurn * dt)
+      view.yaw += nearest(yaw + way * feel.swing - view.yaw) * t
+      view.pitch += (clamp(Math.atan2(other.y + 0.8 - py, flat) * 0.6 - 0.15, -0.6, feel.upMost) - view.pitch) * t
     }
     away += (feel.deathDistance - away) * (1 - Math.exp(-3.5 * dt))
-    return behind(frame, px, py, pz, away, 0.4)
+    return behind(frame, px, py, pz, away, feel.deathRise, turning ? way * (1 - feel.swing) : way)
   }
 
-  /** Steps back from a point as far as the walls allow. */
-  function behind({ space }: Frame, x: number, y: number, z: number, far: number, up: number): View {
-    const c = Math.cos(view.pitch)
-    const bx = Math.sin(view.yaw) * c * far, by = -Math.sin(view.pitch) * far + up, bz = Math.cos(view.yaw) * c * far
+  /** The way around the body with the most room, so the step back does not end in the wall behind it. */
+  function roomiest({ space }: Frame, x: number, y: number, z: number, yaw: number) {
+    let best = 0, most = 0
+    const up = feel.deathRise - feel.upMost * feel.deathDistance
+    for (const turn of feel.ways) {
+      space.sweep(hit, x, y, z, x + Math.sin(yaw + turn) * feel.deathDistance, y + up, z + Math.cos(yaw + turn) * feel.deathDistance, 0.2, 0.2, 0.2, Blocks.shots)
+      if (hit.t > most + 0.1) { most = hit.t; best = turn }
+    }
+    return best
+  }
+
+  /** Steps back from a point as far as the walls allow, `side` radians off the straight line. */
+  function behind({ space }: Frame, x: number, y: number, z: number, far: number, up: number, side = 0): View {
+    const tilt = Math.min(view.pitch, feel.upMost), c = Math.cos(tilt) * far
+    const bx = Math.sin(view.yaw + side) * c, by = -Math.sin(tilt) * far + up, bz = Math.cos(view.yaw + side) * c
     space.sweep(hit, x, y, z, x + bx, y + by, z + bz, 0.2, 0.2, 0.2, Blocks.shots)
     view.x = x + bx * hit.t; view.y = y + by * hit.t; view.z = z + bz * hit.t
     return view

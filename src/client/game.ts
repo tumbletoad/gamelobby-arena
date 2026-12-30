@@ -159,8 +159,7 @@ export async function play(session: GameSession, map: MapPackage): Promise<void>
   }
 
   listen(canvas, input, hud.mouse)
-  requestAnimationFrame(now => {
-    picture(now); session.ready(); started()
-    if (preferences.frameRate) console.log(times())
-  })
+  // The lobby still covers the game, and browsers give a covered page one frame a second. So nothing waits for one.
+  picture(performance.now()); session.ready(); started()
+  if (preferences.frameRate) console.log(times())
 }
