@@ -24,7 +24,7 @@ Units are metres and seconds. The simulation runs at 120 steps per second.
 | Action | Rule |
 |---|---|
 | Run | 8.1 m/s, quick to start and stop. No sprint button. |
-| Jump | 1.16 m high. Holding the button jumps again on the landing step, so no speed is lost and no timing is demanded. |
+| Jump | 1.16 m high. A press up to 0.1 s before landing counts. Holding the button jumps again on the landing step, so no speed is lost and no timing is demanded. |
 | Air | Turning while holding forward bends your path. Turning with a strafe key gains speed, as skilled players expect. Soft limit near 17 m/s. |
 | Slide | Hold while moving. Low friction, a low profile and a small push at the start. Slopes speed it up. Jump out of it and keep the speed. |
 | Wall kick | Press jump beside a wall in the air. Up to three before landing, each weaker, never twice on the same wall. |
@@ -39,13 +39,13 @@ There is no fall damage.
 
 100 health and 100 shield. The shield starts to return four seconds after the last hit and is full 1.6 seconds later. Health only returns from pickups. A shield about to fail, a shield breaking and a shield returning each have their own sound. A head hit counts extra once the shield is down.
 
-A perfect Riveter kill takes about 1.5 seconds, a little less with head hits. The victim has time to turn, move or ram.
+A perfect Riveter kill takes about 1.6 seconds, a little less with head hits. The victim has time to turn, move or ram.
 
 ## Tools
 
 | Tool | Main | Second | Question |
 |---|---|---|---|
-| **Riveter** (start) | Fast, exact single rivets. 18 damage, 7.5 per second. | A hot rivet that sticks to anything and goes off when shot, for 45 damage and a push. | Can you keep your aim on them? Can you set up the next shot? |
+| **Riveter** (start) | Fast, exact single rivets. 16 damage, 7.5 per second, 10 beyond 50 m. | A hot rivet that sticks to anything and goes off when shot, for 45 damage and a push. | Can you keep your aim on them? Can you set up the next shot? |
 | **Breaker** | Nine fragments of 12 damage in a fixed pattern. They bounce once. | One heavy puck that keeps its speed over three bounces. | Did you get close enough, or read the corner? |
 | **Arc** | A continuous beam, 14 m long, 160 damage per second. | Holds on to a surface and pulls you, for as long as you have charge. | Can you track them, and where will you swing? |
 | **Piledriver** | A slug that explodes on contact. 100 damage direct, 3.4 m blast, strong push. | Sets your slug off in the air. | Where will they land? |
@@ -71,6 +71,16 @@ The water changes the map. A drained chamber opens the culverts under the wall, 
 A solar furnace on a high desert plateau. Hundreds of mirrors hold one shaft of sunlight on the arena. **Score by holding the light.** Alone in it, you gain a point each second. With somebody else in it, nobody gains. A kill in or into the light is worth three, any other kill one. In the light your Ram returns three times as fast, so its holder is hard to catch and impossible to miss.
 
 The light travels between stations on a visible course. A runner can ram a station's mirror to call the light there early. Vents under the plateau throw hot air upward, and mirror frames turn slowly with the sun as moving cover.
+
+### Counterweight, two teams, no returning (next)
+
+A hoist in a deep shaft. Two platforms hang from one great wheel, with a fixed tower between them. **Whoever falls is out until the next round. The last team standing takes the round**, and five rounds take the match.
+
+The living weigh the platforms down. While both teams are complete, the platforms hang level. When one runner falls, that side becomes lighter and rises, and the other sinks. So the smaller team gets the high ground, and the larger team has to climb the tower to finish it. Ramming a brake wheel in the tower holds the platforms where they are for eight seconds.
+
+After a minute the wheel lets go. Both platforms sink slowly into the water at the bottom and leave only the tower. Nobody can wait out a round.
+
+It asks for three things from the core: a map that decides who returns and when, a fresh start of every item and runner between rounds, and a camera that follows team mates after a fall.
 
 ## Look
 

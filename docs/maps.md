@@ -7,12 +7,16 @@ maps/<id>/layout.ts        The shape, in code, with LevelBuilder. The single sou
 maps/<id>/generated/       level.json and nav data, written by tools, committed.
 maps/<id>/sim.ts           exports `sim: MapSim`. Rules and machine. Pure, shared by authority and prediction.
 maps/<id>/view.ts          What only this map draws and plays.
-maps/<id>/index.ts         Browser entry of the package.
+maps/<id>/index.ts         Browser entry of the package. Calls `arena({ sim, view })`.
 maps/<id>/art/             Blender recipes. Read the level, build the finished place around it.
 maps/<id>/assets/          Finished files that ship.
 maps/<id>/sound/           Sounds of the machine and the air.
 maps/<id>/README.md        One page: the idea in a sentence, areas and callouts, routes, tricks, measured balance.
 ```
+
+The script of a map makes one call: `arena({ sim, view })`. Leave `view` out and the core draws the plain solids, the water and the moving parts, so a new map can be played on the first day. `view` gets three.js, the engine, the sound and an empty layer of the screen from the core. A map imports only types from the core, and the build refuses anything else apart from the pure helpers in `src/sim/math.ts` and `src/sim/tuning.ts`.
+
+Try it with `node tools/match/server.mjs <id> 8130`. Bots need `node tools/play/nav.ts --map <id>` after every change of the shape.
 
 ## What a runner can do
 
@@ -41,5 +45,7 @@ Run 8.1 m/s, experts travel at 11 to 14.
 - Handrails, pipes, beams and lamp brackets that look usable are usable. Trick routes are designed, found by accident and remembered.
 - Collision is smooth. Stairs carry an invisible ramp, trims do not snag, nothing sticks out by a few centimetres.
 - Items sit where two routes cross and never where standing still is safe. The strongest tool lies in the open.
+- Every spawn faces an open way out, is hidden from the other spawns of the enemy, and has two exits.
+- A wheel or lever that a Ram works can be seen from where a runner stands to work it. Walls stop a Ram.
 - Somebody new knows within ten seconds what the machine is and what it wants from them.
 - Performance: large closed walls that hide what is behind them.
