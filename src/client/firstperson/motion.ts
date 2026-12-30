@@ -1,7 +1,7 @@
 // How the hands answer to what the runner does. Knows nothing of models or of the engine, so it can be tested alone.
 // It only moves the picture of the tool. The aim goes in and never comes out.
-import { clamp, follow, push, ramp, settle, soft, spring, type Spring } from './springs.ts'
-import { feel, tools } from './tuning.ts'
+import { clamp, nudge, push, ramp, settle, spring, swing, type Spring } from './springs.ts'
+import { feel, tools, type Beat, type Recoil } from './tuning.ts'
 
 export interface Sense {
   dt: number
@@ -48,9 +48,13 @@ export interface Motion {
 
 const turn = Math.PI * 2
 const quick = (t: number) => 1 - (1 - t) ** 4
-/** Out at once, stays, comes back softly. */
-function stretch(age: number, out: number, stay: number, back: number): number {
-  return age < out ? quick(age / out) : age < stay ? 1 : age < back ? 1 - ramp(stay, back, age) : 0
+/** Goes straight up at first and never passes 1. */
+const bend = (x: number) => Math.tanh(x)
+/** The sides that light shots push to, so a burst never looks like a machine drew it. */
+const sides = [1, -0.6, 0.5, -1, 0.8, -0.45]
+/** Out at once, gives a little like a piston, comes back softly. */
+function stretch(age: number, out: number, stay: number, back: number, give: number): number {
+  return age < out ? quick(age / out) : age < back ? (1 - give * ramp(out + 0.01, stay, age)) * (1 - ramp(stay, back, age)) : 0
 }
 
 export function createMotion(): Motion {
@@ -59,35 +63,46 @@ export function createMotion(): Motion {
   const all: Spring[] = [yaw, pitch, leanX, leanZ, air, dip, low, shove, tilt, aside, back, climb, twist, heave]
   const pose: Pose = { x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0 }
   let lastYaw = 0, lastPitch = 0, fresh = true, clock = 0, stride = 0, pace = 0
+  let beats: readonly Beat[] = [], beat = 0, beatAge = 0, shots = 0
   let shown = 0, target = 0, change = Infinity, away = 1, from = 1, raised = 0, ramAge = Infinity, throwAge = Infinity, ram = 0, throwing = 0, lens = 0
+
+  /** A push on the whole tool. The heavier it is, the slower it swings back. */
+  function jolt({ back: b = 0, climb: c = 0, roll: r = 0, heave: h = 0 }: Partial<Recoil>, side = 1) {
+    const { recoil } = feel, rate = 1 / Math.sqrt(tools[target]!.weight)
+    push(back, b, recoil.back)
+    nudge(climb, c, recoil.climb * rate, recoil.swing)
+    nudge(twist, r * side, recoil.roll * rate, recoil.swing)
+    push(heave, h, recoil.heave)
+  }
+  /** Starts the work inside the tool, which the hands feel at its times. */
+  function work(list: readonly Beat[] = []) { beats = list; beat = 0; beatAge = 0 }
+  function rise() { raised++; work(tools[shown]!.raise) }
 
   return {
     pose,
     get shown() { return shown }, get away() { return away }, get raised() { return raised },
     get ram() { return ram }, get throwing() { return throwing }, get lens() { return lens },
     fire(alt) {
-      const r = alt ? tools[target]!.alt : tools[target]!.fire, { recoil } = feel
+      const tool = tools[target]!, r = alt ? tool.alt : tool.fire
       // A tool that fires is up, even if its movement was not over.
       if (r.back > 0.005 && change < Infinity) { change = Infinity; if (shown !== target) { shown = target; raised++ } }
-      push(back, r.back, recoil.back)
-      push(climb, r.climb, recoil.climb)
-      push(twist, r.roll, recoil.roll)
-      push(heave, r.heave, recoil.heave)
+      jolt(r, r.even ? sides[shots++ % sides.length]! : 1)
+      work(r.beats)
     },
-    land(speed) { push(dip, -Math.min(feel.land.most, speed * feel.land.perSpeed), feel.land.rate) },
+    land(speed) { nudge(dip, -Math.min(feel.land.most, speed * feel.land.perSpeed), feel.land.rate, feel.land.damping) },
     kick(side) {
       push(shove, side * feel.kick.x, feel.kick.rate)
       push(tilt, -side * feel.kick.roll, feel.kick.rate)
     },
     startRam() { ramAge = 0; throwAge = Infinity },
-    stopRam() { push(back, feel.ram.jolt, feel.recoil.back) },
+    stopRam() { jolt(feel.ram.jolt) },
     throwCharge() { throwAge = 0 },
     spawn(tool) {
       for (const s of all) s.x = s.v = 0
       shown = target = tool
       change = feel.change.down
       from = away = 1
-      raised++
+      rise()
       ramAge = throwAge = Infinity
       pace = stride = 0
       fresh = true
@@ -99,9 +114,13 @@ export function createMotion(): Motion {
         // Back to the tool that was going down: it comes up again from where it is.
         change = shown === tool ? c.down : 0
         from = away
+        work()
       }
+      const before = change
       change += dt
-      if (change >= c.down && shown !== target) { shown = target; raised++; from = 1 }
+      if (change >= c.down && shown !== target) { shown = target; from = 1; rise() }
+      // The hands stop the tool on its way up. It goes on a little and sinks into them.
+      if (before < c.down + c.stop && change >= c.down + c.stop) nudge(dip, c.over, land.rate, land.damping)
       if (change < c.down) { const t = change / c.down; away = Math.max(away, t * t) }
       else {
         const t = clamp((change - c.down) / c.up, 0, 1)
@@ -109,14 +128,16 @@ export function createMotion(): Motion {
       }
       const weight = tools[shown]!.weight
 
-      // The aim runs ahead and the tool follows. Its spring lives in the frame of the aim, so it stays small.
+      // The aim runs ahead and the tool follows. It comes back as soon as the turn ends and swings a little too far.
       if (fresh) { fresh = false; lastYaw = aimYaw; lastPitch = aimPitch }
       let turned = aimYaw - lastYaw
       turned -= Math.round(turned / turn) * turn
       const raisedBy = aimPitch - lastPitch, rate = sway.rate / Math.sqrt(weight)
       lastYaw = aimYaw; lastPitch = aimPitch
-      follow(yaw, 0, turned, rate, dt); yaw.x -= turned
-      follow(pitch, 0, raisedBy, rate, dt); pitch.x -= raisedBy
+      if (dt > 0) {
+        swing(yaw, -sway.mostYaw * bend(turned / dt / sway.full), rate, sway.damping, dt)
+        swing(pitch, -sway.mostPitch * bend(raisedBy / dt / sway.full), rate, sway.damping, dt)
+      }
 
       const speed = Math.hypot(side, ahead), walking = grounded && !sliding && speed > bob.from
       if (walking) stride += speed * dt / bob.stride
@@ -128,26 +149,30 @@ export function createMotion(): Motion {
       settle(leanX, -side * lean.x, lean.rate, dt)
       settle(leanZ, ahead * lean.z, lean.rate, dt)
       settle(air, grounded ? 0 : clamp(-up * feel.air.y, -feel.air.most, feel.air.most), feel.air.rate, dt)
-      settle(dip, 0, land.rate, dt)
+      swing(dip, 0, land.rate, land.damping, dt)
       settle(low, sliding ? 1 : 0, slide.rate, dt)
       settle(shove, 0, feel.kick.rate, dt)
       settle(tilt, 0, feel.kick.rate, dt)
+      beatAge += dt
+      for (; beat < beats.length && beats[beat]!.at <= beatAge; beat++) jolt(beats[beat]!)
+      const slow = 1 / Math.sqrt(tools[target]!.weight)
       settle(back, 0, recoil.back, dt)
-      settle(climb, 0, recoil.climb, dt)
-      settle(twist, 0, recoil.roll, dt)
+      swing(climb, 0, recoil.climb * slow, recoil.swing, dt)
+      swing(twist, 0, recoil.roll * slow, recoil.swing, dt)
       settle(heave, 0, recoil.heave, dt)
 
       ramAge += dt; throwAge += dt; clock += dt
-      ram = stretch(ramAge, r.out, r.stay, r.back)
-      throwing = stretch(throwAge, feel.throw.out, feel.throw.out + 0.03, feel.throw.back)
+      ram = stretch(ramAge, r.out, r.stay, r.back, r.give)
+      throwing = stretch(throwAge, feel.throw.out, feel.throw.out + 0.03, feel.throw.back, 0)
       settle(aside, ramAge < r.stay ? 1 : 0, r.asideRate, dt)
       lens = ramp(1, feel.zoom.full, zoom)
 
       // Everything that a calm picture leaves out, then what a player causes on purpose.
+      const rattle = low.x * slide.rattle * Math.min(1, speed / slide.full)
       const live = (lively ? 1 : 0) * (1 - (1 - feel.zoom.calm) * lens), step = Math.PI * stride
-      const behindYaw = soft(yaw.x * weight, sway.mostYaw), behindPitch = soft(pitch.x * weight, sway.mostPitch)
-      pose.x = live * (-behindYaw * sway.shift + Math.sin(step) * bob.x * pace * weight + leanX.x + low.x * slide.x + shove.x + Math.sin(clock * breath.x1) * breath.x)
-      pose.y = live * (behindPitch * sway.shift - Math.cos(2 * step) * bob.y * pace * weight + air.x + dip.x * weight + low.x * slide.y + Math.sin(clock * breath.y1) * breath.y)
+      const behindYaw = yaw.x * Math.sqrt(weight), behindPitch = pitch.x * Math.sqrt(weight)
+      pose.x = live * (-behindYaw * sway.shift + Math.sin(step) * bob.x * pace * weight + leanX.x + low.x * slide.x + rattle * Math.sin(clock * 131) + shove.x + Math.sin(clock * breath.x1) * breath.x)
+      pose.y = live * (behindPitch * sway.shift - Math.cos(2 * step) * bob.y * pace * weight + air.x + dip.x * weight + low.x * slide.y + rattle * (Math.sin(clock * 97) + Math.sin(clock * 163)) + Math.sin(clock * breath.y1) * breath.y)
       pose.z = live * (leanZ.x + low.x * slide.z)
       pose.yaw = live * behindYaw
       pose.pitch = live * (behindPitch + dip.x * land.pitch + air.x / feel.air.y * feel.air.pitch + low.x * slide.pitch)

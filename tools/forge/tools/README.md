@@ -14,6 +14,7 @@ Scripts make everything in `assets/tools`. Nothing is downloaded or painted by h
 | `clips.mjs` | Movement of the working parts, as functions of time. |
 | `assemble.mjs` | Compresses textures, adds clips and world models, writes `grips.json`. |
 | `show.mjs` `show.ts` | Pictures of the real first-person module in the real engine. |
+| `strips.mjs` | Film strips of every movement of the hands, played by the real rules on a real map. |
 
 ## Making them again
 
@@ -25,13 +26,37 @@ node tools/heavy.mjs --light 8 -- node tools/forge/tools/assemble.mjs .audit/too
 node tools/forge/tools/show.mjs shots.json .audit/tools/engine
 ```
 
-`make.py riveter <folder> 1` leaves out the bake and gives a plain grey model in half a minute, to try a shape in the game. `show.mjs --scene place` and `--scene yard` draw the tools in a baked place, whose folder comes from `STAGE_ASSETS`.
+`make.py riveter <folder> 1` leaves out the bake and gives a plain grey model in half a minute, to try a shape in the game. `show.mjs --scene place` and `--scene yard` draw the tools in a baked place, whose folder comes from `STAGE_ASSETS`. A shot can also show things on the floor (`things`), others with a tool in their hands (`runners`) or one tool alone (`portrait`). `portraits.json` holds the pictures of all five tools:
+
+```sh
+node tools/forge/tools/show.mjs tools/forge/tools/portraits.json .audit/tools/beauty --size 1920x1080 --scene yard
+```
 
 After a change in `clips.mjs` or in a hold only the second step is needed, as long as the shape stays the same.
 
+## Movement
+
+`src/client/firstperson/motion.ts` moves the hands and `tuning.ts` holds every number. A shot throws the tool back within 20 ms. Climb and roll swing out slowly after it, slower for a heavy tool. During a burst the tool stays pushed back a little and comes home when the burst ends. No movement ever delays a shot or turns the aim.
+
+- **Beats** let the hands feel a part that arrives inside the tool, such as the sled of the Breaker or a tooth of the Piledriver's rack. They stand beside the shot in `tuning.ts` at the same times as in `clips.mjs`. Change both together.
+- **Ready** is told by one part of each heavy tool, which comes to rest just before the next shot. The jaws of the Breaker bite, the weight of the Piledriver locks, and the bubble in the level of the Plumbline comes to the middle and lights up. The sound of the pawl falls on the same moment.
+
+Look at a change as a film, 24 pictures over the whole action:
+
+```sh
+node tools/forge/tools/strips.mjs .audit/tools/strips --tool riveter --act fire --act land   # the lower right corner
+node tools/forge/tools/strips.mjs .audit/tools/strips --act ram --whole                      # the whole picture
+```
+
+The acts are draw, fire, pause, second, last, away, ram, throw, run, jump, land, slide and turn.
+
 ## The hold
 
-`HOLD` and `src/client/firstperson/tuning.ts` decide what a player sees of the tool and the arms. `tests/firstperson/hold.test.ts` draws them with a small rasteriser and measures the picture in every state of movement: how far they reach, what the arm hides, and that nothing comes near the crosshair. `tests/firstperson/models.test.ts` checks the files themselves.
+`HOLD` and `src/client/firstperson/tuning.ts` decide what a player sees of the tool and the arms. `tests/firstperson/hold.test.ts` draws them with a small rasteriser and measures the picture in every state of movement: how far they reach, what the arm hides, and that nothing comes near the crosshair. `tests/firstperson/models.test.ts` checks the files themselves, also for pieces that are inside out. A mirror in a matrix makes one, and the bake then turns it black.
+
+## On the floor
+
+`src/client/firstperson/things.ts` shows the things that lie in the arena. A tool is larger there than in the hand, leans back and swings about its side view, seen from whoever looks, so its outline always shows. An even turn would hide it twice per round. Between 6 and 24 m it grows to 1.55 times its size. From afar the body stays dark and a pale stripe runs along its upper edges, so it stands out from concrete, water and shade. The ring under each tool has a colour of its own, which also tints that stripe. White rings carry supplies. The ring is thinner and dimmer than the tool above it. The shape stays the first sign, the colour is the second. While a thing is away only a faint clock runs.
 
 ## Axes and names
 

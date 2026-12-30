@@ -84,11 +84,12 @@ export class Arms {
     elbow.set(...mix(a.elbow, b.elbow, t)).normalize()
   }
 
-  /** `at` and `turn` are the grips in the frame of the eye. */
-  update(rightAt: Vector3, rightTurn: Quaternion, leftAt: Vector3, leftTurn: Quaternion, curlLeft: Curl, curlTo: Curl, blend: number, ram: number): void {
+  /** `at` and `turn` are the grips in the frame of the eye. `pull` is how far the right hand has closed on the trigger, 0 to 1. */
+  update(rightAt: Vector3, rightTurn: Quaternion, leftAt: Vector3, leftTurn: Quaternion, curlLeft: Curl, curlTo: Curl, blend: number, ram: number, pull: number): void {
     this.reach(this.right, rightAt, rightTurn)
     this.reach(this.left, leftAt, leftTurn)
     this.curl(this.right, feel.arms.curlRight, feel.arms.curlRight, 0)
+    this.squeeze(pull)
     this.curl(this.left, curlLeft, curlTo, blend)
     // The head of the gauntlet runs out along the arm and its vents open.
     if (this.ramHead) this.ramHead.position.set(this.ramRest.x, this.ramRest.y - 0.085 * ram, this.ramRest.z)
@@ -129,6 +130,18 @@ export class Arms {
       // Half of the turn of the wrist happens on the way there.
       const h = limb.hand.quaternion, angle = 2 * Math.atan2(h.y, h.w)
       limb.twist.quaternion.setFromAxisAngle(axis.set(0, 1, 0), (angle - Math.round(angle / (2 * Math.PI)) * 2 * Math.PI) * 0.55)
+    }
+  }
+
+  /** The two fingers of the right hand that work the tool. The index finger lies along it and bends at its middle knuckle, the thumb closes around the handle. */
+  private squeeze(pull: number): void {
+    const { trigger: { rest, pulled }, thumb } = feel.arms
+    for (const { node, rest: open, index, joint } of this.right.fingers) {
+      if (index === 0) node.quaternion.copy(open).multiply(q.setFromAxisAngle(axis.set(0, 0, 1), -(rest[joint]! + (pulled[joint]! - rest[joint]!) * pull) * deg))
+      else if (index === 3) {
+        node.quaternion.copy(open).multiply(q.setFromAxisAngle(axis.set(0, 0, 1), -(joint ? thumb.second + thumb.firm * pull : thumb.first) * deg))
+        if (!joint) node.quaternion.multiply(q.setFromAxisAngle(axis.set(1, 0, 0), thumb.out * deg))
+      }
     }
   }
 

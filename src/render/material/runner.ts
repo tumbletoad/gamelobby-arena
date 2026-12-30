@@ -1,8 +1,8 @@
 // The look that all runners share. The art brings the maps. The state of each runner comes from its meshes, so all of them use one material.
-import { Color, Vector3, type Object3D, type Texture } from 'three/webgpu'
+import { Color, LightingNode, Vector3, type NodeBuilder, type Object3D, type Texture } from 'three/webgpu'
 import { float, mix, normalView, normalWorld, positionViewDirection, positionWorld, texture, uniform, uv, vec3 } from 'three/tsl'
 import type { Light } from '../light/rig.ts'
-import { noise, rgb, type Scalar, type Vec3 } from '../tsl.ts'
+import { luminance, noise, rgb, type Scalar, type Vec3 } from '../tsl.ts'
 import { LitMaterial } from './lit.ts'
 
 /** Put it on a mesh or on any object above it as `userData.runner`, and change its fields at any time. */
@@ -10,6 +10,8 @@ export interface RunnerState {
   color: Color
   /** Strength of the coloured edge light. 1 is normal, 0 for the dead. */
   edge: number
+  /** Strength of the soft light that every runner carries along in dark places. 1 is normal. */
+  lift: number
   /** Shield from 0 to 1. */
   shield: number
   /** The last hit on the shield: place in the world, seconds since then, strength from 0 to 1. */
@@ -17,7 +19,7 @@ export interface RunnerState {
   hitAge: number
   hitPower: number
 }
-export const runnerState = (color: Color): RunnerState => ({ color, edge: 1, shield: 1, hit: new Vector3(), hitAge: 10, hitPower: 0 })
+export const runnerState = (color: Color): RunnerState => ({ color, edge: 1, lift: 1, shield: 1, hit: new Vector3(), hitAge: 10, hitPower: 0 })
 
 export interface RunnerMaps {
   map?: Texture | null
@@ -36,10 +38,47 @@ const perRunner = <T>(start: T, read: (state: RunnerState, self: any) => void) =
 
 const color = rgb(perRunner(new Color(), (state, self) => { self.value.copy(state.color) }))
 const edge = perRunner(1, (state, self) => { self.value = state.edge }) as Scalar
+const lift = perRunner(1, (state, self) => { self.value = state.lift }) as Scalar
 const shield = perRunner(1, (state, self) => { self.value = state.shield }) as Scalar
 const hit = perRunner(new Vector3(), (state, self) => { self.value.copy(state.hit) }) as Vec3
 const hitAge = perRunner(10, (state, self) => { self.value = state.hitAge }) as Scalar
 const hitPower = perRunner(0, (state, self) => { self.value = state.hitPower }) as Scalar
+
+/**
+ * Soft light on a runner, so that armour, suit and tool stay apart from each other and from the wall in every shadow. It counts as light from
+ * the surroundings: it falls on the colours of the parts, takes over the hue of the place, comes from above the shoulder of whoever looks, and
+ * fades where the place is bright itself. `body` is its strength on dull surfaces and `sheen` on metal, which shows nothing of the first.
+ */
+class Fill extends LightingNode {
+  private readonly body: number
+  private readonly sheen: number
+  constructor(body: number, sheen: number) { super(); this.body = body; this.sheen = sheen }
+  override setup(builder: NodeBuilder): null {
+    const { irradiance, radiance } = builder.context as any, up = vec3(-0.30, 0.66, 0.69)
+    const got = luminance(irradiance).toConst(), need = lift.div(got.mul(fill.fades).add(1)).toConst()
+    const hue = mix(vec3(1), irradiance.div(got.max(1e-3)).clamp(0, 2), fill.hue).toConst()
+    const form = (at: Vec3) => at.dot(up).mul(0.5).add(0.5).clamp(0, 1).pow2().mul(1 - fill.flat).add(fill.flat)
+    irradiance.addAssign(hue.mul(form(normalView as unknown as Vec3)).mul(need).mul(this.body))
+    if (this.sheen) radiance.addAssign(hue.mul(form(positionViewDirection.negate().reflect(normalView) as unknown as Vec3)).mul(need).mul(this.sheen))
+    return null
+  }
+}
+/** `fades` is how fast the light goes away in bright places, `hue` how much of the colour of the place it takes, `flat` what faces away from it still get. */
+const fill = { armour: [0.95, 0.10], tool: [5, 1.3], fades: 0.55, hue: 0.45, flat: 0.16 } as const
+
+const worn = new WeakMap<LitMaterial, LitMaterial>()
+/** The same material as a runner carries it: with the soft light that the armour has as well. */
+export function carried(material: LitMaterial): LitMaterial {
+  let copy = worn.get(material)
+  if (copy) return copy
+  copy = material.clone()
+  const lights = copy.setupMaterialLightings.bind(copy), key = copy.customProgramCacheKey.bind(copy)
+  copy.setupMaterialLightings = builder => [...lights(builder), new Fill(...fill.tool)]
+  // Otherwise the renderer takes it for the material on the ground.
+  copy.customProgramCacheKey = () => key() + 'carried'
+  worn.set(material, copy)
+  return copy
+}
 
 export class RunnerMaterial extends LitMaterial {
   constructor(rig: Light, { map = null, normalMap = null, orm = null, mask = null }: RunnerMaps) {
@@ -61,7 +100,7 @@ export class RunnerMaterial extends LitMaterial {
     const rim = facing.oneMinus().pow(3.2).mul(normalWorld.y.mul(0.35).add(0.75)).mul(open).mul(edge)
     // A hit runs over the shield as a ring, from the place where it landed.
     const distance = positionWorld.sub(hit).length().toConst()
-    const front = hitAge.mul(4.2).toConst(), ring = distance.sub(front).div(hitAge.mul(0.5).add(0.09)).pow(2).negate().exp()
+    const front = hitAge.mul(4.2).toConst(), ring = distance.sub(front).div(hitAge.mul(0.5).add(0.09)).pow2().negate().exp()
     const grain = noise(positionWorld.mul(38)).mul(0.7).add(0.55)
     const flare = distance.mul(-7).exp().mul(hitAge.mul(-14).exp()).mul(2.2)
     const answer = ring.mul(grain).add(flare).mul(hitAge.mul(3.4).oneMinus().max(0)).mul(hitPower).toConst()
@@ -69,4 +108,5 @@ export class RunnerMaterial extends LitMaterial {
     this.emissiveNode = color.mul(rim.mul(1.5)).add(pale.mul(answer.mul(2.6).add(facing.oneMinus().pow(2).mul(answer).mul(3)))).add(color.mul((parts as any).y).mul(shield.mul(1.6).add(0.25))) as any
     this.urgencyNode = float(0.8)
   }
+  override setupMaterialLightings(builder: NodeBuilder) { return [...super.setupMaterialLightings(builder), new Fill(...fill.armour)] as any }
 }

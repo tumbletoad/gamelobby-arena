@@ -1,0 +1,205 @@
+// Turns the raw build into the files that ship: levels of detail, compact clips, KTX2 textures.
+// node tools/heavy.mjs --light 10 -- node tools/forge/runner/pack.mjs [--no-textures | --models]
+// --no-textures leaves the models in the scratch folder. --models installs them beside the textures that are there, for changes of clips and weights.
+import { existsSync } from 'node:fs'
+import { copyFile, mkdir, readdir, rename, stat, writeFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
+import { NodeIO } from '@gltf-transform/core'
+import { ALL_EXTENSIONS, EXTMeshoptCompression } from '@gltf-transform/extensions'
+import { dedup, prune, quantize, reorder, unpartition } from '@gltf-transform/functions'
+import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer'
+import { Matrix4, Quaternion, Vector3 } from 'three'
+import { textures } from '../pack.mjs'
+
+const root = fileURLToPath(new URL('../../../', import.meta.url))
+const build = root + '.audit/runner/build/', out = build + 'packed/runner/', home = root + 'assets/runner/'
+// Weight of a place in a fold against the place at rest.
+const FOLD = 3
+// Triangles of each mesh by level. The first level of the first-person arms keeps everything.
+const BUDGET = { body: [23000, 7000, 3000], arms: [14000, 3200, 1000], optic: [200, 60, 24] }
+// How much error the compression may make to save bytes. The arms fill a large part of the screen, the body never does. The folder stays below LIMIT megabytes.
+const LOSS = { body: { base: 2.6, normal: 1.8, orm: 2.2 }, arms: { base: 2, normal: 1.2, orm: 1.8 } }, LIMIT = 15
+await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready, MeshoptSimplifier.ready])
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder })
+
+// Moments in which the body folds the most. An edge that looks free at rest may span a joint there.
+const FOLDS = [['low_r', 0.25], ['low_l', 0.17], ['low_b', 0.15], ['low', 1.37], ['run_f', 0.26], ['kick_r', 0], ['kick_l', 0.2], ['win_a', 1.13]]
+/** No edge may grow beyond this many times its length and so many metres more. A little stricter than tests/runner/body.test.ts, which also lets the body fall. */
+const STRETCH = 2.35, SLACK = 0.034
+/** Distance between the points that carry a plate, by level, and the gap at which two plates touch. */
+const CARRY = [0, 0.04, 0.4], TOUCH = 0.012
+
+/** Gives the matrices of all joints at a moment of a clip. */
+function poser(doc) {
+  const skin = doc.getRoot().listSkins()[0]
+  if (!skin) return null
+  const joints = skin.listJoints(), inverse = skin.getInverseBindMatrices().getArray(), clips = new Map(doc.getRoot().listAnimations().map(c => [c.getName(), c]))
+  const pose = (name, time) => {
+    const turns = new Map(), world = new Map()
+    for (const channel of clips.get(name).listChannels()) {
+      const sampler = channel.getSampler(), times = sampler.getInput().getArray(), values = sampler.getOutput().getArray(), size = channel.getTargetPath() === 'rotation' ? 4 : 3
+      let i = 0
+      while (i < times.length - 1 && times[i + 1] <= time + 1e-4) i++
+      turns.set(channel.getTargetNode().getName() + channel.getTargetPath(), Array.from(values.slice(i * size, i * size + size)))
+    }
+    const place = node => {
+      if (!world.has(node)) {
+        const at = turns.get(node.getName() + 'translation') ?? node.getTranslation(), turn = turns.get(node.getName() + 'rotation') ?? node.getRotation(), up = node.getParentNode()
+        const own = new Matrix4().compose(new Vector3(...at), new Quaternion(...turn), new Vector3(...node.getScale()))
+        world.set(node, up ? place(up).clone().multiply(own) : own)
+      }
+      return world.get(node)
+    }
+    return joints.map((joint, i) => place(joint).clone().multiply(new Matrix4().fromArray(inverse, i * 16)).elements)
+  }
+  const every = []
+  for (const [name, clip] of clips) {
+    const end = Math.max(...clip.listSamplers().map(s => s.getInput().getArray().at(-1))), some = name.startsWith('hold') ? 3 : 8
+    for (let k = 0; k < some; k++) every.push(pose(name, end * k / (some - 1)))
+  }
+  return { folds: FOLDS.map(([name, time]) => pose(name, time)), every }
+}
+
+/** Points of the suit that lie under a rigid plate and carry it, and the points of the plate on them: a few at rest, and the nearest in every fold. Without them a plate floats over a joint that bends. */
+function carriers(index, position, joints, weights, level, folded) {
+  const reach = CARRY[level], few = level > 1
+  const count = position.length / 3, parent = Int32Array.from({ length: count }, (_, i) => i), found = new Map(), find = i => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i }
+  for (let i = 0; i < count; i++) { const key = [0, 1, 2].map(a => Math.round(position[i * 3 + a] * 1e4)).join(); if (found.has(key)) parent[find(i)] = find(found.get(key)); else found.set(key, i) }
+  for (let t = 0; t < index.length; t += 3) { parent[find(index[t])] = find(index[t + 1]); parent[find(index[t + 1])] = find(index[t + 2]) }
+  const pieces = new Map()
+  for (const i of new Set(index)) { const at = find(i); if (!pieces.has(at)) pieces.set(at, []); pieces.get(at).push(i) }
+  const rigid = piece => piece.every(i => weights[i * 4] > 0.995 && joints[i * 4] === joints[piece[0] * 4]), far = (i, k, at = position) => Math.hypot(at[i * 3] - at[k * 3], at[i * 3 + 1] - at[k * 3 + 1], at[i * 3 + 2] - at[k * 3 + 2])
+  const all = [...pieces.values()], soft = all.filter(p => !rigid(p)).flat(), kept = new Set()
+  for (const piece of all.filter(rigid)) {
+    const spread = [], under = new Set()
+    for (const i of piece) if (spread.every(k => far(i, k) > reach)) spread.push(i)
+    for (const i of spread) { let best = 0.04, at = -1; for (const k of soft) { const d = far(i, k); if (d < best) { best = d; at = k } } if (at >= 0) kept.add(at) }
+    for (const k of soft) if (spread.some(i => far(i, k) < reach + 0.03)) under.add(k)
+    // The surface between points may be what touches, so the three nearest stay. The last level only has triangles for one.
+    if (under.size) for (const at of folded) {
+      const list = Array.from(under, k => { let best = Infinity, on = 0; for (const i of piece) { const d = far(i, k, at); if (d < best) { best = d; on = i } } return [best, k, on] }).sort((x, y) => x[0] - y[0])
+      kept.add(list[0][2])
+      for (const [, k] of list.slice(0, few ? 1 : 3)) kept.add(k)
+    }
+  }
+  // Plates on different bones that touch at rest keep the points where they do. The last level goes without.
+  const plates = few ? [] : all.filter(rigid).map(some => ({ some, joint: joints[some[0] * 4], box: [0, 1, 2].map(a => { let lo = Infinity, hi = -Infinity; for (const i of some) { lo = Math.min(lo, position[i * 3 + a]); hi = Math.max(hi, position[i * 3 + a]) } return [lo, hi] }) }))
+  for (const p of plates) for (const q of plates) {
+    if (p.joint >= q.joint || p.box.some(([lo, hi], a) => lo > q.box[a][1] + TOUCH || hi < q.box[a][0] - TOUCH)) continue
+    let best = TOUCH, pair = []
+    for (const i of p.some) for (const k of q.some) { const d = far(i, k); if (d < best) { best = d; pair = [i, k] } }
+    for (const i of pair) kept.add(i)
+  }
+  return kept
+}
+
+/** Collapses edges while keeping shading, texture seams and the shape that the body has in its deepest folds. */
+function simplify(primitive, level, triangles, poses) {
+  const get = name => primitive.getAttribute(name).getArray(), position = get('POSITION'), normal = get('NORMAL'), uv = get('TEXCOORD_0'), joints = get('JOINTS_0'), weights = get('WEIGHTS_0')
+  const full = new Uint32Array(primitive.getIndices().getArray())
+  if (full.length / 3 <= triangles) return
+  const count = position.length / 3, { folds, every } = poses, wide = 5 + folds.length * 3, extra = new Float32Array(count * wide), spot = [0, 0, 0]
+  const bend = (bones, i) => {
+    spot[0] = spot[1] = spot[2] = 0
+    for (let k = i * 4; k < i * 4 + 4; k++) {
+      const w = weights[k]
+      if (!w) continue
+      const e = bones[joints[k]], x = position[i * 3], y = position[i * 3 + 1], z = position[i * 3 + 2]
+      for (let a = 0; a < 3; a++) spot[a] += w * (e[a] * x + e[4 + a] * y + e[8 + a] * z + e[12 + a])
+    }
+    return spot
+  }
+  let reach = 0
+  for (let a = 0; a < 3; a++) { let lo = Infinity, hi = -Infinity; for (let i = a; i < position.length; i += 3) { lo = Math.min(lo, position[i]); hi = Math.max(hi, position[i]) } reach = Math.max(reach, hi - lo) }
+  for (let i = 0; i < count; i++) {
+    extra.set([normal[i * 3], normal[i * 3 + 1], normal[i * 3 + 2], uv[i * 2], uv[i * 2 + 1]], i * wide)
+    folds.forEach((bones, m) => bend(bones, i).forEach((v, a) => { extra[i * wide + 5 + m * 3 + a] = v / reach }))
+  }
+  const priority = [0.35, 0.35, 0.35, 0.5, 0.5, ...Array(wide - 5).fill(FOLD)], locked = new Uint8Array(count)
+  if (level) {
+    const folded = folds.map(bones => { const at = new Float32Array(count * 3); for (let i = 0; i < count; i++) at.set(bend(bones, i), i * 3); return at })
+    for (const i of carriers(full, position, joints, weights, level, folded)) locked[i] = 1
+  }
+  let index = full, error = 0, torn = []
+  for (let round = 0; round < 8; round++) {
+    ;[index, error] = MeshoptSimplifier.simplifyWithAttributes(full, position, 3, extra, wide, priority, locked, triangles * 3, 1, ['Prune'])
+    // Where an edge tears in some pose, the points of the full mesh stay, and it starts again.
+    const edges = new Map()
+    for (let t = 0; t < index.length; t += 3) for (const [p, q] of [[index[t], index[t + 1]], [index[t + 1], index[t + 2]], [index[t + 2], index[t]]]) {
+      if (p < q && (weights[p * 4] < 0.995 || weights[q * 4] < 0.995 || joints[p * 4] !== joints[q * 4])) edges.set(p * count + q, [p, q])
+    }
+    torn = []
+    const used = [...new Set([...edges.values()].flat())], at = new Float32Array(count * 3), gap = (from, p, q) => Math.hypot(from[p * 3] - from[q * 3], from[p * 3 + 1] - from[q * 3 + 1], from[p * 3 + 2] - from[q * 3 + 2])
+    const bad = new Set()
+    for (const bones of every) {
+      for (const i of used) at.set(bend(bones, i), i * 3)
+      for (const [key, [p, q]] of edges) if (!bad.has(key) && gap(at, p, q) > gap(position, p, q) * STRETCH + SLACK) { bad.add(key); torn.push([p, q]) }
+    }
+    if (!torn.length) break
+    for (const [p, q] of torn) {
+      const mid = [0, 1, 2].map(a => (position[p * 3 + a] + position[q * 3 + a]) / 2), r = gap(position, p, q) / 2 + 0.008
+      for (let i = 0; i < count; i++) if (weights[i * 4] < 0.995 && Math.hypot(position[i * 3] - mid[0], position[i * 3 + 1] - mid[1], position[i * 3 + 2] - mid[2]) < r) locked[i] = 1
+    }
+  }
+  if (torn.length) console.log(torn.length + ' edges still tear')
+  // Keep only the vertices that are still used.
+  const place = new Map(), used = []
+  const compact = Array.from(index, v => { let at = place.get(v); if (at === undefined) { place.set(v, at = used.length); used.push(v) } return at })
+  for (const name of primitive.listSemantics()) {
+    const a = primitive.getAttribute(name), size = a.getElementSize(), from = a.getArray(), to = new from.constructor(used.length * size)
+    used.forEach((v, i) => { for (let k = 0; k < size; k++) to[i * size + k] = from[v * size + k] })
+    primitive.setAttribute(name, a.clone().setArray(to))
+  }
+  primitive.setIndices(primitive.getIndices().clone().setArray(new Uint32Array(compact)))
+  return { error, kept: locked.reduce((sum, v) => sum + v, 0) }
+}
+
+async function pack(name, budget) {
+  const doc = await io.read(build + name + '.raw.glb'), list = [], poses = budget && poser(doc)
+  for (const mesh of doc.getRoot().listMeshes()) {
+    const [, kind, level] = /^(.*)_(\d)$/.exec(mesh.getName()) ?? []
+    for (const p of mesh.listPrimitives()) {
+      const { error = 0, kept = 0 } = (budget?.[kind] && simplify(p, Number(level), budget[kind][level], poses)) || {}
+      list.push({ mesh: mesh.getName(), triangles: p.getIndices().getCount() / 3, vertices: p.getAttribute('POSITION').getCount(), error: Number(error.toFixed(4)), kept })
+    }
+    for (const p of mesh.listPrimitives()) {
+      const grid = (key, steps) => { const a = p.getAttribute(key); a.setArray(a.getArray().map(v => Math.round(v * steps) / steps)) }
+      grid('POSITION', 16384); grid('TEXCOORD_0', 8192)
+    }
+  }
+  // Turns keep 15 bits, moves a sixteenth of a millimetre.
+  for (const clip of doc.getRoot().listAnimations()) for (const channel of clip.listChannels()) {
+    const output = channel.getSampler().getOutput(), values = output.getArray()
+    if (channel.getTargetPath() === 'rotation') output.setArray(Int16Array.from(values, v => Math.round(v * 32767))).setNormalized(true)
+    else output.setArray(values.map(v => Math.round(v * 16384) / 16384))
+  }
+  await doc.transform(dedup(), prune({ keepAttributes: true, keepLeaves: true }),
+    quantize({ pattern: /^(NORMAL|TANGENT|WEIGHTS_0)$/, quantizeNormal: 10 }), reorder({ encoder: MeshoptEncoder, target: 'size' }), unpartition())
+  doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.QUANTIZE })
+  await mkdir(out, { recursive: true })
+  await writeFile(out + name + '.glb', await io.writeBinary(doc))
+  console.table(list)
+  console.log(name, ((await stat(out + name + '.glb')).size / 1e6).toFixed(2), 'MB')
+}
+
+await pack('runner', BUDGET)
+await pack('arms')
+const models = process.argv.includes('--models')
+if (!process.argv.includes('--no-textures')) {
+  const jobs = []
+  if (!models) for (const sheet of ['body', 'arms']) for (const [map, kind] of [['base', 'color'], ['normal', 'normal'], ['orm', 'orm'], ['mask', 'orm']]) {
+    const source = `${build}${sheet}_${map}.png`
+    if (existsSync(source)) jobs.push({ source, out: `${out}${sheet}_${map}.ktx2`, kind, ...(LOSS[sheet][map] ? { lambda: LOSS[sheet][map] } : {}), ...(map === 'orm' ? { size: 1024, normal: `${build}${sheet}_normal.png` } : map === 'mask' ? { size: 1024 } : {}) })
+  }
+  if (jobs.length) await textures(jobs)
+  for (const job of jobs) console.log(job.out.slice(out.length), ((await stat(job.out)).size / 1e6).toFixed(2), 'MB')
+  let bytes = 0
+  for (const file of await readdir(out)) bytes += (await stat(out + file)).size
+  console.log('all', (bytes / 1e6).toFixed(2), 'MB', bytes > LIMIT * 1e6 ? 'TOO LARGE, limit ' + LIMIT : '')
+  // The finished set moves in at once, so nobody builds with half of it. A model without its textures stays in the scratch folder.
+  await mkdir(home, { recursive: true })
+  const files = (await readdir(out)).filter(file => !models || file.endsWith('.glb'))
+  for (const file of files) await copyFile(out + file, home + file + '.new')
+  for (const file of files) await rename(home + file + '.new', home + file)
+}
+process.exit(0)

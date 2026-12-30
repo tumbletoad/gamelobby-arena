@@ -1,0 +1,104 @@
+// The bodies of all runners: where they are, what they hold and what the events of the game do to them.
+import { Color, type Vector3 } from 'three/webgpu'
+import type { Frame, Slot, VisibleRunner } from '../net/client.ts'
+import type { Engine, View } from '../render/engine.ts'
+import { footing } from '../render/footing.ts'
+import { Runners, type Ground, type RunnerInput } from '../render/runner/index.ts'
+import { ANGLE } from '../sim/math.ts'
+import { Blocks, createTrace } from '../sim/solids.ts'
+import type { Space } from '../sim/space.ts'
+import { toolNames, type GameEvent } from '../sim/types.ts'
+import type { Things } from './firstperson/things.ts'
+
+/** Feet follow the floor within this distance. Further away nobody sees them float. */
+const NEAR = 45
+/** Seconds after which somebody who comes back into view starts from a fresh pose. */
+const GONE = 0.3
+/** The picture leaves the own body this far behind before that body shows, or it would look out through the plates. */
+const CLEAR = 1.3
+
+export interface CrewOptions { slots: readonly Slot[]; self: number; colors: readonly string[] }
+
+export async function createCrew(engine: Engine, { slots, self, colors }: CrewOptions, loaded: Promise<Things>) {
+  const { assets, materials, scene } = engine
+  const [kit, things] = await Promise.all([Runners.load(assets, materials, assets.load), loaded])
+  const crew = slots.map((_, slot) => {
+    const body = kit.create(new Color(colors[slot]), slot)
+    body.carry(toolNames.map(name => things.tool(name)))
+    body.root.visible = false
+    scene.add(body.root)
+    engine.contacts.add(body.root, footing(body))
+    const input: RunnerInput = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, eye: 1.62, grounded: true, sliding: false, water: 0, tool: 0, tether: false, tetherX: 0, tetherY: 0, tetherZ: 0, alive: false }
+    return { body, input, seen: -Infinity }
+  })
+
+  let space: Space | undefined, won = false
+  const under = createTrace(), foot = 0.05
+  const ground: Ground = (x, y, z, out) => {
+    if (!space) return false
+    const top = y + 0.55, low = y - 0.6
+    space.sweep(under, x, top, z, x, low, z, foot, foot, foot, Blocks.runners)
+    if (under.t >= 1 || under.inside) return false
+    out.y = top + (low - top) * under.t - foot
+    out.nx = under.nx; out.ny = under.ny; out.nz = under.nz
+    return true
+  }
+
+  function event(e: GameEvent, frame: Frame) {
+    const one = crew[e.slot]
+    if (!one) return
+    const { body: { rig, state }, input } = one
+    switch (e.type) {
+      case 'fire': rig.fire(e.tool); break
+      case 'jump': rig.jump(); break
+      case 'kick': rig.kick(e.nx, e.nz); break
+      case 'land': rig.land(e.speed); break
+      case 'throw': rig.throw(); break
+      case 'ram': rig.ramUp(e.on, input.pitch); break
+      case 'shield-break': state.shield = 0; break
+      case 'shield-return': state.shield = 1; break
+      case 'spawn': rig.reset(); state.shield = 1; state.hitAge = 10; won = false; break
+      case 'hit': {
+        const from = frame.runners.find(r => r.slot === e.attacker) ?? e
+        rig.hit(input.x - from.x, input.z - from.z, e.amount)
+        if (e.shield) { state.hit.set(e.x, e.y, e.z); state.hitAge = 0; state.hitPower = Math.min(1, 0.35 + e.amount / 80) }
+        break
+      }
+      case 'death': rig.die(e.vx, e.vy, e.vz); break
+    }
+  }
+
+  function draw(r: VisibleRunner, frame: Frame, view: View) {
+    const one = crew[r.slot]!, { body, input } = one, { state, rig } = body
+    if (frame.time - one.seen > GONE) rig.reset()
+    one.seen = frame.time
+    Object.assign(input, {
+      x: r.x, y: r.y, z: r.z, vx: r.vx, vy: r.vy, vz: r.vz, yaw: r.yaw * ANGLE, pitch: r.pitch * ANGLE, eye: r.eye, grounded: r.grounded, sliding: r.sliding, water: r.water,
+      tool: r.tool, tether: r.tether, tetherX: r.tetherX, tetherY: r.tetherY, tetherZ: r.tetherZ, alive: r.alive,
+    })
+    const far = Math.hypot(r.x - view.x, r.y - view.y, r.z - view.z)
+    rig.ground = r.alive && (far > NEAR || r.slot === self) ? null : ground
+    state.hitAge += frame.dt
+    body.update(input, frame.dt, far * Math.tan(view.fov / 2) * 9 / 16 / view.zoom / Math.tan(Math.PI / 6))
+    // The own body is there for the look back after a death.
+    body.root.visible = r.slot !== self || (!r.alive && Math.hypot(r.x - view.x, r.y + 0.8 - view.y, r.z - view.z) > CLEAR)
+  }
+
+  return {
+    event,
+    update(frame: Frame, view: View) {
+      space = frame.space
+      for (const { body } of crew) body.root.visible = false
+      for (const r of frame.runners) if (r.slot !== self) draw(r, frame, view)
+      draw(frame.self, frame, view)
+      if (frame.phase === 'over' && !won) {
+        won = true
+        const winner = frame.outcome?.winner ?? -1
+        for (const r of frame.runners) if (r.alive && winner >= 0 && winner === (r.team < 0 ? r.slot : r.team)) crew[r.slot]!.body.rig.win(r.slot % 2 ? 'a' : 'b')
+      }
+    },
+    muzzle: (slot: number, out: Vector3) => crew[slot]!.body.muzzle(out),
+    ram: (slot: number, out: Vector3) => crew[slot]!.body.point('ram_face', out),
+    dispose() { for (const { body } of crew) body.dispose() },
+  }
+}

@@ -1,4 +1,5 @@
 // The tools in the own hands. The game tells it what happens and what the picture shows, and it places everything in `engine.first`.
+import { texture, uv } from 'three/tsl'
 import { Color, Euler, Group, Mesh, Quaternion, Vector3, type Object3D } from 'three/webgpu'
 import type { Frame } from '../../net/client.ts'
 import type { Load } from '../../render/assets.ts'
@@ -10,7 +11,7 @@ import { Arms } from './arms.ts'
 import { dress, eyeLight, type Grips, type Lamp } from './models.ts'
 import { createMotion, type Sense } from './motion.ts'
 import { Rig } from './rig.ts'
-import { clamp, push, ramp, spring, swing } from './springs.ts'
+import { clamp, push, ramp, settle, spring, swing } from './springs.ts'
 import { feel, tools } from './tuning.ts'
 
 export interface FirstPersonOptions {
@@ -62,7 +63,7 @@ export async function createFirstPerson(engine: Engine, { load, self, color }: F
     root.removeFromParent()
     root.visible = false
     root.traverse(node => { node.castShadow = false; node.frustumCulled = false })
-    eyeLight(root)
+    eyeLight(engine, root)
     hands.add(root)
     const rig = new Rig(root, animations, own.loops), { pitch, yaw, roll } = own.hold, deg = Math.PI / 180
     const bubble = rig.nodes.get('bubble')
@@ -73,14 +74,14 @@ export async function createFirstPerson(engine: Engine, { load, self, color }: F
     }
   }))
   const arms = await loadArms(engine, load, color)
-  if (arms) { hands.add(arms.root); eyeLight(arms.root) }
+  if (arms) { hands.add(arms.root); eyeLight(engine, arms.root, feel.eyeLight.arms) }
 
   const motion = createMotion()
   const sense: Sense = { dt: 0, yaw: 0, pitch: 0, side: 0, up: 0, ahead: 0, grounded: true, sliding: false, tool: 0, zoom: 1, lively: true }
-  const needle = spring(), bobPitch = spring(), bobRoll = spring()
+  const needle = spring(), finger = spring(), bobPitch = spring(), bobRoll = spring()
   const at = new Vector3(), turn = new Quaternion(), extra = new Quaternion(), euler = new Euler(0, 0, 0, 'YXZ'), right = new Vector3(), left = new Vector3(), leftTurn = new Quaternion(), free = new Quaternion()
   const tip = new Vector3(), palm = new Vector3(), cock = new Vector3(), out = new Vector3(), still = new Quaternion()
-  let raised = 0, burning = 0, heat = 0, held = 0, side = 0, ahead = 0, alive = false, shown = -1, scaleX = 1, clock = 0
+  let raised = 0, burning = 0, heat = 0, flash = 0, held = 0, side = 0, ahead = 0, alive = false, shown = -1, scaleX = 1, clock = 0
   const eye = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0 }
 
   function show(tool: number) {
@@ -141,6 +142,7 @@ export async function createFirstPerson(engine: Engine, { load, self, color }: F
       const pressed = r.held & ~held
       held = r.held
       if (shown === Tool.piledriver && pressed & Button.alt) rig.play('alt')
+      settle(finger, r.held & Button.fire ? 1 : 0, feel.arms.trigger.rate, dt)
       burning = Math.max(0, burning - dt)
       if (shown === Tool.arc) { rig.hold('idle', true); rig.hold('fire', burning > 0 && !r.tether); rig.hold('alt', r.tether) }
       rig.update(dt)
@@ -151,9 +153,13 @@ export async function createFirstPerson(engine: Engine, { load, self, color }: F
       // The Riveter shows how hot its next rivet is. All others show what is left.
       swing(needle, (shown === Tool.riveter ? 0.12 + 0.8 * ready : clamp(part, 0, 1)) * 2 - 1, feel.needle.rate, feel.needle.damping, dt)
       model.dial?.quaternion.setFromAxisAngle(model.axis, -clamp(needle.x, -1.06, 1.06) * feel.needle.sweep)
+      const { level } = feel, wound = 1 - Math.min(1, r.ready[Tool.plumbline]! / rules.plumbline.wait)
+      if (wound < 1) flash = 1
+      else flash = Math.max(0, flash - dt / level.fade)
       const flicker = 0.5 + 0.5 * Math.sin(clock * 61) * Math.sin(clock * 37.3 + 1.7)
       const light = shown === Tool.riveter ? 0.04 + 0.96 * ready * ready * (0.94 + 0.06 * flicker)
-        : shown === Tool.arc ? part <= 0 ? 0.04 : (0.08 + 0.14 * part) * (0.8 + 0.2 * flicker) + (burning > 0 || r.tether ? 0.95 + 0.4 * flicker : 0) : 1
+        : shown === Tool.arc ? part <= 0 ? 0.04 : (0.08 + 0.14 * part) * (0.8 + 0.2 * flicker) + (burning > 0 || r.tether ? 0.95 + 0.4 * flicker : 0)
+        : shown === Tool.plumbline ? wound < 1 ? level.dim + (level.near - level.dim) * wound * wound : 1 + level.flash * flash : 1
       for (const { material, strength, spill } of model.lamps) material.emissiveIntensity = strength * (spill ? light + heat * HOT : light)
 
       // Hold, movement and the way to the lens.
@@ -173,7 +179,7 @@ export async function createFirstPerson(engine: Engine, { load, self, color }: F
         swing(bobPitch, clamp(-tilt, -b.most, b.most), b.rate, b.damping, dt)
         swing(bobRoll, clamp(-pose.roll - view.roll, -b.most, b.most), b.rate, b.damping, dt)
         model.bob.rotation.set(clamp(bobPitch.x, -1.2, 1.2), 0, clamp(bobRoll.x, -1.2, 1.2))
-        if (model.bubble) model.bubble.position.x = model.bubbleAt + clamp((pose.roll + view.roll) * 0.05 - bobRoll.x * 0.006, -0.0085, 0.0085)
+        if (model.bubble) model.bubble.position.x = model.bubbleAt + clamp((pose.roll + view.roll) * 0.05 - bobRoll.x * 0.006 + level.slack * (1 - wound), -level.slack, level.slack)
       }
 
       // Hands.
@@ -193,7 +199,7 @@ export async function createFirstPerson(engine: Engine, { load, self, color }: F
       }
       palm.copy(left)
       arms?.leftFrom(support, ram ? a.ramFrom : a.throwFrom, ramp(0, 0.7, u))
-      arms?.update(right, turn, left, leftTurn, own.left.turn ? a.curlUnder : a.curlLeft, ram ? a.curlFist : a.curlOpen, ramp(0, 0.4, u), motion.ram)
+      arms?.update(right, turn, left, leftTurn, own.left.turn ? a.curlUnder : a.curlLeft, ram ? a.curlFist : a.curlOpen, ramp(0, 0.4, u), motion.ram, finger.x)
 
       tip.fromArray(own.muzzle).applyQuaternion(turn).add(at)
       scaleX = Math.tan(view.fov / 2) / view.zoom / Math.tan(engine.firstFov / 2)
@@ -211,6 +217,7 @@ async function loadArms(engine: Engine, load: Load, color: string): Promise<Arms
   const map = (name: string, use: 'color' | 'data') => assets.shared(`runner/arms_${name}.ktx2`, use)
   const [{ scene }, base, normal, orm, mask] = await Promise.all([assets.model(file), map('base', 'color'), map('normal', 'data'), map('orm', 'data'), map('mask', 'data').catch(() => null)])
   const material = materials.runner({ map: base, normalMap: normal, orm, mask }) as LitMaterial
+  material.aoNode = (texture(orm, uv()) as any).x.max(feel.arms.open)
   scene.traverse(node => { if (node instanceof Mesh) { node.material = material; node.receiveShadow = true } })
   const state = runnerState(new Color(color))
   // The edge light tells runners apart from the works. Up close it would only wash the sleeves out.

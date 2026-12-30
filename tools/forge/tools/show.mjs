@@ -33,7 +33,7 @@ try {
   page.on('pageerror', e => { failed = true; tell(`error: ${e.stack ?? e}`) })
   await page.goto(server.url)
   await page.addScriptTag({ url: '/file/show' })
-  const opened = await page.evaluate(request => window.show.open(request), { width, height, scene: values.scene, light: values.light, webgl: values.webgl, items: shots.some(s => s.things) })
+  const opened = await page.evaluate(request => window.show.open(request), { width, height, scene: values.scene, light: values.light, webgl: values.webgl, items: shots.some(s => s.things || s.runners) })
   console.log(opened.backend, Object.keys(opened.cameras).join(', '))
   for (const { name, png, ...shot } of shots) {
     const pictures = await page.evaluate(([shot, type]) => window.show.shoot(shot, type), [shot, png ? 'image/png' : 'image/jpeg'])

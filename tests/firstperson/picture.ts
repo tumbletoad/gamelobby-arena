@@ -8,6 +8,7 @@ import type { Grips } from '../../src/client/firstperson/models.ts'
 import { feel } from '../../src/client/firstperson/tuning.ts'
 import type { Frame } from '../../src/net/client.ts'
 import type { Engine, View } from '../../src/render/engine.ts'
+import { Flashes } from '../../src/render/light/flashes.ts'
 import { createRunner, equip } from '../../src/sim/runner.ts'
 import { toolNames } from '../../src/sim/types.ts'
 
@@ -28,7 +29,7 @@ export async function openHands() {
   const first = new Group(), clear = new MeshBasicMaterial({ transparent: true })
   const grips = JSON.parse(readFileSync(file('tools/grips.json'), 'utf8')) as Grips
   const engine = {
-    first, firstFov: 1,
+    first, firstFov: 1, light: { flashes: new Flashes() },
     assets: { data: async () => grips, model: (data: ArrayBuffer) => loader.parseAsync(data, ''), shared: async () => new Texture() },
     materials: { adopt() {}, glass: () => clear, runner: () => new MeshBasicMaterial() },
   } as unknown as Engine
@@ -36,13 +37,9 @@ export async function openHands() {
   const self = createRunner(0, -1)
   equip(self)
   const kinds = new Map<Object3D, Uint8Array | number>()
-  // The gauge of the Ram on the thumb side of the forearm, from the palm, in the pose in which the model was made.
-  const dial = new Vector3(-0.042, 0.114, 0.203), grip = first.getObjectByName('grip_l')
-  first.traverse(node => {
-    if (!(node instanceof SkinnedMesh) || !grip) return
-    grip.updateMatrix()
-    dial.applyMatrix4(new Matrix4().copy(node.skeleton.boneInverses[node.skeleton.bones.indexOf(grip.parent as any)]!).invert().multiply(grip.matrix))
-  })
+  // The gauge of the Ram on the thumb side of the forearm, in the frame of its bone. The fist may turn, the gauge stays there.
+  const dial = new Vector3(0.0303, -0.0686, -0.0893)
+  first.traverse(node => { if (node instanceof SkinnedMesh) dial.applyMatrix4(new Matrix4().copy(node.skeleton.boneInverses[node.skeleton.bones.findIndex(b => b.name === 'ram')]!).invert()) })
 
   /** The part of each vertex, from the bone that holds it most. */
   function kind(mesh: Mesh): Uint8Array | number {

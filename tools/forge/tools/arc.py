@@ -77,7 +77,7 @@ def build(t):
         a = math.pi / 4 + k * math.pi / 2
         q = Matrix.Translation((36.5 * math.cos(a), 0, BORE + 36.5 * math.sin(a))) @ Matrix.Rotation(-a, 4, 'Y')
         rail = [(-4, -5.5, 1), (4, -5.5, 1), (4, 5.5, 1), (-4, 5.5, 1)]
-        turned_ = q @ Matrix(((1, 0, 0, 0), (0, 0, 1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
+        turned_ = q @ Matrix.Rotation(math.radians(-90), 4, 'X')
         t.pair('stay%d' % k, prism_mesh('s', rail, 170, 306, .7, 2, turned_, 'z'), prism_mesh('s', rail, 170, 306, .7, 1, turned_, 'z', 2), 'graphite', texel=.8, paint={'wear': .25})
     head = cut(ext('y', face(43), 303, 322, 1.5), cyl('y', (0, BORE), 280, 340, 17, 1), k=1)
     head = join(head, *[turn(ext('y', [(-9, BORE + 24, 1.5), (-9, BORE + 45, 1.5), (9, BORE + 45, 1.5), (9, BORE + 24, 1.5)], 304, 346, 1.5), 'y', k * 120, (0, 0, BORE)) for k in range(3)], k=1.6)

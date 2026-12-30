@@ -30,6 +30,17 @@ for (const [slot, name] of toolNames.entries()) test(`${name}: the arm leaves th
   }
 })
 
+test('Shots, hard landings, the Ram and a thrown charge leave the crosshair free', { skip }, () => {
+  const acts = [{ type: 'fire', alt: false }, { type: 'land', speed: 19 }, { type: 'ram', on: 'wall' }, { type: 'throw' }]
+  for (const [slot, name] of toolNames.entries()) for (const act of acts) {
+    hands.hold(slot)
+    hands.event({ tool: slot, ...act })
+    let closest = 1
+    for (let i = 0; i < 30; i++) { hands.run(1 / 121); if (i % 4 === 3) closest = Math.min(closest, measure(hands.draw(320, 180)).closest / 2) }
+    assert.ok(closest > 0.14, `${name}, ${act.type}: ${(closest * 100).toFixed(0)}% from the crosshair`)
+  }
+})
+
 test('At rest the ammunition panel covers no gauge', { skip }, () => {
   for (const [slot, name] of toolNames.entries()) {
     hands.hold(slot)

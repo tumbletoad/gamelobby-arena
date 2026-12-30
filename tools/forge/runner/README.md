@@ -1,0 +1,44 @@
+# The runner
+
+Scripts make everything in `assets/runner`: the one body that every player wears, its movement and the arms of the first person. Nothing is downloaded or painted by hand. Shapes, materials and movement are original.
+
+| File | What it does |
+| --- | --- |
+| `skeleton.py` | Bones, rest pose and proportions |
+| `sdf.py` | Shapes as distance fields: plates, bevels, grooves, seals |
+| `design.py` `armour.py` | The suit, gloves and boots, and every plate over them |
+| `rig.py` | Skin weights, computed from the anatomy |
+| `motion.py` `gaits.py` `actions.py` `holds.py` `clips.py` | Movement as functions of time. Feet are planted by a solver. Each hold has one frame per pitch. |
+| `lowpoly.py` | From a shape to the light mesh: decimation, hidden faces, charts |
+| `maps.py` | Paint, wear, dust and the fine normals, read straight from the shapes |
+| `build.py` | The stages in order. `glb.py` writes the files. |
+| `pack.mjs` | Levels of detail, compact clips, KTX2 textures. Installs the finished set in one move. |
+| `stage.ts` | Scenes for `tools/capture.mjs`: `runner`, `runnerYard`, `runnerFilm` |
+| `look.py` `view.py` `strip.py` `shape.py` `clearance.py` | Pictures of shapes and movement, and a search for plates that cut into each other |
+
+## Making it again
+
+```sh
+node tools/forge/blender.mjs --minutes 20 tools/forge/runner/build.py low ao maps mesh
+node tools/heavy.mjs --light 10 -- node tools/forge/runner/pack.mjs
+```
+
+| Changed | Stages |
+| --- | --- |
+| A shape or the size of a part | `low ao maps mesh`, then `pack.mjs` |
+| Paint only | `maps`, then `pack.mjs` |
+| Clips or skin weights | `mesh`, then `pack.mjs --models` |
+
+`low` stops when anything stands in front of the sight. `>> HOLE` names a place where the light mesh lacks a face that one can see.
+
+## What has to stay true
+
+- `tests/runner` plays every clip, falls and moments of play on the files that ship, at every level of detail: nothing tears, no plate floats, nothing comes through the face, feet stand still, the helmet stays where shots look for it.
+- The volumes that shots hit stand in `src/sim/shapes.ts`. The body follows them and not the other way round.
+- Four steps of brightness keep a runner readable in shade: suit, trunk, forearms with the tool, paint. `maps.py` sets them, and the soft light in `src/render/material/runner.ts` keeps them apart where a place is dark.
+- Paint wears on edges that touch something. No wear in grooves, no rows of bolts, no pale trims.
+
+```sh
+node tools/capture.mjs --scene runner --camera head --camera stand --out runner.png
+node tools/capture.mjs --scene runnerFilm --camera film --turntable 19 --out film.mp4
+```

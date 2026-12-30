@@ -40,8 +40,8 @@ const around = degrees => {
   return [r * (Math.cos(a) - Math.cos(b)), 0, r * (Math.sin(a) - Math.sin(b))]
 }
 
-/** The Plumbline draws its wire in twelve clicks, quick at first and heavy at the end. */
-const clicks = t => { const n = 12, f = clamp((t - 0.45) / 1.15) ** 0.8 * n, k = Math.floor(f); return Math.min(n, k + ease.snap(f - k)) / n }
+/** The Plumbline draws its wire in twelve clicks, quick at first and heavy at the end. The last one falls just before it can fire again. */
+const clicks = t => { const n = 12, f = clamp((t - 0.45) / 1.3) ** 0.8 * n, k = Math.floor(f); return Math.min(n, k + ease.snap(f - k)) / n }
 
 export const clips = {
   riveter: {
@@ -68,13 +68,14 @@ export const clips = {
   },
 
   breaker: {
+    // The sled is home early, the jaws stay open and bite when the next shot is ready.
     fire: {
       length: 0.95, nodes: {
         sled: { move: forward(path([0, -20], [0.03, -50, 'out'], [0.075, -48], [0.36, 3, 'io'], [0.44, 0])) },
         spring_l: { size: t => [1, 1 + path([0, -20], [0.03, -50, 'out'], [0.075, -48], [0.36, 3, 'io'], [0.44, 0])(t) / 106, 1] },
         spring_r: { size: t => [1, 1 + path([0, -20], [0.03, -50, 'out'], [0.075, -48], [0.36, 3, 'io'], [0.44, 0])(t) / 106, 1] },
-        jaw_u: { turn: turn(X, path([0, 6], [0.03, 13, 'out'], [0.11, 11], [0.34, 8], [0.4, -2, 'in'], [0.47, 0])) },
-        jaw_l: { turn: turn(X, path([0, -5], [0.03, -11, 'out'], [0.11, -9], [0.34, -7], [0.4, 2, 'in'], [0.47, 0])) },
+        jaw_u: { turn: turn(X, path([0, 6], [0.03, 16, 'out'], [0.11, 13], [0.8, 13], [0.88, -2, 'in'], [0.95, 0])) },
+        jaw_l: { turn: turn(X, path([0, -5], [0.03, -13, 'out'], [0.11, -11], [0.8, -11], [0.88, 2, 'in'], [0.95, 0])) },
         puck: { move: path([0, [0, 0, 0]], [0.05, [0, 1.5, 1.5]], [0.1, [0, 0, 0]], [0.4, [0, -1.2, 1]], [0.48, [0, 0, 0]]) },
         trigger: trigger(0.09),
       },
@@ -89,8 +90,8 @@ export const clips = {
         sled: { move: forward(path([0, -12], [0.04, -56, 'out'], [0.1, -54], [0.42, 3, 'io'], [0.5, 0])) },
         spring_l: { size: t => [1, 1 + path([0, -12], [0.04, -56, 'out'], [0.1, -54], [0.42, 3, 'io'], [0.5, 0])(t) / 106, 1] },
         spring_r: { size: t => [1, 1 + path([0, -12], [0.04, -56, 'out'], [0.1, -54], [0.42, 3, 'io'], [0.5, 0])(t) / 106, 1] },
-        jaw_u: { turn: turn(X, path([0, 12], [0.05, 19, 'out'], [0.2, 16], [0.46, -3, 'in'], [0.54, 0])) },
-        jaw_l: { turn: turn(X, path([0, -8], [0.05, -13, 'out'], [0.2, -11], [0.46, 3, 'in'], [0.54, 0])) },
+        jaw_u: { turn: turn(X, path([0, 12], [0.05, 19, 'out'], [0.2, 15], [0.8, 13], [0.88, -2, 'in'], [0.95, 0])) },
+        jaw_l: { turn: turn(X, path([0, -8], [0.05, -13, 'out'], [0.2, -11], [0.8, -11], [0.88, 2, 'in'], [0.95, 0])) },
         trigger: trigger(0.1),
       },
     },
@@ -122,14 +123,14 @@ export const clips = {
 
   piledriver: {
     fire: {
-      length: 1.12, nodes: {
+      length: 1.15, nodes: {
         weight: {
           // Falls, bounces, waits, then the rack winds it home tooth by tooth.
           move: forward(t => t < 0.2 ? path([0, 70], [0.038, 247, 'linear'], [0.075, 232, 'out'], [0.115, 247, 'in'], [0.2, 247])(t)
-            : (() => { const n = 11, f = clamp((t - 0.26) / 0.7) * n, k = Math.floor(f); return 247 * (1 - Math.min(n, k + ease.out(f - k)) / n) - 3 * path([0.94, 0], [0.97, 1, 'out'], [1.06, 0])(t) })()),
+            : (() => { const n = 11, f = clamp((t - 0.26) / 0.82) * n, k = Math.floor(f); return 247 * (1 - Math.min(n, k + ease.out(f - k)) / n) - 3 * path([1.06, 0], [1.09, 1, 'out'], [1.15, 0])(t) })()),
         },
-        tray: { turn: turn(Y, path([0, 0], [0.18, 0], [0.32, 52, 'io'], [0.4, 52], [0.56, -78, 'io'], [0.64, -78], [0.9, 4, 'io'], [0.98, 0])) },
-        slug: { size: path([0, 1], [0.38, 1], [0.39, 0, 'step'], [0.58, 0], [0.59, 1, 'step']), move: path([0, [0, 0, 0]], [0.26, [0, 0, 0]], [0.38, [20, 0, 4], 'in'], [0.39, [0, 0, 0], 'step'], [1.12, [0, 0, 0]]) },
+        tray: { turn: turn(Y, path([0, 0], [0.18, 0], [0.32, 52, 'io'], [0.4, 52], [0.56, -78, 'io'], [0.66, -78], [0.96, 4, 'io'], [1.04, 0])) },
+        slug: { size: path([0, 1], [0.38, 1], [0.39, 0, 'step'], [0.58, 0], [0.59, 1, 'step']), move: path([0, [0, 0, 0]], [0.26, [0, 0, 0]], [0.38, [20, 0, 4], 'in'], [0.39, [0, 0, 0], 'step'], [1.15, [0, 0, 0]]) },
         trigger: trigger(0.1),
       },
     },
@@ -141,7 +142,7 @@ export const clips = {
 
   plumbline: {
     fire: {
-      length: 1.75, nodes: {
+      length: 1.8, nodes: {
         wire: { morph: t => Math.exp(-t * 7) * Math.cos(t * 2 * Math.PI * 34) },
         drum: {
           turn: turn(X, t => t < 0.45 ? path([0, 40], [0.04, 78, 'out'], [0.12, 70], [0.45, 70])(t) : 70 - 430 * clicks(t)),

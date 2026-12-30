@@ -60,6 +60,51 @@ test('A shot moves the tool most within 50 ms and never moves the aim', () => {
   })
 })
 
+test('A burst pushes the tool back and lets it come home afterwards, without a jump', () => {
+  const motion = ready(0), sense = still({ dt: 1 / 240 }), wait = Math.round(rules.riveter.wait / TICK * 240)
+  let last = motion.pose.z, step = 0
+  for (let i = 0; i < 240; i++) { if (i % wait === 0) motion.fire(false); motion.update(sense); if (i % wait) step = Math.max(step, Math.abs(motion.pose.z - last)); last = motion.pose.z }
+  run(motion, 0.05, 240, sense)
+  assert.ok(motion.pose.z > 0.002, `${motion.pose.z} m back after a burst`)
+  run(motion, 0.6, 240, sense)
+  assert.ok(Math.abs(motion.pose.z) < 0.0006, `${motion.pose.z} m away from its rest`)
+  assert.ok(step < 0.008, `moves ${step} m in one picture`)
+})
+
+test('The hands feel the parts that arrive inside a tool', () => {
+  for (const [slot, beat] of [[1, 0], [3, -1], [4, -1]] as const) {
+    const motion = ready(slot), sense = still({ tool: slot }), from = tools[slot]!.fire.beats!.at(beat)!.at - 0.03
+    motion.fire(false)
+    run(motion, from, 120, sense)
+    const before = { ...motion.pose }
+    let most = 0
+    run(motion, 0.12, 120, sense, () => { most = Math.max(most, Math.abs(motion.pose.z - before.z)) })
+    assert.ok(most > 0.003, `${slot} moves only ${most} m`)
+  }
+})
+
+test('A new shot cuts off the work of the last one', () => {
+  const motion = ready(3), sense = still({ tool: 3 })
+  motion.fire(false)
+  run(motion, 0.9, 120, sense)
+  sense.tool = 0
+  run(motion, 0.6, 120, sense)
+  assert.ok(Math.abs(motion.pose.z) < 0.001, 'the weight of the Piledriver is not felt with the Riveter in the hands')
+})
+
+test('The tool trails behind a fast turn, comes back when it ends, and lies still while somebody aims', () => {
+  const motion = ready(), sense = still(), deg = Math.PI / 180
+  run(motion, 0.3, 120, sense, (time, s) => { s.yaw = time * 600 * deg })
+  const far = Math.abs(motion.pose.yaw)
+  assert.ok(far > 2 * deg, `${far / deg} degrees behind`)
+  run(motion, 0.15, 120, sense)
+  assert.ok(Math.abs(motion.pose.yaw) < far * 0.35, 'it is on its way back after 0.15 s')
+  run(motion, 1, 120, sense)
+  const from = sense.yaw
+  run(motion, 0.5, 120, sense, (time, s) => { s.yaw = from + time * 6 * deg })
+  assert.ok(Math.abs(motion.pose.yaw) < 0.15 * deg, `${motion.pose.yaw / deg} degrees during careful aim`)
+})
+
 test('The next tool stands ready when the simulation lets it fire', () => {
   const motion = ready(0), sense = still({ tool: 3 })
   run(motion, feel.change.down * 0.6, 240, sense)

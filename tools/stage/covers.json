@@ -10,7 +10,7 @@
       "picture": { "exposure": 0.8, "contrast": 1.08, "saturation": 1.08, "shadows": "#e2ebff", "highlights": "#fff4e2", "bloom": 0.07 },
       "sky": { "brightness": 9, "haze": 4, "clouds": 0.2 }
     },
-    "camera": { "eye": [9.35, 10.4, 2.5], "at": [13.364, 13.01, 1.142], "fov": 66, "roll": 10 },
+    "camera": { "eye": [9.35, 10.4, 2.5], "at": [13.364, 13.27, 1.142], "fov": 66, "roll": 10 },
     "runners": [
       {
         "at": [12.424, 9.819, 1.015], "speed": [-3.4, 0, 2.2], "tool": "arc", "team": 0,
@@ -40,7 +40,7 @@
       "sun": { "azimuth": 157, "elevation": 41, "power": 7.2, "color": "#ffd9a8" },
       "picture": { "exposure": 0.96, "contrast": 1.14, "saturation": 1.12 }
     },
-    "camera": { "eye": [-32.2, 6.4, 9.6], "at": [-27.4, 3.5, 2.4], "fov": 84, "roll": -4 },
+    "camera": { "eye": [-32.2, 6.4, 9.6], "at": [-27.4, 4.25, 2.4], "fov": 84, "roll": -4 },
     "runners": [
       {
         "at": [-31.2, 0.32, 5.2], "speed": [4.4, 0, 0], "tool": "riveter", "team": 1, "shield": 100,

@@ -24,6 +24,9 @@ export function swing(s: Spring, goal: number, rate: number, damping: number, dt
   s.v = e * (v * c - (rate * rate * y + damping * rate * v) * n)
 }
 
+/** Pushes a resting swing so hard that it reaches `peak`. */
+export const nudge = (s: Spring, peak: number, rate: number, damping: number): void => { s.v += peak * rate * Math.exp(damping * Math.acos(damping) / Math.sqrt(1 - damping * damping)) }
+
 export const clamp = (x: number, a: number, b: number): number => x < a ? a : x > b ? b : x
 export const ramp = (a: number, b: number, x: number): number => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t) }
 /** Bends towards a limit and never reaches it. */
