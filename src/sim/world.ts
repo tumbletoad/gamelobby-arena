@@ -25,7 +25,9 @@ export interface WorldOptions {
 
 export interface Tally { kills: number; deaths: number; damage: number; shots: number; hits: number; streak: number; best: number }
 
+type Shot = 'return' | 'bounce' | 'direct' | null
 type Blow = { args: Parameters<World['hurt']>; seq: number | undefined }
+interface Death { victim: Runner; attacker: Runner | null; cause: Cause; shot: Shot; dropped: boolean; seq: number | undefined }
 interface Past { x: number; y: number; z: number; low: boolean; alive: boolean }
 
 /** The whole round. Only the authority runs one. */
@@ -55,6 +57,8 @@ export class World implements Outside {
   /** While hands act, damage and launches wait here, so nobody is faster because of a slot number. */
   private blows: Blow[] | null = null
   private readonly launched: Projectile[] = []
+  /** Whoever falls in one exchange falls at its end, so two who take each other out get the same. */
+  private deaths: Death[] | null = null
   /** Who last pushed each runner, and when. */
   private readonly pushed: { by: number; tick: number }[]
   /** The latest kill of each runner, and how many came shortly after one another. */
@@ -111,10 +115,10 @@ export class World implements Outside {
     }
     const blows = this.blows
     this.blows = null
-    for (const { args, seq } of blows) { this.seq = seq; this.hurt(...args) }
+    this.together(() => { for (const { args, seq } of blows) { this.seq = seq; this.hurt(...args) } })
     this.seq = undefined
     this.projectiles.push(...this.launched.splice(0))
-    this.fly()
+    this.together(() => this.fly())
     for (const p of this.projectiles) {
       p.vx = snap(p.vx); p.vy = snap(p.vy); p.vz = snap(p.vz)
     }
@@ -164,12 +168,14 @@ export class World implements Outside {
     const present = this.runners.filter(r => this.active[r.slot])
     for (const r of present) r.alive = false
     this.lastSpawn.fill(-100000)
+    for (const run of this.runs) run.count = 0
     for (const r of present) this.spawn(r)
   }
 
   spawn(r: Runner): void {
     const spot = this.chooseSpawn(r)
     equip(r)
+    this.pushed[r.slot].by = -1
     r.x = spot.at[0]; r.y = spot.at[1] + 0.02; r.z = spot.at[2]
     r.yaw = Math.round(((spot.yaw % 360) + 360) % 360 / 360 * (1 << 20)) % (1 << 20)
     settle(r)
@@ -369,9 +375,9 @@ export class World implements Outside {
     settle(r)
   }
 
-  hurt(victim: Runner, amount: number, attacker: Runner | null, cause: Cause, vx: number, vy: number, vz: number, head = 1, x = victim.x, y = victim.y + 1, z = victim.z, shot: 'return' | 'bounce' | 'direct' | null = null): void {
+  hurt(victim: Runner, amount: number, attacker: Runner | null, cause: Cause, vx: number, vy: number, vz: number, head = 1, x = victim.x, y = victim.y + 1, z = victim.z, shot: Shot = null): void {
     if (this.blows) { this.blows.push({ args: [victim, amount, attacker, cause, vx, vy, vz, head, x, y, z, shot], seq: this.seq }); return }
-    if (!victim.alive || this.overAt) return
+    if (!victim.alive || this.overAt || this.deaths?.some(d => d.victim === victim)) return
     this.throwBack(victim, vx, vy, vz)
     if (victim.safeLeft > 0) return
     let rest = attacker === victim ? amount * 0.5 : amount
@@ -396,36 +402,55 @@ export class World implements Outside {
     if (victim.health <= 0) this.kill(victim, attacker, cause, shot)
   }
 
-  kill(victim: Runner, attacker: Runner | null, cause: Cause, shot: 'return' | 'bounce' | 'direct' | null = null): void {
+  kill(victim: Runner, attacker: Runner | null, cause: Cause, shot: Shot = null): void {
     if (!victim.alive) return
     const last = this.pushed[victim.slot]
     // Whoever hit somebody shortly before a fall gets the kill.
     const dropped = !attacker && last.by >= 0 && this.tick - last.tick < credit
     if (dropped) attacker = this.runners[last.by]
-    last.by = -1
-    victim.alive = false
-    victim.health = 0; victim.shield = 0
-    victim.tether = false
-    victim.respawnLeft = this.rules.respawn?.(victim, this) ?? vitals.respawn
-    const score = this.tally[victim.slot], streak = score.streak
-    let feat: Feat | null = null, count = 0
-    score.deaths++
-    score.streak = 0
-    if (attacker && attacker !== victim) {
-      const mine = this.tally[attacker.slot]
+    const death = { victim, attacker: attacker === victim ? null : attacker, cause, shot, dropped, seq: this.seq }
+    if (this.deaths) this.deaths.push(death)
+    else this.bury([death])
+  }
+
+  private together(exchange: () => void): void {
+    this.deaths = []
+    exchange()
+    const deaths = this.deaths
+    this.deaths = null
+    this.bury(deaths)
+  }
+
+  private bury(deaths: Death[]): void {
+    const streaks = deaths.map(d => this.tally[d.victim.slot].streak)
+    const praise = deaths.map(({ victim, attacker, cause, shot, dropped }, i): { feat: Feat | null; run: number } => {
+      if (!attacker) return { feat: null, run: 0 }
+      const mine = this.tally[attacker.slot], run = this.runs[attacker.slot]
       mine.kills++
-      mine.streak++
-      mine.best = Math.max(mine.best, mine.streak)
-      const run = this.runs[attacker.slot]
-      count = run.count = run.count && this.tick - run.tick < credit ? Math.min(7, run.count + 1) : 1
+      mine.best = Math.max(mine.best, ++mine.streak)
+      run.count = run.count && this.tick - run.tick < credit ? Math.min(7, run.count + 1) : 1
       run.tick = this.tick
       const picked = shot === 'direct' || cause === 'plumbline'
-      feat = shot === 'return' ? 'return' : dropped ? 'drop' : shot === 'bounce' ? 'bounce' : attacker.alive && attacker.tether ? 'tether'
-        : picked && victim.airborne >= 60 ? 'air' : streak >= 5 ? 'end' : attacker.alive && attacker.health <= 15 ? 'edge' : null
+      const feat = shot === 'return' ? 'return' : dropped && cause === 'fall' ? 'drop' : shot === 'bounce' ? 'bounce' : attacker.alive && attacker.tether ? 'tether'
+        : picked && victim.airborne >= 60 ? 'air' : streaks[i] >= 5 ? 'end' : attacker.alive && attacker.health <= 15 ? 'edge' : null
+      return { feat, run: run.count }
+    })
+    for (const { victim } of deaths) {
+      victim.alive = false
+      victim.health = 0; victim.shield = 0
+      victim.tether = false
+      const score = this.tally[victim.slot]
+      score.deaths++
+      score.streak = 0
     }
-    this.emit(victim, { type: 'death', attacker: attacker ? attacker.slot : -1, cause, vx: victim.vx, vy: victim.vy, vz: victim.vz, feat, run: count })
-    for (const p of this.projectiles) if (p.stuck === victim.slot) p.stuck = -1
-    this.rules.died?.(victim, attacker && attacker !== victim ? attacker : null, this)
+    deaths.forEach(({ victim, attacker, cause, seq }, i) => {
+      victim.respawnLeft = this.rules.respawn?.(victim, this) ?? vitals.respawn
+      this.seq = seq
+      this.emit(victim, { type: 'death', attacker: attacker ? attacker.slot : -1, cause, vx: victim.vx, vy: victim.vy, vz: victim.vz, ...praise[i] })
+      // A rivet drops off a fallen runner and bursts where it lands.
+      for (const p of this.projectiles) if (p.stuck === victim.slot) { p.stuck = -1; p.bounces = 1; p.vx = p.vz = 0; p.vy = -9 }
+      this.rules.died?.(victim, attacker, this)
+    })
   }
 
   // Things that fly.
@@ -471,6 +496,7 @@ export class World implements Outside {
 
   /** Looks for a runner on the path of this step. */
   private strikes(p: Projectile, x: number, y: number, z: number): boolean {
+    if (p.kind === 'rivet' && p.bounces) return false
     const owner = this.runners[p.owner]
     const dx = p.x - x, dy = p.y - y, dz = p.z - z
     let best = 2, victim: Runner | null = null

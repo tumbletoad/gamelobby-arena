@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { LevelBuilder } from '../../src/map/build.ts'
-import { body, ram, tools } from '../../src/sim/tuning.ts'
+import { body, move, ram, tools } from '../../src/sim/tuning.ts'
 import { Button, Tool, type Runner } from '../../src/sim/types.ts'
 import type { World } from '../../src/sim/world.ts'
 import { course, degrees, flat, pitchDegrees, plainRules, press, put, start } from './yard.ts'
@@ -116,9 +116,9 @@ test('nobody lands under water', () => {
 test('a jump tapped just before the landing still counts, a tap long before does not', () => {
   const taps = (before: number) => {
     const world = start()
-    const r = put(world, 0, 0, 1.2, 40, { jumped: true, airborne: 60 })
+    const r = put(world, 0, 0, 1.2, 40, { jumped: true, airborne: 60, grounded: false })
     let landing = 0
-    while (!seen(world, 'land', 0).length) { world.step([press()]); landing++ }
+    while (!r.grounded) { world.step([press()]); landing++ }
     put(world, 0, 0, 1.2, 40, { jumped: true, airborne: 60, grounded: false })
     let jumps = 0
     for (let i = 1; i < landing + 20; i++) { world.step([press({ buttons: i === landing - before ? Button.jump : 0 })]); jumps += seen(world, 'jump', 0).length }
@@ -171,4 +171,16 @@ test('the Ram is the same for a runner on either side', () => {
   assert.equal(a.shield, 100 - ram.damage)
   assert.equal(b.shield, a.shield)
   assert.ok(Math.abs(a.vz + b.vz) < 0.02)
+})
+
+test('every fall tells once how hard it ended', () => {
+  for (let height = 1; height <= 6; height += 0.37) {
+    const world = start()
+    put(world, 0, 0, height, 0, { grounded: false })
+    const landings: number[] = []
+    for (let i = 0; i < 150; i++) { world.step([]); for (const e of world.events) if (e.type === 'land') landings.push(e.speed) }
+    const expected = Math.sqrt(2 * move.gravity * height)
+    assert.equal(landings.length, 1, `${height} m`)
+    assert.ok(Math.abs(landings[0] - expected) < 0.4, `${height} m: ${landings[0]} instead of ${expected}`)
+  }
 })

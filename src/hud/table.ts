@@ -25,7 +25,7 @@ export function createTable(parent: HTMLElement, { slots, self, colors, teamName
     const order = slots.map((_, i) => i).sort((a, b) =>
       slots[a].team - slots[b].team || frame.points[b] - frame.points[a] || frame.tally[b].kills - frame.tally[a].kills)
     const [left, right] = title(frame)
-    const key = JSON.stringify([left, order, frame.points, frame.teamPoints, frame.tally.map(t => [t.kills, t.deaths]), frame.runners.map(r => r.alive)])
+    const key = JSON.stringify([left, order, frame.points, frame.teamPoints, frame.tally.map(t => [t.kills, t.deaths, Math.round(t.damage)]), frame.runners.map(r => r.alive)])
     if (key === written) return
     written = key
     box.replaceChildren()

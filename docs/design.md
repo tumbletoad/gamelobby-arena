@@ -45,11 +45,11 @@ A perfect Riveter kill takes about 1.6 seconds, a little less with head hits. Th
 
 | Tool | Main | Second | Question |
 |---|---|---|---|
-| **Riveter** (start) | Fast, exact single rivets. 16 damage, 7.5 per second, 10 beyond 50 m. | A hot rivet that sticks to anything and goes off when shot, for 45 damage and a push. | Can you keep your aim on them? Can you set up the next shot? |
-| **Breaker** | Nine fragments of 12 damage in a fixed pattern. They bounce once. | One heavy puck that keeps its speed over three bounces. | Did you get close enough, or read the corner? |
-| **Arc** | A continuous beam, 14 m long, 160 damage per second. | Holds on to a surface and pulls you, for as long as you have charge. | Can you track them, and where will you swing? |
+| **Riveter** (start) | Fast, exact single rivets. 16 damage, 7.5 per second, falling to 8 between 20 and 32 m. | A hot rivet that sticks to anything and goes off when shot, for 45 damage and a push. | Can you keep your aim on them? Can you set up the next shot? |
+| **Breaker** | Nine fragments of 20 damage in a fixed pattern. They bounce once. | One heavy puck that keeps its speed over three bounces. | Did you get close enough, or read the corner? |
+| **Arc** | A continuous beam, 14 m long, 120 damage per second. | Holds on to a surface and pulls you, for as long as you have charge. | Can you track them, and where will you swing? |
 | **Piledriver** | A slug that explodes on contact. 100 damage direct, 3.4 m blast, strong push. | Sets your slug off in the air. | Where will they land? |
-| **Plumbline** | A perfectly straight line. 85 damage, 1.5 seconds between shots, passes through people. | Magnifies. | Do they know you are here? |
+| **Plumbline** | A perfectly straight line. 100 damage, 1.8 seconds between shots, passes through people. | Magnifies. | Do they know you are here? |
 | **Ram** (everyone) | Pushes you off surfaces, people away, projectiles back and machines into action. 45 damage up close. Returns after 3.5 seconds. | | Which of its uses do you need most right now? |
 
 Runners carry two charges, thrown along an arc. They bounce and burst after 1.4 seconds or when shot.

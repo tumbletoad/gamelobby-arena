@@ -36,12 +36,8 @@ export function moveRunner(r: Runner, cmd: Command, space: Space, emit: Emit): v
   posture(r, cmd, space)
   wet(r, space)
   direction(cmd)
-  const fallSpeed = -r.vy
   findGround(r, space, wasGrounded)
-  if (r.grounded && !wasGrounded) {
-    r.kicks = 0
-    if (r.water < 2) emit(r, { type: 'land', speed: snap(Math.max(0, fallSpeed)), surface: ground.solid?.surface ?? null })
-  }
+  if (r.grounded && !wasGrounded) { r.kicks = 0; land(r, r.vx, r.vy, r.vz, emit) }
   r.airborne = r.grounded ? 0 : Math.min(r.airborne + 1, 60000)
   if (r.slideRest > 0) r.slideRest--
   if (r.loose > 0) r.loose--
@@ -60,8 +56,10 @@ export function moveRunner(r: Runner, cmd: Command, space: Space, emit: Emit): v
   else if (r.grounded) onFoot(r, cmd, emit)
   else inAir(r, cmd)
 
-  const before = r.y
+  const before = r.y, { vx, vy, vz } = r
   travel(r, space, emit)
+  // Most falls end in the middle of a step. The next one finds the runner standing, without the speed.
+  if (!r.grounded && r.vy > vy + 0.1 && under(r, space)) land(r, vx, vy, vz, emit)
   if (r.grounded || wasGrounded) stick(r, space, before)
 
   wet(r, space)
@@ -104,13 +102,24 @@ function direction(cmd: Command) {
   wish.x = x; wish.z = z; wish.speed = Math.min(1, size)
 }
 
+function under(r: Runner, space: Space): boolean {
+  const h = height(r) / 2
+  space.sweep(ground, r.x, r.y + h, r.z, r.x, r.y + h - 0.03, r.z, body.half, h, body.half, Blocks.runners)
+  return ground.t < 1 && ground.ny >= move.floor
+}
+
+/** Tells how hard the floor in `ground` was hit. Less than a small step is no landing. */
+function land(r: Runner, vx: number, vy: number, vz: number, emit: Emit) {
+  const speed = -(vx * ground.nx + vy * ground.ny + vz * ground.nz)
+  if (speed > 0.6 && r.water < 2) emit(r, { type: 'land', speed: snap(speed), surface: ground.solid?.surface ?? null })
+}
+
 function findGround(r: Runner, space: Space, wasGrounded: boolean) {
   // A tether that lifts has the last word.
   if (r.tether && r.jumped && r.vy > 0) { r.grounded = false; r.ride = -1; return }
-  const h = height(r) / 2
-  space.sweep(ground, r.x, r.y + h, r.z, r.x, r.y + h - 0.03, r.z, body.half, h, body.half, Blocks.runners)
+  const floor = under(r, space)
   const away = r.vx * ground.nx + r.vy * ground.ny + r.vz * ground.nz
-  r.grounded = ground.t < 1 && ground.ny >= move.floor && away < (wasGrounded ? move.launch : 0.6)
+  r.grounded = floor && away < (wasGrounded ? move.launch : 0.6)
   r.ride = r.grounded ? ground.mover : -1
 }
 
@@ -392,7 +401,7 @@ function redirect(r: Runner): void {
 export function free(r: Runner, space: Space): boolean {
   if (fits(space, r, r.x, r.y, r.z, !r.low)) return true
   for (const distance of [0.02, 0.06, 0.12, 0.24, 0.4]) {
-    for (const [dx, dy, dz] of [[0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0.7, 0, 0.7], [-0.7, 0, 0.7], [0.7, 0, -0.7], [-0.7, 0, -0.7], [0, -1, 0]]) {
+    for (const [dx, dy, dz] of [[0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0.7, 0, 0.7], [-0.7, 0, 0.7], [0.7, 0, -0.7], [-0.7, 0, -0.7], [0.7, 0.7, 0], [-0.7, 0.7, 0], [0, 0.7, 0.7], [0, 0.7, -0.7], [0, -1, 0]]) {
       const x = r.x + dx * distance, y = r.y + dy * distance, z = r.z + dz * distance
       if (fits(space, r, x, y, z, !r.low)) { r.x = x; r.y = y; r.z = z; return true }
     }

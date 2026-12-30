@@ -111,23 +111,23 @@ export const tools = {
   riveter: {
     wait: steps(0.1333), damage: 16, head: 1.5, range: 120,
     /** Damage falls to `farDamage` between these distances. Long shots belong to the Plumbline. */
-    near: 25, far: 50, farDamage: 10,
+    near: 20, far: 32, farDamage: 8,
     alt: { wait: steps(0.75), speed: 42, damage: 45, radius: 2.6, life: steps(3), fuse: steps(0.1) },
   },
   breaker: {
-    wait: steps(0.95), damage: 12, speed: 78, life: steps(0.42), bounces: 1, spread: 0.075, ammo: 12,
+    wait: steps(0.95), damage: 20, speed: 78, life: steps(0.42), bounces: 1, spread: 0.075, ammo: 12,
     alt: { wait: steps(0.95), speed: 34, damage: 65, life: steps(2.6), bounces: 3 },
   },
   arc: {
-    wait: steps(0.05), damage: 8, range: 14, push: 0.24, ammo: 140,
+    wait: steps(0.05), damage: 6, range: 14, push: 0.24, ammo: 140,
     alt: { range: 17, pull: 30, top: 15.5, drain: steps(0.05), gravity: 0.35 },
   },
   piledriver: {
-    wait: steps(0.8), speed: 30, damage: 100, splash: 90, radius: 3.4, ammo: 8, life: steps(8),
+    wait: steps(1.15), speed: 38, damage: 100, splash: 90, radius: 3.4, ammo: 8, life: steps(8),
     alt: { arm: steps(0.12) },
   },
   plumbline: {
-    wait: steps(1.5), damage: 85, head: 1.25, range: 200, ammo: 6,
+    wait: steps(1.8), damage: 100, head: 1.25, range: 200, ammo: 6,
     alt: { zoom: 2.6 },
   },
   swap: steps(0.25),
@@ -136,10 +136,11 @@ export const tools = {
 
 export const items = {
   radius: 0.95,
-  breaker: { wait: steps(20) },
-  arc: { wait: steps(22) },
-  piledriver: { wait: steps(25) },
-  plumbline: { wait: steps(35) },
+  // Lives are short. A tool that returns rarely is one that nobody carries.
+  breaker: { wait: steps(10) },
+  arc: { wait: steps(10) },
+  piledriver: { wait: steps(15) },
+  plumbline: { wait: steps(15) },
   health: { wait: steps(20), amount: 25 },
   'health-large': { wait: steps(30), amount: 50 },
   plate: { wait: steps(30), amount: 50 },

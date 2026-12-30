@@ -137,7 +137,8 @@ function second(r: Runner, cmd: Command, press: boolean, ex: number, ey: number,
         return
       }
       if (!press) return
-      out.space.ray(hit, ex, ey, ez, ex + x * spec.range, ey + y * spec.range, ez + z * spec.range, Blocks.runners)
+      // It holds on to what a shot would hit, so never to an unseen wall.
+      out.space.ray(hit, ex, ey, ez, ex + x * spec.range, ey + y * spec.range, ez + z * spec.range, Blocks.shots)
       if (hit.t === 1 || hit.inside) { out.emit(r, { type: 'dry', tool: r.tool }); return }
       r.tether = true
       r.tetherX = snap(ex + x * spec.range * hit.t)
