@@ -421,6 +421,17 @@ test('a line about a pump goes at once when the pump changes hands, and never co
     assert.deepEqual([state.pump0, state.pump1, state.pump2], [-1, enemy, -1])
     assert.equal(wait(5 * TICK)[0], bare)
     assert.deepEqual(ram(mate, 2), ['', 'Open the pump'])
+
+    // A flood stops all pumps for a while: the call to open one goes, and none comes before they work again.
+    ram(enemy, 2)
+    for (let i = 0; shown !== bare; i++) { assert.ok(i < 25, 'told again'); wait(TICK) }
+    state.over = world.tick
+    assert.deepEqual(look([]), ['', null])
+    let steps = 0
+    while (state.over) { wait(1); steps++; if (state.over) assert.notEqual(shown, bare) }
+    assert.ok(steps > 4 * TICK, `${steps} steps`)
+    wait(3 * TICK)
+    assert.notEqual(shown, bare, 'the time without a pump begins with the pumps')
   }
 })
 

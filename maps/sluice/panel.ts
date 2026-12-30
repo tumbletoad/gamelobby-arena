@@ -127,13 +127,13 @@ export function createPanel({ panel, newsLine, slot, team, level }: Pick<ViewKit
         if (way.name === 'raft') hint.y = overRaft(machine.poses[rafts[way.side]].y)
       }
       const held = names.map((_, i) => state[key(i)]), count = (side: number) => held.filter(holder => holder === side).length
-      if (phase !== 'live' || count(own)) bare = time
+      if (phase !== 'live' || state.over || count(own)) bare = time
       else if (time - bare > 4 && time - told > 20) {
         told = time
         claim = { holds: held => !held.includes(own), back: say('No pump works for us. Ram a yellow wheel', own) }
       }
-      if (claim && !claim.holds(held)) { claim.back(); claim = null }
-      // After a flood the water runs back by itself.
+      // After a flood no pump can be opened, and the water runs back by itself.
+      if (claim && (state.over || !claim.holds(held))) { claim.back(); claim = null }
       const more = state.over ? 0 : count(own) - count(1 - own)
       drawFlow(more, more || state.over ? '' : count(-1) < 3 ? 'Flow tied' : 'No flow')
       const left = state.ends - tick
