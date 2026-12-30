@@ -1,0 +1,296 @@
+"""The decks and their counterweights. Built once, as Tide's: the tower is at -x, the pivot in the middle of the floor. scenery.ts turns the copy for Ember."""
+from works import *
+
+L, W, H = LONG, WIDE, HULL
+SLING = 15.6                                                            # height of the ring where both slings meet
+
+
+def build():
+    deck()
+    column()
+    ropes()
+
+
+def deck():
+    p = Part('deck')
+    top(p)
+    hull(p)
+    slings(p)
+    cargo(p)
+    # Every plank and block has aged on its own.
+    tones(moving(p, 'deck'), None, 0.5, random.Random(77))
+
+
+def top(p):
+    e, w = 0.55, 0.0
+    # A margin of tread plates in a frame, and between it baulks that lead to the tower.
+    for s in (-1, 1):
+        n = 12
+        for i in range(n):
+            y = -W + 2 * W * (i + 0.5) / n
+            p.box((e - 0.006, 2 * W / n - 0.008, 0.05), (s * (L - e / 2), y, -0.025), 'steel_tread', 0.005, skip='-z')
+        n = 8
+        long = 2 * (L - e)
+        for i in range(n):
+            x = -L + e + long * (i + 0.5) / n
+            p.box((long / n - 0.008, e - 0.006, 0.05), (x, s * (W - e / 2), -0.025), 'steel_tread', 0.005, skip='-z')
+    dice = random.Random(5)
+    straps = (-2.35, 2.35)
+    a, b = -L + e, L - e
+    ends = [a, straps[0] - 0.16, straps[0] + 0.16, straps[1] - 0.16, straps[1] + 0.16, b]
+    # As wide as a board of the picture, or its joints would lie on the planks.
+    n = round(2 * (W - e) / 0.25)
+    wide = 2 * (W - e) / n
+    for i in range(n):
+        y = -W + e + wide * (i + 0.5)
+        for x0, x1 in ((ends[0], ends[1]), (ends[2], ends[3]), (ends[4], ends[5])):
+            p.box((x1 - x0 - 0.012, wide - 0.012, 0.12), ((x0 + x1) / 2, y, -0.06 - dice.uniform(0, 0.006)), 'timber', 0.008, skip='-z', grain='x')
+    for x in straps:
+        p.box((0.31, 2 * (W - e), 0.05), (x, 0, -0.025), IRON, 0.005, skip='-z', grain='y')
+        rivets(p, (x - 0.1, -W + e + 0.15, 0), (x - 0.1, W - e - 0.15, 0), Z, 0.63, 0.05, 'steel_dark')
+        rivets(p, (x + 0.1, -W + e + 0.15, 0), (x + 0.1, W - e - 0.15, 0), Z, 0.63, 0.05, 'steel_dark')
+    p.box((2 * L - 0.1, 2 * W - 0.1, 0.02), (0, 0, -0.14), 'steel_dark', 0, skip='-z -x +x -y +y')
+
+
+def hull(p):
+    # The plates themselves. Their upper edge is the nose of the floor.
+    p.box((2 * L, 2 * W, H - 0.05), (0, 0, -0.05 - (H - 0.05) / 2), IRON, 0.0, skip='+z')
+    for n, w in ((-X, W), (X, W), (Y, L), (-Y, L)):
+        far = L if abs(n.x) > 0.5 else W
+        m = facing(n * far + Z * -H / 2, n)
+        # A white line below a fender of oak, the zero of the marks.
+        p.box((2 * w + 0.09, 0.26, 0.09), (0, H / 2 - 0.2, 0.045), 'timber', 0.02, m, skip='-z', grain='x')
+        p.box((2 * w, 0.2, 0.016), (0, H / 2 - 0.5, 0.008), 'enamel_white', 0.004, m, skip='-z')
+        for x in range(-int(w) + 1, int(w), 2):
+            p.box((0.16, 0.34, 0.02), (x, H / 2 - 0.2, 0.1), IRON, 0.004, m, skip='-z')
+            stud(p, m @ Vector((x, H / 2 - 0.12, 0.11)), n, 0.05, IRON)
+            stud(p, m @ Vector((x, H / 2 - 0.28, 0.11)), n, 0.05, IRON)
+        body = m @ move(0, -0.42, 0)
+        clad(p, body, 2 * w, H - 0.9, IRON, 0.16, 0.014, (8 if w > 8 else 6, 5), 0.4, 0.045)
+        # Marks for the crew of the tower: one line for a quarter of a step, a long one for a whole.
+        for k in (-1, 1):
+            x = k * (w - 1.0)
+            for i in range(1, 13):
+                y = H / 2 - NOTCH / 4 * i - 0.35
+                long = 0.9 if i % 4 == 0 else 0.42
+                p.box((long, 0.09, 0.006), (x - k * (0.45 - long / 2), y, 0.017), 'enamel_white', 0, m, skip='-z')
+        # Shoes that run on the rails of the pit.
+        for k in (-1, 1):
+            for y in (H / 2 - 1.5, -H / 2 + 1.5):
+                q = m @ move(k * (w - 2.6), y, 0)
+                p.box((0.62, 0.8, 0.06), (0, 0, 0.03), IRON, 0.01, q, skip='-z')
+                for t in (-1, 1):
+                    p.box((0.12, 0.6, 0.3), (t * 0.17, 0, 0.16), IRON, 0.015, q, skip='-z')
+
+
+def slings(p):
+    top_ = Vector((0, 0, SLING))
+    for s in (-1, 1):
+        foot = Vector((0, s * 6.4, 2.3))
+        # The stool: two cheeks with a pin between them on a plate, as wide as somebody can hide behind.
+        p.box((1.6, 2.4, 0.1), (0, s * 6.4, 0.05), RED, 0.015, skip='-z')
+        for x in (-0.6, 0.6):
+            m = facing((x, s * 6.4, 0), X, Z)
+            p.slab([(-1.2, 0.1), (1.2, 0.1), (1.2, 0.5), (0.44, 2.05), (0.3, 2.25), (-0.3, 2.25), (-0.44, 2.05), (-1.2, 0.5)], 0.14, m, RED, 0.012)
+            for a, b in (((-1.05, 0.55), (-0.42, 1.9)), ((1.05, 0.55), (0.42, 1.9))):
+                for i in range(6):
+                    t = i / 5
+                    for z in (-0.07, 0.07):
+                        stud(p, m @ Vector((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, z)), m.to_3x3() @ (Z * (1 if z > 0 else -1)), 0.05, RED)
+        p.box((1.06, 2.2, 1.7), (0, s * 6.4, 0.95), RED, 0.02, skip='-z -x +x', taper=(1, 0.42))
+        p.lathe([(0.2, -0.78), (0.24, -0.76), (0.24, -0.7), (0.15, -0.68), (0.15, 0.68), (0.24, 0.7), (0.24, 0.76), (0.2, 0.78), (0, 0.78)], move(0, s * 6.4, 1.96) @ turn('Y', 90), 'steel_dark', 20)
+        # A chain of flat bars with eyes, two and three beside each other.
+        a, b = Vector((0, s * 6.4, 1.96)), top_ + Vector((0, s * 0.42, 0))
+        d, n = (b - a), 4
+        side_ = d.normalized()
+        for i in range(n):
+            q0, q1 = a + d * i / n, a + d * (i + 1) / n
+            mid, long = (q0 + q1) / 2, (q1 - q0).length
+            m = facing(mid, X, side_)
+            for x in ((-0.09, 0.09) if i % 2 else (-0.17, 0.0, 0.17)):
+                w, r = 0.085, 0.19
+                outline = [(-w, -long / 2 + 0.24), (-w, long / 2 - 0.24)] + [(r * math.cos(math.radians(t)), long / 2 + r * math.sin(math.radians(t))) for t in range(205, -26, -23)] + \
+                          [(w, long / 2 - 0.24), (w, -long / 2 + 0.24)] + [(r * math.cos(math.radians(t)), -long / 2 + r * math.sin(math.radians(t))) for t in range(25, -206, -23)]
+                p.slab(outline, 0.05, m @ move(0, 0, x), RED, 0.006)
+            if i:
+                p.lathe([(0.0, -0.25), (0.1, -0.25), (0.1, 0.25), (0.0, 0.25)], facing(q0, X), 'steel_dark', 14)
+    # The ring where everything meets, and the clamps of the ropes above it.
+    m = facing(top_, X)
+    p.slab([(-0.66, -0.26), (0.66, -0.26), (0.66, 0.1), (0.42, 0.7), (-0.42, 0.7), (-0.66, 0.1)], 0.12, m, RED, 0.012)
+    p.lathe([(0, -0.3), (0.12, -0.3), (0.12, 0.3), (0, 0.3)], m @ move(-0.42, 0, 0), 'steel_dark', 14)
+    p.lathe([(0, -0.3), (0.12, -0.3), (0.12, 0.3), (0, 0.3)], m @ move(0.42, 0, 0), 'steel_dark', 14)
+    for z in (0.62, 3.4, 6.2, 9.0, 11.8):
+        p.box((0.24, 1.14, 0.2), (0, 0, SLING + z), RED, 0.02)
+        for y in (-0.3, 0, 0.3):
+            for x in (-1, 1):
+                stud(p, (x * 0.12, y, SLING + z), (x, 0, 0), 0.07, 'steel_dark')
+
+
+def strap(p, low, high, at, axis, mat='steel_dark'):
+    """A flat iron band around a block, across `axis`, with a turnbuckle on one side."""
+    t, w = 0.012, 0.085
+    lo, hi = Vector(low), Vector(high)
+    c = (lo + hi) / 2
+    size = hi - lo
+    for s in (-1, 1):
+        o = 1 - axis
+        q = Vector((c.x, c.y, c.z))
+        q[axis] = at
+        q[o] = hi[o] + t / 2 if s > 0 else lo[o] - t / 2
+        box = [0, 0, size.z + t]
+        box[axis], box[o] = w, t
+        p.box(box, q, mat, 0.003)
+    q = Vector((c.x, c.y, hi.z + t / 2))
+    q[axis] = at
+    box = [0, 0, t]
+    box[axis], box[1 - axis] = w, size[1 - axis] + 2 * t
+    p.box(box, q, mat, 0.003)
+
+
+def block(p, low, high, dice, bevel=0.03, rough='-x +x -y +y'):
+    """A block of the quarry. The sides in `rough` were split off with wedges, the others are sawn."""
+    lo, hi = Vector(low), Vector(high)
+    deep = 0.055
+    a, b = lo.copy(), hi.copy()
+    for side_ in rough.split():
+        axis = 'xyz'.index(side_[1])
+        if side_[0] == '+':
+            b[axis] -= deep + 0.004
+        else:
+            a[axis] += deep + 0.004
+    p.box(b - a, (a + b) / 2, STONE, bevel, grain=dice.choice(('x', 'z', None)))
+    c, size = (a + b) / 2, b - a - Vector((bevel, bevel, bevel)) * 2
+    for side_ in rough.split():
+        axis, k = 'xyz'.index(side_[1]), 1 if side_[0] == '+' else -1
+        n = Vector((0, 0, 0))
+        n[axis] = k
+        at = c.copy()
+        at[axis] = hi[axis] if k > 0 else lo[axis]
+        split(p, facing(at, n), size[1 - axis], size.z, dice, deep)
+
+
+def drilled(p, x, y0, y1, z0, z1, normal, step=0.24):
+    """Halves of drill holes along the edge where a block was split off."""
+    n = max(2, round((y1 - y0) / step))
+    for i in range(n):
+        y = y0 + (y1 - y0) * (i + 0.5) / n
+        q = [Vector((x, y, z0)), Vector((x, y, z1))] if abs(normal.x) > 0.5 else [Vector((y, x, z0)), Vector((y, x, z1))]
+        p.tube(q, 0.022, 'steel_dark', 6, caps=False)
+
+
+def cargo(p):
+    dice = random.Random(23)
+    for s in (-1, 1):
+        def span(a, b):
+            return (min(s * a, s * b), max(s * a, s * b))
+        # In front of the slings: two courses of cut stone on bearers, ready for the rope.
+        y0, y1 = span(3.4, 5.8)
+        x0, x1 = -5.6, -3.4
+        for y in (y0 + 0.35, y1 - 0.35):
+            p.box((x1 - x0 - 0.05, 0.2, 0.16), ((x0 + x1) / 2, y, 0.08), 'timber', 0.012, grain='x')
+        if s < 0:
+            block(p, (x0, y0, 0.16), (x1, y1, 1.24), dice, rough='-x +x')
+            block(p, (x0, y0 + 0.02, 1.29), (x1 - 0.02, (y0 + y1) / 2 - 0.02, 2.38), dice, rough='-x +x -y')
+            block(p, (x0 + 0.02, (y0 + y1) / 2 + 0.02, 1.29), (x1, y1, 2.36), dice, rough='+x')
+        else:
+            block(p, (x0, y0, 0.16), (x1, y0 + 1.5, 1.4), dice, rough='-x -y')
+            block(p, (x0 + 0.02, y0 + 1.53, 0.16), (x1, y1, 1.4), dice, rough='+x +y')
+            block(p, (x0, y0, 1.45), (x1, y1, 2.38), dice, rough='-x +y')
+            stamp(p, 'triangle', facing((x1, (y0 + y1) / 2 - 0.5, 1.92), X), 0.5)
+            stamp(p, 'bars', facing((x1, (y0 + y1) / 2 + 0.25, 1.92), X), 0.5)
+        for at in (x0 + 0.5, x1 - 0.5):
+            strap(p, (x0, y0, 0.16), (x1, y1, 2.38), at, 0)
+        # At the corners: skips of oak with rubble. Boards between two iron bands and four posts.
+        y0, y1 = span(8.2, 10)
+        x0, x1 = -4.4, -2.6
+        c = Vector(((x0 + x1) / 2, (y0 + y1) / 2, 0))
+        p.box((1.7, 1.7, 0.12), c + Z * 0.06, IRON, 0.02, skip='-z')
+        for n in (X, -X, Y, -Y):
+            m = facing(c + n * 0.85 + Z * 1.21, n)
+            for i in range(8):
+                p.box((1.5, 0.27, 0.06), (0, -1.0 + 0.285 * i, -0.01 - dice.uniform(0, 0.012)), 'timber', 0.01, m, skip='-z', grain='x')
+            for z in (-0.74, 0.7):
+                p.box((1.72, 0.13, 0.03), (0, z, 0.034), IRON, 0.006, m, skip='-z')
+                for i in range(7):
+                    stud(p, m @ Vector((-0.6 + 0.2 * i, z, 0.049)), n, 0.045, IRON)
+            p.box((1.8, 0.12, 0.09), (0, 1.13, 0.0), IRON, 0.02, m, skip='')
+        for x in (-1, 1):
+            for y in (-1, 1):
+                p.box((0.16, 0.16, 2.24), c + Vector((x * 0.82, y * 0.82, 1.2)), IRON, 0.015, skip='-z')
+        for i in range(16):
+            r = dice.uniform(0.22, 0.42)
+            m = move(c.x + dice.uniform(-0.55, 0.55), c.y + dice.uniform(-0.55, 0.55), 2.08 + dice.uniform(-0.06, 0.1)) @ turn('Z', dice.uniform(0, 90)) @ turn('X', dice.uniform(-32, 32)) @ turn('Y', dice.uniform(-25, 25))
+            p.box((r * 1.3, r, r * 0.75), (0, 0, 0), STONE, 0.05, m)
+        # Behind: one block as it came from the wall, with the holes of the drill along its edges.
+        y0, y1 = span(5, 8.2)
+        x0, x1 = 3.2, 5.4
+        for x in (x0 + 0.4, x1 - 0.4):
+            p.box((0.24, y1 - y0 - 0.06, 0.2), (x, (y0 + y1) / 2, 0.1), 'timber', 0.015, grain='y')
+        block(p, (x0, y0, 0.2), (x1, y1, 2.38), dice, 0.05, '-y +y' if s > 0 else '-y +y +x')
+        if s > 0:
+            stamp(p, 'cross', facing((x1, (y0 + y1) / 2, 1.0), X), 0.6)
+        for x, n in ((x0 - 0.004, -X), (x1 + 0.004, X))[:2 if s > 0 else 1]:
+            drilled(p, x, y0 + 0.2, y1 - 0.2, 1.5 if n.x > 0 else 1.75, 2.33, n)
+        for y in (y0 + 0.7, y1 - 0.7):
+            strap(p, (x0, y0, 0.2), (x1, y1, 2.38), y, 1)
+            p.lathe([(0.03, 0), (0.03, 0.02)], move((x0 + x1) / 2, y, 2.39), 'steel_dark', 8)
+    # The chest of the riggers.
+    x0, x1 = 4.8, 6.2
+    p.box((1.36, 3.16, 1.0), ((x0 + x1) / 2, 0, 0.56), 'timber', 0.015, grain='y')
+    p.box((1.4, 3.2, 0.1), ((x0 + x1) / 2, 0, 1.13), 'timber', 0.02, grain='y')
+    p.box((1.3, 3.1, 0.06), ((x0 + x1) / 2, 0, 0.03), 'steel_dark', 0, skip='-z')
+    for y in (-1.5, -0.5, 0.5, 1.5):
+        for x, n in ((x0 - 0.004, -1), (x1 + 0.004, 1)):
+            p.box((0.02, 0.1, 1.12), (x, y, 0.6), IRON, 0.004)
+            for z in (0.2, 0.5, 0.8, 1.1):
+                stud(p, (x + n * 0.01, y, z), (n, 0, 0), 0.04, IRON)
+        p.box((1.42, 0.1, 0.02), ((x0 + x1) / 2, y, 1.19), IRON, 0.004)
+
+
+def column():
+    """The counterweight: plates of cast iron on two rods, every second one with a white mark."""
+    p = Part('weight')
+    n = 16
+    for i in range(n):
+        z = -0.35 - (15 - 0.35) * i / n
+        t = (15 - 0.35) / n
+        p.box((2.4, 2.4, t - 0.03), (0, 0, z - t / 2), RED, 0.035)
+        for k, (nn, _) in enumerate(((X, 0), (-X, 0), (Y, 0), (-Y, 0))):
+            m = facing(nn * 1.2 + Z * (z - t / 2), nn)
+            p.box((1.2, 0.2, 0.012), (0, 0, 0.005), 'enamel_white', 0.003, m, skip='-z') if i % 2 == 0 else None
+    p.box((2.0, 2.0, 0.12), (0, 0, -0.29), 'steel_dark', 0.02)
+    p.box((2.3, 0.5, 0.22), (0, 0, -0.12), RED, 0.03)
+    for x in (-0.8, 0.8):
+        p.bolt((x, 0, -0.02), Z, 0.11, 'steel_dark')
+    p.lathe([(0.12, -0.05), (0.2, -0.04), (0.2, 0.1), (0.1, 0.2), (0.055, 0.5), (0.05, 0.52), (0, 0.52)], None, 'steel_dark', 16)
+    moving(p, 'weight')
+
+
+def ropes():
+    """One metre of the ropes. scenery.ts stretches them between a deck and the wheel, which nobody can tell from steel that runs."""
+    p = Part('rope')
+    for y in (-0.45, -0.15, 0.15, 0.45):
+        p.tube([(0, y, 0), (0, y, 1)], 0.062, 'steel_dark', 10, caps=False)
+    moving(p, 'rope')
+    p = Part('cord')
+    p.tube([(0, 0, 0), (0, 0, 1)], 0.045, 'steel_dark', 8, caps=False)
+    moving(p, 'cord')
+
+
+def pose(h):
+    """Stands everything that moves as the rules would, with Ember's deck h metres over the winch floor. For pictures only."""
+    of = {o.name: o for o in bpy.context.scene.objects if o.get('moves')}
+
+    def put(name, half, at, scale=1.0):
+        ob = bpy.data.objects.new(f'{name}_{half.name}', of[name].data)
+        scene.link(ob)
+        ob.matrix_world = half.m @ move(*at) @ Matrix.Diagonal((1, 1, scale, 1))
+    for half, z in ((HALVES[0], h), (HALVES[1], -h)):
+        put('deck', half, (DECK, 0, z))
+        put('weight', half, (9.6, -4.4, MOST - z))
+        put('rope', half, (DECK, 0, z + SLING + 0.5), AXLE - z - SLING - 0.5)
+        put('cord', half, (9.6, -4.4, MOST - z + 0.5), JIB - MOST + z - 0.5)
+        put('wheel', half, (0.8, 0, WINCH + 1.2))
+    for name in ('deck', 'weight', 'rope', 'cord', 'wheel'):
+        of[name].hide_render = True
+    of['great'].rotation_euler[1] = h / GREAT

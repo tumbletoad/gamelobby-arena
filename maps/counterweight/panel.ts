@@ -1,8 +1,9 @@
 import type { Sign, ViewFrame, ViewKit } from '../../src/map/view.ts'
 import type { GameEvent } from '../../src/sim/types.ts'
 import { TICK } from '../../src/sim/tuning.ts'
-import { berth, bridge, crown, winch, deck, dry, head, wheel } from './plan.ts'
+import { berth, bridge, crown, winch, deck, dry, head, sump, wheel } from './plan.ts'
 import { clock, heightOf } from './sim.ts'
+import { createGuide } from './ways.ts'
 
 // A small section through the shaft: two decks on one chain, at their real height, with the living on top of them, and the
 // tower with its winch between them. The own side is on the left, like the score above it. The winch
@@ -72,6 +73,11 @@ export function createPanel({ panel, team, names, level: { marks } }: Pick<ViewK
   const [x, y, z] = marks.winch.at
   const wheelSign: Sign = { x, y: y + wheel.height, z, color: yellow, full: true, text: 'Winch', icon: icons.wheel }
   const high: Sign = { x: 0, y: crown + 1.1, z: 0, color: yellow, full: true, text: 'Climb', icon: icons.up, hidden: true }
+  /** The foot of the next ramp, for whoever stands a floor below what they need. It takes the place of the other two. */
+  const step: Sign = { x: 0, y: 0, z: 0, color: yellow, full: true, text: 'Winch', icon: icons.up, close: true, hidden: true }
+  const guide = createGuide()
+  /** Whether the own runner got into deep water and has not stood since, as the rules see it, and what this player was told already. */
+  let adrift = false, toldRamp = 0, toldDeep = 0
   const drawn: Record<string, unknown> = {}
   /** Touches the page only when something changed. */
   const set = (key: string, value: unknown, apply: () => void) => { if (drawn[key] !== value) { drawn[key] = value; apply() } }
@@ -89,7 +95,7 @@ export function createPanel({ panel, team, names, level: { marks } }: Pick<ViewK
 
   return {
     goal: 'Be the last team standing. Every loss lifts your deck',
-    signs: [wheelSign, high],
+    signs: [wheelSign, high, step],
     prompt(_target: number, { state, tick }: ViewFrame) {
       return ready(state, tick) ? 'Lift our deck' : null
     },
@@ -121,7 +127,15 @@ export function createPanel({ panel, team, names, level: { marks } }: Pick<ViewK
       wheelSign.full = can
       // From the warning on the way up is what matters, and the winch no longer.
       const climb = !!state.fall || state.begun > 0 && !state.over && tick >= state.drop - clock.notice
-      wheelSign.hidden = climb || !!state.away
+      const need = climb ? 'bridge' : 'winch', next = state.over ? null : guide.next(self, need)
+      step.hidden = !next || !!state.away
+      if (next) {
+        step.x = next.x; step.y = next.y; step.z = next.z
+        step.text = climb ? 'Climb' : 'Winch'
+        step.color = climb ? yellow : wheelSign.color
+        step.full = climb || can
+      }
+      wheelSign.hidden = climb || !!state.away || !!next
       const holder = state.hold > 0 ? 0 : 1, rest = Math.max(1, Math.ceil((state.ends - tick) / TICK))
       // The sign shows the way up, and in time the place that everybody needs, in the colour of who has it.
       const close = !!state.last || !!state.fall && rest <= early
@@ -130,9 +144,15 @@ export function createPanel({ panel, team, names, level: { marks } }: Pick<ViewK
       high.color = state.last && state.hold ? colors[holder] : yellow
       // Somebody beside the bridge needs the sign as well. Whoever stands on the dry part has what it points to.
       high.close = close
-      high.hidden = !climb || !!state.over || close && Math.abs(self.x) <= dry && Math.abs(self.z) <= bridge.wide + 0.3 && self.y > crown - 0.2
+      high.hidden = !climb || !!state.over || !!next || close && Math.abs(self.x) <= dry && Math.abs(self.z) <= bridge.wide + 0.3 && self.y > crown - 0.2
+      // As in the rules, whoever hops at the surface is still in the water. It is the line for what happens now.
+      adrift = self.alive && !!state.fall && (self.water >= 2 || adrift && !self.grounded)
+      const wading = self.alive && !!state.fall && !state.over && (adrift || !state.last && self.water > 0)
+      if (adrift && toldDeep !== state.begun) { toldDeep = state.begun; say('Deep water takes your life', yellow) }
+      if (next && !climb && state.begun && self.grounded && self.y < sump + 1 && toldRamp !== state.begun) { toldRamp = state.begun; say('A ramp leads up to the winch', yellow) }
       const [line, tint] = state.away ? [`Waiting for ${teams[state.gone]}. ${rest} s`, '']
         : !state.begun || state.over ? ['', '']
+        : wading ? [state.last ? 'Out of the water. Onto the bridge' : 'Out of the water. Climb', yellow]
         : state.last ? state.hold ? holder === own ? ['We hold the bridge', colors[own]] : [`${teams[holder]} holds the bridge. Take it back`, colors[holder]] : ['Hold the bridge alone or drown', yellow]
         : [close ? rest > 1 ? `Get on the bridge. ${rest} s` : 'The water comes' : state.fall ? `Tower under water in ${rest} s` : rest > 1 ? `Flood in ${rest} s` : 'The wheel lets go', state.fall || rest <= clock.notice / TICK ? yellow : '']
       set('phase', line, () => { phase.textContent = line })

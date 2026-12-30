@@ -13,6 +13,7 @@ import { createBots } from '../../src/bots/index.ts'
 import { charge, clock, drown, heightOf, patience, sim, topOf, travel, waterAt, worth } from '../../maps/counterweight/sim.ts'
 import { build } from '../../maps/counterweight/layout.ts'
 import { news } from '../../maps/counterweight/panel.ts'
+import { createGuide, ways } from '../../maps/counterweight/ways.ts'
 import { berth, bridge, crown, winch, deck, dry, head, shaft, sump, water, weight, wheel } from '../../maps/counterweight/plan.ts'
 import { degrees, press, put } from '../sim/yard.ts'
 import { spaceOf, walk } from './walk.ts'
@@ -468,6 +469,53 @@ test('everybody who just walks from a start comes through the door', () => {
     for (let i = 0; i < 4 * TICK; i++) world.step([press({ yaw: degrees(spawn.yaw), forward: 1 })])
     assert.ok(Math.abs(r.x) < shaft.wall - 1 && r.y > winch - 0.1, `from ${spawn.at} to ${[r.x, r.y, r.z]}`)
   }
+})
+
+test('whoever just follows the sign gets up to the winch, and to the head when everybody climbs', () => {
+  // From every start with the own deck level, low and at the bottom, from the tunnel under the winch and from the rest of the sump.
+  const low: Point[] = [[0, sump, 0], [8, sump, 0], [-8, sump, 0], [14.2, sump, 7], [14.2, sump, 0], [3, sump, 12.5], [33, sump, -12], [24, sump, -12.3]]
+  const starts = [0, 1, 2].flatMap(steps => level.spawns.map(s => ({ steps, at: s.at }))).concat(low.map(at => ({ steps: 0, at })))
+  for (const need of ['winch', 'bridge'] as const) for (const { steps, at } of starts) {
+    const world = begin([0, 1]), guide = createGuide(), floor = need === 'winch' ? winch : head
+    // The machine stands still while somebody walks, and the other one is out of the way.
+    world.rules.step = () => {}
+    put(world, 1, 0, crown + 0.02, 0, { grounded: true })
+    const own = Math.sign(at[0]) || 1, h = -[0, deck.notch, deck.most][steps]!
+    // The deck of Ember rides at the height in the state, the one of Tide as far on the other side.
+    Object.assign(world.rules.state, { from: own < 0 ? h : -h, to: own < 0 ? h : -h })
+    world.step([])
+    const r = put(world, 0, at[0], at[1] + (at[1] === 0 ? h : 0) + 0.02, at[2], { grounded: true })
+    let shown = 0, slow = 0, i = 0
+    for (; i < 16 * TICK; i++) {
+      const sign = guide.next(r, need)
+      if (sign) shown++
+      if (!sign && r.grounded) break
+      // Nobody who sees a wall keeps running into it, so this one steps aside and hops when it does not get on.
+      slow = Math.hypot(r.vx, r.vz) < 2 && i > 30 ? slow + 1 : Math.max(0, slow - 0.2)
+      const aside = Math.floor(slow / 60) % 2 ? 50 : slow > 20 ? -50 : 0
+      const yaw = sign ? Math.atan2(-(sign.x - r.x), -(sign.z - r.z)) * 180 / Math.PI + aside : 0
+      world.step([press({ yaw: degrees((yaw + 720) % 360), forward: 1, buttons: slow > 10 && i % 60 < 30 ? Button.jump : 0 })])
+    }
+    const from = `${need} from ${at} with the deck at ${h}: ended at ${[r.x, r.y, r.z].map(v => v.toFixed(1))} after ${(i / TICK).toFixed(1)} s`
+    assert.ok(r.alive && r.y > floor - 1.4, from)
+    if (process.env.SAY) console.log(from, shown)
+  }
+})
+
+test('the sign for the way up is there only for whoever stands a floor too low, and does not jump about', () => {
+  const guide = createGuide(), at = (x: number, y: number, z: number, more = {}) => ({ x, y, z, alive: true, grounded: true, ...more })
+  assert.equal(guide.next(at(-26, 0, 0), 'winch'), null, 'on a level deck the winch itself is the sign')
+  assert.ok(guide.next(at(-26, 0, 0), 'bridge'), 'and when everybody climbs, the ramp is')
+  assert.equal(guide.next(at(3, winch, 3), 'winch'), null)
+  assert.equal(guide.next(at(8, head, 8), 'bridge'), null)
+  assert.equal(guide.next(at(0, sump, 0, { alive: false }), 'winch'), null)
+  // Two people on both sides of the middle may read different signs, one who runs to and fro does not.
+  const seen = new Set(Array.from({ length: 200 }, (_, i) => guide.next(at(Math.sin(i / 5) * 2, sump, 0), 'winch')!.way))
+  assert.equal(seen.size, 1)
+  // In the air it stays where it was.
+  const y = guide.next(at(8, sump, 0), 'winch')!.y
+  assert.equal(guide.next(at(8, sump + 1, 0, { grounded: false }), 'winch')!.y, y)
+  assert.equal(ways.length, 10)
 })
 
 test('one against one does not wait that long for the wheel', () => {
