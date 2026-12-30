@@ -273,6 +273,17 @@ describe('its journey', () => {
     }
   })
 
+  test('shows on the gauges also when the next station is known before it lands, and to whoever joins later', () => {
+    const from = id('dish'), to = id('lip'), come = courses[from][to].steps, state = { from, to, left: 0, next: id('kiln'), go: come + clock.stay }, right = (tick: number) => (state.go - tick) / clock.stay
+    for (const join of [come - 200, come + 1, come + clock.stay / 2, state.go - 40]) {
+      let share = 0
+      for (let tick = join; tick < state.go; tick += 2) {
+        share = staying(share, state, tick, 2 / TICK)
+        assert.ok(Math.abs(share - (tick < come ? 0 : right(tick))) < 0.01, `${share} at ${tick - come} of ${clock.stay} steps, joined at ${join - come}`)
+      }
+    }
+  })
+
   test('is known to a browser that only has the state from before the start', () => {
     const world = begin(1, { target: 100000 }), { rules } = world
     until(world, 30, 'the next station is known', () => rules.state.next >= 0)

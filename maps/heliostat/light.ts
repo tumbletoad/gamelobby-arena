@@ -45,13 +45,16 @@ export function headOver(x: number, z: number): { x: number; z: number } {
 }
 /**
  * How much of its stay the light has left, from 1 to 0, for the gauges on the walls. `before` is what they showed `seconds` ago. Nobody is told when it
- * leaves before its next station is known. Until then they fall as in the longest stay, from then on as fast as it takes to be at zero in time.
+ * leaves before its next station is known. Until then they fall as in the longest stay, from then on as fast as it takes to be at zero in time. Whoever sees
+ * them first when it is known, after a call during the way or in a match under way, gets the share of the whole stay.
  */
 export function staying(before: number, state: ViewFrame['state'], tick: number, seconds: number): number {
   if (!state.go || tick >= state.go && state.next >= 0) return 0
   const come = tick - state.left - courses[state.from][state.to].steps
   if (come < 0) return 0
-  return state.next < 0 ? Math.max(0, 1 - come / clock.rest[1]) : before * Math.max(0, 1 - seconds * TICK / Math.max(1, state.go - tick + seconds * TICK))
+  if (state.next < 0) return Math.max(0, 1 - come / clock.rest[1])
+  const left = state.go - tick, since = seconds * TICK
+  return before > 0 ? before * Math.max(0, 1 - since / Math.max(1, left + since)) : left / (come + left)
 }
 /** Where the light belongs. While the first light of a round still falls, this is the place where it will land. */
 export function restOf(state: ViewFrame['state'], tick: number, now: Light): { x: number; y: number; z: number } {
