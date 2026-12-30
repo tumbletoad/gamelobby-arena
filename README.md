@@ -12,6 +12,7 @@ A map is a complete way to play. It brings its place, its machine and its own wa
 |---|---|---|
 | [Sluice](maps/sluice) | Two teams | A tidal lock with a pump hall between two chambers. Ram the pumps open for your side and flood the other one to score. The rising water changes the routes. |
 | [Heliostat](maps/heliostat) | Free for all | A solar furnace in the high desert. Stand alone in the moving shaft of sunlight to score, or bring down whoever does. |
+| [Counterweight](maps/counterweight) | Two teams | A hoist in a deep shaft. The living weigh their deck down, so a crew that loses runners rises, and the last crew standing takes the round. |
 
 ## Controls
 

@@ -1,0 +1,118 @@
+import type { Sign, ViewFrame, ViewKit } from '../../src/map/view.ts'
+import type { GameEvent } from '../../src/sim/types.ts'
+import { winch, deck, head, wheel } from './plan.ts'
+import { clock, heightOf } from './sim.ts'
+
+// A small section through the shaft: two decks on one chain, at their real height, with the living on top of them, and the
+// tower with its winch between them. The own side is on the left, like the score above it. The winch
+// has the colour of the crew that turned it last. The ring around it fills until the others can turn it back.
+
+const colors = ['#ff8a6f', '#6fb8ff'], yellow = '#ffd23f', cold = '#c9d0d0'
+const stay = 2.8
+/** Metres to the units of the drawing. */
+const scale = 2.9, level = 36, floor = 64
+const up = (y: number) => level - y * scale
+const ring = 2 * Math.PI * 7.5, axle = up(winch + wheel.height)
+
+const style = `
+.hoist { display: flex; flex-direction: column; align-items: center }
+.hoist svg { width: 14.6em; height: 4.75em; overflow: visible; filter: drop-shadow(0 0 .12em rgba(8,12,14,.9)) }
+.hoist .tower { fill: rgba(12,16,18,.72) }
+.hoist .chain { fill: none; stroke: #c9d0d0; stroke-width: 1.6; stroke-dasharray: 3 1.6 }
+.hoist .loose .chain { stroke: #ff4a30 }
+.hoist .block { fill: rgba(12,16,18,.62) }
+.hoist .top { stroke-width: 3 }
+.hoist .one { fill: currentColor }
+.hoist .one.out { fill: none; stroke: currentColor; stroke-width: 1; opacity: .45 }
+.hoist .shield { fill: currentColor; opacity: .5 }
+.hoist .high .shield { opacity: 1; fill: #fff }
+.hoist .low .shield { opacity: .22 }
+.hoist .sea { fill: #a8d9de; opacity: .5 }
+.hoist .rim, .hoist .left { fill: none; stroke-width: 3.4 }
+.hoist .rim { stroke: rgba(201,208,208,.3) }
+.hoist .left { stroke: currentColor }
+.hoist .spokes { stroke: currentColor; stroke-width: 1.8 }
+.hoist .soon .chain { animation: hoist-soon .5s ease-in-out infinite alternate }
+@keyframes hoist-soon { to { stroke: #ff4a30 } }
+.hoist p { margin: .5em 0 0; padding: .2em .7em .25em; background: var(--plate); text-shadow: none; font-size: 1.12em; white-space: nowrap; opacity: 0 }
+`
+
+export function createPanel({ panel, team, names, level: { marks } }: Pick<ViewKit, 'panel' | 'team' | 'names' | 'level'>) {
+  const own = Math.max(0, team), sides = [own, 1 - own], at = [32, 168]
+  const people = (x: number) => [0, 1, 2, 3].map(i => `<path class="one" d="M${x - 17.3 + i * 11.4} -14.2a2.5 2.5 0 0 1 1.5 4.5c1.6 .5 2.3 1.7 2.3 3.2v4.2h-7.6v-4.2c0-1.5 .7-2.7 2.3-3.2a2.5 2.5 0 0 1 1.5-4.5z"/>`).join('')
+  const block = (i: number) => `<g class="deck" style="color:${colors[sides[i]]}"><rect class="block" x="${at[i] - 27}" y="0" width="54" height="80"/><path class="top" stroke="currentColor" d="M${at[i] - 27} 0h54"/><path class="shield" d="M${at[i]} 4.5l5.5 2v4.5c0 3.4-2.6 5.4-5.5 6.600c-2.9-1.2-5.5-3.2-5.5-6.600v-4.5z"/>${people(at[i])}</g>`
+  panel.innerHTML = `<style>${style}</style><div class="hoist"><svg viewBox="0 0 200 65"><clipPath id="hoist-pit"><rect x="0" y="-9" width="200" height="${floor + 9}"/></clipPath><g clip-path="url(#hoist-pit)"><path class="chain"/><path class="tower" d="M72 ${up(head)}h56v${floor - up(head)}h-56z"/>${block(0)}${block(1)}<rect class="sea" x="0" y="0" width="200" height="80"/></g><g class="winch" transform="translate(100 ${axle}) rotate(-90)"><circle class="rim" r="7.5"/><circle class="left" r="7.5" stroke-dasharray="${ring}"/><path class="spokes" d="M-5 0h10M0-5v10"/></g></svg><p></p></div>`
+  const svg = panel.querySelector('svg')!, chain = panel.querySelector('.chain')!, sea = panel.querySelector('.sea')!
+  const blocks = [...panel.querySelectorAll<SVGElement>('.deck')], living = blocks.map(g => [...g.querySelectorAll('.one')])
+  const mark = panel.querySelector<SVGElement>('.winch')!, left = panel.querySelector<SVGElement>('.left')!, word = panel.querySelector('p')!
+
+  const [x, y, z] = marks.winch.at
+  const wheelSign: Sign = { x, y: y + wheel.height, z, color: yellow, full: true, text: 'Winch' }
+  const high: Sign = { x: 0, y: head + 2.6, z: 0, color: cold, full: true, text: 'Up', hidden: true }
+  const drawn: Record<string, unknown> = {}
+  /** Touches the page only when something changed. */
+  const set = (key: string, value: unknown, apply: () => void) => { if (drawn[key] !== value) { drawn[key] = value; apply() } }
+  /** The step up counts for Ember as 1 and for Tide as -1. */
+  const mine = own ? -1 : 1
+  const ready = (state: ViewFrame['state'], tick: number) => state.begun > 0 && state.lift !== mine && !state.fall && !state.over && tick >= state.rest && tick < state.drop
+  let fades: Animation | undefined, counts = [0, 0]
+
+  function say(message: string, color = '') {
+    word.textContent = message
+    word.style.color = color
+    fades?.cancel()
+    fades = word.animate([{ opacity: 0 }, { opacity: 1, offset: 0.06 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }], stay * 1000)
+  }
+
+  return {
+    goal: 'Be the last crew standing. Every loss lifts your deck',
+    signs: [wheelSign, high],
+    prompt(_target: number, { state, tick }: ViewFrame) {
+      return ready(state, tick) ? 'Lift our deck' : null
+    },
+    update({ state, machine, tick, runners }: ViewFrame) {
+      const tops = sides.map(side => heightOf(state, side, tick)).map(h => Math.round(Math.min(floor, up(h)) * 10) / 10)
+      counts = [state.ember, state.tide]
+      // Before the first round nobody has been weighed. The others are out of sight then, but they have names.
+      if (!state.begun && !state.ember && !state.tide) { counts[own] = runners.filter(r => r.team === own).length; counts[1 - own] = Math.min(4, names.length - counts[own]) }
+      sides.forEach((side, i) => {
+        set('top' + i, tops[i], () => blocks[i].setAttribute('transform', `translate(0 ${tops[i]})`))
+        const crew = Math.max(state.begun ? state.crew : 0, counts[side])
+        set('crew' + i, counts[side] * 10 + crew, () => living[i].forEach((one, n) => {
+          one.setAttribute('class', n < counts[side] ? 'one' : 'one out')
+          one.setAttribute('visibility', n < crew ? 'visible' : 'hidden')
+        }))
+        const h = heightOf(state, side, tick), place = state.fall ? 'low' : h > deck.most - 0.1 ? 'high' : h < -0.1 ? 'low' : ''
+        set('place' + i, place, () => blocks[i].setAttribute('class', 'deck ' + place))
+      })
+      set('chain', tops.join(), () => chain.setAttribute('d', `M${at[0]} ${tops[0]}V-6H${at[1]}V${tops[1]}`))
+      const wet = Math.round(up(machine.water[0]) * 10) / 10
+      set('sea', wet, () => sea.setAttribute('y', String(wet)))
+      set('chains', state.fall ? 'loose' : tick >= state.drop - clock.notice ? 'soon' : '', () => svg.setAttribute('class', String(drawn.chains)))
+      const { lift } = state, can = ready(state, tick), color = lift ? colors[lift > 0 ? 0 : 1] : can ? yellow : cold
+      const part = state.fall ? 0 : state.begun ? 1 - (state.rest - tick) / clock.rest : 1
+      const length = Math.round(Math.max(0, Math.min(1, part)) * ring * 4) / 4
+      set('ring', length, () => left.setAttribute('stroke-dashoffset', String(ring - length)))
+      set('winch', color, () => { mark.style.color = color })
+      wheelSign.color = can ? yellow : color
+      wheelSign.full = can
+      wheelSign.hidden = !!state.fall
+      high.hidden = !state.fall
+    },
+    event(e: GameEvent, { state }: ViewFrame) {
+      if (e.type !== 'map') return
+      const loss = ['weight.ember', 'weight.tide'].indexOf(e.name)
+      if (loss >= 0 && e.value > 0) {
+        const mine = loss === own ? e.value : counts[own], theirs = loss === own ? counts[1 - own] : e.value
+        if (mine === 1 && theirs === 1) say(state.fall ? 'One against one' : 'One against one. The wheel lets go early')
+        else if (state.fall) return
+        else if (mine === theirs) say('Even again. The decks return to level')
+        else if (loss === own) say(mine < theirs ? 'We rise, and our shields return sooner' : 'Our deck comes up a little', colors[own])
+        else say(mine > theirs ? 'They rise, and their shields return sooner' : 'Their deck comes up a little')
+      } else if (e.name === 'brake') say(e.value === own ? 'We lift our deck' : 'They lift their deck. Turn the wheel back', colors[e.value])
+      else if (e.name === 'creak') say('The wheel is about to let go', colors[0])
+      else if (e.name === 'drop') say('The water comes. Get up the tower', colors[0])
+      else if (e.name === 'round') say(e.value < 0 ? 'Nobody is left. Play it again' : e.value === own ? 'The round is ours' : 'The round is theirs', colors[e.value] ?? '')
+    },
+  }
+}

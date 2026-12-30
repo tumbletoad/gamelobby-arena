@@ -1,0 +1,452 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { describe, test } from 'node:test'
+import type { Point } from '../../src/map/contract.ts'
+import { Button, type Command } from '../../src/sim/types.ts'
+import { ANGLE_STEPS } from '../../src/sim/math.ts'
+import { createRandom } from '../../src/sim/random.ts'
+import { createTrace } from '../../src/sim/solids.ts'
+import { eyeHeight, fits } from '../../src/sim/move.ts'
+import { TICK } from '../../src/sim/tuning.ts'
+import { World } from '../../src/sim/world.ts'
+import { createBots } from '../../src/bots/index.ts'
+import { charge, clock, heightOf, patience, sim, travel, waterAt, worth } from '../../maps/counterweight/sim.ts'
+import { build } from '../../maps/counterweight/layout.ts'
+import { berth, winch, deck, head, shaft, sump, water, weight, wheel } from '../../maps/counterweight/plan.ts'
+import { degrees, press, put } from '../sim/yard.ts'
+import { spaceOf, walk } from './walk.ts'
+
+const { level } = sim
+const four = [0, 1, 0, 1, 0, 1, 0, 1]
+const deckOf = ['ember', 'tide'].map(team => level.movers.findIndex(m => m.id === team + '/deck'))
+const begin = (teams = four, settings: Record<string, string | number> = {}) => {
+  const world = new World(sim, { teams, settings, random: createRandom(3), countdown: 0 })
+  world.step([])
+  return world
+}
+const run = (world: World, steps: number) => { for (let i = 0; i < steps; i++) world.step([]) }
+const height = (world: World, team: number) => world.space.machine.poses[deckOf[team]].y
+const names = (world: World) => world.events.flatMap(e => e.type === 'map' ? [e.name] : [])
+const drop = (world: World, slot: number, by = -1) => world.kill(world.runners[slot], by < 0 ? null : world.runners[by], 'riveter')
+/** Runs until something is announced and returns the seconds it took. */
+function until(world: World, name: string, most = 200): number {
+  const from = world.tick
+  while (world.tick < from + most * TICK) { world.step([]); if (names(world).includes(name)) return (world.tick - from) / TICK }
+  assert.fail(`no ${name} within ${most} s`)
+}
+
+/** Uses the Ram on the winch from here, looking straight at it. */
+function ramWinch(world: World, slot: number, x = 2.6, y = winch, z = 0): boolean {
+  const r = put(world, slot, x, y + 0.02, z, { ramWait: 0, grounded: true }), before = world.rules.work![slot]
+  const dx = -x, dz = -z, dy = winch + wheel.height - r.y - eyeHeight(r)
+  const angle = (v: number) => (Math.round(v / (Math.PI * 2) * ANGLE_STEPS) + ANGLE_STEPS) % ANGLE_STEPS
+  const commands: Command[] = []
+  commands[slot] = press({ yaw: angle(Math.atan2(-dx, -dz)), pitch: Math.round(Math.max(-89, Math.min(89, Math.atan2(dy, Math.hypot(dx, dz)) * 180 / Math.PI)) / 360 * ANGLE_STEPS), buttons: Button.ram })
+  world.step(commands)
+  const done = world.rules.work![slot] > before
+  commands[slot] = press()
+  world.step(commands)
+  return done
+}
+
+test('the generated level is the one that layout.ts describes', () => {
+  const fresh = build()
+  assert.equal(level.solids.length, fresh.solids.length)
+  fresh.solids.forEach((s, i) => {
+    assert.equal(level.solids[i].name, s.name)
+    s.planes.forEach((v, k) => assert.ok(Math.abs(v - level.solids[i].planes[k]) < 1e-8, s.name))
+  })
+  assert.deepEqual(level.items, fresh.items)
+  assert.deepEqual(level.spawns, fresh.spawns)
+})
+
+test('both teams get the same map after half a turn', () => {
+  const print = (planes: number[], blocks: number, surface: string, half: boolean) => {
+    const rows: string[] = [], k = half ? -1 : 1
+    for (let i = 0; i < planes.length; i += 4) rows.push([planes[i] * k, planes[i + 1], planes[i + 2] * k, planes[i + 3]].map(v => (Math.round(v * 1e5) / 1e5 + 0).toFixed(5)).join(' '))
+    return blocks + surface + rows.sort().join('|')
+  }
+  const same = (a: string[], b: string[], what: string) => assert.deepEqual(a.sort(), b.sort(), what)
+  same(level.solids.map(s => print(s.planes, s.blocks, s.surface, false)), level.solids.map(s => print(s.planes, s.blocks, s.surface, true)), 'solids')
+  const [ember, tide] = deckOf.map(i => level.movers[i])
+  same(ember.solids.map(s => print(s.planes, s.blocks, s.surface, false)), tide.solids.map(s => print(s.planes, s.blocks, s.surface, true)), 'decks')
+  const place = ([x, y, z]: Point, k: number) => [x * k + 0, y, z * k + 0].join()
+  same(level.items.map(i => i.kind + place(i.at, 1)), level.items.map(i => i.kind + place(i.at, -1)), 'items')
+  same(level.spawns.map(s => s.team + place(s.at, 1) + s.yaw % 360), level.spawns.map(s => 1 - s.team + place(s.at, -1) + (s.yaw + 180) % 360), 'spawns')
+  same(Object.values(level.marks).map(m => place(m.at, 1)), Object.values(level.marks).map(m => place(m.at, -1)), 'marks')
+})
+
+test('the lighter side rises and the heavier one sinks as far, at every count of both', () => {
+  for (const crew of [1, 2, 3, 4]) for (let ember = 1; ember <= crew; ember++) for (let tide = 1; tide <= crew; tide++) {
+    if (Math.max(ember, tide) < crew) continue
+    const world = begin(four.slice(0, crew * 2))
+    for (let i = crew - 1; i >= ember; i--) drop(world, i * 2)
+    for (let i = crew - 1; i >= tide; i--) drop(world, i * 2 + 1)
+    run(world, clock.lag + travel(deck.most) + 5)
+    const h = height(world, 0), what = `${ember} against ${tide} in crews of ${crew}`
+    assert.ok(Math.abs(h - berth(ember, tide, crew)) < 0.002, `${what}: ${h}`)
+    assert.ok(Math.abs(h + height(world, 1)) < 0.002, what)
+    assert.equal(Math.sign(Math.round(h * 100)), Math.sign(tide - ember), what)
+  }
+  assert.deepEqual([1, 2, 3].map(n => berth(4 - n, 4, 4)), [deck.notch, deck.most, deck.most])
+})
+
+test('a counterweight goes as far down as its deck goes up, and lies level with the floor when that is all the way', () => {
+  const column = level.movers.findIndex(m => m.id === 'ember/weight')
+  for (let lost = 0; lost < 4; lost++) {
+    const world = begin()
+    for (let i = 0; i < lost; i++) drop(world, 2 + i * 2)
+    run(world, clock.lag + travel(deck.most) + 5)
+    const top = world.space.machine.poses[column].y
+    assert.ok(Math.abs(top - (deck.most - height(world, 0))) < 0.002)
+    assert.equal(Math.abs(top - winch) < 0.002, lost > 1, lost + ' behind')
+  }
+})
+
+test('the higher the deck, the sooner shields return, and only at the top they charge past full', () => {
+  assert.deepEqual([-deck.most, 0, deck.most].map(h => patience(h) / TICK), [charge.low, charge.level, charge.high])
+  for (const lost of [0, 1, 2]) {
+    const world = begin(), high = world.runners[0], low = world.runners[1]
+    for (let i = 0; i < lost; i++) drop(world, 2 + i * 2)
+    run(world, clock.lag + travel(deck.most) + 5)
+    put(world, 0, 0, sump + 0.02, 4, { shield: 40 }); put(world, 1, 0, sump + 0.02, -4, { shield: 40 })
+    const from = world.tick, back = [0, 0], { step } = world.rules
+    // Hits land inside a step, before the rules have their turn.
+    world.rules.step = w => { if (w.tick === from + 1) { w.hurt(high, 10, low, 'riveter', 0, 0, 0); w.hurt(low, 10, high, 'riveter', 0, 0, 0) } step(w) }
+    for (let i = 0; i < 12 * TICK; i++) {
+      world.step([])
+      for (const slot of [0, 1]) if (!back[slot] && world.runners[slot].shield > 33) back[slot] = (world.tick - from) / TICK
+    }
+    for (const slot of [0, 1]) assert.ok(Math.abs(back[slot] - patience(heightOf(world.rules.state, slot, from)) / TICK) < 0.1, `${lost} behind, slot ${slot} waited ${back[slot]}`)
+    assert.equal(high.shield, lost === 2 ? charge.most : 100)
+    assert.equal(low.shield, 100)
+  }
+})
+
+test('a deck starts to move only after everybody saw the weight drop, and never jumps', () => {
+  const world = begin(), random = createRandom(9)
+  let last = height(world, 0), fastest = 0, still = 0, lag = -1
+  drop(world, 0)
+  const from = world.tick
+  for (let i = 0; i < 50 * TICK && !world.rules.state.over; i++) {
+    if (i === 6 * TICK) drop(world, 2)
+    if (i === 7 * TICK) drop(world, 1)
+    if (i === 14 * TICK || i === 26 * TICK) ramWinch(world, 5)
+    if (i === 15 * TICK) drop(world, 4)
+    if (random() < 0.02) world.step([]); else world.step([])
+    const h = height(world, 0), speed = Math.abs(h - last) * TICK
+    if (speed && lag < 0) lag = (world.tick - from) / TICK
+    if (!speed) still++
+    fastest = Math.max(fastest, speed)
+    last = h
+  }
+  assert.ok(lag >= clock.lag / TICK, 'lag ' + lag)
+  assert.ok(fastest < 4, `fastest ${fastest} m/s`)
+  assert.ok(still > 10 * TICK)
+})
+
+test('the winch lifts the own deck one step, until the others turn it back', () => {
+  const world = begin(), settle = () => run(world, clock.bite + travel(deck.most) + 2)
+  const stands = (h: number) => assert.ok(Math.abs(height(world, 0) - h) < 0.002 && Math.abs(height(world, 1) + h) < 0.002, `${height(world, 0)} for ${h}`)
+  assert.ok(ramWinch(world, 0))
+  assert.equal(world.rules.points[0], worth.winch)
+  assert.equal(ramWinch(world, 1), false, 'not back at once')
+  settle(); stands(deck.notch)
+  assert.equal(ramWinch(world, 2), false, 'nobody turns it further for the same crew')
+  assert.ok(ramWinch(world, 1), 'the others turn it back')
+  settle(); stands(-deck.notch)
+  run(world, 5 * TICK); stands(-deck.notch)
+})
+
+test('the winch counts on top of the weight, also in the middle of a move, and never past the ends', () => {
+  for (const [lost, team, want] of [[1, 0, 2], [1, 1, 0], [2, 0, 2], [2, 1, 1]] as const) {
+    const world = begin(), what = `${lost} behind, turned by ${team}`
+    for (let i = 0; i < lost; i++) drop(world, 2 + i * 2)
+    run(world, clock.lag + Math.round(travel(deck.notch * lost) / 2))
+    let last = height(world, 0)
+    assert.ok(last > 1 && last < deck.notch * lost - 1, 'half way at ' + last)
+    assert.ok(ramWinch(world, team, team ? 2.6 : -2.6), what)
+    last = height(world, 0)
+    for (let i = 0; i < 2 * travel(deck.most); i++) { world.step([]); assert.ok(Math.abs(height(world, 0) - last) < 4 / TICK, 'no jump'); last = height(world, 0) }
+    assert.ok(Math.abs(last - want * deck.notch) < 0.002, `${what}: ${last}`)
+  }
+})
+
+test('the winch answers wherever one of its two wheels can be seen, and not through the floor', () => {
+  const world = begin([0, 1]), state = world.rules.state
+  let stood = 0
+  for (let i = 0; i < 24; i++) for (const far of [2.2, 2.9, 3.6]) {
+    const a = i / 24 * Math.PI * 2, x = Math.sin(a) * far, z = Math.cos(a) * far
+    if (Math.abs(x) < 1.3 || !fits(world.space, world.runners[0], x, winch + 0.02, z, true)) continue
+    stood++
+    assert.ok(ramWinch(world, 0, x, winch, z), `from ${far} m at ${Math.round(a / Math.PI * 180)} degrees`)
+    Object.assign(state, { lift: 0, rest: 0 })
+  }
+  assert.ok(stood > 40, 'free places: ' + stood)
+  assert.equal(ramWinch(world, 0, 2, sump, 0), false)
+})
+
+test('before a minute is over the great wheel lets go, both decks sink and the water comes, slowly at first', () => {
+  const world = begin(), heard: string[] = [], { state } = world.rules
+  const from = world.tick
+  assert.ok(Math.abs(until(world, 'creak') - (clock.drop - clock.notice) / TICK) < 0.02)
+  assert.ok(Math.abs(until(world, 'drop') - clock.notice / TICK) < 0.02)
+  assert.equal(world.tick - from, clock.drop)
+  const falls = [height(world, 0)]
+  for (let i = 0; i < 4; i++) { run(world, TICK / 2); falls.push(height(world, 0)); heard.push(...names(world)) }
+  assert.ok(falls[0] - falls[1] < 0.15 && falls[3] - falls[4] > falls[0] - falls[1], falls.join())
+  // Whoever stands in the sump sees the water for seconds before it is deep.
+  const depth = (seconds: number, floor: number) => waterAt(state, state.fall + Math.round(seconds * TICK)) - floor
+  let wet = 0, deep = 0
+  for (let t = 0; t < 60; t += 0.1) { if (!wet && depth(t, sump) > 0) wet = t; if (!deep && depth(t, sump) > 0.9) deep = t }
+  assert.ok(wet > 8 && deep - wet > 1.7, `${wet} and ${deep}`)
+  assert.ok(depth(20, head) < 0 && depth(clock.end / TICK, head) > 1.8)
+  // The decks end where a jump still reaches the sump. No pit to drown in.
+  for (const team of [0, 1]) assert.equal(heightOf(state, team, state.fall + 60 * TICK), -deck.most)
+  assert.ok(deck.most + sump < 1.6 && -deck.most - deck.hull > shaft.bottom)
+})
+
+test('whoever is on the lowest deck when the wheel lets go still gets to the head unhurt, also a beginner', () => {
+  const nav = JSON.parse(readFileSync(new URL('../../maps/counterweight/generated/nav.json', import.meta.url), 'utf8'))
+  for (const [u, s] of [[24, 0], [18.2, -9], [29.8, 9], [29.8, -9]]) {
+    const world = begin([0, 1]), { state } = world.rules, r = world.runners[0]
+    // The other one is out of sight, and there is nothing to pick up on the way.
+    world.items.length = 0
+    put(world, 0, -8, head + 0.02, 3); put(world, 1, 0, sump + 0.02, 0)
+    Object.assign(state, { from: -deck.most, to: -deck.most, left: world.tick, fall: world.tick })
+    world.step([])
+    put(world, 0, -u, height(world, 0) + 0.02, s, { yaw: degrees(270) })
+    put(world, 1, 33.4, head + 0.02, 12.3)
+    const bots = createBots(world, { nav, slots: [0], skill: 'easy', random: createRandom(7) }), from = world.tick
+    while (r.y < head - 0.1) { world.step([bots.command(0), press()]); assert.ok(world.tick < from + 20 * TICK && r.health + r.shield === 200, `${r.health} left at ${[r.x, r.y, r.z]} after ${(world.tick - from) / TICK} s, from ${[u, s]}`) }
+  }
+})
+
+test('the clock at the top counts to what comes next and is empty when nothing does', () => {
+  const world = begin(four, { rounds: 3 }), { state, score } = world.rules, { ends } = score!
+  const left = () => state[ends!] && (state[ends!] - world.tick) / TICK
+  world.step([])
+  assert.ok(Math.abs(left() - clock.drop / TICK) < 0.05)
+  for (let i = 0; i < clock.drop + clock.end; i++) { assert.ok(!left() || left() >= 0.5, 'nobody reads that time is over'); world.step([]); if (state.over) break; if (state.fall && world.tick === state.fall + 2) assert.ok(Math.abs(left() - clock.under / TICK) < 0.05) }
+  assert.equal(left(), 0)
+  assert.ok(Math.abs(waterAt(state, state.fall + clock.under) - head) < 0.02, 'it ends when the head goes under')
+})
+
+test('a round nobody can win ends in the water, and draws cannot go on for ever', () => {
+  const world = begin(four, { rounds: 3 }), { rules } = world
+  let rounds = 0
+  const spots: Point[] = [[8, head, 0], [-8, head, 0], [0, head, 8], [0, head, -8], [6.8, head, 8], [-6.8, head, -8], [10, head, 10], [-10, head, -10]]
+  while (!world.overAt && world.tick < 20 * 60 * TICK) {
+    world.step([])
+    // Everybody waits on the head, as long as it lasts.
+    if (rules.state.begun === world.tick) spots.forEach((p, slot) => put(world, slot, p[0], p[1] + 0.05, p[2]))
+    if (names(world).includes('round')) {
+      rounds++
+      assert.equal(rules.state.winner, -1)
+      assert.ok(world.tick - rules.state.begun < clock.drop + clock.end + 5)
+    }
+  }
+  assert.equal(rounds, 7)
+  assert.deepEqual(world.outcome, { winner: null })
+  assert.deepEqual(rules.teamPoints, [0, 0])
+})
+
+test('the last crew standing takes the round, everybody returns, and enough rounds take the match', () => {
+  for (const rounds of [3, 5, 7]) {
+    const world = begin([0, 1, 0, 1], { rounds }), { rules } = world
+    // The other side takes one less.
+    for (let i = 0; i < 2 * rounds - 1; i++) {
+      const loser = 1 - i % 2
+      assert.equal(world.outcome, null)
+      drop(world, loser, 1 - loser); run(world, 200)
+      assert.equal(world.runners[loser].alive, false, 'nobody returns before the next round')
+      drop(world, loser + 2, 1 - loser); world.step([])
+      assert.ok(names(world).includes('round'))
+      assert.equal(rules.teamPoints[i % 2], Math.floor(i / 2) + 1)
+      if (i === 2 * rounds - 2) break
+      run(world, clock.look + 2)
+      assert.equal(world.live, false)
+      for (const r of world.runners) assert.ok(r.alive && level.spawns.some(s => s.team === r.team && Math.hypot(s.at[0] - r.x, s.at[2] - r.z) < 0.1 && Math.abs(r.y) < 0.1))
+      assert.deepEqual([height(world, 0), height(world, 1)], [0, 0])
+      run(world, clock.wait)
+      assert.equal(world.live, true)
+    }
+    assert.deepEqual(world.outcome, { winner: 0 })
+    assert.deepEqual(rules.teamPoints, [rounds, rounds - 1])
+  }
+})
+
+test('two last runners who take each other out in one step leave the round to nobody', () => {
+  const world = begin([0, 1]), [a, b] = world.runners
+  for (const [r, x] of [[a, -8], [b, 8]] as const) put(world, r.slot, x, head + 0.02, 0, { health: 5, shield: 0 })
+  world.projectiles.push(...[a, b].map((r, i) => ({ id: 900 + i, kind: 'charge' as const, owner: 1 - i, seq: -1, index: 0, x: r.x, y: r.y + 0.5, z: r.z, vx: 0, vy: 0, vz: 0, age: 10000, bounces: 0, stuck: -1, ox: 0, oy: 0, oz: 0 })))
+  world.step([])
+  assert.deepEqual([a.alive, b.alive], [false, false])
+  assert.equal(world.rules.state.winner, -1)
+  assert.deepEqual(world.rules.teamPoints, [0, 0])
+  assert.equal(world.outcome, null)
+  run(world, clock.look + clock.wait + 3)
+  assert.ok(a.alive && b.alive && world.live)
+})
+
+test('one against one does not wait that long for the wheel', () => {
+  const world = begin([0, 1, 0, 1])
+  run(world, 5 * TICK)
+  drop(world, 0); drop(world, 1); world.step([])
+  assert.ok(Math.abs(until(world, 'drop') - clock.duel / TICK) < 0.05)
+  const pair = begin([0, 1])
+  assert.ok(Math.abs(until(pair, 'drop') - clock.drop / TICK) < 0.05, 'a match of one against one has the whole minute')
+})
+
+test('without anybody on the other side a round goes on until the water ends it', () => {
+  const world = begin([0]), from = world.tick
+  assert.ok(until(world, 'round') * TICK > clock.drop)
+  assert.ok(world.tick - from < clock.drop + clock.end + 5)
+})
+
+test('a snapshot of the state is enough to predict the machine', () => {
+  const world = begin(four, { rounds: 7 }), random = createRandom(5), { rules } = world
+  let seen = 0
+  for (let i = 0; i < 260 && !world.overAt; i++) {
+    if (world.live && !rules.state.over) {
+      if (random() < 0.25) drop(world, Math.floor(random() * 8))
+      if (random() < 0.3) { const slot = world.runners.findIndex(r => r.alive); if (slot >= 0) ramWinch(world, slot) }
+    }
+    run(world, Math.floor(random() * 300))
+    const copy = sim.rules({ settings: { rounds: 7 }, slots: 8, level, random: () => 0 })
+    for (const [name, step] of Object.entries(rules.fields)) copy.state[name] = Math.round(rules.state[name] / step) * step
+    assert.deepEqual(copy.state, rules.state)
+    const machine = { poses: level.movers.map(() => ({ x: 0, y: 0, z: 0, yaw: 0 })), water: [0] }
+    // Out of order, as a correction does it.
+    for (const ahead of [90, 1, 40, 0]) copy.machine(world.tick + ahead, machine)
+    assert.deepEqual(machine, world.space.machine)
+    const before = JSON.stringify(rules.state)
+    for (let n = 0; n < 60; n++) {
+      world.step([])
+      if (JSON.stringify(rules.state) !== before) break
+      copy.machine(world.tick, machine)
+      assert.deepEqual(machine, world.space.machine)
+      seen++
+    }
+  }
+  assert.ok(seen > 5000, 'steps compared: ' + seen)
+})
+
+test('every start looks at the winch or past it, sees no enemy, and leads somewhere', () => {
+  const hit = createTrace()
+  for (const spawn of level.spawns) {
+    const world = begin([spawn.team]), r = put(world, 0, ...spawn.at)
+    const eye = r.y + eyeHeight(r)
+    for (const other of level.spawns) if (other.team !== spawn.team) for (const y of [0.3, 1, 1.7]) assert.equal(world.space.sees(r.x, eye, r.z, other.at[0], y, other.at[2]), false, `${spawn.at} sees ${other.at}`)
+    for (let i = 0; i < 2 * TICK; i++) world.step([press({ yaw: degrees(spawn.yaw), forward: 1, buttons: i % 40 < 3 ? Button.jump : 0 })])
+    const far = Math.hypot(r.x - spawn.at[0], r.z - spawn.at[2])
+    assert.ok(far > 10, `two seconds from ${spawn.at}: ${far.toFixed(1)} m`)
+  }
+  const world = begin([0, 1])
+  // The wheel stands in the middle of the picture for the two in the middle.
+  for (const spawn of level.spawns.filter(s => Math.abs(s.at[2]) < 2)) {
+    const x = Math.sign(spawn.at[0]) * 0.96
+    world.space.ray(hit, spawn.at[0], 1.62, spawn.at[2], x, winch + wheel.height, 0, 4)
+    assert.ok(hit.t > 0.99, `the winch from ${spawn.at}, blocked by ${hit.solid?.name}`)
+  }
+})
+
+test('the machine never crushes, shakes or traps anybody', () => {
+  const world = begin(four, { rounds: 7 }), random = createRandom(21), { rules } = world
+  const commands = world.runners.map(() => press({ forward: 1 }))
+  let rides = 0, moved = 0
+  for (let i = 0; i < 90000; i++) {
+    if (world.live && !rules.state.over) {
+      // Weights come and go, so the decks travel all the time. The living stumble along the edges of the pits.
+      if (i % 700 === 0) { rules.state.ember = 0; for (const r of world.runners) if (r.alive && random() < 0.4) drop(world, r.slot) }
+      if (i % 300 === 0) for (const r of world.runners) if (r.alive) {
+        const side = r.team ? 1 : -1, edge = random() < 0.5
+        put(world, r.slot, side * (deck.u + (edge ? (random() < 0.5 ? -1 : 1) * (deck.long + 0.3) : (random() - 0.5) * 14)), height(world, r.team) + 0.05, edge ? (random() - 0.5) * 20 : (random() < 0.5 ? -1 : 1) * (deck.wide + 0.3), { health: 100, shield: 100 })
+        if (!fits(world.space, r, r.x, r.y, r.z, true)) put(world, r.slot, side * (deck.u - 3), height(world, r.team) + 0.05, 0)
+      }
+      if (random() < 0.002) { const r = world.runners.find(r => r.alive); if (r) { rules.state.rest = 0; ramWinch(world, r.slot) } }
+    }
+    commands.forEach((c, slot) => {
+      if (random() < 0.02) Object.assign(c, { yaw: Math.floor(random() * ANGLE_STEPS), forward: random() < 0.8 ? 1 : 0, buttons: random() < 0.2 ? Button.jump : random() < 0.2 ? Button.slide : 0 })
+      if (slot < 2) Object.assign(c, { forward: 0, buttons: 0 })
+    })
+    const before = world.runners.map(r => ({ y: r.y, ride: r.ride, alive: r.alive })), decks = [height(world, 0), height(world, 1)]
+    world.step(commands)
+    for (const e of world.events) if (e.type === 'death' && e.cause === 'machine' && !rules.state.fall) assert.fail(`slot ${e.slot} was crushed at ${[world.runners[e.slot].x, world.runners[e.slot].y, world.runners[e.slot].z]}, step ${i}`)
+    // Whoever stands on a deck moves exactly as far as the deck, and never leaves it.
+    for (const slot of [0, 1]) {
+      const r = world.runners[slot], was = before[slot]
+      if (!r.alive || !was.alive || was.ride < 0 || !world.live || i % 300 < 60 || r.water) continue
+      const team = deckOf.indexOf(was.ride), by = height(world, team) - decks[team]
+      if (Math.abs(by) > 0.5) continue
+      rides++
+      if (by) moved++
+      // A deck that sinks past a floor or a ramp sets down whoever leans over its edge.
+      const leans = Math.abs(Math.abs(r.x) - deck.u) > deck.long || Math.abs(r.z) > deck.wide
+      assert.ok(r.ride === was.ride || (leans && Math.abs(r.y - was.y) <= Math.abs(by) + 0.03), `left the deck at step ${i}, which moved ${by}, at ${[r.x, r.y, r.z, r.vy]}`)
+      if (r.ride !== was.ride) continue
+      assert.ok(Math.abs(r.y - was.y - by) < 0.003, `shaken by ${r.y - was.y - by} at step ${i}`)
+    }
+    if (world.overAt) break
+  }
+  assert.ok(rides > 5000 && moved > 500, `${rides} steps on a deck, ${moved} of them moving`)
+})
+
+test('whoever leans over an edge is moved aside a little, wherever a deck or a counterweight passes', () => {
+  // From the lowest place to the highest and back, with somebody at every half metre around both edges.
+  let pushed = 0, stood = 0
+  for (const [part, half] of [['ember/deck', [deck.long, deck.wide]], ['ember/weight', [weight.half, weight.half]]] as const) for (const up of [true, false]) {
+    const mover = level.movers.findIndex(m => m.id === part), rim: [number, number][] = []
+    for (const lean of [0.3, 0.39]) {
+      for (let s = -half[1]; s <= half[1]; s += 0.5) rim.push([half[0] + lean, s], [-half[0] - lean, s])
+      for (let u = -half[0]; u <= half[0]; u += 0.5) rim.push([u, half[1] + lean], [u, -half[1] - lean])
+    }
+    for (const [dx, dz] of rim) {
+      const world = begin([0, 1]), { state } = world.rules, far = (part === 'ember/deck') === up ? -deck.most : deck.most
+      // Both off the decks, which are set to their first place at once.
+      put(world, 0, 8, head + 0.02, 3); put(world, 1, 8, head + 0.02, 0)
+      Object.assign(state, { from: far, to: far, ember: 4, tide: 4, crew: 4 })
+      world.step([])
+      Object.assign(state, { from: far, to: -far, left: world.tick + 2 })
+      const pose = world.space.machine.poses[mover], r = put(world, 0, pose.x + dx, pose.y + 0.01, pose.z + dz)
+      if (!fits(world.space, r, r.x, r.y, r.z, true)) continue
+      stood++
+      const x = r.x, z = r.z
+      for (let i = 0; i < travel(2 * deck.most) + 10; i++) { state.to = -far; world.step([]) }
+      assert.ok(r.alive && !state.over, `${part} ${up ? 'up' : 'down'} at ${[dx, dz]}`)
+      const aside = Math.hypot(r.x - x, r.z - z)
+      if (aside) pushed++
+      assert.ok(aside < 0.45, `${part} at ${[dx, dz]} pushed by ${aside}`)
+    }
+  }
+  assert.ok(stood > 200 && pushed > 0, `${stood} stood there, ${pushed} were pushed`)
+})
+
+const areas = [...Object.entries(level.marks).filter(([name]) => !name.endsWith('/deck') && !name.endsWith('/weight') && name !== 'winch').map(([name, m]) => [name, m.at] as const), ...level.items.map(i => ['item ' + i.kind, i.at] as const)]
+// Each of these explores the whole map in its own threads.
+describe('routes', { concurrency: true }, () => {
+  for (const h of [0, 1, -1, 2, -2].map(n => berth(4, 4 + n, 4))) {
+    test(`with the deck of Ember at ${h} m, everything can be reached and left again`, async () => {
+      const state = { from: h, to: h }
+      const graph = await walk(new URL('../../maps/counterweight/sim.ts', import.meta.url).href, level, state, 3)
+      const space = spaceOf(sim, state)
+      const places: (readonly [string, Point])[] = [...areas, ...deckOf.map((mover, team): [string, Point] => ['deck ' + team, [space.machine.poses[mover].x, space.machine.poses[mover].y, 4]])]
+      for (const [area, [x, y, z]] of places) {
+        const near = graph.spots.some(p => (p[0] - x) ** 2 + (p[2] - z) ** 2 < 2.6 ** 2 && Math.abs(p[1] - y) < 1.3)
+        assert.ok(near, area + ' cannot be reached')
+      }
+      // Every place leads to the middle of the sump, and from there everywhere.
+      const from: number[][] = graph.spots.map(() => []), middle = graph.spots.findIndex(p => Math.hypot(p[0], p[2]) < 1.2 && p[1] < sump + 0.5)
+      graph.to.forEach((list, i) => list.forEach(j => from[j].push(i)))
+      const closure = (next: number[][]) => {
+        const seen = new Set([middle]), open = [middle]
+        while (open.length) for (const i of next[open.pop()!]) if (!seen.has(i)) { seen.add(i); open.push(i) }
+        return seen
+      }
+      const to = closure(from), out = closure(graph.to)
+      const lost = graph.spots.filter((_, i) => i >= level.spawns.length && (!to.has(i) || !out.has(i))).map(p => p.map(v => v.toFixed(1)).join(' '))
+      assert.deepEqual(lost, [])
+    })
+  }
+})
+void water

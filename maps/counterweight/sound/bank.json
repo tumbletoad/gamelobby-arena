@@ -1,0 +1,137 @@
+{
+  "cw.weight.ember": {
+    "file": "counterweight",
+    "bus": "objective",
+    "starts": [
+      0.04,
+      1.02,
+      2,
+      2.98
+    ],
+    "length": 0.94,
+    "loop": false
+  },
+  "cw.weight.tide": {
+    "file": "counterweight",
+    "bus": "objective",
+    "starts": [
+      3.96,
+      4.94,
+      5.92,
+      6.9
+    ],
+    "length": 0.94,
+    "loop": false
+  },
+  "cw.shaft": {
+    "file": "counterweight",
+    "bus": "bed",
+    "starts": [
+      7.92
+    ],
+    "length": 7.64,
+    "loop": true
+  },
+  "cw.chain": {
+    "file": "counterweight",
+    "bus": "machine",
+    "starts": [
+      15.68
+    ],
+    "length": 2.64,
+    "loop": true
+  },
+  "cw.sump": {
+    "file": "counterweight",
+    "bus": "machine",
+    "starts": [
+      18.439999999999998
+    ],
+    "length": 4.7,
+    "loop": true
+  },
+  "cw.creak": {
+    "file": "counterweight",
+    "bus": "objective",
+    "starts": [
+      23.22,
+      25.52,
+      27.82,
+      30.12
+    ],
+    "length": 2.26,
+    "loop": false
+  },
+  "cw.brake": {
+    "file": "counterweight",
+    "bus": "objective",
+    "starts": [
+      32.42,
+      33.57,
+      34.72,
+      35.87
+    ],
+    "length": 1.11,
+    "loop": false
+  },
+  "cw.release": {
+    "file": "counterweight",
+    "bus": "objective",
+    "starts": [
+      37.02,
+      38.17,
+      39.32,
+      40.47
+    ],
+    "length": 1.11,
+    "loop": false
+  },
+  "cw.drop": {
+    "file": "counterweight",
+    "bus": "objective",
+    "starts": [
+      41.62,
+      43.63,
+      45.64,
+      47.65
+    ],
+    "length": 1.97,
+    "loop": false
+  },
+  "cw.round.won": {
+    "file": "counterweight",
+    "bus": "objective",
+    "starts": [
+      49.66,
+      51.12,
+      52.58,
+      54.04
+    ],
+    "length": 1.42,
+    "loop": false
+  },
+  "cw.round.lost": {
+    "file": "counterweight",
+    "bus": "objective",
+    "starts": [
+      55.5,
+      56.96,
+      58.42,
+      59.88
+    ],
+    "length": 1.42,
+    "loop": false
+  },
+  "cw.round.draw": {
+    "file": "counterweight",
+    "bus": "objective",
+    "starts": [
+      61.34,
+      62.8,
+      64.26,
+      65.72
+    ],
+    "length": 1.42,
+    "loop": false
+  }
+}

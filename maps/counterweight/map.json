@@ -1,0 +1,19 @@
+{
+  "name": "Counterweight",
+  "description": "A hoist in a deep shaft. The living weigh their deck down, so a crew that loses runners rises, and the last crew standing takes the round.",
+  "teams": 2,
+  "players": [1, 8],
+  "work": "Winch turns",
+  "settings": [
+    {
+      "id": "rounds",
+      "label": "Rounds to win",
+      "description": "With 5 a match lasts about 7 minutes.",
+      "kind": "number",
+      "default": 5,
+      "min": 3,
+      "max": 7,
+      "step": 1
+    }
+  ]
+}

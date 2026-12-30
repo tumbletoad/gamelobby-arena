@@ -3,9 +3,12 @@
   "id": "arena",
   "name": "Arena",
   "version": "0.2.0",
-  "description": "A fast arena shooter inside enormous abandoned machines. Everybody starts equal. Speed, aim and knowing the machine decide.",
+  "description": "A fast arena shooter inside enormous abandoned machines, against friends or bots. Everybody starts equal. Speed, aim and knowing the machine decide.",
   "genre": "Arena shooter",
   "image": "arena.webp",
+  "inputs": [
+    "keyboard-mouse"
+  ],
   "stats": [
     {
       "id": "kills",
@@ -470,6 +473,45 @@
         {
           "id": "machine",
           "label": "Light seconds"
+        }
+      ]
+    },
+    {
+      "id": "counterweight",
+      "name": "Counterweight",
+      "description": "A hoist in a deep shaft. The living weigh their deck down, so a crew that loses runners rises, and the last crew standing takes the round.",
+      "format": "Two teams",
+      "image": "counterweight.webp",
+      "minPlayers": 1,
+      "maxPlayers": 8,
+      "teams": [
+        {
+          "id": "ember",
+          "name": "Ember",
+          "color": "#FF5A36"
+        },
+        {
+          "id": "tide",
+          "name": "Tide",
+          "color": "#2F9BFF"
+        }
+      ],
+      "settings": [
+        {
+          "id": "rounds",
+          "label": "Rounds to win",
+          "description": "With 5 a match lasts about 7 minutes.",
+          "kind": "number",
+          "default": 5,
+          "min": 3,
+          "max": 7,
+          "step": 1
+        }
+      ],
+      "stats": [
+        {
+          "id": "machine",
+          "label": "Winch turns"
         }
       ]
     }
