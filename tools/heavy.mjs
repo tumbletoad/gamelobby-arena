@@ -67,10 +67,12 @@ async function takeCard() {
   const line = join(tmpdir(), 'arena-card'), given = process.env.ARENA_PLACE
   mkdirSync(line, { recursive: true })
   const runs = pid => { try { return process.kill(pid, 0) } catch (error) { return error.code === 'EPERM' } }
-  const free = given && card === 'bake' && readdirSync(line).some(name => name < given && runs(Number(name.split('-')[1])))
-  const ticket = `${free ? given : Date.now()}-${process.pid}-${card}`
-  writeFileSync(join(line, ticket), '')
+  const held = () => readdirSync(line).some(name => name < given && runs(Number(name.split('-')[1])))
+  let ticket = ''
+  const enter = time => writeFileSync(join(line, ticket = `${time}-${process.pid}-${card}`), '')
   process.once('exit', () => rmSync(join(line, ticket), { force: true }))
+  const placed = given && card === 'bake' && held()
+  enter(placed ? given : Date.now())
   const earlier = () => readdirSync(line).some(name => {
     const [, pid, use] = name.split('-')
     if (runs(Number(pid))) return !(use === 'bake' && card === 'bake') && name < ticket
@@ -79,6 +81,8 @@ async function takeCard() {
   })
   // Two who come at the same moment see each other's file.
   await sleep(300)
+  // Whoever stood before the given place may have left while this file was written, and a browser behind it may have begun. Then it is the end of the line after all.
+  if (placed && !held()) { rmSync(join(line, ticket), { force: true }); enter(Date.now()); await sleep(300) }
   while (earlier()) { note('Waiting for the card: others came first'); await sleep(1000) }
 }
 // A job inside another one that has the card would wait for itself.
