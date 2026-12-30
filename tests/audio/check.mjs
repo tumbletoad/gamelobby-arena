@@ -11,7 +11,7 @@ const { outputFiles } = await build({ entryPoints: ['tests/audio/render.mjs'], b
   format: 'iife', globalName: 'drill', write: false, platform: 'browser' })
 const files = {}
 const sizes = new Set()
-for (const name of ['core', 'sluice', 'heliostat']) {
+for (const name of ['core', 'sluice', 'heliostat', 'counterweight']) {
   const path = name === 'core' ? 'assets/sound' : 'maps/' + name + '/sound'
   for (const file of readdirSync(path).filter(f => /\.(ogg|json)$/.test(f))) {
     const data = readFileSync(path + '/' + file)
@@ -88,6 +88,7 @@ for (const [name, engine] of Object.entries(engines)) {
     assert.equal(sides.length, 2)
     const report = { browser: browser.version(), sides: [] }
     for (const side of sides) {
+      console.log(name, side.name(), 'loading in the opaque frame')
       await side.evaluate(outputFiles[0].text + '\nwindow.drill = drill; void 0')
       await side.evaluate(data => drill.receive(data), files)
       await side.evaluate(() => drill.unlockProbe())
@@ -97,6 +98,7 @@ for (const [name, engine] of Object.entries(engines)) {
       assert.equal(latency.state, 'running', JSON.stringify(latency))
       assert.equal(latency.origin, 'null')
       const host = side === sides[0]
+      console.log(name, side.name(), 'unlocked')
       const probes = []
       for (let trial = 0; trial < 5; trial++) for (const headphones of [false, true]) {
         for (const blocked of [false, true]) {
@@ -107,7 +109,12 @@ for (const [name, engine] of Object.entries(engines)) {
           probes.push({ trial, headphones, blocked, ...values })
         }
       }
-      report.sides.push({ host, latency, probes })
+      console.log(name, side.name(), 'checking hidden runner handoff')
+      const handoff = await side.evaluate(headphones => drill.handoff(headphones), host)
+      assert.deepEqual([handoff.first, handoff.reveal, handoff.stride], [1, 1, 2])
+      assert.equal(handoff.simultaneous, 3)
+      assert.ok(handoff.energy[1] > handoff.energy[0])
+      report.sides.push({ host, latency, probes, handoff })
     }
     writeFileSync(output + '/' + name + '.json', JSON.stringify(report, null, 2))
     console.log(name, report.browser, 'both seats passed, 40 renders')

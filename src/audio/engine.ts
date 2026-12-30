@@ -13,6 +13,8 @@ export interface Options extends Settings {
   destination?: AudioNode
 }
 export interface Params {
+  /** Anonymous network cue, already known to be out of sight. */
+  obscured?: boolean
   position?: Vec
   velocity?: Vec
   owner?: string | number
@@ -62,15 +64,22 @@ interface Voice {
 
 async function bank(ctx: BaseAudioContext, load: Load, samples: Map<string, Sample>) {
   const index = JSON.parse(new TextDecoder().decode(await load('sound/bank.json'))) as Record<string, Entry>
+  const entries = Object.entries(index)
   const buffers = new Map<string, AudioBuffer>()
-  for (const [id, cue] of Object.entries(index)) {
-    let buffer = buffers.get(cue.file)
-    if (!buffer) {
-      // The SDK may give us the same bytes more than once. Decoding consumes its argument.
-      const bytes = await load('sound/' + cue.file + '.ogg')
-      buffer = await ctx.decodeAudioData(bytes.slice(0))
-      buffers.set(cue.file, buffer)
-    }
+  const files = [...new Set(entries.map(([, cue]) => cue.file))]
+  const pending = files.map(file => load('sound/' + file + '.ogg'))
+  // Read every file immediately. Two core decoders plus the independent
+  // map decoder leave room for the browser's audio worker pool.
+  const lanes = [Promise.resolve(), Promise.resolve()]
+  await Promise.all(pending.map((data, i) => {
+    const lane = i % lanes.length
+    return lanes[lane] = Promise.all([data, lanes[lane]]).then(async ([bytes]) => {
+      // The SDK may reuse the same bytes. Decoding consumes its argument.
+      buffers.set(files[i], await ctx.decodeAudioData(bytes.slice(0)))
+    })
+  }))
+  for (const [id, cue] of entries) {
+    const buffer = buffers.get(cue.file)!
     if (!levels[cue.bus] || !cue.starts.length || samples.has(id) ||
         cue.starts.at(-1)! + cue.length > buffer.duration || buffer.numberOfChannels !== 1) {
       throw Error('Invalid Arena sound bank entry ' + id)
@@ -96,6 +105,12 @@ function silence(v: Voice, now: number) {
 function importance(bus: Bus, level: number, local: boolean) {
   return levels[bus][0] + Math.min(level, 1) * 22 + (local ? 8 : 0)
 }
+function range(bus: Bus, distance: number, obscured?: boolean) {
+  // The host range-checks *before* rounding to 4, 12, 20, 28... metres.
+  // Keep the last partial bin audible even if its centre falls outside.
+  return attenuation(bus, obscured ? Math.min(distance, levels[bus][3] * .9) : distance)
+}
+const contact = (id: string) => id.startsWith('step.') || id === 'swim' || id === 'wade'
 
 export function createAudio(load: Load, options: Options = {}) {
   const ctx = options.context ?? new AudioContext({ latencyHint: 'interactive' })
@@ -144,7 +159,8 @@ export function createAudio(load: Load, options: Options = {}) {
       // Stop short of the contact plane, or the wheel casing. The floor
       // beneath a boot must never be treated as a wall in front of it.
       const clearance = bus === 'machine' || bus === 'objective' ? 1.55 : .1
-      if (d < clearance + .3) v.blocked = false
+      if (v.params.obscured) v.blocked = true
+      else if (d < clearance + .3) v.blocked = false
       else if (options.trace && traceBudget > 0 && t >= v.nextTrace && bus !== 'bed') {
         traceBudget--
         const k = clearance / d
@@ -164,10 +180,11 @@ export function createAudio(load: Load, options: Options = {}) {
       if (y !== v.y) approach(pan.positionY, v.y = y, t, tau)
       if (depth !== v.z) approach(pan.positionZ, v.z = depth, t, tau)
       const floor = levels[bus][6]
-      level *= attenuation(bus, d)
+      level *= range(bus, d, v.params.obscured)
       v.score = importance(bus, level, false)
-      if (v.blocked) level *= floor ? .72 : .5
-      const hz = v.blocked ? floor ? 2200 : 1320 : Math.max(3700, 18700 / (1 + d * .033))
+      if (v.blocked) level *= floor ? .72 : bus === 'feet' ? .64 : .5
+      const wall = floor ? 2200 : bus === 'feet' ? Math.min(2540, 1850 + d * 60) : 1320
+      const hz = v.blocked ? wall : Math.max(3700, 18700 / (1 + d * .033))
       if (Math.abs(hz - v.cutoff) > 5 || initial) approach(v.filter.frequency, v.cutoff = hz, t, initial ? 0 : .028)
       if (velocity) rate *= doppler(dx, dy, dz, d, velocity, speed)
     } else v.score = importance(bus, level, true)
@@ -185,7 +202,7 @@ export function createAudio(load: Load, options: Options = {}) {
     if (!clip || clip.loop !== looped) return
     const t = ctx.currentTime, bus = clip.bus, p = params.position
     const distance = p ? Math.hypot(p.x - ear.x, p.y - ear.y, p.z - ear.z) : 0
-    const level = (params.gain ?? 1) * attenuation(bus, distance)
+    const level = (params.gain ?? 1) * range(bus, distance, params.obscured)
     if (level < .006) return
     const score = importance(bus, level, !p)
     let weakest = -1, same = -1, count = 0
@@ -194,7 +211,11 @@ export function createAudio(load: Load, options: Options = {}) {
       if (v.ended) { voices.splice(i--, 1); continue }
       if (weakest < 0 || v.score < voices[weakest].score) weakest = i
       if (v.clip.bus !== bus) continue
-      if (v.id === id && !looped && params.owner === v.params.owner && t - v.started < .023) return
+      const prev = v.params.position
+      if (p && prev && !!params.obscured !== !!v.params.obscured && t - v.started < .09 &&
+          contact(id) && contact(v.id) && Math.hypot(p.x - prev.x, p.y - prev.y, p.z - prev.z) < 6) return
+      if (v.id === id && !looped && params.owner === v.params.owner && t - v.started < .023 &&
+          (!params.obscured || (p && prev && Math.hypot(p.x - prev.x, p.y - prev.y, p.z - prev.z) < 1))) return
       count++
       if (same < 0 || v.score < voices[same].score) same = i
     }
@@ -236,7 +257,7 @@ export function createAudio(load: Load, options: Options = {}) {
       source.start(t, offset)
     } else source.start(t, offset, clip.length)
     voices.push(v)
-    if (p && bus === 'feet' && distance < 13) mix.duck(true)
+    if (p && bus === 'feet' && distance < 17 && (params.gain ?? 1) > .52) mix.duck(true)
     else if (bus === 'alarm' || bus === 'objective') mix.duck(false)
     return v
   }

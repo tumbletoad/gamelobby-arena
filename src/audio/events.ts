@@ -1,4 +1,6 @@
 import type { Vec } from '../sim/math.ts'
+import type { SoundCue } from '../net/cues.ts'
+import { steps } from '../sim/tuning.ts'
 import type { Surface } from '../sim/solids.ts'
 import { Button, Tool, toolNames, type GameEvent, type Projectile, type Runner } from '../sim/types.ts'
 import type { ArenaAudio, Loop, Params } from './engine.ts'
@@ -6,12 +8,14 @@ import type { ArenaAudio, Loop, Params } from './engine.ts'
 type HeardRunner = Pick<Runner, 'slot' | 'alive' | 'x' | 'y' | 'z' | 'vx' | 'vy' | 'vz' |
   'grounded' | 'sliding' | 'water' | 'tether'> & {
     surface?: Surface | null
+    team?: number
     tool?: number
     held?: number
   }
 
 export interface HearingView {
   self: number
+  body?: Pick<Runner, 'alive' | 'team' | 'tool' | 'ready' | 'ammo' | 'toolWait'>
   runners: readonly HeardRunner[]
   items?: readonly Vec[]
   projectiles?: readonly Projectile[]
@@ -21,6 +25,7 @@ interface Stride {
   x: number
   z: number
   distance: number
+  right: boolean
   last: number
   beamLeft: number
   beam?: Loop
@@ -31,6 +36,10 @@ interface Stride {
 
 export function hitPitch(amount: number) {
   return amount < 25 ? .86 : amount < 60 ? 1.07 : 1.34
+}
+export function landingGain(speed: number, own: boolean) {
+  const load = Math.min(1, Math.max(0, speed) / 16)
+  return (.13 + .97 * load ** 1.32) * (own ? .72 : 1)
 }
 
 const surface = (r?: HeardRunner) => r?.water ? 'water' : r?.surface ?? 'concrete'
@@ -43,17 +52,36 @@ function anchor(r: HeardRunner, lift: number) {
 export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
   const strides = new Map<number, Stride>()
   const flights = new Map<number, { sound: Loop; last: number }>()
+  const glimpses: { sound: Loop; left: number; at: SoundCue }[] = []
   const velocity = { x: 0, y: 0, z: 0 }
   const hand = { x: 0, y: 0, z: 0 }
   const moving: Params = { velocity }
   const runnerLoop: Params = {}
   let sequence = 0, damage = 0, head = false, rush: Loop | undefined
   const wind = { gain: 1, pitch: 1 }
+  let lastTool = -1, lastWait = 0
+  let splashAge = Infinity
+
+  function cue(at: SoundCue) {
+    // The host has already tested visibility. A rounded point may be on
+    // either side of the wall. Never trace it to infer a clearer path.
+    const params = { position: at, obscured: true }
+    if (at.id === 'arc.fire') {
+      // Repeated damage ticks belong to one discharge. Keep only the
+      // coarsely located beam alive while reports continue.
+      const beam = glimpses.find(g => g.at.id === at.id && Math.hypot(g.at.x - at.x, g.at.z - at.z) < 5)
+      if (beam) { beam.left = .126; return }
+      glimpses.push({ sound: audio.loop('beam', params), left: .126, at })
+      audio.play(at.id, params)
+    } else if (at.id.startsWith('fly.') || at.id === 'tether') {
+      glimpses.push({ sound: audio.loop(at.id, params), left: .24, at })
+    } else audio.play(at.id, params)
+  }
 
   function stride(slot: number) {
     let state = strides.get(slot)
     if (!state) {
-      state = { x: 0, z: 0, distance: 0, last: -1, beamLeft: 0, zoom: false, detonating: false }
+      state = { x: 0, z: 0, distance: 0, right: false, last: -1, beamLeft: 0, zoom: false, detonating: false }
       strides.set(slot, state)
     }
     return state
@@ -100,13 +128,23 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
       case 'shield-break': audio.play('shield.break', at); break
       case 'shield-return': audio.play('shield.return', at); break
       case 'death':
-        if (event.attacker === view.self && !own) audio.play('eliminate')
-        audio.play('death', at)
+        if (event.attacker === view.self && !own) {
+          const run = Math.min(5, Math.max(0, event.run - 1))
+          audio.play('eliminate', { pitch: 1 + .064 * run, gain: .74 + .052 * run })
+          if (event.feat) audio.play('feat.' + event.feat)
+        }
+        if (own || runner) audio.play('death', at)
         break
-      case 'jump': case 'splash': case 'spawn': case 'throw': audio.play(event.type, at); break
+      case 'splash':
+        // Keep the first water entry emphatic. A runner repeatedly
+        // crossing the surface displaces already moving water.
+        audio.play('splash', { ...at, gain: own ? (splashAge < .84 ? .52 : .8) : 1 })
+        if (own) splashAge = 0
+        break
+      case 'jump': case 'spawn': case 'throw': audio.play(event.type, at); break
       case 'land':
         audio.play('land.' + (runner?.water ? 'water' : event.surface ?? surface(runner)),
-          { ...at, gain: Math.max(.31, Math.min(1.13, event.speed / 9)) })
+          { ...at, gain: landingGain(event.speed, own) })
         break
       case 'slide': case 'kick': audio.play(event.type + '.' + surface(runner), at); break
       case 'step': break // Stair correction. Footfalls come from distance below.
@@ -119,6 +157,27 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
   }
 
   function frame(view: HearingView, dt: number) {
+    splashAge += dt
+    // The pawl seats 100 ms into its sample. Follow the actual cooldown,
+    // including the last frame before continuous fire resets it.
+    const body = view.body
+    const tool = body?.alive ? body.tool : -1
+    const wait = body?.ready[tool] ?? 0
+    if (body && tool === lastTool && (tool === Tool.breaker || tool === Tool.piledriver || tool === Tool.plumbline) &&
+        !body.toolWait && body.ammo[tool] > 0 && lastWait > steps(.1) && wait <= steps(.1) && wait > 0) {
+      audio.play(toolNames[tool] + '.ready', { pitch: Math.min(1.33, steps(.1) / wait) })
+    }
+    lastTool = tool
+    lastWait = wait
+    for (let i = glimpses.length - 1; i >= 0; i--) {
+      const g = glimpses[i], a = g.at
+      g.left -= dt
+      if (g.left <= 0 || view.projectiles?.some(p => a.id === 'fly.' + p.kind &&
+          Math.hypot(p.x - a.x, p.y - a.y, p.z - a.z) < 6)) {
+        g.sound.stop()
+        glimpses.splice(i, 1)
+      }
+    }
     if (damage > 0) {
       audio.play(head ? 'head' : 'confirm', { pitch: hitPitch(damage) })
       damage = 0
@@ -135,13 +194,17 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
       if (own && !swim) fast = speed
       if (s.last === sequence - 1 && (swim || r.grounded) && !r.sliding && speed > .6) {
         const distance = Math.hypot(r.x - s.x, r.z - s.z)
-        const step = swim ? 2.67 : 1.87
+        const step = swim ? 2.67 : own ? (s.right ? 1.94 : 1.8) : 1.87
         // Discard teleports and large prediction corrections.
         if (distance <= speed * dt * 2 + .43) s.distance += distance
         if (s.distance >= step) {
           s.distance %= step
+          s.right = !s.right
           const id = swim ? 'swim' : r.water ? 'wade' : 'step.' + surface(r)
-          audio.play(id, { position: own ? undefined : anchor(r, .14), owner: r.slot, gain: own ? .39 : 1, pitch: .94 + Math.min(.13, speed * .008) })
+          const ally = r.team !== undefined && r.team >= 0 && r.team === body?.team
+          audio.play(id, { position: own ? undefined : anchor(r, .14), owner: r.slot,
+            gain: own ? (s.right ? .42 : .36) : ally ? .51 : 1.15,
+            pitch: .94 + Math.min(.13, speed * .008) + (own && !swim ? (s.right ? -.024 : .017) : 0) })
         }
       } else s.distance = 0
       s.last = sequence
@@ -200,11 +263,13 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
   }
 
   function dispose() {
+    for (const g of glimpses) g.sound.stop()
+    glimpses.length = 0
     for (const s of strides.values()) { s.tether?.stop(); s.beam?.stop() }
     for (const f of flights.values()) f.sound.stop()
     strides.clear()
     flights.clear()
     rush?.stop()
   }
-  return { hear, frame, dispose }
+  return { hear, cue, frame, dispose }
 }

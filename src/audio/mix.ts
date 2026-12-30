@@ -6,7 +6,7 @@ export const levels = {
   alarm:     [96, 4,  8,  58, 1,   1,   0],
   confirm:   [93, 3,  1,   0, .74, 1,   0],
   objective: [91, 4, 14, 110, .84, 1,   .42],
-  feet:      [84, 8,  6,  28, .99, 1,   0],
+  feet:      [84, 8,  7,  28, .99, 1,   0],
   flight:    [80, 5,  4,  18, .66, .91, 0],
   injury:    [76, 5,  5,  36, .82, .89, 0],
   score:     [74, 2,  1,   0, .85, .91, 0],
@@ -27,7 +27,7 @@ export function attenuation(bus: Bus, distance: number) {
   const [, , near, far, , , floor] = levels[bus]
   if (!far || distance <= near) return 1
   const edge = Math.max(0, Math.min(1, (far - distance) / (.3 * far)))
-  return floor + (1 - floor) * edge * (near / distance) ** 1.16
+  return floor + (1 - floor) * edge * (near / distance) ** (bus === 'feet' ? .96 : 1.16)
 }
 
 /** Vector points from the ear to the source. Positive velocity is receding. */
@@ -137,7 +137,7 @@ export function mixer(ctx: BaseAudioContext, destination: AudioNode) {
     if (foot) {
       for (const cut of [world, feedback]) {
         cut.gain.cancelScheduledValues(t)
-        approach(cut.gain, -6, t, .002)
+        approach(cut.gain, cut === world ? -10 : -4, t, .002)
         approach(cut.gain, 0, t + .074, .041)
       }
     }

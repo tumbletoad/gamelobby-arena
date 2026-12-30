@@ -2,6 +2,7 @@ import type { ArenaAudio, Loop } from '../../../src/audio/index.ts'
 import type { Level } from '../../../src/map/contract.ts'
 import type { ViewFrame } from '../../../src/map/view.ts'
 import type { GameEvent } from '../../../src/sim/types.ts'
+import { gearAt } from '../sim.ts'
 
 const owners = ['idle', 'ember', 'tide']
 
@@ -13,15 +14,17 @@ export function createMachineSound(audio: ArenaAudio, level: Level, team: number
   const pumps = [0, 1, 2].map(i => ({
     key: 'pump' + i, at: mark('pump/' + i, 1.2), owner: -2, loop: undefined as Loop | undefined,
   }))
-  const chambers = ['ember', 'tide'].map(name => ({
+  const chambers = ['ember', 'tide'].map((name, i) => ({
     at: mark(name + '/chamber', 1), pool: level.water.findIndex(box => box.id === name + '/chamber'),
     flow: undefined as Loop | undefined,
-    drops: audio.loop('culvert', { position: mark(name + '/slot', .9) }),
+    drops: audio.loop('culvert', { position: mark(name + '/slot', .9), pitch: i ? 1.081 : .963 }),
   }))
   const wind = audio.loop('sea')
-  const hall = audio.loop('hall', { position: { x: 0, y: 6, z: 0 } })
+  const hall = audio.loop('hall', { position: mark('pump/0', 5) })
   const windLevel = { gain: 1 }
-  const water = { position: chambers[0].at, gain: 1 }
+  const water = { position: chambers[0].at, gain: 1, pitch: 1 }
+  const drive = { gain: 1, pitch: 1 }
+  let race: Loop | undefined
   let direction = 0
 
   function update(frame: ViewFrame) {
@@ -31,6 +34,20 @@ export function createMachineSound(audio: ArenaAudio, level: Level, team: number
     audio.room(tunnel ? 'culvert' : inside ? 'hall' : 'open')
     windLevel.gain = tunnel ? .08 : inside ? .26 : .91
     wind.update(windLevel)
+    // Reconstruct gear from the flood clock, even after a late join or
+    // missed announcement. The pilot pipes stay in separate registers.
+    const gear = frame.phase === 'live' && !state.over ? gearAt(frame.tick, state.begun) : 0
+    drive.pitch = 1 + .044 * gear
+    drive.gain = state.over ? .49 : 1 + .08 * gear
+    hall.update(drive)
+    if (gear > 0) {
+      drive.pitch = .92 + .16 * gear
+      drive.gain = (inside ? .78 : .4) + .05 * gear
+      race ??= audio.loop('race', drive)
+      race.update(drive)
+    } else if (race) { race.stop(); race = undefined }
+    drive.pitch = 1 + .028 * gear
+    drive.gain = state.over ? .36 : 1
     let push = 0
     for (let i = 0; i < pumps.length; i++) {
       const pump = pumps[i]
@@ -40,14 +57,16 @@ export function createMachineSound(audio: ArenaAudio, level: Level, team: number
         pump.owner = owner
         pump.loop = audio.loop('pump.' + i + '.' + owners[owner + 1], { position: pump.at })
       }
+      pump.loop?.update(drive)
       push += owner === 0 ? 1 : owner === 1 ? -1 : 0
     }
-    const next = frame.phase === 'live' ? Math.sign(push) : 0
+    const next = state.over ? -Math.sign(state.balance) : frame.phase === 'live' ? Math.sign(push) : 0
     for (let i = 0; i < chambers.length; i++) {
       const c = chambers[i]
       c.at.y = frame.machine.water[c.pool] + .1
       water.position = c.at
       water.gain = .43 + .16 * Math.abs(push)
+      water.pitch = state.over ? 1.26 : 1 + .079 * gear
       if (next !== direction) {
         c.flow?.stop()
         c.flow = next ? audio.loop((i === 0) === (next < 0) ? 'rise' : 'drain', water) : undefined
@@ -55,11 +74,19 @@ export function createMachineSound(audio: ArenaAudio, level: Level, team: number
       c.flow?.update(water)
     }
     direction = next
-    if (frame.phase === 'live') audio.score(frame.tick, state.ends, frame.teamPoints[team] - frame.teamPoints[1 - team])
+    // The horn itself tells the outcome. Keep lead-change brass out of it.
+    if (frame.phase === 'live' && !state.over) audio.score(frame.tick, state.ends, 0)
   }
 
   function event(e: GameEvent, frame: ViewFrame) {
-    if (e.type !== 'map' || frame.phase === 'over') return
+    if (e.type !== 'map') return
+    if (e.name === 'horn') {
+      audio.play(e.value === team ? 'horn.won' : 'horn.lost')
+      return
+    }
+    if (frame.phase === 'over') return
+    if (e.name === 'surge') audio.play('surge', { pitch: .95 + .05 * e.value })
+    if (e.name === 'overtime') audio.play('overtime')
     if (e.name.startsWith('valve.')) audio.play(e.name, { position: e, owner: e.slot })
     if (e.name === 'flood') {
       const danger = Math.sign(chambers[team].at.x) === Math.sign(e.x)
@@ -72,6 +99,7 @@ export function createMachineSound(audio: ArenaAudio, level: Level, team: number
     for (const c of chambers) { c.drops.stop(); c.flow?.stop() }
     wind.stop()
     hall.stop()
+    race?.stop()
   }
   return { update, event, dispose }
 }

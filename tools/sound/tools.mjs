@@ -16,27 +16,43 @@ export function tools(add) {
       strike(stop + .026, .46, f, .021)
       air(stop, .55, 190, 1, .021)
     })
+    if (['piledriver', 'breaker', 'plumbline'].includes(tool)) {
+      add(tool + '.ready', 'body', 4, .249, -22, ({ air, strike, grains }) => {
+        const heavy = tool === 'piledriver'
+        const lock = heavy ? 391 : tool === 'breaker' ? 607 : 1142
+        air(0, .61, heavy ? 265 : 750, 1.53, .048, .014)
+        grains(.011, .077, 17, .24, lock * 2)
+        strike(.048, .26, lock * .76, .016)
+        air(.098, .76, heavy ? 141 : 290, 1.4, .021)
+        strike(.1, .63, lock, .024, [1, 1.39, 2.67])
+        strike(.112, .23, f, .014)
+      })
+    }
   }
   for (const alt of [false, true]) {
     const suffix = alt ? '.alt' : '.fire'
-    add('riveter' + suffix, 'tool', 6, alt ? .49 : .24, -15, ({ air, strike, mode, between }) => {
+    add('riveter' + suffix, 'tool', alt ? 6 : 8, alt ? .49 : .24, alt ? -15 : -15.8, ({ air, strike, mode, between }) => {
       const rate = alt ? .68 : 1
-      air(0, 1.35, 2050 * rate, .95, .008)
-      mode(.001, 1.1, 142 * rate, .027, .001, 1.55, .008)
+      air(0, 1.18, between(1550, 1990) * rate, .95, .009)
+      mode(.001, 1.1, (alt ? 142 : between(136, 149)) * rate, .027, .001, 1.55, .008)
       strike(.003, .66, 918 * rate, .018)
-      const catchAt = between(.017, .021)
-      strike(catchAt, .68, 1850 * rate, .011)
-      air(catchAt, .53, 5090, 1.9, .004, .0002)
-      air(.024, .62, 390, 1.1, .026)
-      strike(between(.059, .074), .28, 459, .014)
+      const catchAt = between(.013, .024)
+      strike(catchAt, .32, between(1260, 1620) * rate, .008, [1, 1.61, 2.19])
+      air(catchAt, .32, 3090, 1.33, .009, .0014)
+      air(.013, .69, 336, 1.1, .029, .004)
+      strike(between(.053, .077), alt ? .18 : between(.093, .25), 459, .012)
       air(.038, .24, 940, 1.72, .033, .011)
       if (alt) {
         air(.008, .67, 5120, 2.4, .088, .014)
         mode(.025, .24, 1780, .083, .01, -.54, .06)
+      } else {
+        const vent = between(.033, .069)
+        air(vent, between(.18, .46), between(312, 554), 1.6, between(.014, .031), .006)
+        if (between(0, 1) > .54) strike(vent + .021, .13, 332, .011, [1, 1.52])
       }
     }, 2.1)
 
-    add('breaker' + suffix, 'tool', 5, .68, -14, ({ air, mode, grains, strike, between }) => {
+    add('breaker' + suffix, 'tool', 5, .78, -14, ({ air, mode, grains, strike, between }) => {
       air(0, 1.6, 245, .75, .047)
       mode(.001, 1.4, 78, .074, .002, 2.1, .018)
       strike(.003, .7, 305, .038)
@@ -46,23 +62,26 @@ export function tools(add) {
       } else {
         for (let i = 0; i < 9; i++) air(i * .0036, between(.55, 1.3), between(1200, 7900), 1.8, .009)
         grains(.047, .25, 68, .32, 4500)
+        air(.021, .84, 128, 1.8, .097)
+        strike(.326, .28, 183, .062)
       }
       air(.038, .56, 730, 1, .085)
       strike(.181, .51, 347, .032)
       strike(.226, .33, 723, .021)
     }, 2.4)
 
-    add('arc' + suffix, 'tool', 4, .33, -17, ({ air, mode, grains, strike }) => {
-      air(0, .92, 4530, 1.4, .049)
-      mode(.001, .56, 1360, .049, .001, alt ? .87 : -.72, .026)
-      mode(.002, .31, 550, .063, .004, alt ? 1.4 : -.61, .012)
+    add('arc' + suffix, 'tool', 4, alt ? .33 : .247, alt ? -17 : -19, ({ air, mode, grains, strike }) => {
+      air(0, .92, 4530, 1.4, .039)
+      mode(.001, .38, 1360, .031, .001, alt ? .87 : -.06, .016)
+      air(.002, .79, 690, 3.4, .048, .006)
+      if (alt) mode(.002, .31, 550, .063, .004, 1.4, .012)
       grains(.001, .132, 45, .6, 5840)
       if (alt) {
         for (let i = 0; i < 7; i++) strike(.034 + i * .013, .53, 620 - i * 36, .009)
       }
     })
 
-    add('piledriver' + suffix, 'tool', 5, alt ? .36 : .93, -14, ({ air, strike, mode, grains }) => {
+    add('piledriver' + suffix, 'tool', 5, alt ? .36 : .98, -14, ({ air, strike, mode, grains }) => {
       strike(0, .94, 158, .058)
       if (alt) {
         strike(.028, .78, 1140, .032)
@@ -75,9 +94,11 @@ export function tools(add) {
       air(.07, .49, 112, 1.3, .145, .045)
       strike(.133, .49, 316, .063)
       strike(.302, .19, 170, .038)
+      air(.39, .29, 264, 1.8, .108, .061)
+      grains(.49, .19, 23, .11, 1380)
     }, 2.05)
 
-    add('plumbline' + suffix, 'tool', 4, alt ? .26 : 1.17, alt ? -20 : -15, ({ air, strike, mode }) => {
+    add('plumbline' + suffix, 'tool', 4, alt ? .26 : 1.46, alt ? -20 : -15, ({ air, strike, mode }) => {
       strike(0, .76, 2200, alt ? .023 : .144, [1, 1.172, 2.98, 4.65], .003)
       if (alt) {
         air(.004, .37, 1660, 2.2, .041)
@@ -89,6 +110,8 @@ export function tools(add) {
       air(.038, 1.04, 171, .83, .079)
       air(.095, .36, 920, 2, .135, .014)
       strike(.24, .16, 1100, .16, [1, 2.67], -.037)
+      air(.55, .15, 520, 3.2, .19, .092)
+      strike(.83, .079, 756, .086, [1, 1.83, 3.07])
     })
   }
 
@@ -130,10 +153,10 @@ export function tools(add) {
     }, 2.3)
   }
   for (const tether of [false, true]) {
-    add(tether ? 'tether' : 'beam', 'tool', 1, 1.83, -21, ({ air, mode, grains, duration, between }) => {
+    add(tether ? 'tether' : 'beam', 'tool', 1, 1.83, tether ? -21 : -22.5, ({ air, mode, grains, duration, between }) => {
       const root = tether ? 242 : 451
       for (let t = 0; t < duration; t += between(.011, .018)) {
-        mode(t, .47, root, .039, .003, .095)
+        mode(t, tether ? .47 : .28, root, .039, .003, tether ? .095 : .015)
         air(t, .42, root * 3, 4.4, .013)
         if (!tether) grains(t, .012, 5, .47, 4780)
       }

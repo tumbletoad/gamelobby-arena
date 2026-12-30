@@ -32,18 +32,71 @@ const warmed = new Map()
 export async function probe({ host, headphones, blocked }) {
   const context = new OfflineAudioContext(2, rate * .48, rate)
   const decode = context.decodeAudioData.bind(context)
+  const pending = new Set()
+  let phase = 'decode'
   context.decodeAudioData = async data => {
     const key = data.byteLength
+    pending.add(key)
     if (!warmed.has(key)) warmed.set(key, await decode(data))
+    pending.delete(key)
     return warmed.get(key)
   }
   const audio = createAudio(core, { context, mapLoad: map(host ? 'sluice' : 'heliostat'), headphones, trace: () => blocked })
-  await audio.ready
+  let timer
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(Error('Audio ' + phase + ' timed out. Pending bytes ' + [...pending])), 20000)
+  })
+  await Promise.race([audio.ready, timeout])
+  phase = 'render'
   audio.listener(origin, host ? 0 : Math.PI, 0)
   audio.play('riveter.fire', { position: right })
-  const buffer = await context.startRendering()
+  const buffer = await Promise.race([context.startRendering(), timeout])
+  clearTimeout(timer)
   audio.dispose()
   return info(buffer)
+}
+
+export async function handoff(headphones) {
+  const context = new OfflineAudioContext(2, rate * .6, rate)
+  let count = 0, pending = 0, simultaneous = 0
+  const make = context.createBufferSource.bind(context)
+  context.createBufferSource = () => { count++; return make() }
+  const decode = context.decodeAudioData.bind(context)
+  context.decodeAudioData = async data => {
+    simultaneous = Math.max(simultaneous, ++pending)
+    const result = await decode(data)
+    pending--
+    return result
+  }
+  const start = performance.now()
+  const audio = createAudio(core, { context, mapLoad: map('counterweight'), headphones, trace: () => false })
+  await audio.ready
+  const loadMs = performance.now() - start
+  audio.listener(origin, 0, 0)
+  const hearing = createHearing(audio)
+  hearing.cue({ ...right, id: 'step.concrete' })
+  const first = count
+  // Firefox renders offline in one pass. Check two simultaneous reports
+  // there and use another direction as the independent contact.
+  const timed = typeof context.suspend === 'function'
+  const step = timed && context.suspend(.05)
+  let rendering = timed && context.startRendering()
+  if (step) await step
+  audio.play('step.grate', { position: right, owner: 2 })
+  const reveal = count
+  if (timed) {
+    const next = context.suspend(.19)
+    await context.resume()
+    await next
+  }
+  audio.play('step.grate', { position: timed ? right : { ...right, z: -11 }, owner: 2 })
+  const stride = count
+  if (timed) await context.resume()
+  else rendering = context.startRendering()
+  const result = await rendering
+  hearing.dispose()
+  audio.dispose()
+  return { first, reveal, stride, timed, simultaneous, loadMs, ...info(result) }
 }
 
 export async function unlockProbe() {

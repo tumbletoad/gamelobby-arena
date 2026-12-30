@@ -1,0 +1,108 @@
+// Run under tools/heavy.mjs. Give an optional label and directory containing
+// a previous copy of src/audio, assets/sound and maps/*/sound as a control.
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { relative } from 'node:path'
+import { gunzipSync } from 'node:zlib'
+import { spawnSync } from 'node:child_process'
+import { strict as assert } from 'node:assert'
+import { build } from 'esbuild'
+import { chromium } from 'playwright-core'
+import { chart, image, measure, band, output } from '../../tools/sound/analyse.mjs'
+
+const [label = 'after', root = '.'] = process.argv.slice(2)
+const { frames, seed } = JSON.parse(gunzipSync(Buffer.from(readFileSync(output + '/match.b64', 'utf8'), 'base64')))
+assert.equal(frames.length, 1800)
+const files = {}
+for (const name of ['core', 'sluice', 'heliostat']) {
+  const path = root + (name === 'core' ? '/assets/sound' : '/maps/' + name + '/sound')
+  for (const file of readdirSync(path).filter(f => /\.(ogg|json)$/.test(f))) {
+    files[name + '/sound/' + file] = readFileSync(path + '/' + file).toString('base64')
+  }
+}
+const { outputFiles } = await build({ entryPoints: ['tests/audio/replay.mjs'], bundle: true,
+  format: 'iife', globalName: 'test', write: false, platform: 'browser',
+  plugins: [{ name: 'meters', setup(bundle) {
+    bundle.onLoad({ filter: /\.ts$/ }, args => {
+      const file = relative('.', args.path).replaceAll('\\', '/')
+      if (!file.startsWith('src/audio/') && !file.includes('/sound/')) return
+      let contents = readFileSync(root + '/' + file, 'utf8')
+      if (file.endsWith('/engine.ts')) {
+        const main = 'mixer(ctx, options.destination ?? ctx.destination)'
+        const voice = 'fade.connect(mix.buses[bus])'
+        assert.ok(contents.includes(main) && contents.includes(voice))
+        contents = contents.replace(main, 'window.meterMix(mixer)')
+          .replace(voice, voice + '\n    window.meterVoice(id, params, fade, bus, distance)')
+      }
+      return { contents, loader: 'ts' }
+    })
+  } }],
+})
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--disable-gpu', '--mute-audio'] })
+const panels = [], report = { seed }
+const db = n => Math.round(100 * Math.log10(Math.max(1e-14, n))) / 10
+try {
+  const page = await browser.newPage()
+  page.on('console', message => console.log(message.text()))
+  await page.evaluate(outputFiles[0].text + '\nwindow.test = test; void 0')
+  await page.evaluate(data => test.receive(data), files)
+  for (const [scene, seconds] of Object.entries({ match: 60, duel: 12, countdown: 5, end: 8, victory: 8,
+    sluice: 7, heliostat: 7, arc: 6, wall: 5, land: 10 })) {
+    console.log('Preparing', scene)
+    const { log, bytes } = await page.evaluate(data => test.render(data), { scene, seconds, frames: scene === 'match' ? frames : null })
+    const parts = []
+    for (let offset = 0; offset < bytes; offset += 1024 * 1024) {
+      parts.push(Buffer.from(await page.evaluate(i => test.chunk(i), offset), 'base64'))
+    }
+    const pcm = Buffer.concat(parts)
+    const wav = spawnSync('ffmpeg', ['-nostdin', '-loglevel', 'info', '-y', '-f', 'f32le', '-ar', '48000', '-ac', '2',
+      '-i', 'pipe:0', '-af', 'ebur128=peak=true', '-c:a', 'pcm_s24le', output + '/' + label + '-' + scene + '.wav'],
+    { input: pcm, windowsHide: true })
+    assert.equal(wav.status, 0, String(wav.stderr))
+    const loudness = String(wav.stderr).split('Summary:').at(-1).match(/I:\s*([-.\d]+) LUFS/)[1]
+    const raw = new Float32Array(pcm.buffer, pcm.byteOffset, pcm.length / 4)
+    const data = [0, 1].map(ear => Float32Array.from({ length: raw.length / 2 }, (_, i) => raw[i * 2 + ear]))
+    const stats = report[scene] = { ...measure(data), loudness, voices: log.length }
+    panels.push({ name: scene + '     /     ' + loudness + ' LUFS', data: image(data, 1240, seconds), seconds })
+    stats.lowShare = db(band(data, 0, seconds, 0, 300) / band(data, 0, seconds, 0, 16000))
+    stats.brightShare = db(band(data, 0, seconds, 1700, 6600) / band(data, 0, seconds, 0, 16000))
+    if (scene === 'duel') {
+      const total = band(data, 0, seconds, 0, 15000)
+      const share = (first, last, lo, hi) => {
+        let value = 0
+        for (let i = 1; i < seconds * 30; i += 4) value += band(data, i / 30 + first, i / 30 + last, lo, hi)
+        return db(value / total)
+      }
+      stats.catch = share(.014, .029, 1700, 6600)
+      stats.piston = share(0, .026, 46, 325)
+    }
+    if (scene === 'match') {
+      writeFileSync(output + '/' + label + '-events.json', JSON.stringify(log))
+      stats.margins = {}
+      for (const group of new Set(log.map(e => e.group).filter(Boolean))) {
+        const events = log.filter(e => e.group === group)
+        const ranges = ['enemy', 'hidden'].includes(group) ? [Infinity, 16] : [Infinity]
+        for (const range of ranges) {
+          const values = events.filter(e => e.distance < range)
+            .map(e => Math.max(...e.ears.map(ear => ear.margin))).sort((a, b) => a - b)
+          const n = values.length
+          if (!n) continue
+          const median = (values[n >> 1] + values[(n - 1) >> 1]) / 2
+          const name = range === Infinity ? group : group + 'Near'
+          stats.margins[name] = { n, below: values.filter(v => v < 0).length,
+            median: +median.toFixed(2), worst: +values[0].toFixed(2) }
+        }
+      }
+    }
+    if (scene === 'wall' || scene === 'land') {
+      const wall = scene === 'wall'
+      stats.ears = Array.from({ length: wall ? 8 : 12 }, (_, i) => data.map(ch => {
+        const start = Math.round((.1 + i * (wall ? .6 : .8)) * 48000)
+        return db(ch.subarray(start, start + 9600).reduce((a, x) => a + x * x, 0) / 9600)
+      }))
+    }
+    console.log(scene, JSON.stringify(stats))
+  }
+  writeFileSync(output + '/' + label + '.json', JSON.stringify(report, null, 2))
+  const png = await page.evaluate(chart, { panels, fight: true, title: 'Arena   /   Replay and isolated scenes   /   ' + label })
+  writeFileSync(output + '/' + label + '.png', Buffer.from(png, 'base64'))
+} finally { await browser.close() }

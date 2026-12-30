@@ -3,8 +3,10 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { test } from 'node:test'
 import { createHearing, type HearingView, type Params } from '../../src/audio/index.ts'
 import { attenuation, doppler } from '../../src/audio/mix.ts'
-import { Tool, toolNames } from '../../src/sim/types.ts'
-import { items } from '../../src/sim/tuning.ts'
+import { Tool, toolNames, feats } from '../../src/sim/types.ts'
+import { items, move, steps, tools } from '../../src/sim/tuning.ts'
+import { createRunner } from '../../src/sim/runner.ts'
+import { landingGain } from '../../src/audio/events.ts'
 
 function recorder() {
   const calls: { id: string; params?: Params }[] = []
@@ -82,13 +84,97 @@ test('a machine carries across the map, a distant step fades, pitch follows clos
   assert.equal(doppler(0, 0, 4, 4, source, source), 1)
 })
 
+test('only the attacker hears a run and its single feat, even if the victim is hidden', () => {
+  const { calls, hearing, view } = recorder()
+  view.runners = []
+  for (const [i, feat] of feats.entries()) {
+    const death = { slot: 1, tick: i * 120, type: 'death', attacker: 0, cause: 'ram', vx: 0, vy: 0, vz: 0, run: i + 1, feat } as const
+    hearing.hear(death, view)
+    hearing.hear({ ...death, attacker: 2 }, view)
+  }
+  assert.deepEqual(calls.map(c => c.id), feats.flatMap(f => ['eliminate', 'feat.' + f]))
+  const runs = calls.filter(c => c.id === 'eliminate')
+  for (const key of ['gain', 'pitch'] as const) {
+    const values = runs.map(c => c.params![key]!)
+    assert.ok(values.every((v, i) => !i || (i <= 5 ? v > values[i - 1] : v === values[5])))
+  }
+})
+
+test('landing load rises through six metres, with quieter self feedback', () => {
+  let previous = 0
+  for (let h = 1; h <= 6; h++) {
+    const speed = Math.sqrt(2 * move.gravity * h)
+    const level = landingGain(speed, false)
+    assert.ok(level > previous && level <= 1.1)
+    assert.equal(landingGain(speed, true), level * .72)
+    previous = level
+  }
+})
+
+test('only repeated entries of the listener into water soften, then recover', () => {
+  const { hearing, view, calls } = recorder()
+  for (const [slot, tick, elapsed] of [[0, 0, 0], [1, 21, .175], [0, 69, .4], [0, 189, 1]]) {
+    hearing.frame(view, elapsed)
+    hearing.hear({ slot, tick, type: 'splash' }, view)
+  }
+  assert.deepEqual(calls.map(c => c.params?.gain), [.8, 1, .52, .8])
+})
+
+test('one latch leads the ready step even if automatic fire immediately resets the counter', () => {
+  const { hearing, view, calls } = recorder()
+  const r = view.body = createRunner(0, 0)
+  r.alive = true
+  for (const tool of [Tool.piledriver, Tool.breaker, Tool.plumbline] as const) {
+    r.tool = tool
+    const wait = tools[toolNames[tool]].wait
+    for (const ammo of [1, 0]) {
+      r.ammo[tool] = ammo
+      for (let tick = 0; tick < wait; tick++) {
+        r.ready[tool] = wait - tick
+        hearing.frame(view, 1 / 120)
+        if (calls.length) {
+          assert.ok(ammo && tick === wait - steps(.1))
+          assert.equal(calls.shift()!.id, toolNames[tool] + '.ready')
+          assert.equal(calls.length, 0)
+        } else assert.ok(!ammo || tick !== wait - steps(.1))
+      }
+    }
+  }
+})
+
+test('coarse flight and beam reports expire and visibility starts a new stride', () => {
+  const { hearing, runner, view, calls, active } = recorder()
+  hearing.frame(view, .016)
+  runner.x = 1.76
+  hearing.frame(view, .21)
+  const at = { x: 4, y: .4, z: 0 }
+  hearing.cue({ ...at, id: 'fly.slug' })
+  for (let i = 0; i < 4; i++) {
+    hearing.cue({ ...at, id: 'arc.fire' })
+    hearing.frame({ ...view, runners: [] }, .05)
+  }
+  assert.deepEqual([...active], ['fly.slug', 'beam'])
+  hearing.cue({ ...at, id: 'step.concrete' })
+  runner.x += .25
+  hearing.frame(view, .04)
+  runner.x += .99
+  hearing.frame(view, .13)
+  assert.equal(active.size, 0)
+  assert.deepEqual(calls.map(c => c.id), ['arc.fire', 'step.concrete'])
+  assert.equal(calls.at(-1)?.params?.obscured, true)
+  runner.x += .99
+  hearing.frame(view, .13)
+  assert.equal(calls.at(-1)?.id, 'step.grate')
+})
+
 test('banks fit their packages and cover the simulation inventory', () => {
-  for (const folder of ['assets/sound', 'maps/sluice/sound', 'maps/heliostat/sound']) {
+  for (const folder of ['assets/sound', 'maps/sluice/sound', 'maps/heliostat/sound', 'maps/counterweight/sound']) {
     const bytes = readdirSync(folder).filter(name => /\.(json|ogg)$/.test(name))
       .reduce((n, file) => n + statSync(folder + '/' + file).size, 0)
     assert.ok(bytes > 0 && bytes < (folder.startsWith('assets') ? 12e6 : 6e6))
   }
   const bank = JSON.parse(readFileSync('assets/sound/bank.json', 'utf8'))
+  for (const feat of feats) assert.ok(bank['feat.' + feat].starts.length >= 4)
   for (const tool of toolNames) {
     for (const action of ['fire', 'alt', 'dry', 'raise']) assert.ok(bank[tool + '.' + action].starts.length >= 4)
   }

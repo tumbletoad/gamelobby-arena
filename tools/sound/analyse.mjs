@@ -43,7 +43,7 @@ function spectrum(data, at) {
   }
   return bins
 }
-function band(data, first, last, lo, hi) {
+export function band(data, first, last, lo, hi) {
   let total = 0
   for (let i = Math.round(first * rate); i < last * rate; i += 240) {
     const bins = spectrum(data, i - size / 2)
@@ -76,7 +76,7 @@ export const shortlist = ['riveter.fire', 'breaker.fire', 'arc.fire', 'piledrive
 export function inspect() {
   mkdirSync(output, { recursive: true })
   const results = {}, gallery = []
-  for (const root of ['assets/sound', 'maps/sluice/sound', 'maps/heliostat/sound']) {
+  for (const root of ['assets/sound', 'maps/sluice/sound', 'maps/heliostat/sound', 'maps/counterweight/sound']) {
     const index = JSON.parse(readFileSync(root + '/bank.json'))
     const files = {}
     for (const [id, cue] of Object.entries(index)) {
@@ -88,7 +88,9 @@ export function inspect() {
         files[cue.file] = new Float32Array(stdout.buffer, stdout.byteOffset, stdout.byteLength / 4)
       }
       const all = files[cue.file]
-      results[id] = cue.starts.map(start => {
+      // Map packages can use the same local name, such as overtime.
+      const key = root.startsWith('maps/') ? root.split('/')[1] + '/' + id : id
+      results[key] = cue.starts.map(start => {
         const first = Math.round(start * rate)
         const pcm = all.subarray(first, first + Math.round(cue.length * rate))
         const data = [pcm]
@@ -162,7 +164,7 @@ export function image(data, width, length) {
 }
 
 // Draw in the same headless browser as the render. No external fonts or images.
-export function chart({ panels, fight }) {
+export function chart({ panels, fight, title }) {
   const width = fight ? 1240 : 290, height = 152, columns = fight ? 1 : 4
   const canvas = document.createElement('canvas')
   canvas.width = columns * (width + 51) + 32
@@ -172,7 +174,7 @@ export function chart({ panels, fight }) {
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   ctx.font = 'bold 19px sans-serif'
   ctx.fillStyle = '#fff6dc'
-  ctx.fillText(fight ? 'Sluice   /   Eight runners in the pump hall' : 'Arena   /   Attack and decay after Opus', 22, 30)
+  ctx.fillText(title ?? (fight ? 'Sluice   /   Eight runners in the pump hall' : 'Arena   /   Attack and decay after Opus'), 22, 30)
   ctx.fillStyle = '#abc1d5'
   ctx.font = '13px sans-serif'
   ctx.fillText('48 kHz     ·     1024-sample Hann     ·     logarithmic Hz     ·     dark blue −77 dB to yellow −15 dB', 22, 51)
@@ -201,9 +203,12 @@ export function chart({ panels, fight }) {
       ctx.fillRect(x, h, width, 1)
       ctx.fillStyle = '#abc1d5'
     }
-    for (const ms of fight ? [0, 1000, 2000, 3000, 4000, 5000, 6000] : [0, 50, 150, 300]) {
-      const at = x + Math.round(ms * width / (fight ? 6400 : 340))
-      ctx.fillText(ms + ' ms', at, y + height + 15)
+    const seconds = panels[j].seconds
+    const ticks = seconds ? Array.from({ length: 10 }, (_, i) => i * seconds * 100)
+      : fight ? [0, 1000, 2000, 3000, 4000, 5000, 6000] : [0, 50, 150, 300]
+    for (const ms of ticks) {
+      const at = x + Math.round(ms * width / (seconds ? seconds * 1000 : fight ? 6400 : 340))
+      ctx.fillText(seconds ? ms / 1000 + ' s' : ms + ' ms', at, y + height + 15)
       ctx.fillStyle = '#ffffff31'
       ctx.fillRect(at, y, 1, height)
       ctx.fillStyle = '#abc1d5'

@@ -37,15 +37,24 @@ export function runner(add) {
           const friction = slide ? .46 : land ? .17 : .086
           if (!isShot) {
             // Heel and toe. A small carbide stud cuts through a masked low end.
-            const toe = between(.032, .062)
+            const toe = step ? between(.029, .081) : between(.032, .062)
             air(.002, land ? 1.32 : .83, land ? 119 : 177, 1.37, land ? .06 : .031)
             mode(.002, .71, between(88, 123), .034, .001, 1.28, .009)
             const stud = between(3430, 3740)
             const contact = material === 'grate' || land ? 1.65 : material === 'sand' ? .74 : 1.25
-            air(.001, contact, stud, 7, .015)
-            air(toe, contact * .57, stud * .96, 5, .012)
+            air(.001, contact, stud, 7, .015, step ? .0017 : .0007)
+            air(toe, contact * (step ? .43 : .57), stud * .96, 5, .012)
             air(toe, .46, 580, 1.4, .021)
-            strike(toe, .34, stud, .011)
+            strike(toe, step ? .19 : .34, stud, .011)
+            if (step && material !== 'water') {
+              // Heel plate loading the sole, then a short drag as weight
+              // rolls off the outside edge. Vary pressure and slip separately.
+              mode(.003, between(.57, .81), between(77, 102), .043, .004, .31, .018)
+              air(.006, .61, between(112, 193), 1.54, .046, .003)
+              const drag = between(.036, .107)
+              air(toe - .018, between(.26, .53), grit * .36, 1.24, drag * .47, .017)
+              grains(toe, drag, 26, .16, grit * .47)
+            }
             if (land) {
               // Compress the suspension, then let the ankle shackle fall back.
               mode(.024, .79, 74, .068, .003, .42, .022)
@@ -83,7 +92,21 @@ export function runner(add) {
     }
   }
   for (const [id, size] of Object.entries({ splash: 1.6, wade: .8, swim: 1.23 })) {
-    add(id, 'feet', 6, .77, -18, s => {
+    add(id, 'feet', id === 'splash' ? 8 : 6, id === 'splash' ? .48 : .77, -18, s => {
+      if (id === 'splash') {
+        // A broad slap, the displaced sheet tearing, then scattered spray.
+        // Keep resonating air pockets for swimming below the surface.
+        const { air, grains, between } = s
+        air(0, 1.18, between(138, 202), 1.18, .052)
+        air(.004, .8, between(390, 571), 1.24, .047, .004)
+        air(.011, .49, between(1900, 2450), 1.47, .069, .017)
+        for (let i = 0; i < 10; i++) {
+          const delay = between(.019, .193)
+          air(delay, .48 - delay * 1.9, between(540, 3520), 1.44, between(.009, .032), .003)
+        }
+        grains(.021, between(.14, .26), 75, .21, 2780)
+        return
+      }
       splash(s, 0, size)
       if (id === 'swim') {
         s.air(.08, 1.24, 193, 1.6, .137, .055)
@@ -138,20 +161,33 @@ export function runner(add) {
     strike(1.34, .38, 1309, .063)
     strike(1.383, .29, 655, .064)
   })
-  for (const [id, root] of Object.entries({ confirm: 2090, head: 3070, eliminate: 1710 })) {
-    add(id, 'confirm', 5, id === 'eliminate' ? .61 : .158, -18, ({ strike, air, mode }) => {
+  for (const [id, root] of Object.entries({ confirm: 2090, head: 3070 })) {
+    add(id, 'confirm', 5, .158, -18, ({ strike, air, mode }) => {
       strike(0, .56, root, .019, [1, 1.42, 2.04], -.037)
       air(0, .89, 5220, 1.83, .013)
       mode(0, .32, root * .5, .029, .001, -.135)
       strike(.009, .21, 672, .016)
       if (id === 'head') strike(.025, .57, 4910, .021)
-      if (id === 'eliminate') {
-        strike(.002, 1.12, 326, .052, [1, 1.98, 3.43])
-        air(.002, .77, 403, 1.8, .03)
-        strike(.046, .54, 2140, .071)
-        strike(.118, .57, 2560, .069)
-        air(.06, .42, 240, .84, .059)
-      }
+    })
+  }
+  // The hammer falls below the hit confirmation. A feat changes what
+  // the hammer meets, with a single material accent after the contact.
+  add('eliminate', 'body', 5, .245, -18.5, ({ strike, air, mode }) => {
+    strike(.003, 1.12, 326, .033, [1, 1.98, 3.43])
+    air(.002, .79, 403, 1.8, .03)
+    mode(.004, .89, 106, .045, .002, .17)
+    strike(.034, .48, 730, .019)
+    air(.024, .62, 180, 1.3, .034, .009)
+  })
+  for (const [name, root, bend, friction] of [
+    ['return', 878, -.36, 1610], ['bounce', 591, .17, 2960], ['air', 1432, -.08, 4330],
+    ['tether', 386, .46, 1290], ['edge', 1237, .07, 1270], ['drop', 269, .64, 670], ['end', 461, -.02, 351],
+  ]) {
+    add('feat.' + name, 'body', 4, .154, -24, ({ strike, mode, air, grains }) => {
+      strike(.041, .45, root, .016, [1, 1.53, 2.71], bend)
+      mode(.041, .43, root * .74, .024, .003, bend, .019)
+      air(.033, name === 'air' ? 1 : .53, friction, 2.5, .022, .008)
+      grains(.044, .044, 12, .23, friction)
     })
   }
   for (const id of ['death', 'spawn', 'ram.ready']) {
@@ -184,9 +220,27 @@ export function signals(add) {
       })
     }
   }
+  // A starting gate takes up slack once a second, then the dogs release.
+  for (const released of [false, true]) {
+    add(released ? 'start' : 'countdown', 'score', 4, released ? .88 : .56, -18.5, ({ air, strike, mode, grains, between }) => {
+      air(0, .76, 965, 1.55, .028)
+      strike(.002, .44, 561, .041, [1, 1.71, 3.18, 4.1])
+      mode(.002, .91, released ? 85 : 128, .071, .003, .26, .013)
+      air(.006, 1.03, 182, 1.25, .063)
+      const pawl = between(.046, .068)
+      strike(pawl, .61, released ? 276 : 342, .048)
+      grains(.015, .099, 24, .26, 1980)
+      if (released) {
+        air(.052, .81, 472, 1.1, .151, .029)
+        strike(.117, .61, 1102, .083, [1, 1.31, 2.41])
+        air(.106, .75, 141, 2, .094)
+        grains(.113, .32, 63, .28, 853)
+      }
+    })
+  }
   // Score information on the same tuned brass as the machinery.
   const strokes = {
-    countdown: [565], start: [565, 1130], minute: [371, 371, 371],
+    minute: [371, 371, 371],
     gained: [445, 667], lost: [445, 334], won: [222, 556, 667, 891],
     lostRound: [222, 415, 334, 167], draw: [222, 445, 222],
   }

@@ -5,6 +5,7 @@ import { forge, rate } from './forge.mjs'
 import { tools } from './tools.mjs'
 import { runner, signals } from './runner.mjs'
 import { heliostat, sluice } from './works.mjs'
+import { counterweight } from './counterweight.mjs'
 
 const guard = new Float32Array(rate * .04)
 function build(folder, books, budget) {
@@ -58,3 +59,4 @@ function build(folder, books, budget) {
 build('assets/sound', { tools, runner, signals }, 12e6)
 build('maps/sluice/sound', { sluice }, 6e6)
 build('maps/heliostat/sound', { heliostat }, 6e6)
+build('maps/counterweight/sound', { counterweight }, 6e6)
