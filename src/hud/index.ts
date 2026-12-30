@@ -43,6 +43,13 @@ function scale(node: HTMLElement) {
   return (value: number) => { if (Math.abs(value - shown) > 0.002) node.style.transform = `scaleX(${shown = Math.max(0, Math.min(1, value))})` }
 }
 
+/** The key of an action, as printed on a keyboard. */
+function keyName({ actions }: Preferences, action: string): string {
+  const code = [...actions].find(([, a]) => a === action)?.[0] ?? ''
+  if (code.startsWith('Mouse')) return ['Left click', 'Middle click', 'Right click'][Number(code[5])] ?? 'Mouse ' + (Number(code[5]) + 1)
+  return code.replace(/^(Key|Digit|Arrow)/, '').replace(/([a-z])([A-Z])/g, '$1 $2')
+}
+
 export interface HudOptions {
   slots: readonly Slot[]
   self: number
@@ -62,14 +69,18 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   const hurt = element(hud, 'hurt')
 
   const vitalsBox = element(hud, 'vitals')
-  function gauge(name: string) {
+  /** The upper one goes first. Shape, colour, sign and word all tell them apart. */
+  function gauge(name: string, sign: string) {
     const box = element(vitalsBox, 'gauge ' + name)
-    const number = text(element(box, '', 'b'))
+    box.innerHTML = `<svg viewBox="0 0 24 24">${sign}</svg>`
+    const number = text(element(box, '', 'b')), word = text(element(box, '', 'span'))
     const bar = element(box, 'bar')
     const late = scale(element(bar, 'late', 'i')), now = scale(element(bar, '', 'i'))
-    return { bar, number, late, now, danger: toggle(box, 'danger'), filling: toggle(box, 'filling') }
+    return { box, bar, number, word, late, now, danger: toggle(box, 'danger'), filling: toggle(box, 'filling'), down: toggle(box, 'down') }
   }
-  const health = gauge('health'), shield = gauge('shield')
+  const shield = gauge('shield', '<path d="M12 2.2 20.5 5v6.6c0 5-3.4 8.400-8.500 10.200-5.100-1.800-8.500-5.200-8.500-10.200V5z"/><path class="crack" d="m13.500 3-3.300 6.200 4 2.600-3.400 9"/>')
+  const health = gauge('health', '<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>')
+  health.word('Health')
   const extra = scale(element(shield.bar, 'extra', 'i'))
 
   const carry = element(hud, 'carry')
@@ -91,6 +102,8 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   const countBox = element(hud, 'count hidden')
   const count = text(element(countBox, '', 'span')), countNote = text(element(countBox, '', 'small'))
   const showCount = toggle(countBox, 'hidden')
+  const promptBox = element(hud, 'prompt hidden'), promptKey = text(element(promptBox, '', 'kbd')), promptText = text(element(promptBox, '', 'span'))
+  const showPrompt = toggle(promptBox, 'hidden'), promptReady = toggle(promptBox, 'ready')
   const death = element(hud, 'death hidden')
   const deathWho = element(death, '', 'span'), deathName = element(death, '', 'b'), deathHow = element(death, '', 'span')
   const respawn = scale(element(element(death, 'line'), '', 'i'))
@@ -102,7 +115,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   const table = createTable(hud, options)
 
   let preferences = options.preferences
-  let respawnTotal: number = vitals.respawn
+  let respawnTotal: number = vitals.respawn, goal = ''
   let readoutAt = 0
   let troubleSince = 0
   const name = (slot: number) => slots[slot]?.name ?? ''
@@ -125,8 +138,13 @@ export function createHud(root: HTMLElement, options: HudOptions) {
         if (e.attacker === self && e.slot !== self) aim.hit(e.amount, e.head, false)
         if (e.slot === self && e.attacker >= 0 && e.attacker !== self) point(e, frame)
         if (e.slot === self) {
-          rim.animate([{ opacity: Math.min(0.9, 0.2 + e.amount / 110) * (e.shield ? 0.35 : 1) }, { opacity: 0 }], { duration: 320, easing: 'ease-out' })
+          rim.classList.toggle('held', e.shield)
+          rim.animate([{ opacity: Math.min(0.9, 0.2 + e.amount / 110) * (e.shield ? 0.6 : 1) }, { opacity: 0 }], { duration: 320, easing: 'ease-out' })
+          if (!e.shield) health.box.animate([{ transform: 'translateX(.5em)' }, { transform: 'translateX(-.3em)' }, { transform: 'none' }], 160)
         }
+        break
+      case 'shield-break':
+        if (e.slot === self) shield.box.animate([{ filter: 'brightness(3)', transform: 'scale(1.12)' }, { filter: 'none', transform: 'none' }], { duration: 380, easing: 'ease-out' })
         break
       case 'death': {
         const line = element(feed, e.slot === self || e.attacker === self ? 'own' : '')
@@ -169,6 +187,15 @@ export function createHud(root: HTMLElement, options: HudOptions) {
     wound.node.animate([{ opacity: Math.min(1, 0.55 + e.amount / 100) }, { opacity: 0 }], { duration: 900, easing: 'cubic-bezier(.5,0,.9,.6)', fill: 'forwards' })
   }
 
+  /** What the Ram does to the thing in front. `ready` says that it would reach. */
+  function prompt(message: string | null, ready: boolean) {
+    showPrompt(message === null)
+    promptReady(ready)
+    if (message === null) return
+    promptText(message)
+    promptKey(keyName(preferences, 'ram'))
+  }
+
   let watched = -1
   /** Names the runner on the picture while the own one waits for the next round. */
   function watch(slot: number) {
@@ -189,7 +216,9 @@ export function createHud(root: HTMLElement, options: HudOptions) {
     const base = Math.min(1, r.shield / 100)
     shield.number(Math.ceil(r.shield)); shield.now(base); shield.late(base); extra(Math.max(0, (r.shield - 100) / 100))
     shield.danger(alive && r.shield <= vitals.low)
-    shield.filling(alive && r.shieldWait === 0 && r.shield < 100)
+    const filling = alive && r.shieldWait === 0 && r.shield < 100
+    shield.filling(filling); shield.down(r.shield === 0)
+    shield.word(filling ? 'Shield returns' : r.shield === 0 ? 'Shield down' : 'Shield')
 
     toolName(toolLabels[r.tool])
     ammo(r.tool === Tool.riveter ? '∞' : r.ammo[r.tool])
@@ -211,7 +240,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
     const wait = (frame.liveFrom - frame.tick) / TICK
     showCount(!(frame.phase === 'countdown' || (frame.phase === 'live' && wait > -0.8)))
     count(wait > 0 ? Math.ceil(wait) : 'Go')
-    countNote(wait > 0 && !document.pointerLockElement ? 'Click to take control' : '')
+    countNote(wait <= 0 ? '' : document.pointerLockElement ? goal : 'Click to take control')
     showDeath(alive || frame.phase !== 'live')
     respawn(1 - r.respawnLeft / respawnTotal)
     table.update(frame, scores || frame.phase === 'over')
@@ -227,7 +256,9 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   }
 
   return {
-    panel, event, update, say, watch,
+    panel, event, update, say, watch, prompt,
+    /** The sentence below the countdown. */
+    set goal(value: string) { goal = value },
     configure(next: Preferences) { preferences = next; aim.configure(next) },
     dispose() { root.replaceChildren() },
   }

@@ -17,19 +17,27 @@ export const style = `
   background: conic-gradient(from -17deg, transparent 0, #ff5038 9deg, #ff8466 17deg, #ff5038 25deg, transparent 34deg);
   -webkit-mask: radial-gradient(closest-side, transparent 88%, #000 90%, #000 96%, transparent 98%); mask: radial-gradient(closest-side, transparent 88%, #000 90%, #000 96%, transparent 98%); }
 .rim { position: absolute; inset: 0; opacity: 0; box-shadow: inset 0 0 14vh 1vh rgba(190,24,8,.6) }
-.hud .vitals { left: 3.2em; bottom: 2.6em; display: flex; gap: 1.5em; align-items: flex-end }
-.hud .gauge { width: 9.4em }
-.hud .gauge b { display: block; font-size: 2.9em; font-weight: 600; line-height: .95; letter-spacing: -.01em }
-.hud .gauge.health b { font-size: 2.1em; opacity: .92 }
-.hud .gauge.health { width: 6.8em }
-.hud .bar { position: relative; height: .42em; margin-top: .32em; background: rgba(10,14,16,.45); box-shadow: 0 0 0 1px rgba(10,14,16,.35) }
-.hud .bar i { position: absolute; inset: 0; background: #dff3f7; transform-origin: 0 50% }
+.rim.held { box-shadow: inset 0 0 11vh 0 rgba(116,214,240,.55) }
+.hud .vitals { left: 3em; bottom: 2.4em; display: grid; gap: .8em; --shield: #8fe3f5; --health: #f6f2ea }
+.hud .gauge { display: grid; grid-template-columns: 2.5em auto 1fr; column-gap: .55em; align-items: end; width: 14em; color: var(--shield) }
+.hud .gauge.health { color: var(--health); width: 11.4em }
+.hud .gauge svg { grid-row: 1 / 3; width: 2.5em; height: 2.5em; fill: currentColor; filter: drop-shadow(0 0 .18em rgba(8,12,14,.8)) }
+.hud .gauge.health svg { width: 2em; height: 2em; justify-self: center }
+.hud .gauge .crack { fill: none; stroke: #10181b; stroke-width: 1.8; opacity: 0 }
+.hud .gauge.down svg path:first-child { fill: rgba(10,14,16,.35); stroke: #ff7a5c; stroke-width: 1.6 }
+.hud .gauge.down .crack { opacity: 1; stroke: #ff7a5c }
+.hud .gauge b { font-size: 2.2em; font-weight: 600; line-height: .9; letter-spacing: -.01em; min-width: 1.7em }
+.hud .gauge.health b { font-size: 1.75em; min-width: 2.14em }
+.hud .gauge span { font-size: .92em; opacity: .85; padding-bottom: .12em; white-space: nowrap }
+.hud .gauge .bar { grid-column: 2 / 4 }
+.hud .shield .bar { height: .62em; transform: skewX(-24deg) }
+.hud .bar { position: relative; height: .42em; margin-top: .28em; background: rgba(10,14,16,.45); box-shadow: 0 0 0 1px rgba(10,14,16,.35) }
+.hud .bar i { position: absolute; inset: 0; background: currentColor; transform-origin: 0 50% }
 .hud .bar i.late { background: #ff5038; opacity: .85; transition: transform .45s cubic-bezier(.3,0,.2,1) .18s }
-.hud .bar i.extra { background: #ffd02e }
-.hud .bar::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(20% - 1.5px), rgba(10,14,16,.6) calc(20% - 1.5px) 20%) }
-.hud .health .bar i:not(.late) { background: #f6f2ea }
-.hud .danger b { color: #ff7a5c }
-.hud .gauge.filling .bar i:not(.late):not(.extra) { background: #9fe8f5 }
+.hud .bar i.extra { background: #fff }
+.hud .shield .bar::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(20% - 1.5px), rgba(10,14,16,.6) calc(20% - 1.5px) 20%) }
+.hud .gauge.danger, .hud .gauge.down { color: #ff7a5c }
+.hud .gauge.filling { color: #d3f7ff }
 .hud .carry { right: 3.2em; bottom: 2.6em; text-align: right }
 .hud .carry .ammo { font-size: 2.9em; font-weight: 600; line-height: .95 }
 .hud .carry .name { font-size: 1.1em; opacity: .85; margin-bottom: .2em }
@@ -49,6 +57,10 @@ export const style = `
 .hud .taken { left: 50%; bottom: 12.5%; transform: translateX(-50%); text-align: center; opacity: 0 }
 .hud .count { left: 0; right: 0; top: 24%; text-align: center; font-size: 6.5em; font-weight: 600; line-height: 1 }
 .hud .count small { display: block; font-size: .24em; font-weight: 500; margin-top: .5em }
+.hud .prompt { left: 50%; top: 59%; transform: translateX(-50%); display: flex; align-items: center; gap: .6em; white-space: nowrap; font-size: 1.15em; opacity: .6; transition: opacity .12s }
+.hud .prompt.ready { opacity: 1 }
+.hud .prompt.hidden { opacity: 0 }
+.hud .prompt kbd { font: inherit; font-weight: 600; min-width: 1.7em; padding: .12em .45em .06em; text-align: center; color: #15181a; background: #ffd02e; border-radius: .22em; text-shadow: none }
 .hud .death { left: 50%; bottom: 20%; transform: translateX(-50%); text-align: center; padding: .7em 1.5em .8em; background: rgba(12,16,18,.5) }
 .hud .death b { display: block; font-size: 1.7em; font-weight: 600 }
 .hud .death .line { height: .28em; margin-top: .55em; background: rgba(246,242,234,.22) }

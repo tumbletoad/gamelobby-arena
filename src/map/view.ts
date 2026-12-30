@@ -1,7 +1,7 @@
 import type { ArenaAudio } from '../audio/index.ts'
 import type { Engine } from '../render/engine.ts'
 import type { GameEvent, Runner } from '../sim/types.ts'
-import type { Level, Machine, MapSim } from './contract.ts'
+import type { Level, Machine, MapSim, Target } from './contract.ts'
 
 /** What the core lends to the visible half of a map package. A map imports only types from the core. */
 export interface ViewKit {
@@ -33,6 +33,7 @@ export interface ViewFrame {
   /** Interpolated between steps. */
   machine: Machine
   state: Readonly<Record<string, number>>
+  targets: readonly Target[]
   points: readonly number[]
   teamPoints: readonly number[]
   self: Runner
@@ -40,6 +41,10 @@ export interface ViewFrame {
 }
 
 export interface MapView {
+  /** One short sentence for somebody who has never seen this map. Shown during the countdown. */
+  readonly goal?: string
+  /** What a Ram would do to a target right now, for example "Open the pump". Shown with the key when the runner faces it. */
+  prompt?(target: number, frame: ViewFrame): string | null
   update(frame: ViewFrame): void
   event?(event: GameEvent, frame: ViewFrame): void
   dispose(): void

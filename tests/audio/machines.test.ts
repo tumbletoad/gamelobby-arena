@@ -36,7 +36,7 @@ function fixture(map: MapSim) {
   world.step([])
   const { rules, space, runners } = world
   const frame: ViewFrame = { tick: world.tick, time: 0, dt: 1 / 60, phase: 'live', state: rules.state,
-    points: rules.points, teamPoints: rules.teamPoints, machine: space.machine, self: runners[0], runners }
+    targets: [], points: rules.points, teamPoints: rules.teamPoints, machine: space.machine, self: runners[0], runners }
   return { audio, world, frame, active, events, lightX: () => lightX }
 }
 

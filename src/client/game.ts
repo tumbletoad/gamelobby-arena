@@ -10,7 +10,7 @@ import { createEngine } from '../render/engine.ts'
 import { has } from '../sim/hands.ts'
 import { ramReady } from '../sim/runner.ts'
 import { Blocks, createTrace } from '../sim/solids.ts'
-import { TICK } from '../sim/tuning.ts'
+import { TICK, ram } from '../sim/tuning.ts'
 import { Button, Tool, toolNames } from '../sim/types.ts'
 import { createCamera } from './camera.ts'
 import { createCast } from './cast.ts'
@@ -56,6 +56,7 @@ export async function play(session: GameSession, map: MapPackage): Promise<void>
     createCast(engine, { slots, self: slot, colors, level: sim.level }),
     audio.ready,
   ])
+  hud.goal = place.goal ?? ''
   const hearing = createHearing(audio), camera = createCamera(slot)
   const ears: HearingView = { self: slot, runners: [] }
 
@@ -101,6 +102,7 @@ export async function play(session: GameSession, map: MapPackage): Promise<void>
       }
     }
     announce(frame)
+    offer(frame)
 
     const view = camera.update(frame, input.aim(), preferences)
     const firing = (self.held & Button.fire) !== 0
@@ -117,6 +119,22 @@ export async function play(session: GameSession, map: MapPackage): Promise<void>
     hearing.frame(ears, dt)
     hud.update(frame, input.aim().yaw, input.scores, { fps, gpu: engine.stats.gpu ?? 0, backend: engine.stats.backend })
     engine.render(view, dt)
+  }
+
+  /** Names what the Ram would do to the machine part in front. */
+  function offer(frame: Frame) {
+    const { self, targets } = frame, { yaw, pitch } = camera.view
+    let message: string | null = null, near = false
+    if (self.alive && frame.phase === 'live' && place.prompt) {
+      const flat = Math.cos(pitch), x = -Math.sin(yaw) * flat, y = Math.sin(pitch), z = -Math.cos(yaw) * flat
+      for (const t of targets) {
+        const dx = t.x - self.x, dy = t.y - self.y - self.eye, dz = t.z - self.z, far = Math.hypot(dx, dy, dz), reach = ram.grip + t.radius
+        if (far > reach + 3 || (dx * x + dy * y + dz * z) / far < ram.cone) continue
+        message = place.prompt(t.id, frame); near = far <= reach && ramReady(self) === 1
+        if (message) break
+      }
+    }
+    hud.prompt(message, near)
   }
 
   function announce(frame: Frame) {
