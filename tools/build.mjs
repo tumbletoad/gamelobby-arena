@@ -2,6 +2,7 @@
 import { build } from 'esbuild'
 import { cp, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
+import { basisFiles, readBasis } from './basis.mjs'
 
 const game = JSON.parse(await readFile('game.json', 'utf8'))
 const limit = 100_000_000
@@ -24,7 +25,8 @@ async function copy(from, to) {
   await cp(from, to, { recursive: true, filter: path => !/\.(ts|md|py|mjs|blend\d*|psd)$/.test(path) })
 }
 await copy('assets', 'dist/core')
-for (const name of ['basis_transcoder.js', 'basis_transcoder.wasm']) await cp('node_modules/three/examples/jsm/libs/basis/' + name, 'dist/core/basis/' + name)
+await mkdir('dist/core/basis', { recursive: true })
+for (const name of basisFiles) await writeFile('dist/core/basis/' + name, await readBasis(name))
 // The few pure helpers a map may carry itself. Anything else would pack the core twice.
 const lent = new Set(['src/sim/math.ts', 'src/sim/tuning.ts'])
 for (const { id } of game.maps) {

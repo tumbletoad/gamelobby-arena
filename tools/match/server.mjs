@@ -5,9 +5,9 @@ import { readdir, readFile, stat } from 'node:fs/promises'
 import { join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { build } from 'esbuild'
+import { basisFiles, readBasis } from '../basis.mjs'
 
 const root = resolve(fileURLToPath(new URL('../..', import.meta.url)))
-const basis = 'node_modules/three/examples/jsm/libs/basis'
 
 async function files(folder) {
   const found = []
@@ -32,7 +32,7 @@ export async function startMatch({ map = 'sluice', port = 0, authority = 'src/au
     script({ entryPoints: ['tools/match/puppet.ts'] }),
   ])
   const assets = {
-    core: Object.fromEntries([...(await files('assets')).map(f => [f, 'assets/' + f]), ...['basis_transcoder.js', 'basis_transcoder.wasm'].map(f => ['basis/' + f, basis + '/' + f])]),
+    core: Object.fromEntries([...(await files('assets')).map(f => [f, 'assets/' + f]), ...basisFiles.map(f => ['basis/' + f, f])]),
     map: Object.fromEntries([...(await files(`maps/${map}/assets`)).map(f => [f, `maps/${map}/assets/${f}`]), ...(await files(`maps/${map}/sound`)).map(f => ['sound/' + f, `maps/${map}/sound/${f}`])]),
   }
   const frame = (await readFile(join(root, 'src/index.html'), 'utf8')).replace('<!--gamelobby-->', () => `<script>${puppet.replaceAll('</script', '<\\/script')}</script>`)
@@ -53,7 +53,7 @@ export async function startMatch({ map = 'sluice', port = 0, authority = 'src/au
       if (made[path]) return send(...made[path])
       const [, pkg, ...rest] = path.split('/')
       const file = Object.hasOwn(assets, pkg) && assets[pkg][rest.join('/')]
-      if (file) return send(await readFile(join(root, file)), 'application/octet-stream')
+      if (file) return send(await (basisFiles.includes(file) ? readBasis(file) : readFile(join(root, file))), 'application/octet-stream')
       response.writeHead(404).end()
     } catch (error) { response.writeHead(500).end(String(error.message)) }
   })
