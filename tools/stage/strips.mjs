@@ -39,10 +39,10 @@ try {
   // All tools together, then each one alone: Riveter, Breaker, Arc, Piledriver, Plumbline.
   if (job.flashes) {
     mkdirSync(resolve(job.out), { recursive: true })
-    for (const [motion, tool] of [[true], [false], [true, 0], [true, 1], [true, 2], [true, 3], [true, 4]]) {
+    for (const [motion, tool] of [[true, 0], [true], [false], [true, 1], [true, 2], [true, 3], [true, 4]]) {
       const name = `${motion ? 'full' : 'calm'}-${tool ?? 'all'}`, { picture, ...count } = await page.evaluate(args => window.effects.flashes(...args), [Number(job.flashes), motion, tool ?? undefined])
       console.log(`flashes ${name}: ${JSON.stringify(count)}`)
-      if (picture) await sharp(Buffer.from(picture.slice(picture.indexOf(',') + 1), 'base64')).resize(960, 540, { kernel: 'nearest' }).toFile(join(resolve(job.out), `flashes-${name}.png`))
+      if (picture) await sharp(Buffer.from(picture.slice(picture.indexOf(',') + 1), 'base64')).resize(1920, 1080, { kernel: 'nearest' }).toFile(join(resolve(job.out), `flashes-${name}.png`))
     }
   }
   if (!job.storm && !job.flashes) {
