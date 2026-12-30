@@ -10,14 +10,18 @@ import { bundle, collect, copy, packMap, report, root, weigh } from './maps.mjs'
 // Before the first bundle, because the lobby checks that the game was built with its present SDK.
 const finish = await beginGameBuild()
 const maps = collect(), dist = join(root, 'dist')
-const notices = await Promise.all(['LICENSE', 'node_modules/three/LICENSE'].map(path => readFile(join(root, path), 'utf8')))
-const banner = { js: '/*\n' + notices.join('\n') + '\n*/' }
+// Include notices in the core, which travels with every map. Some notices
+// contain file globs, so a single block comment would end early.
+const sources = ['LICENSE', 'node_modules/three/LICENSE', 'licenses/graphics.txt']
+const notices = await Promise.all(sources.map(path => readFile(join(root, path), 'utf8')))
+const banner = { js: notices.join('\n').replace(/^/gm, '// ') }
 
 await rm(dist, { recursive: true, force: true })
 await mkdir(join(dist, 'art'), { recursive: true })
 // A loader of three.js wants an address at start. The game has none and reads its files through the lobby.
 await build({ ...bundle, entryPoints: ['src/core.ts'], outfile: 'dist/core.js', format: 'iife', banner, define: { 'import.meta.url': '"https://arena.invalid/"' } })
-await build({ ...bundle, entryPoints: ['src/authority.ts'], outfile: 'dist/authority.mjs', format: 'esm', platform: 'node', target: 'node22' })
+await build({ ...bundle, entryPoints: ['src/authority.ts'], outfile: 'dist/authority.mjs', format: 'esm', platform: 'node', target: 'node22',
+  banner: { js: '/*\n' + notices[0] + '\n*/' } })
 
 // Every map brings the surfaces it uses. The kit is for those who make maps.
 await copy(join(root, 'assets'), join(dist, 'core'), ['surfaces', 'kit'])

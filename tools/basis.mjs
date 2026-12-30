@@ -35,5 +35,5 @@ export async function readBasis(name) {
   text = swap(text, 'function newFunc(', 'var __embind_register_class_constructor=', invoker)
   text = swap(text, 'var __emval_get_method_caller=', 'var __emval_get_module_property=', caller)
   if (/newFunc|new Function|\beval\(/.test(text)) throw new Error('The texture decoder still builds code from text.')
-  return Buffer.from(text)
+  return Buffer.from('// Modified by TumbleToad for Arena. Embind and Emval use static call wrappers.\n' + text)
 }
