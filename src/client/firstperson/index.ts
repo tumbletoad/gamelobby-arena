@@ -74,7 +74,8 @@ export async function createFirstPerson(engine: Engine, { load, self, color }: F
     }
   }))
   const arms = await loadArms(engine, load, color)
-  if (arms) { hands.add(arms.root); eyeLight(engine, arms.root, feel.eyeLight.arms) }
+  hands.add(arms.root)
+  eyeLight(engine, arms.root, feel.eyeLight.arms)
 
   const motion = createMotion()
   const sense: Sense = { dt: 0, yaw: 0, pitch: 0, side: 0, up: 0, ahead: 0, grounded: true, sliding: false, tool: 0, zoom: 1, lively: true }
@@ -198,8 +199,8 @@ export async function createFirstPerson(engine: Engine, { load, self, color }: F
         leftTurn.slerp(free.setFromEuler(euler.set(t[0], t[1], t[2])), ramp(0, 0.5, u))
       }
       palm.copy(left)
-      arms?.leftFrom(support, ram ? a.ramFrom : a.throwFrom, ramp(0, 0.7, u))
-      arms?.update(right, turn, left, leftTurn, own.left.turn ? a.curlUnder : a.curlLeft, ram ? a.curlFist : a.curlOpen, ramp(0, 0.4, u), motion.ram, finger.x)
+      arms.leftFrom(support, ram ? a.ramFrom : a.throwFrom, ramp(0, 0.7, u))
+      arms.update(right, turn, left, leftTurn, own.left.turn ? a.curlUnder : a.curlLeft, ram ? a.curlFist : a.curlOpen, ramp(0, 0.4, u), motion.ram, finger.x)
 
       tip.fromArray(own.muzzle).applyQuaternion(turn).add(at)
       scaleX = Math.tan(view.fov / 2) / view.zoom / Math.tan(engine.firstFov / 2)
@@ -209,13 +210,11 @@ export async function createFirstPerson(engine: Engine, { load, self, color }: F
   }
 }
 
-/** The runner art brings the arms. Until they exist the tools are shown alone. */
-async function loadArms(engine: Engine, load: Load, color: string): Promise<Arms | null> {
+/** The arms come from the art of the runner, in the colour of the player. */
+async function loadArms(engine: Engine, load: Load, color: string): Promise<Arms> {
   const { assets, materials } = engine
-  const file = await load('runner/arms.glb').catch(() => null)
-  if (!file) return null
   const map = (name: string, use: 'color' | 'data') => assets.shared(`runner/arms_${name}.ktx2`, use)
-  const [{ scene }, base, normal, orm, mask] = await Promise.all([assets.model(file), map('base', 'color'), map('normal', 'data'), map('orm', 'data'), map('mask', 'data').catch(() => null)])
+  const [{ scene }, base, normal, orm, mask] = await Promise.all([load('runner/arms.glb').then(file => assets.model(file)), map('base', 'color'), map('normal', 'data'), map('orm', 'data'), map('mask', 'data')])
   const material = materials.runner({ map: base, normalMap: normal, orm, mask }) as LitMaterial
   material.aoNode = (texture(orm, uv()) as any).x.max(feel.arms.open)
   scene.traverse(node => { if (node instanceof Mesh) { node.material = material; node.receiveShadow = true } })

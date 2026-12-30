@@ -1,6 +1,6 @@
 // Looks at the shipped models: their size, their parts, and that no movement brings them before the crosshair.
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { test } from 'node:test'
 import { NodeIO, type Document, type Node } from '@gltf-transform/core'
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions'
@@ -139,7 +139,7 @@ for (const name of toolNames) test(`${name}: lies low and to the right in a wide
   assert.ok(left < 0.3, `${(left * 100).toFixed(0)}% lies left of 60% of the width`)
 })
 
-test('The things in the arena have their parts', { skip: !existsSync(new URL('pickups.glb', folder)) }, async () => {
+test('The things in the arena have their parts', async () => {
   const doc = await open('pickups')
   for (const name of ['charge', 'charge_fuse', 'health_small', 'health_large', 'shield', 'charges', 'marker', 'marker_ring']) node(doc, name)
 })

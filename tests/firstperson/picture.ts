@@ -16,7 +16,6 @@ const assets = new URL(process.env.PICTURE_ASSETS ? 'file:///' + process.env.PIC
 const file = (path: string) => { const own = new URL(path, assets); return existsSync(own) ? own : new URL('../../assets/' + path, import.meta.url) }
 /** Radius of the largest gauge with its ring, in metres. */
 const BEZEL = 0.0136
-export const hasArms = existsSync(file('runner/arms.glb'))
 
 /** What a point of the picture shows. */
 export const Part = { none: 0, tool: 1, right: 2, left: 3, ram: 4, gauge: 5, lamp: 6, charge: 7 } as const

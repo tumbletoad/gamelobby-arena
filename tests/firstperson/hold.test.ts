@@ -2,9 +2,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { toolNames } from '../../src/sim/types.ts'
-import { hasArms, measure, openHands } from './picture.ts'
+import { measure, openHands } from './picture.ts'
 
-const skip = !hasArms, hands = skip ? null! : await openHands()
+const hands = await openHands()
 /** In a wide picture the hands keep their distance to the middle, so `left` is counted as on 16:9. */
 const sizes = [[320, 180], [420, 180]] as const
 const seen = ([w, h]: readonly [number, number]) => { const m = measure(hands.draw(w, h)); return { ...m, left: (m.left - 0.5) * (w / h) * 9 / 16 + 0.5 } }
@@ -14,7 +14,7 @@ const states: Record<string, [Record<string, unknown>, (time: number) => { yaw?:
   'looking up': [{}, () => ({ pitch: 1.4 })], 'looking down': [{}, () => ({ pitch: -1.4 })], turning: [{ vz: -8 }, t => ({ yaw: -t * 6 })],
 }
 
-for (const [slot, name] of toolNames.entries()) test(`${name}: the arm leaves the tool, its lights and the crosshair free`, { skip }, () => {
+for (const [slot, name] of toolNames.entries()) test(`${name}: the arm leaves the tool, its lights and the crosshair free`, () => {
   for (const [state, [fields, look]] of Object.entries(states)) {
     hands.hold(slot)
     for (let i = 0; i < 40; i++) hands.run(1 / 121, fields, look(i / 120))
@@ -30,7 +30,7 @@ for (const [slot, name] of toolNames.entries()) test(`${name}: the arm leaves th
   }
 })
 
-test('Shots, hard landings, the Ram and a thrown charge leave the crosshair free', { skip }, () => {
+test('Shots, hard landings, the Ram and a thrown charge leave the crosshair free', () => {
   const acts = [{ type: 'fire', alt: false }, { type: 'land', speed: 19 }, { type: 'ram', on: 'wall' }, { type: 'throw' }]
   for (const [slot, name] of toolNames.entries()) for (const act of acts) {
     hands.hold(slot)
@@ -41,7 +41,7 @@ test('Shots, hard landings, the Ram and a thrown charge leave the crosshair free
   }
 })
 
-test('At rest the ammunition panel covers no gauge', { skip }, () => {
+test('At rest the ammunition panel covers no gauge', () => {
   for (const [slot, name] of toolNames.entries()) {
     hands.hold(slot)
     const end = hands.gauge(1280, 720)
@@ -49,7 +49,7 @@ test('At rest the ammunition panel covers no gauge', { skip }, () => {
   }
 })
 
-for (const [name, event] of [['Ram', { type: 'ram', on: 'air' }], ['throw', { type: 'throw' }]] as const) test(`The ${name} is over within a quarter of a second and leaves the crosshair free`, { skip }, () => {
+for (const [name, event] of [['Ram', { type: 'ram', on: 'air' }], ['throw', { type: 'throw' }]] as const) test(`The ${name} is over within a quarter of a second and leaves the crosshair free`, () => {
   hands.hold(0)
   const rest = seen(sizes[0])
   hands.event(event)
