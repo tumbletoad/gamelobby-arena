@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
+import { turn } from './awake.ts'
 import { note, timed } from './trace.ts'
 
 export type Load = (path: string) => Promise<ArrayBuffer>
@@ -32,6 +33,10 @@ export class Assets {
   private readonly urls: string[] = []
   /** How to get the packed file of a texture again. Unpacked pictures leave the memory of the page once they are on the card, and a new device needs them again. */
   private readonly files = new Map<CompressedTexture, () => Promise<ArrayBuffer>>()
+  /** Hears of every model and texture that is done, and how many were asked for. */
+  onwork: (done: number, asked: number) => void = () => {}
+  private done = 0
+  private asked = 0
   private unpack!: (file: ArrayBuffer) => Promise<CompressedTexture>
 
   constructor(core: Load, map = core) {
@@ -61,6 +66,7 @@ export class Assets {
   }
   /** Unpacks a texture. The browser keeps the packed file outside the page, unless `again` finds it elsewhere. */
   private async read(file: ArrayBuffer, again?: () => Promise<ArrayBuffer>, less = true): Promise<CompressedTexture> {
+    await turn()
     if (!again) { const packed = new Blob([file]); again = () => packed.arrayBuffer() }
     const texture = await this.unpack(file), pictures = texture.mipmaps!
     if (less) for (let i = 0; i < this.skip && pictures.length > 8 && pictures[0]!.width >= 1024; i++) {
@@ -104,7 +110,14 @@ export class Assets {
   }
 
   /** A GLB file. Its materials still have to go through `materials.adopt`. The same file is read once, and its models share geometry and textures. */
-  async model(file: ArrayBuffer): Promise<Model> {
+  model(file: ArrayBuffer): Promise<Model> { return this.count(this.copy(file)) }
+  private async count<T>(work: Promise<T>): Promise<T> {
+    this.asked++
+    const made = await work
+    this.onwork(++this.done, this.asked)
+    return made
+  }
+  private async copy(file: ArrayBuffer): Promise<Model> {
     const key = fingerprint(file)
     let read = this.models.get(key)
     if (!read) this.models.set(key, read = timed(`model ${Math.round(file.byteLength / 1000)} kB`, this.parse(file)))
@@ -112,6 +125,8 @@ export class Assets {
     return { scene: clone(scene) as Group, animations: [...animations] }
   }
   private async parse(file: ArrayBuffer): Promise<Model> {
+    // Many files can arrive in one message. Each gets a turn of its own, so the page stays awake.
+    await turn()
     const loader = new GLTFLoader().setKTX2Loader(this.textures).setMeshoptDecoder(MeshoptDecoder)
     const { scene, animations } = await Promise.race([loader.parseAsync(file, ''), this.broken])
     scene.traverse(object => {
@@ -123,7 +138,7 @@ export class Assets {
   }
 
   async texture(file: ArrayBuffer, use: TextureUse, again?: () => Promise<ArrayBuffer>): Promise<Texture> {
-    const texture = await this.read(file, again, use !== 'light')
+    const texture = await this.count(this.read(file, again, use !== 'light'))
     texture.colorSpace = use === 'color' ? SRGBColorSpace : NoColorSpace
     texture.magFilter = LinearFilter
     if (texture.mipmaps!.length > 1) texture.minFilter = LinearMipmapLinearFilter

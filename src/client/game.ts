@@ -48,6 +48,7 @@ export async function play(session: GameSession, map: MapPackage): Promise<void>
   sounds.catch(() => {})
   const engine = await timed('engine', createEngine(canvas, {
     load: path => session.asset('core', path), map: path => session.asset('map', path), quality: preferences.quality, onlost: () => session.failed(),
+    onprogress: fraction => session.progress(fraction),
   }))
   const resize = () => engine.resize(innerWidth, innerHeight, devicePixelRatio)
   resize()
@@ -60,7 +61,8 @@ export async function play(session: GameSession, map: MapPackage): Promise<void>
   }
   const [place, cast] = await Promise.all([
     timed('map', map.view ? map.view(kit) : kit.plain()),
-    timed('cast', createCast(engine, { slots, self: slot, colors, level: sim.level })),
+    // The shaders of the runners, tools and effects do not need the map. If they fail, `compile()` says so.
+    timed('cast', createCast(engine, { slots, self: slot, colors, level: sim.level })).then(cast => { engine.warm().catch(() => {}); return cast }),
   ])
   hud.goal = place.goal ?? ''
   const hearing = createHearing(audio), camera = createCamera(slot), steady = createSteady()
@@ -74,6 +76,8 @@ export async function play(session: GameSession, map: MapPackage): Promise<void>
   })
 
   await Promise.all([timed('compile', engine.compile()), sounds])
+  // The device may be lost while the last sounds arrive. From here to the first picture nothing waits any more.
+  await engine.settled()
   // The waiting picture looks at the place from a first spawn.
   const start = sim.level.spawns.find(s => s.team === team) ?? sim.level.spawns[0]
   Object.assign(camera.view, { x: start.at[0], y: start.at[1] + 1.62, z: start.at[2], yaw: start.yaw * Math.PI / 180, fov: preferences.fov * Math.PI / 180 })
@@ -168,6 +172,6 @@ export async function play(session: GameSession, map: MapPackage): Promise<void>
 
   listen(canvas, input, hud.mouse)
   // The lobby still covers the game, and browsers give a covered page one frame a second. So nothing waits for one.
-  picture(performance.now()); session.ready(); started()
+  picture(performance.now()); session.progress(1); session.ready(); started()
   if (preferences.frameRate) console.log(times())
 }

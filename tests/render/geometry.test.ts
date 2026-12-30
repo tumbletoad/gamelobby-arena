@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { Box3, BoxGeometry, Group, Mesh, MeshBasicMaterial, PlaneGeometry, Vector3 } from 'three/webgpu'
 import { facesOf } from '../../src/render/material/greybox.ts'
 import { readProbes, writeProbes, type ProbeGrid } from '../../src/render/light/volume.ts'
-import { merge } from '../../src/render/merge.ts'
+import { inTurns } from '../../src/render/awake.ts'
+import { merge, merging } from '../../src/render/merge.ts'
 import type { Solid } from '../../src/sim/solids.ts'
 
 const box = (planes: number[] = []): Solid => ({
@@ -82,4 +83,28 @@ test('a large mesh is cut into blocks that hold every triangle once', () => {
     for (let i = 0; i < index.count; i++) assert.ok(geometry.boundingSphere!.distanceToPoint(point.fromBufferAttribute(position, index.getX(i))) < 1e-3)
   }
   assert.equal(seen.size, 40_000)
+})
+
+test('joining in turns gives the same meshes and leaves the page its turns', async () => {
+  const place = () => {
+    const root = new Group(), material = new MeshBasicMaterial({ name: 'stone' })
+    for (let i = 0; i < 40; i++) {
+      const mesh = new Mesh(new PlaneGeometry(10, 10, 60, 60), material)
+      mesh.position.set(i % 8 * 10, 0, Math.floor(i / 8) * 10)
+      root.add(mesh)
+    }
+    return root
+  }
+  const numbers = (root: Group) => (root.children as Mesh[]).map(({ name, geometry }) => [name, ...Object.values(geometry.attributes).map(({ array }) => array), geometry.index!.array])
+  const once = place(), slowly = place()
+  merge(once)
+  let turns = 0, going = true
+  const page = () => { turns++; if (going) setImmediate(page) }
+  setImmediate(page)
+  // Every step takes a while, as on a slow computer.
+  await inTurns(function* () { for (const step of merging(slowly)) { const from = performance.now(); while (performance.now() - from < 5); yield step } }())
+  going = false
+  assert.ok(turns > 5, `the page had ${turns} turns`)
+  assert.ok(once.children.length > 2)
+  assert.deepEqual(numbers(slowly), numbers(once))
 })

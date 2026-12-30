@@ -4,7 +4,8 @@ import { attribute, texture, uv, vec3 } from 'three/tsl'
 import type { Solid } from '../../sim/solids.ts'
 import type { Assets } from '../assets.ts'
 import type { Light } from '../light/rig.ts'
-import { merge } from '../merge.ts'
+import { inTurns } from '../awake.ts'
+import { merging } from '../merge.ts'
 import type { Vec3, Vec4 } from '../tsl.ts'
 import { greyboxMaterial, greyboxMesh } from './greybox.ts'
 import { GlassMaterial, type GlassLook } from './glass.ts'
@@ -95,7 +96,7 @@ export class Materials {
    * Joins still meshes that share a material, after they are dressed and before light maps are given out by `light.map`.
    * Keep machines and other moving parts out of `root`.
    */
-  merge(root: Object3D, cell?: number): void { merge(root, cell) }
+  merge(root: Object3D, cell?: number): Promise<void> { return inTurns(merging(root, cell)) }
 
   /** Turns a material into one that lies on a surface. Meshes that use it need `materials.lay(mesh)`. */
   decal<T extends LitMaterial>(material: T): T {

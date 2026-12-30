@@ -31,11 +31,11 @@ export async function loadPlace({ assets, materials, light, still }: { assets: A
     const part = world.getObjectByName(node)
     if (!part) throw new Error(`world.glb has no part "${node}", which light.json names`)
     // A bake comes in thousands of small pieces. Those that share a light map and a surface become one.
-    materials.merge(part)
+    await materials.merge(part)
     light.map(part, picture)
   }
   // The props come in single pieces too. Copies of one shape stay as they are.
-  materials.merge(props)
+  await materials.merge(props)
   light.spots(spots)
   still.add(world, props)
   return { world, props }

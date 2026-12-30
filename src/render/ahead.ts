@@ -6,7 +6,7 @@ import { Scene, type Camera, type Object3D, type WebGPURenderer } from 'three/we
  * a pipeline that the first frame needs. All the work forms one row, and after a few milliseconds of it the page gets its turn. So the loading screen
  * stays alive, and pictures of play may go on meanwhile.
  */
-export async function rehearse(renderer: WebGPURenderer, draw: () => void, progress: (done: number) => void = () => {}): Promise<void> {
+export async function rehearse(renderer: WebGPURenderer, draw: () => void, progress: (done: number, all: number) => void = () => {}): Promise<void> {
   const jobs: Promise<void>[] = [], stage = renderer as any, { depth } = stage, row: unknown[] = []
   let camera!: Camera
   // A pass over the whole screen has its corners only while it is drawn. What gets built later still needs them, or it is built once more with the first picture.
@@ -35,7 +35,7 @@ export async function rehearse(renderer: WebGPURenderer, draw: () => void, progr
   for (const [material, node] of corners) material.vertexNode = node
   const all = new Scene()
   all.onBeforeRender = () => { stage._compilationPromises.push(...row) }
-  jobs.push(renderer.compileAsync(all, camera, null, ({ loaded, total }) => progress(loaded / total)))
+  jobs.push(renderer.compileAsync(all, camera, null, ({ loaded, total }) => progress(loaded, total)))
   try { await Promise.all(jobs) } finally { for (const material of corners.keys()) material.vertexNode = null }
 }
 
@@ -79,9 +79,10 @@ export function patient(renderer: WebGPURenderer): void {
   const done = async (): Promise<boolean> => {
     const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
     if (fence) {
-      // The first look also sends off what still waits in the page.
+      // Sent once, and then only looked at. After 70 sendings without an answer Firefox holds the page until the card has caught up, and a look can send too.
+      gl.flush()
       let answer: number
-      while ((answer = gl.clientWaitSync(fence, gl.SYNC_FLUSH_COMMANDS_BIT, 0)) === gl.TIMEOUT_EXPIRED) await pause(2)
+      while ((answer = gl.clientWaitSync(fence, 0, 0)) === gl.TIMEOUT_EXPIRED) await pause(2)
       gl.deleteSync(fence)
       if (answer !== gl.WAIT_FAILED) return true
     }
@@ -89,6 +90,8 @@ export function patient(renderer: WebGPURenderer): void {
     await pause(50)
     return !gl.isContextLost()
   }
+  // three.js sends with every look when it waits for numbers from the card.
+  backend.utils._clientWaitAsync = async () => { if (!await done()) throw new Error('The graphics device was lost') }
   let busy = false
   const work = async () => {
     if (busy) return

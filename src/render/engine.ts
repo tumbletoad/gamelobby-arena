@@ -2,7 +2,8 @@
 import { Color, ColorManagement, GPUTimer, Group, LOD, NoToneMapping, PerspectiveCamera, WebGPURenderer, type Object3D, type Scene } from 'three/webgpu'
 import { context } from 'three/tsl'
 import { apart, forgetful, holes, patient, rehearse, stubborn } from './ahead.ts'
-import { awake } from './awake.ts'
+import { awake, turn } from './awake.ts'
+import { Course } from './course.ts'
 import { Assets, type Load } from './assets.ts'
 import { shareBuffers } from './buffers.ts'
 import type { Contacts } from './frame/contacts.ts'
@@ -43,6 +44,8 @@ export interface EngineOptions {
   backend?: 'auto' | 'webgpu' | 'webgl2'
   /** Called when the graphics device is gone for good. The picture stands still from then on. */
   onlost?: (reason: Error) => void
+  /** Hears how far the start has come. The number only grows and stays below 1, which whoever waits for more than the picture says. A lost device ends it. */
+  onprogress?: (fraction: number) => void
   /** For comparisons on the stage. */
   curve?: Curve
 }
@@ -106,8 +109,12 @@ export interface Engine {
   readonly stats: Readonly<Stats>
   /** False until the first `compile()` is done, and again after a lost device until its successor shows a picture. */
   readonly ready: boolean
+  /** Begins with the pipelines of all that is in the scene by now, while the rest still loads. `compile()` then has less to do, and fails if this did. */
+  warm(): Promise<void>
   /** Draws sky, still shadows and reflections, and makes every pipeline, also of hidden objects. Afterwards the first frame is complete. */
-  compile(progress?: (done: number) => void): Promise<void>
+  compile(): Promise<void>
+  /** Resolves when nothing holds up the next frame: no work on the quality and no device on its way back. Fails when there will be no picture any more. */
+  settled(): Promise<void>
   /** Pass a function to have the view read as late as possible, after the work that does not depend on it. */
   render(view: View | (() => View), dt: number): void
   /** Resolves when the new level is on the screen. The picture stands still for the moment that new shadows and reflections take. */
@@ -182,12 +189,17 @@ class Renderer implements Engine {
   private asked: Quality = 'auto'
   private judge: Judge | null = null
   private card: string | null = null
+  /** What `warm()` began. */
+  private early: Promise<void> = Promise.resolve()
+  private readonly course: Course
 
   constructor(canvas: HTMLCanvasElement, options: EngineOptions) {
     this.watch()
     this.canvas = canvas
+    this.course = new Course(options.onprogress)
     this.options = options
     this.assets = new Assets(options.load, options.map)
+    this.assets.onwork = (done, asked) => this.course.reach('files', done, asked)
     this.materials = new Materials(this.light, this.assets)
     this.first.name = 'First person'
     this.still.name = 'Still'
@@ -341,18 +353,37 @@ class Renderer implements Engine {
     steady.renew()
   }
 
-  compile(progress?: (done: number) => void): Promise<void> { return this.alone(() => awake(() => Promise.race([this.build(progress), this.gone]))) }
-  private async build(progress: (done: number) => void = () => {}): Promise<void> {
-    const { renderer, graph, gone } = this
+  warm(): Promise<void> {
+    return this.early = this.alone(() => awake(() => Promise.race([this.begin(), this.gone])))
+  }
+  async compile(): Promise<void> {
+    // What fails early may not pass for a finished start. A device that was lost meanwhile has a new picture by then.
+    await this.early
+    await this.alone(() => awake(() => Promise.race([this.build(), this.gone])))
+  }
+  async settled(): Promise<void> {
+    while (!this.over && (this.jobs || !this.ready)) { await this.job; await turn() }
+    if (this.over) throw new Error('There is no picture any more')
+  }
+  private async begin(): Promise<void> {
+    await this.pose()
+    await timed('early pipelines', this.rehearse(this.settings, (done, all) => this.course.reach('early', done, all)))
+  }
+  /** Takes over quality and size, and looks at the scene from somewhere. */
+  private async pose(): Promise<void> {
     // The size of the picture is known now.
     if (this.quality === 'auto') await this.choose('auto')
     this.fit()
+    this.scene.updateMatrixWorld(true)
+    this.aim(this.view ?? somewhere(this.light.standpoints[0]))
+  }
+  private async build(): Promise<void> {
+    const { renderer, graph, gone, course } = this
     // Still objects keep their place, so their matrices are made once.
     this.still.traverse(object => { object.updateMatrix(); object.matrixAutoUpdate = false; steady.add(object) })
-    this.scene.updateMatrixWorld(true)
+    await this.pose()
     graph.look(this.still)
-    this.aim(this.view ?? somewhere(this.light.standpoints[0]))
-    await timed('pipelines', Promise.race([this.rehearse(this.settings, done => progress(0.8 * done)), gone]))
+    await timed('pipelines', Promise.race([this.rehearse(this.settings, (done, all) => course.reach('programs', done, all)), gone]))
     // One real frame with everything in it uploads what is still missing. Nobody sees it.
     this.revealed(() => {
       this.light.flashes.update(0, this.camera.position)
@@ -362,15 +393,15 @@ class Renderer implements Engine {
     graph.forget()
     await timed('whole picture', this.drained())
     note(`${renderer.info.memory.programs} programs`)
-    progress(0.9)
+    course.reach('picture')
     await timed('light', this.prepare())
     this.assets.rest()
     const missing = holes(renderer)
     if (missing.length) console.error(`The picture has holes. ${missing.length} programs could not be built: ${missing.join(', ')}`)
+    course.end()
     this.ready = true
-    progress(1)
   }
-  private rehearse(settings: QualitySettings, progress?: (done: number) => void): Promise<void> {
+  private rehearse(settings: QualitySettings, progress?: (done: number, all: number) => void): Promise<void> {
     const { renderer } = this
     return this.revealed(() => rehearse(renderer, () => {
       this.light.rehearse(renderer, this.scene, this.still)
@@ -491,6 +522,7 @@ class Renderer implements Engine {
     const now = performance.now(), reason = new Error(`The graphics device was lost${info.message ? '. ' + info.message : ''}`)
     console.warn(reason.message)
     this.lost++
+    this.course.stop()
     this.losses.push(now)
     this.ready = false
     this.measuring = false

@@ -25,3 +25,20 @@ export async function awake<T>(work: () => Promise<T>): Promise<T> {
     for (const then of row) ticks(then)
   }
 }
+
+/** Milliseconds of work after which the page gets a turn. */
+const SPELL = 30
+/** Does a job that comes in small steps, and lets the page have a turn every `SPELL` milliseconds. */
+export async function inTurns(steps: Iterable<unknown>): Promise<void> {
+  let from = performance.now()
+  for (const _ of steps) if (performance.now() - from > SPELL) {
+    await turn()
+    from = performance.now()
+  }
+}
+/** Ends when the page had its turn. A message, because browsers hold back a timer that was set by another one. */
+export const turn = () => new Promise<void>(done => {
+  const { port1, port2 } = new MessageChannel()
+  port1.onmessage = () => { port1.close(); done() }
+  port2.postMessage(0)
+})
