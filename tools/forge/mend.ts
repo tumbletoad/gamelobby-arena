@@ -33,13 +33,23 @@ export function repair({ walls, light }: Scene, { usual, at, area, wall, twin, l
   wall.forEach((w, i) => { if (seen[i] && open[i] > OPEN) { const list = faults.get(w); if (list) list.push(i); else faults.set(w, [i]) } })
   for (const [w, list] of faults) {
     const { q, uv, n, mat, page } = walls[w], { width, height } = light.pages[page], x = uv.map(o => o[0] * width - 0.5), y = uv.map(o => o[1] * height - 0.5)
-    const det = (x[1] - x[0]) * (y[2] - y[0]) - (x[2] - x[0]) * (y[1] - y[0]), flat = Math.abs(det) < 1e-9, pair = list.some(i => twin[i]), mine: Change[] = []
+    const det = (x[1] - x[0]) * (y[2] - y[0]) - (x[2] - x[0]) * (y[1] - y[0]), pair = list.some(i => twin[i]), mine: Change[] = []
+    // A face narrower than a texel lies on the map as a line, along the longest of its sides there. Such a line belongs to a larger face or to several narrow ones,
+    // so it only changes where it is black. Otherwise a repair for one of them would light up all the others.
+    const sides = [[0, 1], [1, 2], [2, 0]].map(([a, b]) => ({ a, b, long: Math.hypot(x[b] - x[a], y[b] - y[a]) })), { a, b, long } = sides.reduce((m, side) => side.long > m.long ? side : m), line = Math.abs(det) <= long
     for (let v = Math.floor(Math.min(...y)); v <= Math.ceil(Math.max(...y)); v++) for (let u = Math.floor(Math.min(...x)); u <= Math.ceil(Math.max(...x)); u++) {
       const to = light.texel(page, u, v), before = light.value(to), dark = dim(before, usual)
-      if (!dark && !pair) continue
+      if (!dark && (!pair || line)) continue
       // The place on the face that is nearest to this texel, because the border of a face lies between texels.
-      const s = flat ? 0 : Math.min(1, Math.max(0, ((u - x[0]) * (y[2] - y[0]) - (x[2] - x[0]) * (v - y[0])) / det)), t = flat ? 0 : Math.min(1 - s, Math.max(0, ((x[1] - x[0]) * (v - y[0]) - (u - x[0]) * (y[1] - y[0])) / det))
-      const p = [0, 1, 2].map(c => q[0][c] * (1 - s - t) + q[1][c] * s + q[2][c] * t) as Vec
+      let p: Vec
+      if (line) {
+        const k = long ? Math.min(1, Math.max(0, ((u - x[a]) * (x[b] - x[a]) + (v - y[a]) * (y[b] - y[a])) / long ** 2)) : 0
+        if (Math.hypot(x[a] + (x[b] - x[a]) * k - u, y[a] + (y[b] - y[a]) * k - v) > 0.9) continue
+        p = [0, 1, 2].map(c => q[a][c] + (q[b][c] - q[a][c]) * k) as Vec
+      } else {
+        const s = Math.min(1, Math.max(0, ((u - x[0]) * (y[2] - y[0]) - (x[2] - x[0]) * (v - y[0])) / det)), t = Math.min(1 - s, Math.max(0, ((x[1] - x[0]) * (v - y[0]) - (u - x[0]) * (y[1] - y[0])) / det))
+        p = [0, 1, 2].map(c => q[0][c] * (1 - s - t) + q[1][c] * s + q[2][c] * t) as Vec
+      }
       if (!list.some(i => Math.hypot(at[i * 6] - p[0], at[i * 6 + 1] - p[1], at[i * 6 + 2] - p[2]) < AROUND)) continue
       const other = pair ? lit.twin(p, w) : -1, both = other >= 0 && light.value(other) > 2 * before, from = both ? other : dark ? lit.near(p, n, REACH) : -1
       if (from < 0 || light.value(from) <= (changes.get(to)?.after ?? 0)) continue

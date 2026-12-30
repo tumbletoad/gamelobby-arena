@@ -7,9 +7,9 @@ import { Light, face, search, type Scene, type Vec } from '../../tools/forge/sig
 
 // Upright faces that look along z, each with a patch of 16 x 16 texels of its own and one brightness.
 const PATCH = 16, SIZE = 128, LIT = 0.5
-function build(faces: { from: Vec; wide: number; high: number; light: number; mat?: string; back?: true }[]): Scene {
-  const px = new Uint16Array(SIZE * SIZE * 4), walls = faces.flatMap(({ from: [x, y, z], wide, high, light, mat = 'iron_green', back }, i) => {
-    const left = i % (SIZE / PATCH) * PATCH, top = Math.floor(i / (SIZE / PATCH)) * PATCH, a = [left + 1.5, top + 1.5].map(v => v / SIZE), b = [left + PATCH - 1.5, top + PATCH - 1.5].map(v => v / SIZE)
+function build(faces: { from: Vec; wide: number; high: number; light: number; mat?: string; back?: true; line?: true }[]): Scene {
+  const px = new Uint16Array(SIZE * SIZE * 4), walls = faces.flatMap(({ from: [x, y, z], wide, high, light, mat = 'iron_green', back, line }, i) => {
+    const left = i % (SIZE / PATCH) * PATCH, top = Math.floor(i / (SIZE / PATCH)) * PATCH, a = [left + 1.5, top + 1.5].map(v => v / SIZE), b = [left + PATCH - 1.5, top + (line ? 1.5 : PATCH - 1.5)].map(v => v / SIZE)
     for (let v = 0; v < PATCH; v++) for (let u = 0; u < PATCH; u++) for (let c = 0; c < 4; c++) px[((top + v) * SIZE + left + u) * 4 + c] = DataUtils.toHalfFloat(c < 3 ? light : 1)
     const q: Vec[] = [[x, y, z], [x + wide, y, z], [x + wide, y + high, z], [x, y + high, z]], uv = [[a[0], a[1]], [b[0], a[1]], [b[0], b[1]], [a[0], b[1]]]
     return [[0, 1, 2], [0, 2, 3]].map(k => { const t = back ? [k[0], k[2], k[1]] : k; return face(t.map(j => q[j]), t.map(j => uv[j]), mat) })
@@ -31,10 +31,31 @@ test('A black line at the foot of a wall takes the light of the wall', () => {
   assert.match(describe(changes)[0], /black +iron_green/)
 })
 
+test('A face narrower than a texel lies on the map as a line and is repaired wherever somebody sees it', () => {
+  const scene = build([wall, { from: [0, 0, 0.003], wide: 6, high: 0.013, light: 0, line: true }]), places = search(scene), changes = repair(scene, places, places.wall.map((_, i) => places.at[i * 6] > 3 ? 1 : 0), places.wall.map(() => 1))
+  const light = new Light(scene.light.pages, mended(scene, changes)), { page, uv } = scene.walls[2], at = (x: number) => light.value(light.at(page, uv[0][0] + (uv[1][0] - uv[0][0]) * x / 6, uv[0][1]))
+  for (const x of [3.5, 4, 5, 6]) near(at(x), LIT)
+  for (const x of [0, 1, 2]) near(at(x), 0)
+})
+
+test('Narrow faces that share a line of the map only change where it is black', () => {
+  for (const [light, wanted] of [[0.1, 0.1], [0, LIT]]) {
+    const scene = build([wall, { from: [2, 1, 0], wide: 2, high: 0.01, light, line: true }, { from: [8, 1, 0], wide: 2, high: 0.01, light, line: true }])
+    scene.walls[4].uv = scene.walls[2].uv; scene.walls[5].uv = scene.walls[3].uv
+    near(run(scene).light(2), wanted)
+  }
+})
+
 test('Of two faces in one plane the darker one takes the light of the brighter one', () => {
   const { changes, light } = run(build([wall, { from: [8, 0, 0], wide: 3.4, high: 0.4, light: 0.1 }, { from: [9, 0, 0.0005], wide: 1.2, high: 0.4, light: 0.3 }]))
   near(light(1), 0.3); near(light(2), 0.3)
   assert.ok(changes.length > 0 && changes.every(c => c.twin))
+})
+
+test('A face beside another one in the same plane does not lie on it, however large that one is', () => {
+  const { changes, light } = run(build([wall, { from: [6.05, 0.02, 0], wide: 0.3, high: 0.3, light: 0.1 }]))
+  near(light(1), 0.1)
+  assert.equal(changes.length, 0)
 })
 
 test('The repair says where the brighter of two faces does not fit what lies around', () => {

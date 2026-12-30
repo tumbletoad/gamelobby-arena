@@ -31,6 +31,8 @@ const BLACK = 0.02, DIM = 0.12, LIT = 0.16
 export const BESIDE = 0.13
 /** Two faces nearer than this lie in one plane. */
 const PLANE = 0.0012
+/** How far outside another face a place may lie and still be on it, in metres. */
+const EDGE = 0.001
 /** What a place must see of the open, more than two metres of it, to count as open. */
 export const OPEN = 0.25
 // A dial half a millimetre before a plate already hides it. Two skins closer than this fight for the pixel, so both count as seen.
@@ -171,6 +173,12 @@ export class Lit {
     })
     return best
   }
+  /** Whether a place lies outside a face, by its shares of the two sides. The points of a model are rounded to half a millimetre, so a little may be missing. */
+  private outside(o: number, s: number, t: number): boolean {
+    if (s < -0.02 || t < -0.02 || s + t > 1.02) return true
+    const h = this.shape, twice = h[o + 12], a = Math.hypot(h[o + 6], h[o + 7], h[o + 8]), b = Math.hypot(h[o + 9], h[o + 10], h[o + 11]), c = Math.hypot(h[o + 9] - h[o + 6], h[o + 10] - h[o + 7], h[o + 11] - h[o + 8])
+    return s * twice / b < -EDGE || t * twice / a < -EDGE || (1 - s - t) * twice / c < -EDGE
+  }
   /** The brightest texel at the same place on another face in the same plane, or -1. Only one of the two is seen, and nobody knows which. */
   twin(p: Vec, w: number): number {
     const { shape, tried } = this, { walls, light } = this.scene, [a, b, c] = walls[w].n, turn = ++this.turn
@@ -185,8 +193,9 @@ export class Lit {
         if (Math.abs(x * a + y * b + z * c) > PLANE || l * a + m * b + n * c < 0.999) continue
         const ax = shape[o + 6], ay = shape[o + 7], az = shape[o + 8], bx = shape[o + 9], by = shape[o + 10], bz = shape[o + 11], twice = shape[o + 12]
         const s = ((y * bz - z * by) * l + (z * bx - x * bz) * m + (x * by - y * bx) * n) / twice, t = ((ay * z - az * y) * l + (az * x - ax * z) * m + (ax * y - ay * x) * n) / twice
-        if (s < -0.02 || t < -0.02 || s + t > 1.02) continue
-        const { uv, page } = walls[other], i = light.at(page, uv[0][0] * (1 - s - t) + uv[1][0] * s + uv[2][0] * t, uv[0][1] * (1 - s - t) + uv[1][1] * s + uv[2][1] * t), v = light.value(i)
+        if (this.outside(o, s, t)) continue
+        // Never past the edge, because another face has its light there.
+        const { uv, page } = walls[other], g = Math.min(1, Math.max(0, s)), h = Math.min(1 - g, Math.max(0, t)), i = light.at(page, uv[0][0] * (1 - g - h) + uv[1][0] * g + uv[2][0] * h, uv[0][1] * (1 - g - h) + uv[1][1] * g + uv[2][1] * h), v = light.value(i)
         if (v > most) { most = v; best = i }
       }
     })
