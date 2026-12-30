@@ -2,17 +2,18 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createCamera } from '../../src/client/camera.ts'
 import { readPreferences } from '../../src/client/preferences.ts'
-import type { Frame } from '../../src/net/client.ts'
+import { createClient, type Frame } from '../../src/net/client.ts'
 import type { View } from '../../src/render/engine.ts'
 import { Space } from '../../src/sim/space.ts'
-import { createRunner, equip } from '../../src/sim/runner.ts'
+import { createRunner, equip, idle } from '../../src/sim/runner.ts'
 import { Tool } from '../../src/sim/types.ts'
 import { Blocks, createTrace } from '../../src/sim/solids.ts'
 import { ANGLE, ANGLE_STEPS } from '../../src/sim/math.ts'
 import type { Cause, EventBody, GameEvent } from '../../src/sim/types.ts'
 import { Interest } from '../../src/net/interest.ts'
-import { capture } from '../../src/net/snapshot.ts'
-import { put, start, yard } from '../sim/yard.ts'
+import { capture, packSnapshot } from '../../src/net/snapshot.ts'
+import { match } from '../net/match.ts'
+import { course, put, start, yard } from '../sim/yard.ts'
 
 const preferences = (motion = true) => readPreferences({ sensitivity: 1, zoomSensitivity: 100, fov: 100, volume: 50, motion })
 function setup() {
@@ -32,6 +33,26 @@ test('The picture sits exactly in the eye, and a stair is spread out', () => {
   self.y += 0.3
   camera.event({ tick: 1, slot: 0, type: 'step', rise: 0.3 }, true)
   assert.ok(Math.abs(camera.update(frame, ahead, preferences()).y - low) < 0.06, 'the stair is spread out')
+})
+
+test('Over a kerb the eye rises and falls gently in the pictures of the real client, whatever part of a step they show', () => {
+  for (const rate of [60, 75, 144, 240]) for (const [z, from, to] of [[-15.2, 0, 0.4], [-19.2, 0.4, 0]]) {
+    const w = start([-1]), eyes: number[] = [], input = { take: () => ({ ...idle(1), forward: 1 }) }
+    put(w, 0, -8, from, z)
+    w.tick = 600
+    const client = createClient({ map: course, match: match(1), selfId: 'p0', send() {} }), camera = createCamera(0)
+    client.receive(packSnapshot({ ...capture(w), epoch: 1, visible: 1 }, 0, w.rules.fields), 0)
+    for (let i = 1; i < rate / 2; i++) {
+      const frame = client.frame(i * 1000 / rate + 0.3, input)!
+      for (const e of frame.events) camera.event(e, false)
+      eyes.push(camera.update(frame, ahead, preferences(false)).y - frame.self.eye)
+    }
+    client.dispose()
+    const moves = eyes.slice(1).map((y, i) => (y - eyes[i]) * Math.sign(to - from)), most = Math.max(...moves), name = `${from ? 'down' : 'up'} at ${rate} pictures a second`
+    assert.ok(Math.abs(eyes[0] - from) < 0.01 && Math.abs(eyes.at(-1)! - to) < 0.03, name)
+    assert.ok(most < 0.4 * (1 - Math.exp(-1 / rate / 0.055)) + 0.005, `${name}: ${most.toFixed(3)} m in one`)
+    assert.ok(Math.min(...moves) > -0.005, `${name}: ${Math.min(...moves).toFixed(3)} m back`)
+  }
 })
 
 test('Aim passes through untouched, whatever the picture does', () => {

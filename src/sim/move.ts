@@ -60,7 +60,7 @@ export function moveRunner(r: Runner, cmd: Command, space: Space, emit: Emit): v
   travel(r, space, emit)
   // Most falls end in the middle of a step. The next one finds the runner standing, without the speed.
   if (!r.grounded && r.vy > vy + 0.1 && under(r, space)) land(r, vx, vy, vz, emit)
-  if (r.grounded || wasGrounded) stick(r, space, before)
+  if (r.grounded || wasGrounded) stick(r, space, before, emit)
 
   wet(r, space)
   if (wasWater < 2 && r.water >= 2 && r.vy < -3) emit(r, { type: 'splash' })
@@ -415,13 +415,15 @@ export function free(r: Runner, space: Space): boolean {
 }
 
 /** Keeps feet on stairs and gentle crests. A fast crest becomes a jump. */
-function stick(r: Runner, space: Space, before: number) {
+function stick(r: Runner, space: Space, before: number, emit: Emit) {
   if (r.jumped || r.tether || r.water >= 2 || r.y > before + 0.2) return
   const h = height(r) / 2
   space.sweep(trace, r.x, r.y + h, r.z, r.x, r.y + h - move.step, r.z, body.half, h, body.half, Blocks.runners)
   if (trace.t === 1 || trace.inside || trace.ny < move.floor) return
   const away = r.vx * trace.nx + r.vy * trace.ny + r.vz * trace.nz
   if (away > move.launch) return
-  r.y -= trace.t * move.step
+  const drop = trace.t * move.step
+  r.y -= drop
+  if (drop > 0.08) emit(r, { type: 'step', rise: -snap(drop) })
   r.vx -= trace.nx * away; r.vy -= trace.ny * away; r.vz -= trace.nz * away
 }

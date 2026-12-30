@@ -134,6 +134,8 @@ export class Prediction extends World {
     if (fraction) {
       if (self.alive && branch.self.alive) {
         for (const k of ['x', 'y', 'z', 'eye'] as const) self[k] += (branch.self[k] - self[k]) * fraction
+        // A stair goes up or down at once. It waits for its event, with which the picture spreads it out.
+        for (const e of branch.events) if (e.type === 'step' && e.slot === self.slot) self.y -= e.rise * fraction
       }
       for (let i = 0; i < projectiles.length; i++) {
         const p = projectiles[i], next = branch.projectiles[i]

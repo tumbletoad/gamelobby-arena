@@ -190,6 +190,7 @@ export class Interest {
 
   private event(w: World, a: Runner, s: Snapshot, e: GameEvent) {
     const visible = (s.visible & (1 << e.slot)) !== 0
+    if (e.type === 'step' && e.slot !== a.slot) return // Only moves the own picture.
     if (e.type === 'map') {
       if (s.announcements?.includes(e.name)) this.tell(e)
       return

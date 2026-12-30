@@ -224,6 +224,17 @@ test('water slows, floats and lets a runner out at the edge', () => {
   assert.ok(r.water >= 1)
 })
 
+test('feet that drop off a kerb tell it, so the picture can follow gently', () => {
+  const world = start(), r = put(world, 0, -8, 0.4, -18), drops: number[] = []
+  for (let i = 0; i < 60; i++) {
+    world.step([press({ forward: 1, yaw: degrees(180) })])
+    for (const e of world.events) if (e.type === 'step') drops.push(e.rise)
+  }
+  assert.ok(r.y < 0.02)
+  assert.equal(drops.length, 1)
+  near(drops[0], -0.4, 0.02, 'height of the drop')
+})
+
 test('ten thousand random steps never leave a runner inside the level', () => {
   const random = createRandom(99)
   const world = start([-1, -1, -1, -1])
