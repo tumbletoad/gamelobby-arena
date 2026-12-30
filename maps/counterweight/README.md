@@ -72,7 +72,9 @@ Both crews are as fast, so a race for the middle is a fight.
 
 ## Measured
 
-Bots play whole matches. 4 v 4 with hard bots, nobody helped in secret. The last column adds up three sets of 200 matches with other seeds:
+Bots play whole matches. These tables come from the time when the wheel let go after 32 s. Rounds are shorter today, see [What the earlier flood costs](#what-the-earlier-flood-costs).
+
+4 v 4 with hard bots, nobody helped in secret. The last column adds up three sets of 200 matches with other seeds:
 
 | | Shields the same at every height | Shields by height, a brake on the wheel | With the winch | Now, with a dry bridge in the flood |
 |---|---|---|---|---|
@@ -122,7 +124,18 @@ The first wheel was a brake that held both decks for 8 s. To see what a wheel do
 | Lifts the own deck one step for 12 s | 2470 | 57% | 47% |
 | **Lifts the own deck one step until the others turn it back** | 2295 | **56%** | **44%** |
 
-The last one does the most, helps those who are behind (35% against 21%) as much as those who are ahead, and has no clock that somebody has to learn. The winch is turned about three times in a round.
+The last one does the most, helps those who are behind (35% against 21%) as much as those who are ahead, and has no clock that somebody has to learn. The winch was turned about three times in a round then.
+
+With the earlier flood of today the winch opens the round, and the fight decides it. In 800 matches with crews of two and four, half of the rounds had a wheel that turned and moved nothing:
+
+| | With the winch | With a wheel that moves nothing |
+|---|---|---|
+| Crew that turned it first won | 49% | 49% |
+| Crew that turned it last won | **59%** | 49% |
+| Crew that took somebody out first won | 77% | 75% |
+| A crew that is one down but turned it last won | 30% | 25% |
+
+It is turned twice in a round, and in 98.6% before the first loss, because a loss starts the climb. A round takes 35 s in the median, and the water ends 15% of them.
 
 ## What the last stand is worth
 
