@@ -122,14 +122,16 @@ export function createWater({ THREE, TSL, engine, level }: Pick<ViewKit, 'THREE'
     }).Else(() => {
       // From below: a bright ceiling with light running over it, so a diver sees at once where the air is. Straight overhead one looks through it, and
       // at a flat angle it closes with the distance of what stands behind it, so two who meet at the surface see each other whole.
+      // Eyes right below it look along it. A closed ceiling would cut every wall in two at their height and hide the green signs, so it only closes as they go down.
+      const down = surface.sub(cameraPosition.y).smoothstep(0.1, 1.4).mul(0.78).add(0.22).toConst()
       const steep = vec3(slope.x, -1, slope.y).normalize().dot(view).toConst()
       const lit = falling(positionWorld.add(vec3(0, 0.3, 0)), float(0.6)).toConst()
       const cells = small[0].foam.mul(small[1].foam).mul(1.5).add(small[1].height.sub(0.5).mul(0.5)).toConst()
       const sheen = vec3(0.3, 0.62, 0.58).mul(lit).mul(cells.add(0.82)), reach = solid.mul(far).div(own)
-      const share = mix(float(0.24), steep.smoothstep(0.85, 0.4).mul(0.42).add(0.5), reach.smoothstep(16, 36)).toConst()
+      const share = mix(float(0.24), steep.smoothstep(0.85, 0.4).mul(0.42).add(0.5), reach.smoothstep(16, 36)).mul(down).toConst()
       const beyond = frame.clear.greaterThan(0.5)
       cover.assign(beyond.select(float(1), share))
-      color.assign(sheen.mul(share).add(beyond.select(frame.through(screenUV).mul(vec3(0.7, 0.95, 0.92)), vec3(0)).mul(share.oneMinus())))
+      color.assign(sheen.mul(share).add(beyond.select(frame.through(screenUV).mul(vec3(1).sub(vec3(0.3, 0.05, 0.08).mul(down))), vec3(0)).mul(share.oneMinus())))
     })
     return vec4(color, cover)
   })()
