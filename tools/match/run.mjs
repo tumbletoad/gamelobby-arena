@@ -1,5 +1,6 @@
-// Plays a scripted match in headless Chrome and keeps pictures of it.
-// node tools/match/run.mjs <script.mjs> [--out .audit/match] [--map sluice] [--size 1920x1080] [--webgl] [--light] [--query "bots=6&delay=30"]
+// Plays a scripted match in a headless browser and keeps pictures of it.
+// node tools/match/run.mjs <script.mjs> [--out .audit/match] [--map sluice] [--size 1920x1080] [--browser chrome|firefox|webkit] [--webgl] [--light] [--query "bots=6&delay=30"]
+// Firefox and WebKit are the builds of Playwright, looked up in PLAYWRIGHT_BROWSERS_PATH. They have no film.
 // --light takes a light place of tools/heavy.mjs, for a look. --quiet has the machine for itself, for timing.
 // The script exports `default async ({ page, seat, shot, film, wait, info })`.
 import { spawn, spawnSync } from 'node:child_process'
@@ -12,7 +13,7 @@ const input = process.argv.slice(2), inside = input[0] === '--inside'
 const { values: options, positionals: [script] } = parseArgs({
   args: inside ? input.slice(1) : input, allowPositionals: true,
   options: {
-    out: { type: 'string', default: '.audit/match' }, map: { type: 'string', default: 'sluice' }, size: { type: 'string', default: '1920x1080' },
+    out: { type: 'string', default: '.audit/match' }, map: { type: 'string', default: 'sluice' }, size: { type: 'string', default: '1920x1080' }, browser: { type: 'string', default: 'chrome' },
     webgl: { type: 'boolean', default: false }, built: { type: 'boolean', default: false }, query: { type: 'string', default: 'bots=6' }, minutes: { type: 'string', default: '5' }, entry: { type: 'string' }, authority: { type: 'string' }, light: { type: 'boolean', default: false }, quiet: { type: 'boolean', default: false },
   },
 })
@@ -22,13 +23,13 @@ if (!inside) {
   process.exit(spawnSync(process.execPath, [heavy, ...options.quiet ? ['--quiet'] : options.light ? ['--light'] : [], options.minutes, '--', process.execPath, fileURLToPath(import.meta.url), '--inside', ...input], { stdio: 'inherit', windowsHide: true }).status ?? 1)
 }
 
-const { chromium } = await import('playwright-core')
+const playwright = await import('playwright-core')
 const { startMatch } = await import('./server.mjs')
 const { default: run } = await import(pathToFileURL(resolve(script)).href)
 const [width, height] = options.size.split('x').map(Number)
 mkdirSync(options.out, { recursive: true })
 const server = await startMatch({ map: options.map, built: options.built, entry: options.entry, authority: options.authority })
-const browser = await chromium.launch({
+const browser = options.browser !== 'chrome' ? await playwright[options.browser].launch() : await playwright.chromium.launch({
   channel: 'chrome', headless: true,
   args: ['--enable-unsafe-webgpu', '--enable-webgpu-developer-features', '--mute-audio', '--hide-scrollbars', '--autoplay-policy=no-user-gesture-required',
     '--disable-background-timer-throttling', '--disable-renderer-backgrounding', ...options.webgl ? ['--disable-features=WebGPU'] : []],
