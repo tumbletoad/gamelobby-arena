@@ -29,9 +29,9 @@ The losing side gets the fast high route. That is the comeback, together with a 
 
 | Call | What it is |
 |---|---|
-| Low pump | The middle of the hall, between two pistons that lift you to the bridge while the pump runs |
+| Middle pump | The middle of the hall, between two pistons that lift you to the bridge while the pump runs |
 | North, south pump | On the galleries, 4.5 m up. Each stands 2.5 m nearer to the team whose machine gallery ends there. The wheel turns on a thin spindle below the wide pipe, so whoever turns it sees who stands opposite |
-| Bridge | Over the low pump, bare, with the Piledriver |
+| Bridge | Over the middle pump, bare, with the Piledriver |
 | Catwalk, balcony | The high front of each side, inside and outside the hall |
 | Sight glass | A column as tall as the hall. It shows the water of the chamber behind it |
 | Slot, culvert, chamber | The low way. The plate lies on the chamber floor |
@@ -68,7 +68,7 @@ Seconds from the starts of a team, fastest and mean, by its own water:
 
 | To | Low | Equal | High |
 |---|---|---|---|
-| Low pump | 4.9, 5.2 | 4.8, 5.1 | 4.9, 5.3 |
+| Middle pump | 4.9, 5.2 | 4.8, 5.1 | 4.9, 5.3 |
 | Near side pump | 4.9, 5.5 | 5.0, 5.4 | 5.2, 5.5 |
 | Far side pump | 5.0, 6.2 | 5.1, 6.3 | 5.2, 6.2 |
 | Balcony | 4.1, 5.3 | 4.0, 5.4 | 3.1, 3.6 |
@@ -106,7 +106,7 @@ Every space has one thing people call it by. It stands in view of whoever comes 
 
 | Space | Landmark |
 |---|---|
-| Pump hall | The Beam: 28 m of red iron over two pistons, with the yellow wheel of the low pump below it |
+| Pump hall | The Beam: 28 m of red iron over two pistons, with the yellow wheel of the middle pump below it |
 | Chamber | The Red Stair, which floats and rises with the water |
 | Culvert | The Gate, a striped sluice blade in the roof of the tunnel |
 | Sea quay | The Light, a beacon in the colour of its side |

@@ -3,18 +3,18 @@ import type { GameEvent } from '../../src/sim/types.ts'
 import { high, redLine, stair, water } from './plan.ts'
 
 // Says how the lock stands: two tanks with the red line, and a pipe between them for every pump. The own side is
-// on the left, like the score above it. Each pipe carries the letter of the sign over its pump, and an arrow shows
-// which way that pump sends the water.
+// on the left, like the score above it. Each pipe carries the name of its pump, as the sign over the pump does, and
+// an arrow shows which way it sends the water.
 
 const colors = ['#ff8a6f', '#6fb8ff'], closed = '#c9d0d0'
-const names = ['Low', 'North', 'South']
+const names = ['Middle', 'North', 'South']
 /** As they lie for a runner who comes from the own side: the pump on the left hand first. */
 const rows = [[1, 0, 2], [2, 0, 1]]
 const dry = water.middle - water.swing, stay = 2.8
 
 const style = `
 .lock { display: flex; flex-direction: column; align-items: center }
-.lock svg { width: 14.6em; height: 3.94em; overflow: visible }
+.lock svg { width: 17.2em; height: 5em; overflow: visible }
 .lock .tank { fill: rgba(12,16,18,.62); stroke-width: 2 }
 .lock .wet { fill: #a8d9de; transform-box: fill-box; transform-origin: 50% 100% }
 .lock .line { stroke: #ff4a30; stroke-width: 2.4 }
@@ -24,6 +24,8 @@ const style = `
 .lock .pipe { stroke: rgba(12,16,18,.72); stroke-width: 12 }
 .lock .way { fill: none; stroke: currentColor; stroke-width: 3 }
 .lock text { fill: currentColor; font: 700 13.5px inherit; font-family: inherit; text-anchor: middle }
+.lock .whose { font-size: 12.5px }
+.lock .plate { fill: rgba(12,16,18,.72) }
 .lock .shut .way { visibility: hidden }
 .lock .back .way { transform: scaleX(-1); transform-box: fill-box; transform-origin: 50% 50% }
 .lock p { margin: .5em 0 0; padding: .2em .7em .25em; background: var(--plate); text-shadow: none; font-size: 1.12em; white-space: nowrap; opacity: 0 }
@@ -31,9 +33,9 @@ const style = `
 
 export function createPanel({ panel, team, level }: Pick<ViewKit, 'panel' | 'team' | 'level'>) {
   const own = Math.max(0, team), sides = [own, 1 - own], order = rows[own]
-  const tank = (x: number, side: number) => `<g><rect class="tank" x="${x}" y="1" width="42" height="52" stroke="${colors[side]}"/><rect class="wet" x="${x + 1.5}" y="8" width="39" height="43.5"/><path class="line" d="M${x - 3} 8h48"/></g>`
-  const pipe = (i: number, row: number) => { const y = 9 + row * 18; return `<g><path class="pipe" d="M46 ${y}h108"/><path class="way" d="M54 ${y}h34m24 0h31m-8-4.800 8 4.800-8 4.800"/><text x="100" y="${y + 4.8}">${names[i][0]}</text></g>` }
-  panel.innerHTML = `<style>${style}</style><div class="lock"><svg viewBox="0 0 200 54">${order.map(pipe).join('')}${tank(2, sides[0])}${tank(156, sides[1])}</svg><p></p></div>`
+  const tank = (x: number, side: number) => `<g><rect class="tank" x="${x}" y="1" width="42" height="52" stroke="${colors[side]}"/><rect class="wet" x="${x + 1.5}" y="8" width="39" height="43.5"/><path class="line" d="M${x - 3} 8h48"/><rect class="plate" x="${x - 1}" y="54" width="44" height="15"/><text class="whose" x="${x + 21}" y="65.5" style="color:${colors[side]}">${side === own ? 'Ours' : 'Theirs'}</text></g>`
+  const pipe = (i: number, row: number) => { const y = 9 + row * 18; return `<g><path class="pipe" d="M46 ${y}h144"/><path class="way" d="M54 ${y}h32m64 0h31m-8-4.800 8 4.800-8 4.800"/><text x="118" y="${y + 4.8}">${names[i]}</text></g>` }
+  panel.innerHTML = `<style>${style}</style><div class="lock"><svg viewBox="0 0 236 69">${order.map(pipe).join('')}${tank(2, sides[0])}${tank(192, sides[1])}</svg><p></p></div>`
   const groups = [...panel.querySelectorAll('g')], tanks = groups.slice(3), wet = [...panel.querySelectorAll<SVGElement>('.wet')], word = panel.querySelector('p')!
   const pools = sides.map(side => level.water.findIndex(w => w.id === ['ember', 'tide'][side] + '/chamber'))
   const drawn = [-1, -1], holders = [-2, -2, -2]
@@ -47,6 +49,8 @@ export function createPanel({ panel, team, level }: Pick<ViewKit, 'panel' | 'tea
   const climb: Sign = { x: stairX - Math.sign(stairX) * 5.75, y: 0, z: stairZ, color: colors[own], full: true, text: 'Up', hidden: true }
   const key = (i: number) => `pump${i}`
   let fades: Animation | undefined
+  /** Since when the own side holds no pump, in seconds of the match, and when it was last told so. */
+  let bare = 0, told = -Infinity
 
   function say(message: string, color = '') {
     word.textContent = message
@@ -62,7 +66,7 @@ export function createPanel({ panel, team, level }: Pick<ViewKit, 'panel' | 'tea
       const holder = state[key(target)]
       return holder === own ? null : holder === -1 ? 'Open the pump' : 'Close their pump'
     },
-    update({ state, machine }: ViewFrame) {
+    update({ state, machine, phase, time }: ViewFrame) {
       sides.forEach((_, i) => {
         const part = Math.min(1, Math.max(0.02, (machine.water[pools[i]] - dry) / (redLine - dry)))
         if (Math.abs(part - drawn[i]) < 0.003) return
@@ -72,6 +76,8 @@ export function createPanel({ panel, team, level }: Pick<ViewKit, 'panel' | 'tea
       climb.y = machine.poses[raft].y + stair.deck + 1.6
       // Equal water fills half of the drawing. Half way from there to the red line a normal jump reaches the balcony.
       climb.hidden = drawn[0] < 0.72
+      if (phase !== 'live' || names.some((_, i) => state[key(i)] === own)) bare = time
+      else if (time - bare > 4 && time - told > 20) { told = time; say('No pump works for us. Ram a yellow wheel') }
       for (let i = 0; i < 3; i++) {
         const holder = state[key(i)]
         if (holder === holders[i]) continue
