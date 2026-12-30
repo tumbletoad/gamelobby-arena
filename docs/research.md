@@ -271,7 +271,7 @@ UT2004 protects a spawn for [2.0 s][ut04-spawn] [M]. Quake Live returns players 
 - Frame time variation of 4 to 12 ms [looks worse][pacing], although task results did not differ at equal rated smoothness [M].
 - Chrome offers mouse input without acceleration through [`unadjustedMovement`][rawmouse]. It can be refused, so it needs a fallback [M].
 - Halo Reach predicted the throw animation and waited for the host to release the grenade. The talk asks ["where is the lag?"][reach-net] at every step [M]. Its summary cites 100 ms as the limit for tournament play at close range and 200 ms for casual ([notes][reach-notes]) [O].
-- Quake Live compensates [80 ms][ql-cvars] by default [M]. Arena allows 200 ms. A runner covers 1.6 m in that time, so a victim can die well behind a corner [I].
+- Quake Live compensates [80 ms][ql-cvars] by default [M]. Arena allows 150 ms. A runner covers 1.2 m in that time, so a victim can die well behind a corner [I].
 
 ### What this means for Arena
 
