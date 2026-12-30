@@ -382,7 +382,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   return {
     panel, event, update, say, watch, prompt, mouse, signs,
     /** The sentence below the countdown. */
-    set goal(value: string) { goal = value; writeGoal() },
+    set goal(value: string) { if (value !== goal) { goal = value; writeGoal() } },
     /** The line under the heading of the score table. */
     set earns(value: string) { table.earns = value },
     /** What the number of a team counts, for its row in the score table. */

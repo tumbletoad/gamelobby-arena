@@ -60,6 +60,7 @@ Both crews are as fast, so a race for the middle is a fight.
 - The rising main of the pump is green as well. It runs along the walls of every room to the next ramp, through a wall where the way goes through one, and climbs beside the ramp to the head. Whoever follows it gets out.
 - `--check` counts from where the way up can be seen, without the screen. From every one of 754 places below the head a mark is in view, and in 91 to 97% of all directions, by area.
 - In the flood the line at the top says "Swim to a green ramp" to whoever swims and "Follow the green line up" to whoever stands in the water. In the last stand it says "Swim to the bridge" and "Onto the bridge". The sign beside it points to the next step.
+- Before a round the sentence below the countdown goes by the own crew. Two and more read about the last team standing, somebody alone reads about the bridge. Whoever the water took reads how to do better, once: the ramps, or the bridge if they were up already.
 
 ## Tricks
 

@@ -719,6 +719,79 @@ test('the line beside the panel says at once that a loss brought the flood close
   assert.ok(state.begun && state.round === 1)
 })
 
+test('before a round a player reads what helps their crew, or what the water did to them in the last one', () => {
+  const duel = 'Beat them, or climb to the bridge before the flood', crews = 'Be the last team standing. Every loss lifts your deck'
+  const climb = 'The water took you. Climb the green ramps sooner', hold = 'The water took you. Hold the bridge alone'
+  /** A match with the panel of some players, who see every step. `read` is what they read now, in the countdown. */
+  const play = (teams: number[], away: number[] = []) => {
+    const world = new World(sim, { teams, settings: { rounds: 9 }, random: createRandom(3), countdown: 2 * TICK }), { rules } = world, { state } = rules
+    for (const slot of away) world.leave(slot)
+    const screen = (slot: number) => {
+      const panel = new Page()
+      panel.querySelectorAll = () => [0, 1].map(() => new Page()) as never
+      const view = createPanel({ panel: panel as never, team: teams[slot]!, names: teams.map(String), level, newsLine: () => () => () => {} })
+      const look = () => {
+        const frame = { state, machine: world.space.machine, tick: world.tick, self: world.runners[slot], runners: world.runners.filter(r => r.alive) } as never
+        for (const e of world.events) view.event(e, frame)
+        view.update(frame)
+      }
+      look()
+      return { view, look }
+    }
+    const screens = new Map(teams.flatMap((_, slot) => away.includes(slot) ? [] : [[slot, screen(slot)] as const]))
+    const on = (steps: number) => { for (let i = 0; i < steps; i++) { world.step([]); for (const s of screens.values()) s.look() } }
+    on(1)
+    return {
+      world, state, on,
+      join(slot: number) { world.join(slot); screens.set(slot, screen(slot)) },
+      read: (slot: number) => { assert.equal(world.live, false, 'a countdown'); return screens.get(slot)!.view.goal },
+      /** Ends the wait before a round. */
+      start() { while (!state.begun) on(1) },
+      /** Runs until the countdown of the next round. */
+      next() { while (state.begun) on(1) },
+      shoot(victim: number, by: number) { world.kill(world.runners[victim]!, world.runners[by]!, 'riveter'); on(1) },
+      /** Puts somebody there again and again until `when`. */
+      stay(slot: number, x: number, y: number, when: () => boolean) { while (!when()) { if (world.runners[slot]!.alive) put(world, slot, x, y + 0.02, 0, { grounded: true }); on(1) } },
+    }
+  }
+
+  const one = play([0, 1])
+  assert.deepEqual([one.read(0), one.read(1)], [duel, duel], 'before the first round')
+  // Slot 0 stays in the sump and drowns long before the last stand.
+  one.start(); one.stay(1, 0, crown, () => !one.world.runners[0]!.alive)
+  assert.equal(one.state.last, 0); assert.ok(one.state.fall)
+  one.next()
+  assert.deepEqual([one.read(0), one.read(1)], [climb, duel])
+  // Shot in the next one, so the ordinary sentence is back.
+  one.start(); one.shoot(0, 1); one.next()
+  assert.deepEqual([one.read(0), one.read(1)], [duel, duel])
+  // The water takes both of these in the last stand. One never left the winch, the other one was up in time and let somebody else have the bridge.
+  for (const [y, sentence] of [[winch, climb], [head, hold]] as const) {
+    one.start()
+    while (!one.state.over) {
+      if (one.world.runners[0]!.alive) put(one.world, 0, 9, y + 0.02, 9, { grounded: true })
+      put(one.world, 1, 0, crown + 0.02, 0, { grounded: true })
+      one.on(1)
+    }
+    assert.ok(one.state.last, 'the last stand')
+    one.next()
+    assert.deepEqual([one.read(0), one.read(1)], [sentence, duel])
+  }
+  // Whoever lives through a round is not told about an older one.
+  one.start(); one.shoot(1, 0); one.next()
+  assert.deepEqual([one.read(0), one.read(1)], [duel, duel])
+
+  const three = play([0, 1, 0, 1])
+  assert.deepEqual([0, 1, 2, 3].map(three.read), [crews, crews, crews, crews])
+  three.start(); three.world.leave(3); three.shoot(3, 0); three.shoot(1, 0); three.next()
+  assert.deepEqual([three.read(0), three.read(1), three.read(2)], [crews, duel, crews], 'two against one')
+
+  const late = play([0, 1, 0, 1], [2])
+  assert.deepEqual([late.read(0), late.read(1)], [duel, crews])
+  late.start(); late.on(3 * TICK); late.join(2); late.on(TICK); late.shoot(0, 1); if (!late.state.over && late.world.runners[2]!.alive) late.shoot(2, 1); late.next()
+  assert.deepEqual([late.read(0), late.read(2)], [crews, crews], 'whoever joins in the middle')
+})
+
 test('nobody is ever asked for two things that exclude each other: first the winch counts, and from the warning on only the way up', () => {
   const winchOnly = /Turn the wheel back|^Winch$|^Lift our deck$|leads up to the winch/, upOnly = /Climb|Swim|Follow the green|[Bb]ridge$|Get on the bridge|Hold the bridge|Take it back/
   const seen = { winch: 0, up: 0, prompt: 0, hint: 0, back: 0, cut: 0, last: 0 }

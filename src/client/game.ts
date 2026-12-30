@@ -69,7 +69,6 @@ export async function play(session: GameSession, map: MapPackage, fail: Failure)
     // The shaders of the runners, tools and effects do not need the map. If they fail, `compile()` says so.
     timed('cast', createCast(engine, { slots, self: slot, colors, level: sim.level })).then(cast => { engine.warm().catch(() => {}); return cast }),
   ])
-  hud.goal = place.goal ?? ''
   hud.earns = place.earns ?? ''
   hud.teamScoreLabel = place.teamScoreLabel ?? ''
   const hearing = createHearing(audio), camera = createCamera(slot), steady = createSteady()
@@ -147,6 +146,7 @@ export async function play(session: GameSession, map: MapPackage, fail: Failure)
     body.shieldReturning = self.shieldWait === 0 && self.shield < 100; body.ramReady = ramReady(self) === 1
     audio.state(body)
     hearing.frame(ears, dt)
+    hud.goal = place.goal ?? ''
     hud.signs(place.signs, view, seen, input.scores)
     hud.update(shown, input.aim().yaw, input.scores, { fps, gpu: engine.stats.gpu ?? 0, backend: engine.stats.backend, picture: engine.ready })
     engine.watched = preferences.frameRate

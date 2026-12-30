@@ -101,6 +101,12 @@ export function createHurry() {
   }
 }
 
+/** What a player of a crew of `crew` reads before a round. `lost` is how the water took them in the last one: before they were up, or up there. */
+export const goalOf = (crew: number, lost: '' | 'below' | 'above') =>
+  lost === 'below' ? 'The water took you. Climb the green ramps sooner'
+  : lost === 'above' ? 'The water took you. Hold the bridge alone'
+  : crew > 1 ? 'Be the last team standing. Every loss lifts your deck' : 'Beat them, or climb to the bridge before the flood'
+
 /** What the line says before the wheel lets go, `rest` seconds from now. */
 export const floodLine = (rest: number, sooner: boolean) => rest < 2 ? 'The wheel lets go' : sooner ? `Flood sooner. ${rest} s` : `Flood in ${rest} s`
 
@@ -130,9 +136,11 @@ export function createPanel({ panel, newsLine, team, names, level: { marks } }: 
   /** Takes back the news that sends somebody to the winch. */
   let calls: (() => void)[] = []
   let counts = [0, 0]
+  /** How the water took this player in the round that began at `round`, and whether they got up to the head before. */
+  let lost: Parameters<typeof goalOf>[1] = '', round = 0, aloft = false
 
   return {
-    goal: 'Be the last team standing. Every loss lifts your deck',
+    get goal() { return goalOf(counts[own], lost) },
     earns: `A kill is ${worth.kill} points, a turned winch ${worth.winch}`,
     teamScoreLabel: 'Rounds won',
     signs: [wheelSign, high, step],
@@ -155,6 +163,8 @@ export function createPanel({ panel, newsLine, team, names, level: { marks } }: 
         set('place' + i, place, () => blocks[i].setAttribute('class', 'deck ' + place))
       })
       set('chain', tops.join(), () => chain.setAttribute('d', `M${at[0]} ${tops[0]}V-6H${at[1]}V${tops[1]}`))
+      if (state.begun && state.begun !== round) { round = state.begun; lost = ''; aloft = false }
+      aloft ||= self.alive && !!state.fall && self.grounded && self.y > head - 0.3
       const wet = Math.round(wetAt(machine.water[0]) * 10) / 10
       set('sea', wet, () => sea.setAttribute('y', String(wet)))
       set('chains', state.fall ? 'loose' : tick >= state.drop - clock.notice ? 'soon' : '', () => svg.setAttribute('class', String(drawn.chains)))
@@ -212,7 +222,8 @@ export function createPanel({ panel, newsLine, team, names, level: { marks } }: 
       set('tint', tint, () => { phase.style.color = tint })
       set('side', held === 1 - own && !wading ? 'them' : '', () => { phase.className = `plate ${drawn.side}` })
     },
-    event(e: GameEvent, { state, tick }: ViewFrame) {
+    event(e: GameEvent, { state, tick, self }: ViewFrame) {
+      if (e.type === 'death' && e.slot === self.slot) lost = e.cause !== 'water' ? '' : state.last && aloft ? 'above' : 'below'
       const line = e.type === 'map' && lineOf(e, own, state, tick)
       if (!line) return
       const back = say(...line)

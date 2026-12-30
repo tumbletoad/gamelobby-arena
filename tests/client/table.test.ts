@@ -81,3 +81,17 @@ test('The row of a team names what its number counts, and that number stands in 
     assert.deepEqual(cells(undefined, phase), [['Ember', '0', ...rest.slice(1)], ['Tide', '102', ...rest.slice(1)]])
   }
 })
+
+test('The sentence below the countdown is written once, and again when it or the key in it changes', () => {
+  const root = new Page(), slots = [{ id: 'Me', name: 'Me', team: -1, bot: false }]
+  const hud = createHud(root as never, { slots: slots as never, self: 0, colors: ['#888'], teamNames: [], preferences: readPreferences({ ram: 'KeyV' }), sound: true })
+  const note = root.all('count')[0]!.children[1]!, { replaceChildren } = note
+  let written = 0
+  note.replaceChildren = () => { written++; replaceChildren.call(note) }
+  for (let i = 0; i < 60; i++) hud.goal = 'Open pumps with {ram}'
+  assert.deepEqual([note.textContent, written], ['Open pumps with V', 1])
+  hud.configure(readPreferences({ ram: 'KeyB' }))
+  assert.equal(note.textContent, 'Open pumps with B')
+  hud.goal = 'Climb'
+  assert.deepEqual([note.textContent, written], ['Climb', 3])
+})
