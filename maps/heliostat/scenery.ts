@@ -1,0 +1,181 @@
+// The look of Heliostat: the baked world, the mirrors and shutters that turn, the head of the tower and the great mirror in the north.
+import type { InstancedMesh, Material, Mesh, Object3D } from 'three/webgpu'
+import type { Environment, LitMaterial, SurfaceLook } from '../../src/render/engine.ts'
+import type { MapView, ViewKit } from '../../src/map/view.ts'
+import place from './art/place.json' with { type: 'json' }
+import { headOver, restOf, type LightView } from './light.ts'
+import { stationNames, stations, tower } from './plan.ts'
+import { lightAt, type Light } from './sim.ts'
+
+// Shader code is untyped, as in the effects of the core.
+type N = any
+
+export async function scenery(kit: ViewKit, light: LightView | null): Promise<MapView> {
+  const { THREE, engine, level } = kit, { materials, assets } = engine
+  engine.light.set(place.environment as unknown as Environment)
+  const looks = place.looks as Record<string, SurfaceLook & { surface?: string }>
+
+  const meshes = (root: Object3D) => { const found: Mesh[] = []; root.traverse(o => { if (o instanceof THREE.Mesh) found.push(o as Mesh) }); return found }
+  const nameOf = (mesh: Mesh) => (mesh.material as Material).name
+  const parts = async () => {
+    const { scene } = await assets.model(await kit.file('moving.glb'))
+    await materials.dress(scene, looks)
+    return scene
+  }
+  const picture = async (name: string) => assets.texture(await kit.file(name), 'light')
+  const [, moving, south, soft] = await Promise.all([engine.place(kit.file, looks), parts(), picture('south.ktx2'), picture('south_soft.ktx2')])
+  const part = (name: string) => {
+    const found = moving.getObjectByName(name)
+    if (!found) throw new Error(`Heliostat has no part "${name}"`)
+    return found
+  }
+
+  const pane = materials.lit({ name: 'pane', color: '#c3ced2', roughness: 0.05, metalness: 1 }), yellow = await castPaint(kit), great = greatGlass(kit, south, soft, light)
+  for (const mesh of meshes(moving)) {
+    const name = nameOf(mesh)
+    if (name === 'mirror') mesh.material = pane
+    else if (name === 'wheel') mesh.material = yellow
+    else if (name === 'eye') mesh.material = glowing(kit)
+  }
+
+  // The great mirror and the petals of the head never move.
+  for (const mesh of [...meshes(part('great_glass')), ...meshes(part('petal_glass'))]) mesh.castShadow = false
+  for (const mesh of meshes(part('great_glass'))) mesh.material = great
+  engine.still.add(part('great_glass'), part('petal_glass'))
+  const boom = part('boom'), eye = part('eye')
+  engine.scene.add(boom, eye)
+
+  // One draw call for each material of all mirrors, of all shutters and of all wheels.
+  const matrix = new THREE.Matrix4()
+  const copies = (name: string, count: number) => {
+    const group = new THREE.Group()
+    part(name).updateMatrixWorld(true)
+    const made: InstancedMesh[] = meshes(part(name)).map(mesh => {
+      const copy = new THREE.InstancedMesh(mesh.geometry, mesh.material, count)
+      copy.name = name
+      copy.castShadow = nameOf(mesh) !== 'brass_brushed'
+      copy.frustumCulled = false
+      group.add(copy)
+      return copy
+    })
+    engine.scene.add(group)
+    return { set(i: number, matrix: InstanceType<typeof THREE.Matrix4>) { for (const copy of made) { copy.setMatrixAt(i, matrix); copy.instanceMatrix.needsUpdate = true } } }
+  }
+  const kinds = { mirror: 0, shutter: 0, shutter_low: 0 }
+  const kindOf = (id: string) => id.startsWith('mirror') ? 'mirror' : id.startsWith('shutter throat') ? 'shutter_low' : 'shutter'
+  const slots = level.movers.map(({ id }) => { const kind = kindOf(id) as keyof typeof kinds; return { kind, index: kinds[kind]++, yaw: NaN } })
+  const sets = { mirror: copies('mirror', kinds.mirror), shutter: copies('shutter', kinds.shutter), shutter_low: copies('shutter_low', kinds.shutter_low) }
+
+  const wheels = stationNames.map((name, i) => ({ ...stations[name].wheel, index: i, turned: 0, speed: 0, shown: NaN })), wheel = copies('wheel', wheels.length)
+  const spin = new THREE.Matrix4(), lean = new THREE.Matrix4().makeRotationX(0)
+
+  const now: Light = { x: 0, y: 0, z: 0, above: 0, moving: false }
+  return {
+    update({ machine, state, tick, dt }) {
+      slots.forEach((slot, i) => {
+        const pose = machine.poses[i]
+        if (Math.abs(pose.yaw - slot.yaw) < 1e-6) return
+        slot.yaw = pose.yaw
+        sets[slot.kind].set(slot.index, matrix.makeRotationY(pose.yaw).setPosition(pose.x, pose.y, pose.z))
+      })
+      for (const one of wheels) {
+        // A wheel spins on for a moment after somebody called the light.
+        one.speed *= Math.exp(-dt * 1.1)
+        one.turned += one.speed * dt
+        if (one.turned === one.shown) continue
+        one.shown = one.turned
+        const yaw = one.face * Math.PI / 180
+        wheel.set(one.index, matrix.makeRotationY(yaw).multiply(spin.makeRotationZ(-one.turned)).multiply(lean).setPosition(one.at[0] - Math.sin(yaw) * 0.13, one.at[1], one.at[2] - Math.cos(yaw) * 0.13))
+      }
+      lightAt(state, tick, now)
+      const rest = restOf(state, tick, now), over = headOver(rest.x, rest.z)
+      boom.rotation.y = Math.atan2(-over.z, over.x)
+      eye.position.set(tower.x + over.x, tower.head, tower.z + over.z)
+      eye.rotation.set(0, boom.rotation.y, 0)
+    },
+    event(e) {
+      if (e.type === 'map' && e.name === 'call') { const one = wheels[e.value]; if (one) one.speed = 9 }
+    },
+    dispose() { south.dispose(); soft.dispose() },
+  }
+}
+
+/** The mirror that throws the light is the brightest thing on the tower, and not brighter than the rim on the floor. */
+function glowing({ engine, THREE, TSL }: ViewKit): Material {
+  const { vec3 } = TSL as unknown as Record<string, N>
+  const material = engine.materials.lit({ name: 'eye', color: '#ffdfae', roughness: 0.5 }) as N
+  material.emissiveNode = vec3(...new THREE.Color('#ffdfae').toArray()).mul(4)
+  return material
+}
+
+/**
+ * The panes of the great mirror. They show one picture of everything in the south, which the recipe took from a point in front of them. Each look is bent to
+ * where it would meet the tower, the floor or the edge of the terrace, so the tower stands in the panes where one expects it. The light is computed on top of it.
+ * People are never in it, so nobody is betrayed by a pane or misled by one. The lower panes are dusty and show it out of focus, so that whoever walks in front
+ * of them stays the clearest thing there. The first heavy beam of the frame is where the dust ends.
+ */
+function greatGlass({ TSL, engine }: ViewKit, picture: unknown, blurred: unknown, light: LightView | null): Material {
+  const { attribute, cameraPosition, float, Fn, If, mix, normalWorld, positionWorld, reflect, sin, texture, uniform, vec2, vec3 } = TSL as unknown as Record<string, N>
+  const { at, wide, tall } = place.mirror, south = texture(picture) as N, soft = texture(blurred) as N
+  const material = engine.materials.lit({ name: 'great mirror', color: '#8d7a60', roughness: 0.75 }) as N
+  const sun = uniform(engine.light.towardsSun), clean = attribute('color', 'vec4').r
+  const dull = positionWorld.y.lessThan(place.mirror.beam).select(float(1), float(0))
+  material.colorNode = vec3(0.30, 0.25, 0.18).mul(positionWorld.y.smoothstep(6, 4.6).mul(0.06).add(0.03)).mul(mix(clean.mul(-1.1).add(1.5), float(1), dull))
+  material.emissiveNode = Fn(() => {
+    const p = positionWorld.toConst(), look = p.sub(cameraPosition).normalize().toConst()
+    // No pane of this size is quite flat.
+    const wave = vec3(sin(p.y.mul(2.1).add(p.x.mul(1.3))), sin(p.x.mul(1.9).sub(p.y.mul(1.1))), sin(p.z.mul(2.3).add(p.y))).mul(0.0011)
+    const ray = reflect(look, normalWorld.add(wave).normalize()).toConst()
+    // The tower is a cone, the floor a plane, and the terrace in the south ends the yard.
+    const k = -0.095, base = p.y.mul(k).add(8.4).toConst(), o = p.xz.sub(vec2(tower.x, tower.z)).toConst(), lean = ray.y.mul(k).toConst()
+    const a = ray.xz.dot(ray.xz).sub(lean.mul(lean)).max(1e-5).toConst(), b = o.dot(ray.xz).sub(base.mul(lean)).toConst(), c = o.dot(o).sub(base.mul(base)).toConst()
+    const root = b.mul(b).sub(a.mul(c)).toConst(), far = float(500).toVar(), solid = float(0).toVar()
+    const side = ray.x.greaterThan(0).select(float(21.5), float(-31.5)).sub(p.x).div(ray.x.abs().max(1e-4).mul(ray.x.sign()))
+    const back = ray.z.greaterThan(1e-4).select(float(17).sub(p.z).div(ray.z.max(1e-4)), float(1e4))
+    const wall = side.min(back).toConst(), high = p.y.add(ray.y.mul(wall)).toConst()
+    far.assign(mix(float(1 / 500), wall.reciprocal(), high.smoothstep(15, 9)).reciprocal())
+    If(ray.y.lessThan(-1e-4), () => {
+      const down = p.y.negate().div(ray.y).toConst()
+      If(down.lessThan(far), () => { far.assign(down); solid.assign(1) })
+    })
+    If(root.greaterThan(0), () => {
+      const near = b.negate().sub(root.sqrt()).div(a).toConst(), y = p.y.add(ray.y.mul(near)).toConst()
+      If(near.greaterThan(0).and(near.lessThan(far)).and(y.lessThan(41)), () => { far.assign(near); solid.assign(1) })
+    })
+    const to = p.add(ray.mul(far)).sub(vec3(...at)).normalize().toConst()
+    const uv = vec2(to.x.negate().atan(to.z).mul(180 / Math.PI / wide).add(0.5), to.y.clamp(-1, 1).asin().mul(180 / Math.PI).sub(tall[0]).div(tall[1] - tall[0]))
+    const spot = vec2(uv.x, uv.y.oneMinus()).toConst()
+    const seen = mix(south.sample(spot).rgb, soft.sample(spot).rgb, dull.mul(0.86)).toVar()
+    // People are neither bright nor dark. Behind them the panes are either: dark where they show shade, gold where they show sun.
+    const bright = seen.dot(vec3(0.2126, 0.7152, 0.0722)).smoothstep(0.16, 0.42)
+    seen.mulAssign(mix(vec3(1), mix(vec3(0.25, 0.28, 0.32), vec3(1.08), bright), dull))
+    // The sun itself is small in a pane and stays below the light on the floor.
+    const glint = ray.sub(sun).length().toConst()
+    seen.addAssign(vec3(1, 0.78, 0.5).mul(glint.smoothstep(0.016, 0.007).mul(2.2).add(glint.div(0.09).pow(2).negate().exp().mul(0.35))).mul(solid.oneMinus()))
+    if (light) seen.addAssign(light.mirrored(p, ray, far))
+    // Glass over silver is a little green, and dust takes some of it away.
+    return seen.mul(vec3(0.80, 0.86, 0.85)).mul(clean.mul(0.16).add(0.9))
+  })()
+  material.urgencyNode = float(0.3)
+  return material
+}
+
+/** Signal yellow on cast iron, chipped where fists and boots meet it. The marks of the recipe say where, the picture of the iron paint how. */
+async function castPaint({ THREE, TSL, engine }: ViewKit): Promise<LitMaterial> {
+  const { attribute, mix, vec3, vec4 } = TSL as unknown as Record<string, N>
+  const material = await engine.materials.surface('iron_green', { map: 'uv', roughness: 0.8, relief: 1.3 })
+  const paint = (hex: string, factor = 1) => vec3(...new THREE.Color(hex).multiplyScalar(factor).toArray())
+  const marks = attribute('color', 'vec4').toConst(), picture = (material.colorNode as N).rgb.toConst()
+  const grey = picture.dot(vec3(0.2126, 0.7152, 0.0722)).div(0.0499).toConst()
+  const gone = marks.x.mul(1.7).sub(grey.sub(1).mul(2.6)).sub(0.2).toConst()
+  const bare = gone.smoothstep(0.1, 0.2).toConst(), primer = gone.smoothstep(-0.02, 0.06).toConst()
+  const yellow = paint('#ffd02e').mul(grey.clamp(0.8, 1.15)).mul(mix(vec3(1), vec3(0.62, 0.5, 0.34), marks.y.clamp(0, 1)))
+  material.name = 'wheel'
+  material.colorNode = vec4(mix(mix(yellow, paint('#8a3f1d'), primer.mul(0.85)), paint('#77706a'), bare), 1)
+  material.roughnessNode = mix((material.roughnessNode as N).mul(0.85), 0.42, bare)
+  material.metalnessNode = bare.mul(0.75)
+  material.cornerNode = marks.w
+  // It stays the brightest colour of the yard in the shade as well.
+  material.emissiveNode = yellow.mul(primer.max(bare).oneMinus()).mul(0.09)
+  return material
+}

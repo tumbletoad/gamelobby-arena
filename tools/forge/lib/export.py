@@ -17,7 +17,7 @@ def pack(*args):
         raise RuntimeError('pack.mjs: ' + done.stderr.strip())
 
 
-def glb(objects, path, textures='embed', tangents=False, animations=False, extras=True, colors=True, max_size=0, instance=False):
+def glb(objects, path, textures='embed', tangents=False, animations=False, extras=True, colors=True, max_size=0, instance=False, grid=0):
     """Writes objects (with their children) to a compressed GLB.
 
     textures   'embed' turns the images of the materials into KTX2 inside the file.
@@ -25,6 +25,7 @@ def glb(objects, path, textures='embed', tangents=False, animations=False, extra
     tangents   True for meshes with a baked normal map.
     max_size   limits embedded textures to this many pixels.
     instance   True stores repeated meshes under one parent once, with a list of places (EXT_mesh_gpu_instancing).
+    grid       steps per metre that points are rounded to, 8192 unless given. A still world looks the same with 2048.
     Modifiers are applied. Custom properties become extras."""
     objects = list(objects)
     todo = list(objects)
@@ -43,5 +44,5 @@ def glb(objects, path, textures='embed', tangents=False, animations=False, extra
             export_materials='EXPORT', export_image_format='AUTO' if textures == 'embed' else 'NONE',
             export_vertex_color='ACTIVE' if colors else 'NONE', export_active_vertex_color_when_no_material=True,
             export_lights=False, export_cameras=False, export_morph=True)
-        pack('glb', raw, path, '--textures', textures, *(['--max-size', max_size] if max_size else []), *(['--instance'] if instance else []))
+        pack('glb', raw, path, '--textures', textures, *(['--max-size', max_size] if max_size else []), *(['--instance'] if instance else []), *(['--grid', grid] if grid else []))
     return path

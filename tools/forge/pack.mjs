@@ -269,7 +269,7 @@ export function setJobs(prefix, out, options = {}) {
 }
 
 /** Compresses a GLB. Positions and texture coordinates stay floats on a fine grid, so nodes keep plain transforms. */
-export async function glb(source, target, { textures: mode = 'none', maxSize = 0, instance: repeats = false } = {}) {
+export async function glb(source, target, { textures: mode = 'none', maxSize = 0, instance: repeats = false, grid: steps = 8192 } = {}) {
   const { NodeIO } = await import('@gltf-transform/core')
   const { ALL_EXTENSIONS, EXTMeshoptCompression, KHRTextureBasisu } = await import('@gltf-transform/extensions')
   const { dedup, prune, weld, reorder, quantize, unpartition, instance } = await import('@gltf-transform/functions')
@@ -305,7 +305,7 @@ export async function glb(source, target, { textures: mode = 'none', maxSize = 0
     list.forEach(([t], i) => t.setImage(packed[i]).setMimeType('image/ktx2'))
     if (list.length) doc.createExtension(KHRTextureBasisu).setRequired(true)
   }
-  const grid = (accessor, steps) => {
+  const round = (accessor, steps) => {
     const array = accessor?.getArray()
     if (array instanceof Float32Array) accessor.setArray(array.map(v => Math.round(v * steps) / steps))
   }
@@ -315,17 +315,17 @@ export async function glb(source, target, { textures: mode = 'none', maxSize = 0
       const a = p.getAttribute(name)
       if (seen.has(a)) continue
       seen.add(a)
-      if (name === 'POSITION') grid(a, 8192)
-      if (name === 'TEXCOORD_0') grid(a, 4096)
+      if (name === 'POSITION') round(a, steps)
+      if (name === 'TEXCOORD_0') round(a, steps / 2)
     }
-    for (const t of p.listTargets()) grid(t.getAttribute('POSITION'), 8192)
+    for (const t of p.listTargets()) round(t.getAttribute('POSITION'), steps)
   }
   // Materials without images look the same and differ only in their name, which the engine needs.
   const names = () => new Set(root.listMeshes().flatMap(m => m.listPrimitives().map(p => p.getMaterial()?.getName())))
   const wanted = names()
   await doc.transform(
-    dedup({ keepUniqueNames: true }), ...(repeats ? [instance({ min: 2 })] : []), prune({ keepAttributes: true, keepLeaves: true }), weld(),
-    quantize({ pattern: /^(NORMAL|TANGENT|COLOR_\d+|TEXCOORD_1|JOINTS_0|WEIGHTS_0)$/, quantizeNormal: 10, quantizeTexcoord: 16, quantizeColor: 8 }),
+    dedup({ keepUniqueNames: true }), ...(repeats ? [instance({ min: 2 })] : []), prune({ keepAttributes: true, keepLeaves: true }),
+    quantize({ pattern: /^(NORMAL|TANGENT|COLOR_\d+|TEXCOORD_1|JOINTS_0|WEIGHTS_0)$/, quantizeNormal: 10, quantizeTexcoord: 16, quantizeColor: 8 }), weld(),
     reorder({ encoder: MeshoptEncoder, target: 'size' }), unpartition()
   )
   const kept = names(), lost = [...wanted].filter(n => !kept.has(n))

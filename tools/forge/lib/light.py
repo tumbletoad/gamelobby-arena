@@ -581,7 +581,7 @@ def bake(out, environment, preview=False, density=16, samples=None, bounces=8, s
                 ob = scene.link(_mesh(f'{names[m]}_{i}_{kx}_{ky}', co[c], normal[c], np.zeros(mine.sum()), [names[m]], uv[c], color[c], lay[c]))
                 ob.parent = root
         roots.append(root)
-    export.glb(roots, os.path.join(out, 'world.glb'), textures='none')
+    export.glb(roots, os.path.join(out, 'world.glb'), textures='none', grid=2048)
     pieces = [r for root in roots for r in (*root.children, root)]
     lap('world.glb')
     if props:

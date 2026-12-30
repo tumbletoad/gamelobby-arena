@@ -475,8 +475,7 @@ def flat(n, poly, up=Z):
 def stud(p, at, normal, d=0.034, mat='iron_green'):
     """A rivet of 18 triangles, for places that need hundreds."""
     if p.lod < 2:
-        r = d / 2
-        p.lathe([(r, 0), (r * 0.72, r * 0.52), (0, r * 0.74)], facing(at, normal), mat, 6, exact=True)
+        p.dome(at, normal, d, mat)
 
 
 def clad(p, m, w, h, mat, frame=0.14, proud=0.012, cells=(1, 1), rivet=0.24, head=0.03, metal=None):

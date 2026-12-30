@@ -316,23 +316,18 @@
    "orm": "limestone_orm.ktx2"
   }
  },
- "sandstone_block": {
-  "tile": 3,
+ "firebrick": {
+  "tile": 2.4,
   "look": {
-   "detail": {
-    "surface": "limestone",
-    "tile": 0.6,
-    "strength": 0.6
-   },
    "dirt": {
-    "color": "#a89880",
+    "color": "#94877c",
     "stains": 0.2
    }
   },
   "maps": {
-   "base": "sandstone_block_base.ktx2",
-   "normal": "sandstone_block_normal.ktx2",
-   "orm": "sandstone_block_orm.ktx2"
+   "base": "firebrick_base.ktx2",
+   "normal": "firebrick_normal.ktx2",
+   "orm": "firebrick_orm.ktx2"
   }
  },
  "sand": {
@@ -388,7 +383,7 @@
    "detail": {
     "surface": "limestone",
     "tile": 0.8,
-    "strength": 0.6
+    "strength": 0.9
    },
    "dirt": {
     "color": "#b39a78",

@@ -77,6 +77,7 @@ class Part:
         self.bm = bmesh.new()
         self.uv = self.bm.loops.layers.uv.new('UVMap')
         self.edge = self.bm.faces.layers.int.new('edge')          # chamfers, where paint wears first, in percent
+        self.round = self.bm.faces.layers.int.new('round')        # small heads that stay smooth all over
         self.mats, self.count = [], 0
         self.rng = np.random.default_rng(sum(map(ord, name)))
         self.frame = Matrix.Identity(4)
@@ -388,6 +389,20 @@ class Part:
         shape = [(r, 0), (r * 0.80, r * 0.42), (r * 0.42, r * 0.66), (0, r * 0.74)] if self.lod == 0 else [(r, 0), (0, r * 0.7)]
         return self.lathe(shape, facing(at, normal), mat, 8 if self.lod == 0 else 5, exact=True)
 
+    def dome(self, at, normal, d=0.03, mat='iron_green'):
+        """The head of a rivet from 13 points, for things that need hundreds. Smooth shading makes it round, so it needs no hard edges."""
+        m, r = self.frame @ facing(at, normal), d / 2
+        ou, ov = self._origin(mat)
+        slot, flat = self._slot(mat), [(math.cos(math.pi * k / 3), math.sin(math.pi * k / 3)) for k in range(6)]
+        low, high = ([(x * r * w, y * r * w, z * r) for x, y in flat] for w, z in ((1, 0), (0.72, 0.52)))
+        points = [*low, *high, (0, 0, 0.74 * r)]
+        verts = [self.bm.verts.new(m @ Vector(p)) for p in points]
+        for k in range(6):
+            n = (k + 1) % 6
+            for face in ((k, n, 6 + n, 6 + k), (6 + k, 6 + n, 12)):
+                self._face([verts[i] for i in face], [(points[i][0] + ou, points[i][1] + ov) for i in face], slot)[self.round] = 1
+        return self
+
     def cut(self, at, normal=Z):
         """Splits all faces along a plane, so that marks can change there."""
         bm = self.bm
@@ -408,6 +423,15 @@ class Part:
         ob = bpy.data.objects.new(self.name, me)
         bpy.context.scene.collection.objects.link(ob)
         me.set_sharp_from_angle(angle=math.radians(angle))
+        heads, sharp = np.empty(len(me.polygons), np.int32), me.attributes.get('sharp_edge')
+        me.attributes['round'].data.foreach_get('value', heads)
+        if sharp and heads.any():
+            sizes, edges, hard = np.empty(len(me.polygons), np.int32), np.empty(len(me.loops), np.int32), np.empty(len(me.edges), bool)
+            me.polygons.foreach_get('loop_total', sizes)
+            me.loops.foreach_get('edge_index', edges)
+            sharp.data.foreach_get('value', hard)
+            hard[edges[np.repeat(heads, sizes) > 0]] = False
+            sharp.data.foreach_set('value', hard)
         mod = ob.modifiers.new('normals', 'WEIGHTED_NORMAL')
         mod.mode, mod.weight, mod.keep_sharp, mod.thresh = 'FACE_AREA', 50, True, 0.01
         graph = bpy.context.evaluated_depsgraph_get()
@@ -416,6 +440,7 @@ class Part:
         ob.data = done
         done.name = self.name
         bpy.data.meshes.remove(me)
+        done.attributes.remove(done.attributes['round'])
         self._shade(done, shade)
         bm.free()
         if not link:
