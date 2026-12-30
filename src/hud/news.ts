@@ -5,7 +5,9 @@ import type { Say } from '../map/view.ts'
 const stay = 2.8
 
 const style = `
-.news { position: absolute; top: 0; margin: 0; width: max-content; padding: .2em .7em .25em; background: var(--plate); text-shadow: none; font-size: 1.12em; text-wrap: balance; overflow-wrap: break-word; opacity: 0 }
+.news { position: absolute; top: 0; width: max-content; font-size: 1.12em }
+.news p { margin: 0; padding: .2em .7em .25em; background: var(--plate); text-shadow: none; text-wrap: balance; overflow-wrap: break-word; opacity: 0 }
+.news p:empty { display: none }
 .news span { display: block }
 .news.us { right: calc(100% + .63em); max-width: min(15.2em, 50vw - 10.6em); text-align: right }
 .news.them { left: calc(100% + .63em); max-width: min(10.8em, 50vw - 10.6em); text-align: left }
@@ -21,8 +23,8 @@ export function news(message: string, own: number, colors: readonly string[], ab
 
 /** Call it after the panel has its content. */
 export function createNews(panel: HTMLElement, own: number, colors: readonly string[]): Say {
-  panel.insertAdjacentHTML('beforeend', `<style>${style}</style><p class="news us"></p><p class="news them"></p>`)
-  const plate = (name: string) => ({ node: panel.querySelector<HTMLElement>('.news.' + name)!, fades: undefined as Animation | undefined })
+  panel.insertAdjacentHTML('beforeend', `<style>${style}</style><div class="news us"><p></p></div><div class="news them"><p></p></div>`)
+  const plate = (name: string) => ({ node: panel.querySelector<HTMLElement>(`.news.${name} p`)!, fades: undefined as Animation | undefined })
   const plates = { us: plate('us'), them: plate('them') }
   return (message, about, tint) => {
     const { side, color, rows } = news(message, own, colors, about, tint), { node, fades } = plates[side]
@@ -30,7 +32,9 @@ export function createNews(panel: HTMLElement, own: number, colors: readonly str
     node.style.color = color
     fades?.cancel()
     const shown = plates[side].fades = node.animate([{ opacity: 0 }, { opacity: 1, offset: 0.06 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }], stay * 1000)
-    // Only its own words: the next ones have a time of their own.
-    return () => shown.cancel()
+    // Only its own words: the next ones have a time of their own. An empty plate has no size, so nobody can be behind it.
+    const clear = () => { if (plates[side].fades === shown) node.replaceChildren() }
+    shown.onfinish = clear
+    return () => { clear(); shown.cancel() }
   }
 }

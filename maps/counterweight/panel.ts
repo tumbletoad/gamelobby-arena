@@ -1,7 +1,7 @@
 import type { Sign, ViewFrame, ViewKit } from '../../src/map/view.ts'
 import type { GameEvent } from '../../src/sim/types.ts'
 import { move, TICK } from '../../src/sim/tuning.ts'
-import { berth, bridge, crown, winch, deck, dry, head, sump, wheel } from './plan.ts'
+import { berth, bridge, crown, deck, dry, head, sump, water, wheel } from './plan.ts'
 import { climbing, clock, heightOf } from './sim.ts'
 import { createGuide } from './ways.ts'
 
@@ -22,13 +22,19 @@ const icons = {
   bridge: 'M1 6.5h22v4h-2v9h-3.5v-2.5a5.5 5.5 0 0 0-11 0v2.5h-3.5v-9h-2z',
 }
 /** Metres to the units of the drawing. */
-const scale = 2.9, level = 36, floor = 64
+const scale = 2.31, level = 28, floor = 52
 const up = (y: number) => level - y * scale
-const ring = 2 * Math.PI * 7.5, axle = up(winch + wheel.height)
+/**
+ * The dry water lies at the lower edge, so that only a flood shows, and at the head of the tower the drawing is right, because that line decides.
+ * In between the water is up to three metres lower than the decks beside it, most of all at the bottom. That is meant so.
+ */
+const wetAt = (y: number) => floor - (y - water.dry) / (head - water.dry) * (floor - up(head))
+/** The ring stays within the tower, a little lower than the winch is. */
+const ring = 2 * Math.PI * 7.5, axle = up(head) + 9.6
 
 const style = `
 .hoist { display: flex; flex-direction: column; align-items: center }
-.hoist svg { width: 14.6em; height: 4.75em; overflow: visible; filter: drop-shadow(0 0 .12em rgba(8,12,14,.9)) }
+.hoist svg { width: 14.6em; height: 3.87em; overflow: visible; filter: drop-shadow(0 0 .12em rgba(8,12,14,.9)) }
 .hoist .tower { fill: rgba(12,16,18,.72) }
 .hoist .chain { fill: none; stroke: #c9d0d0; stroke-width: 1.6; stroke-dasharray: 3 1.6 }
 .hoist .loose .chain { stroke: #ff4a30 }
@@ -46,9 +52,9 @@ const style = `
 .hoist .spokes { stroke: currentColor; stroke-width: 1.8 }
 .hoist .soon .chain { animation: hoist-soon .5s ease-in-out infinite alternate }
 @keyframes hoist-soon { to { stroke: #ff4a30 } }
-.hoist b { position: absolute; top: 0; right: calc(100% + .63em); padding: .1em .6em .15em; background: var(--plate); text-shadow: none; font-weight: 600; font-size: 1.05em; text-align: right; white-space: pre }
-.hoist b.them { right: auto; left: calc(100% + .63em); text-align: left }
-.hoist b:empty { visibility: hidden }
+.hoist + b { position: absolute; top: 0; right: calc(100% + .63em); padding: .1em .6em .15em; font-weight: 600; font-size: 1.05em; text-align: right; white-space: pre }
+.hoist + b.them { right: auto; left: calc(100% + .63em); text-align: left }
+.hoist + b:empty { display: none }
 .hoist ~ .news.us { top: 1.7em }
 `
 
@@ -102,7 +108,7 @@ export function createPanel({ panel, newsLine, team, names, level: { marks } }: 
   const own = Math.max(0, team), sides = [own, 1 - own], at = [32, 168]
   const people = (x: number) => [0, 1, 2, 3].map(i => `<path class="one" d="M${x - 17.3 + i * 11.4} -14.2a2.5 2.5 0 0 1 1.5 4.5c1.6 .5 2.3 1.7 2.3 3.2v4.2h-7.6v-4.2c0-1.5 .7-2.7 2.3-3.2a2.5 2.5 0 0 1 1.5-4.5z"/>`).join('')
   const block = (i: number) => `<g class="deck" style="color:${colors[sides[i]]}"><rect class="block" x="${at[i] - 27}" y="0" width="54" height="80"/><path class="top" stroke="currentColor" d="M${at[i] - 27} 0h54"/><path class="shield" d="M${at[i]} 4.5l5.5 2v4.5c0 3.4-2.6 5.4-5.5 6.600c-2.9-1.2-5.5-3.2-5.5-6.600v-4.5z"/>${people(at[i])}</g>`
-  panel.innerHTML = `<style>${style}</style><div class="hoist"><svg viewBox="0 0 200 65"><clipPath id="hoist-pit"><rect x="0" y="-9" width="200" height="${floor + 9}"/></clipPath><g clip-path="url(#hoist-pit)"><path class="chain"/><path class="tower" d="M72 ${up(head)}h56v${floor - up(head)}h-56z"/>${block(0)}${block(1)}<rect class="sea" x="0" y="0" width="200" height="80"/></g><g class="winch" transform="translate(100 ${axle}) rotate(-90)"><circle class="rim" r="7.5"/><circle class="left" r="7.5" stroke-dasharray="${ring}"/><path class="spokes" d="M-5 0h10M0-5v10"/></g></svg><b></b></div>`
+  panel.innerHTML = `<style>${style}</style><div class="hoist"><svg viewBox="0 0 200 53"><clipPath id="hoist-pit"><rect x="0" y="-9" width="200" height="${floor + 9}"/></clipPath><g clip-path="url(#hoist-pit)"><path class="chain"/><path class="tower" d="M72 ${up(head)}h56v${floor - up(head)}h-56z"/>${block(0)}${block(1)}<rect class="sea" x="0" y="0" width="200" height="80"/></g><g class="winch" transform="translate(100 ${axle}) rotate(-90)"><circle class="rim" r="7.5"/><circle class="left" r="7.5" stroke-dasharray="${ring}"/><path class="spokes" d="M-5 0h10M0-5v10"/></g></svg></div><b class="plate"></b>`
   const svg = panel.querySelector('svg')!, chain = panel.querySelector('.chain')!, sea = panel.querySelector('.sea')!
   const blocks = [...panel.querySelectorAll<SVGElement>('.deck')], living = blocks.map(g => [...g.querySelectorAll('.one')])
   const mark = panel.querySelector<SVGElement>('.winch')!, left = panel.querySelector<SVGElement>('.left')!, phase = panel.querySelector('b')!, say = newsLine()
@@ -147,7 +153,7 @@ export function createPanel({ panel, newsLine, team, names, level: { marks } }: 
         set('place' + i, place, () => blocks[i].setAttribute('class', 'deck ' + place))
       })
       set('chain', tops.join(), () => chain.setAttribute('d', `M${at[0]} ${tops[0]}V-6H${at[1]}V${tops[1]}`))
-      const wet = Math.round(up(machine.water[0]) * 10) / 10
+      const wet = Math.round(wetAt(machine.water[0]) * 10) / 10
       set('sea', wet, () => sea.setAttribute('y', String(wet)))
       set('chains', state.fall ? 'loose' : tick >= state.drop - clock.notice ? 'soon' : '', () => svg.setAttribute('class', String(drawn.chains)))
       const { lift } = state, can = ready(state, tick), color = lift ? colors[lift > 0 ? 0 : 1] : can ? yellow : cold
@@ -202,7 +208,7 @@ export function createPanel({ panel, newsLine, team, names, level: { marks } }: 
         : [close ? rest > 1 ? `Get on the bridge. ${rest} s` : 'The water comes' : state.fall ? `Tower under water in ${rest} s` : floodLine(rest, sooner), state.fall || sooner || rest <= clock.notice / TICK ? yellow : '']
       set('phase', line, () => { phase.textContent = line })
       set('tint', tint, () => { phase.style.color = tint })
-      set('side', held === 1 - own && !wading ? 'them' : '', () => { phase.className = String(drawn.side) })
+      set('side', held === 1 - own && !wading ? 'them' : '', () => { phase.className = `plate ${drawn.side}` })
     },
     event(e: GameEvent, { state, tick }: ViewFrame) {
       const line = e.type === 'map' && lineOf(e, own, state, tick)

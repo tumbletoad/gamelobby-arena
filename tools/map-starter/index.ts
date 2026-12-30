@@ -21,7 +21,7 @@ arena({
       engine.scene.add(ring)
       return ring
     })
-    panel.innerHTML = '<div style="padding: .3em .9em; background: var(--plate)"></div>'
+    panel.innerHTML = '<div class="plate" style="padding: .3em .9em"></div>'
     const line = panel.firstElementChild!, say = newsLine()
 
     return {

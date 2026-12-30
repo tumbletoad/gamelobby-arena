@@ -91,7 +91,9 @@ export const style = `
 .hud .charges kbd { font: inherit; font-weight: 600; line-height: 1; opacity: .75; margin-right: .1em }
 .hud .carry .ammo.dry { animation: dry .24s }
 @keyframes dry { 0%, 60% { color: #ff7a5c } }
-.hud .score { left: 50%; top: 1.2em; width: max-content; transform: translateX(-50%); background: var(--plate); display: grid; grid-template-columns: 11em auto 11em; gap: 1.1em; align-items: start; padding: .45em .9em .6em; clip-path: polygon(0 0, 100% 0, 100% calc(100% - .9em), calc(100% - .9em) 100%, .9em 100%, 0 calc(100% - .9em)) }
+.hud .score { left: 50%; top: 1.2em; width: max-content; transform: translateX(-50%); display: grid; grid-template-columns: 11em auto 11em; gap: 1.1em; align-items: start; padding: .45em .9em .6em }
+.hud .back { position: absolute; inset: 0 }
+.hud .back::before { content: ""; position: absolute; inset: 0; background: var(--plate); clip-path: polygon(0 0, 100% 0, 100% calc(100% - .9em), calc(100% - .9em) 100%, .9em 100%, 0 calc(100% - .9em)) }
 .hud .side { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: .1em .5em }
 .hud .side span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right }
 .hud .side b { font-size: 1.9em; font-weight: 600; line-height: .95; min-width: 1.05em; text-align: right }
@@ -106,10 +108,18 @@ export const style = `
 .hud .side .bar, .hud .side .bar u { background: rgba(246,242,234,.2) }
 .hud .side .bar u { flex: 0 1 1.5em; height: 100% }
 .hud .side .bar u.on { background: currentColor }
-.hud .clock { min-width: 3.2em; text-align: center; font-size: 1.15em; padding-top: .3em; opacity: .9 }
+.hud .clock { position: relative; min-width: 3.2em; text-align: center; font-size: 1.15em; padding-top: .3em; color: #dfdbd4 }
 .hud .clock small { display: block; font-size: .72em; line-height: 1.1; opacity: .8; white-space: nowrap }
-.hud .clock.hurry { color: #ff9a80; opacity: 1 }
+.hud .clock.hurry { color: #ff9a80 }
 .hud .panel { left: 50%; top: 5.6em; transform: translateX(-50%); min-width: 10em; text-align: center }
+/* A line on a plate. Somebody in sight behind it takes the plate away, and an edge that nobody sees on the plate keeps the letters readable. */
+:where(.hud .plate) { position: relative }
+.hud .plate { isolation: isolate; text-shadow: none }
+.hud .plate::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--plate) }
+.hud .clock span, .hud .plate { -webkit-text-stroke: .16em rgba(8,12,14,.85); paint-order: stroke fill }
+/* What fades has a layer of its own, and none inside it, so the browser draws nothing anew. */
+.hud .fades, .hud .plate::before, .hud .panel > :not(.plate) { will-change: opacity; transition: opacity .15s }
+.hud.aside .fades, .hud.aside .plate::before, .hud.aside .panel > :not(.plate) { opacity: .33; transition-duration: .06s }
 .hud .feed { right: 2em; top: 1.6em; max-width: calc(50% - 18.6em); text-align: right; display: flex; flex-direction: column; gap: .3em; align-items: flex-end }
 .hud .feed div { padding: .24em .55em; background: var(--plate); text-shadow: none; white-space: nowrap; max-width: 100%; box-sizing: border-box; display: grid; grid-template-columns: minmax(0, auto) auto minmax(0, auto) }
 .hud .feed div:has(em:first-child) { grid-template-columns: auto minmax(0, auto) }

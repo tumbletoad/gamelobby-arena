@@ -15,7 +15,7 @@ export interface ViewKit {
   level: Level
   /** Reads a file of this map package, for example 'scene.glb'. */
   file(path: string): Promise<ArrayBuffer>
-  /** An empty layer of the screen for the state of the machine. Style it from code. */
+  /** An empty layer of the screen for the state of the machine. Style it from code. It fades while somebody in sight is behind it. A line of the class `plate` stays readable then. */
   panel: HTMLElement
   /** The line of news beside the panel. Call it once, after the panel has its content. */
   newsLine(): Say

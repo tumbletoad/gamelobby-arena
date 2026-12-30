@@ -2,6 +2,7 @@
 export class Page {
   className = ''; children: Page[] = []; parent: Page | null = null; dataset = {}; own = ''; found = new Map<string, Page>()
   offsetWidth = 0; offsetHeight = 0; offsetTop = 0
+  getBoundingClientRect() { const { offsetWidth: width, offsetHeight: height, offsetTop: top } = this, left = (innerWidth - width) / 2; return { left, right: left + width, top, bottom: top + height, width, height } }
   style: Record<string, any> = { setProperty() {} }
   classList = {
     toggle: (name: string, on = !this.is(name)) => { this.className = this.className.split(' ').filter(n => n && n !== name).concat(on ? name : []).join(' ') },
@@ -25,7 +26,9 @@ export class Page {
   /** All boxes with this class. */
   all(name: string): Page[] { return [...this.is(name) ? [this] : [], ...this.children.flatMap(node => node.all(name))] }
 }
+/** What the page calls after a change of a size. */
+export const resized: (() => void)[] = []
 Object.assign(globalThis, {
-  document: { createElement: () => new Page(), createElementNS: () => new Page() }, ResizeObserver: class { observe() {} }, addEventListener() {}, getComputedStyle: () => ({ color: '' }),
+  document: { createElement: () => new Page(), createElementNS: () => new Page() }, ResizeObserver: class { constructor(change: () => void) { resized.push(change) } observe() {} }, addEventListener() {}, getComputedStyle: () => ({ color: '' }),
   innerWidth: 1920, innerHeight: 1080, devicePixelRatio: 1,
 })

@@ -26,7 +26,7 @@ test('each sentence begins its own row, and a number stays whole', () => {
 
 test('a line taken back goes at once, and leaves alone what has been said since', () => {
   const running = new Set<object>(), panel = new Page()
-  for (const side of ['us', 'them']) panel.querySelector('.news.' + side).animate = () => { const one = { cancel() { running.delete(one) } }; running.add(one); return one }
+  for (const side of ['us', 'them']) panel.querySelector(`.news.${side} p`).animate = () => { const one = { cancel() { running.delete(one) } }; running.add(one); return one }
   const say = createNews(panel as never, 0, teams), first = say('We did', 0), theirs = say('They did', 1)
   assert.equal(running.size, 2)
   first()

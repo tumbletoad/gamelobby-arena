@@ -7,15 +7,16 @@ const nth = (n: number) => n + (['st', 'nd', 'rd'][n - 1] ?? 'th')
 /** Who is ahead, by how much and how long it lasts. The own side is always on the left. */
 export function createScore(parent: HTMLElement, { slots, self, colors, teamNames }: HudOptions) {
   const box = element(parent, 'score')
+  element(box, 'back fades')
   const teams = teamNames.length > 0, team = slots[self].team
   const side = (name: string) => {
-    const node = element(box, 'side ' + name)
+    const node = element(box, 'side fades ' + name)
     const label = element(node, '', 'span'), number = element(node, '', 'b'), bar = element(node, 'bar')
     return { node, label, name: text(label), number: text(number), fill: scale(element(bar, '', 'i')), bar, pips: [] as ((on: boolean) => void)[] }
   }
   // A small arrow marks the own team.
   const own = side(teams ? 'own team' : 'own'), clock = element(box, 'clock'), other = side('other')
-  const time = text(element(clock, '', 'span')), first = text(element(clock, '', 'small')), hurry = toggle(clock, 'hurry')
+  const time = text(element(clock, '', 'span')), first = text(element(clock, 'fades', 'small')), hurry = toggle(clock, 'hurry')
   const hide = [toggle(own.node, 'hidden'), toggle(other.node, 'hidden')]
   let goal = -1, unit = ''
 
@@ -40,6 +41,7 @@ export function createScore(parent: HTMLElement, { slots, self, colors, teamName
   }
 
   return {
+    box,
     update({ score, points, teamPoints, state, tick, phase, practice, overAt }: Frame) {
       if ((score?.goal ?? 0) !== goal) { unit = score?.unit ?? ''; scaleTo(score?.goal ?? 0) }
       const ends = score?.ends ? state[score.ends] : 0

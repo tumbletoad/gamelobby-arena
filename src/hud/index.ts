@@ -9,6 +9,7 @@ import type { Sign } from '../map/view.ts'
 import type { View } from '../render/engine.ts'
 import type { Mouse } from '../client/input.ts'
 import type { Preferences } from '../client/preferences.ts'
+import { boxes, createAside } from './aside.ts'
 import { crosshair } from './crosshair.ts'
 import { arrowhead, createFriends } from './friends.ts'
 import { createLessons, lessons, stay } from './lessons.ts'
@@ -111,7 +112,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
     return { on: toggle(node, 'on'), none: toggle(node, 'none') }
   })
 
-  const score = createScore(hud, options), panel = element(hud, 'panel'), friends = createFriends()
+  const score = createScore(hud, options), panel = element(hud, 'panel'), friends = createFriends(), aside = createAside(), giveWay = toggle(hud, 'aside'), covers = boxes(score.box, panel)
   /** The most friends anybody has here. Three with four on each side. */
   const most = Math.max(0, ...options.teamNames.map((_, team) => slots.filter(s => s.team === team).length - 1))
   const drawSigns = createSigns(hud, panel, [vitalsBox, carry], most)
@@ -275,6 +276,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
     const by = frame.self.alive || killerSlot < 0 || watched >= 0 ? undefined : frame.runners.find(r => r.slot === killerSlot && r.alive)
     if (by) { killer.x = by.x; killer.y = by.y + 2.3; killer.z = by.z }
     const free = !scores && frame.phase !== 'over'
+    giveWay(free && aside(frame, view, covers, watched))
     drawSigns(frame.self.alive ? places : by && [killer], view, frame.time, free, !!by, most && free ? friends(frame, view, watched) : undefined)
   }
 
