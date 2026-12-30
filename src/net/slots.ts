@@ -12,8 +12,8 @@ export interface Slot {
 }
 
 const colors = ['amber', 'rose', 'violet', 'mint', 'sky', 'ivory', 'lime', 'copper']
-/** The machine crew. Every callsign starts with another letter, so the first one is enough in a fight. */
-const callsigns = ['Kettle', 'Quench', 'Bellows', 'Winch', 'Gasket', 'Tallow', 'Dredge', 'Flint', 'Sump', 'Mantle', 'Yoke', 'Ingot']
+/** The machine crew. Every callsign starts with another letter, so the first one is enough in a fight, and none is the name of a place on a map. */
+const callsigns = ['Kettle', 'Quench', 'Bellows', 'Wicket', 'Gasket', 'Tallow', 'Dredge', 'Flint', 'Spigot', 'Mantle', 'Yoke', 'Ingot']
 
 /** Callsigns that share no first letter with a player. Another match brings another part of the crew. */
 function crew(match: Match): string[] {
