@@ -88,14 +88,14 @@ export class SolidSet {
     const lx = Math.min(x0, x1) - hx - SKIN, ly = Math.min(y0, y1) - hy - SKIN, lz = Math.min(z0, z1) - hz - SKIN
     const ux = Math.max(x0, x1) + hx + SKIN, uy = Math.max(y0, y1) + hy + SKIN, uz = Math.max(z0, z1) + hz + SKIN
     const stack = this.stack
-    stack.length = 0
-    stack.push(this.root)
-    while (stack.length) {
-      const node = stack.pop()!
+    let length = 1
+    stack[0] = this.root
+    while (length) {
+      const node = stack[--length]
       if (node.min[0] > ux || node.max[0] < lx || node.min[1] > uy || node.max[1] < ly ||
           node.min[2] > uz || node.max[2] < lz) continue
       if (!rayMeets(node, x0, y0, z0, x1, y1, z1, hx, hy, hz, out.t)) continue
-      if (node.left) { stack.push(node.left, node.right!); continue }
+      if (node.left) { stack[length++] = node.left; stack[length++] = node.right!; continue }
       for (const solid of node.solids) {
         if (!(solid.blocks & blocks)) continue
         if (solid.min[0] > ux || solid.max[0] < lx || solid.min[1] > uy || solid.max[1] < ly ||
