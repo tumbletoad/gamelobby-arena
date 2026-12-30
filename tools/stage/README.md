@@ -103,12 +103,17 @@ node tools/stage/fight.mjs --crowd --quiet        # every pass on every quality 
 node tools/stage/fight.mjs --crowd --quiet --size 1920x1080,2560x1440,3840x1600   # several sizes in one match
 node tools/stage/fight.mjs --watch 45 --players 2 # what quality `auto` does over time
 node tools/stage/fight.mjs --worst 60 --quiet --levels ultra   # the slowest single pictures of a minute, and what was new in them
-node tools/stage/fight.mjs --weak --levels low   # on the slowest chip of the computer, such as the one inside the processor, which stands in for a simple laptop
 ```
 
 Bots play a real match and one of them holds the camera. `--quiet` takes the whole machine, so use it for numbers that decide something and leave it out for a look.
 
 `--worst` also names what the browser built beside a late picture. Chrome draws the HTML of the game with shaders of its own and builds each kind when it shows for the first time, and every picture waits for that. Blurs, masks and round or conic gradients cost most, up to 200 ms together. So a kind of look in the HUD that is not there from the start should show once, too faint to see, before the round begins.
+
+### What is not proven on weak graphics
+
+The level `low` was made for the graphics inside a processor and measured on one, the AMD Radeon Graphics of a Ryzen 7950X: 9.5 ms at 1080p and scale 0.55 on WebGPU. These tests ended on 30 December 2026, after four times in one day the driver stopped answering (Windows report LiveKernelEvent 141). Each time a script had asked the driver for the time of every pass, which the game does not do. The cause is not known, so `low` is not qualified on such chips. The return after a lost device was tried by ending the graphics process of Chrome, never successfully after a real loss.
+
+Do not choose that chip with browser flags again. Everything about lost devices is tested with a stand-in.
 
 ## Light of a map
 
