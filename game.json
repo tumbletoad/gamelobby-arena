@@ -106,30 +106,6 @@
           "label": "Copper"
         }
       ]
-    },
-    {
-      "id": "crest",
-      "label": "Helmet crest",
-      "kind": "choice",
-      "default": "ridge",
-      "options": [
-        {
-          "value": "ridge",
-          "label": "Ridge"
-        },
-        {
-          "value": "fin",
-          "label": "Fin"
-        },
-        {
-          "value": "halo",
-          "label": "Ring"
-        },
-        {
-          "value": "horns",
-          "label": "Twin"
-        }
-      ]
     }
   ],
   "localSettings": [
