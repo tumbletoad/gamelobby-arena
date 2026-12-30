@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import * as TSL from 'three/tsl'
+import * as THREE from 'three/webgpu'
 import type { ArenaAudio } from '../../src/audio/index.ts'
 import type { Point } from '../../src/map/contract.ts'
-import type { ViewFrame } from '../../src/map/view.ts'
+import type { ViewFrame, ViewKit } from '../../src/map/view.ts'
 import { Button, type Command, type Runner } from '../../src/sim/types.ts'
 import { aim, ANGLE_STEPS } from '../../src/sim/math.ts'
 import { createRandom } from '../../src/sim/random.ts'
@@ -17,6 +19,7 @@ import { createPanel, verdict } from '../../maps/sluice/panel.ts'
 import { dropAt, drowned, followGate, gate, type GateCue } from '../../maps/sluice/gate.ts'
 import { build } from '../../maps/sluice/layout.ts'
 import { deep, high, piston, redLine, water } from '../../maps/sluice/plan.ts'
+import { coatOf, wheelPaint, type Wheel } from '../../maps/sluice/wheels.ts'
 import { createMachineSound } from '../../maps/sluice/sound/index.ts'
 import { createGuide, slips, ways } from '../../maps/sluice/ways.ts'
 import { Page } from '../client/page.ts'
@@ -421,6 +424,22 @@ test('a line about a pump goes at once when the pump changes hands, and never co
   }
 })
 
+test('the paint of a wheel, the offer and the rule agree about what a Ram does, for both teams', () => {
+  for (const own of [0, 1]) for (const holder of [-1, 0, 1]) for (const over of [0, 1]) {
+    const world = begin(), { state } = world.rules, page = new Page()
+    page.querySelectorAll = () => Array.from({ length: 6 }, () => new Page()) as never
+    const panel = createPanel({ panel: page as never, newsLine: () => () => () => {}, slot: own, team: own, level })
+    state.pump0 = holder
+    if (over) state.over = world.tick
+    const { rim, works } = coatOf(holder, own), offer = panel.prompt(0, { state } as unknown as ViewFrame)
+    ramPump(world, own, 0)
+    const now = state.pump0
+    if (over) { assert.deepEqual([now, offer], [holder, null]); continue }
+    assert.equal(works, now !== holder, 'arms are yellow where a Ram does something')
+    assert.deepEqual([rim, offer], now === holder ? ['full', null] : now === own ? ['yellow', 'Open the pump'] : ['blocks', 'Close their pump'])
+  }
+})
+
 test('in overtime the last seconds promise no further one', () => {
   for (const team of [0, 1]) for (const overtime of [false, true]) {
     const world = begin(), { state } = world.rules, panel = new Page(), news: string[] = []
@@ -708,4 +727,19 @@ describe('routes', { concurrency: true }, () => {
       assert.deepEqual(lost, [])
     })
   }
+})
+
+test('three wheels in three states keep three paints, though the library lends everybody the same iron', async () => {
+  const lent = new THREE.MeshStandardNodeMaterial(), colors = ['#ff0000', '#0000ff']
+  lent.colorNode = TSL.vec4(0.05, 0.05, 0.05, 1)
+  lent.roughnessNode = TSL.float(0.8)
+  const kit = { THREE, TSL, team: 0, engine: { materials: { surface: async () => lent } } } as unknown as ViewKit
+  const wheels = await Promise.all([6, 8, 8].map(arms => wheelPaint(kit, colors, arms, 1.3)))
+  /** The numbers that the colour of a wheel really hangs on. */
+  const paint = ({ material }: Wheel) => { const found: string[] = []; (material.colorNode as THREE.Node).traverse(node => { if ('isUniformNode' in node) found.push(JSON.stringify((node as THREE.UniformNode<'float', number>).value)) }); return found.join(' ') }
+  const show = (...holders: number[]) => { holders.forEach((holder, i) => wheels[i].show(holder)); return wheels.map(paint) }
+  const mixed = show(-1, 0, 1), alone = [-1, 0, 1].map((holder, i) => show(holder, holder, holder)[i])
+  assert.deepEqual(mixed, alone, 'what one wheel shows changes nothing about another')
+  assert.equal(new Set(wheels.map(wheel => wheel.material)).size, 3)
+  for (const i of [0, 1, 2]) assert.equal(new Set([-1, 0, 1].map(holder => show(holder, holder, holder)[i])).size, 3, 'each state has a paint of its own')
 })

@@ -7,6 +7,7 @@ import { createCoast } from './coast.ts'
 import { deep, redLine, stair, water as depth, wheel } from './plan.ts'
 import { createStorm, type Storm } from './storm.ts'
 import { createWater } from './water.ts'
+import { wheelPaint, type Wheel } from './wheels.ts'
 
 // Shader code is untyped, as in the effects of the core.
 type N = any
@@ -50,8 +51,9 @@ export async function scenery(kit: ViewKit): Promise<MapView> {
     await materials.dress(scene, looks)
     return scene
   }
-  const [{ world }, moving, cast] = await Promise.all([engine.place(kit.file, looks), movers(), castPaint(kit)])
-  for (const mesh of meshes(moving)) if (nameOf(mesh) === 'wheel') mesh.material = cast
+  // The recipe has the same arms and radii.
+  const painted = [[6, 1.2], [8, 1.39], [8, 1.39]].map(([arms, reach]) => wheelPaint(kit, teams.map(team => colors[team]), arms, reach))
+  const [{ world }, moving, ...wheels] = await Promise.all([engine.place(kit.file, looks), movers(), ...painted])
   engine.scene.add(moving)
   // Shadows of things that move cost a draw call in every cascade, so only what is large or turns above a floor has one.
   // The shadow of the Storm Gate never comes near the works.
@@ -77,7 +79,8 @@ export async function scenery(kit: ViewKit): Promise<MapView> {
     if (!found) throw new Error(`Sluice has no part "${name}"`)
     return found
   }
-  const storm = createStorm(kit, part), machine = createMachine(kit, part, storm)
+  wheels.forEach(({ material }, i) => { for (const mesh of meshes(part('wheel_' + i))) if (nameOf(mesh) === 'wheel') mesh.material = material })
+  const storm = createStorm(kit, part), machine = createMachine(kit, part, storm, wheels)
   // The hull of a floating stair rests on a dry floor whose light was baked without it.
   const hull = new THREE.Box3(new THREE.Vector3(-7, -stair.hull, -2.5), new THREE.Vector3(7, 0, 2.5))
   for (const team of teams) engine.contacts.follow(part(team + '_raft'), { box: hull, reach: 1 })
@@ -107,34 +110,11 @@ export async function scenery(kit: ViewKit): Promise<MapView> {
   }
 }
 
-/** Signal yellow on cast iron, chipped where fists and boots meet it. The marks of the recipe say where, noise in its own metres how. */
-async function castPaint({ THREE, TSL, engine }: ViewKit): Promise<LitMaterial> {
-  const { attribute, fwidth, mix, mx_noise_float: noise, positionLocal, vec3, vec4 } = TSL as unknown as Record<string, N>
-  const material = await engine.materials.surface('iron_green', { map: 'uv', roughness: 0.8, relief: 1.1 })
-  const paint = (hex: string, factor = 1) => vec3(...new THREE.Color(hex).multiplyScalar(factor).toArray())
-  const marks = attribute('color', 'vec4').toConst(), at = positionLocal.toConst()
-  const grey = (material.colorNode as N).rgb.dot(vec3(0.2126, 0.7152, 0.0722)).div(0.0499).toConst()
-  const chips = noise(at.mul(9)).mul(0.3).add(noise(at.mul(37)).mul(0.3)).add(noise(at.mul(140)).mul(0.13)).toConst()
-  // Paint goes in flakes with a sharp edge. Under it the old red primer shows for a finger's breadth.
-  const gone = marks.x.mul(1.25).add(chips).sub(0.5).toConst(), soft = fwidth(gone).add(0.012).toConst()
-  const bare = gone.sub(0.055).smoothstep(soft.negate(), soft).toConst(), primer = gone.smoothstep(soft.negate(), soft).toConst()
-  const yellow = paint('#ffd02e').mul(grey.clamp(0.86, 1.1)).mul(mix(vec3(1), vec3(0.62, 0.5, 0.34), marks.y.clamp(0, 1))).toConst()
-  const iron = paint('#6d655f').mul(noise(at.mul(80)).mul(0.25).add(1))
-  material.name = 'wheel'
-  material.colorNode = vec4(mix(mix(yellow, paint('#8a3f1d'), primer.mul(0.9)), iron, bare), 1)
-  material.roughnessNode = mix((material.roughnessNode as N).mul(0.85), 0.42, bare)
-  material.metalnessNode = bare.mul(0.75)
-  material.cornerNode = marks.w
-  // It stays the brightest colour of the hall in the shade as well.
-  material.emissiveNode = yellow.mul(primer.oneMinus()).mul(0.07)
-  return material
-}
-
 /** Turn of a wheel in radians, this many seconds after two teams struck it at once. A fifth of a metre at its rim. */
 const recoil = (since: number) => since < 1.2 ? 0.17 * Math.sin(since * 30) * Math.exp(-since * 6.5) : 0
 
 /** Wheels, lamps, sight glasses and the gears in the gables. */
-function createMachine({ THREE, TSL, engine, audio, level }: ViewKit, part: (name: string) => Object3D, storm: Storm) {
+function createMachine({ THREE, TSL, engine, audio, level }: ViewKit, part: (name: string) => Object3D, storm: Storm, wheels: readonly Wheel[]) {
   const { abs, atan, cameraPosition, float, fract, fwidth, mix, mx_noise_float: noise, normalView, positionLocal, positionWorld, sin, uniform, vec3, vec4 } = TSL as unknown as Record<string, N>
   const pumps = [0, 1, 2].map(i => ({ holder: uniform(-1), glow: uniform(0), run: uniform(0), speed: 0, wheel: part('wheel_' + i), turn: 0, struck: Infinity, at: level.marks['pump/' + i].at }))
   const heights = teams.map(() => uniform(glass.foot)), alarm = teams.map(() => uniform(0))
@@ -241,6 +221,7 @@ function createMachine({ THREE, TSL, engine, audio, level }: ViewKit, part: (nam
       for (const ring of collars) ring.visible = storm.winner >= 0 && storm.landed * PACE > glass.u - 1.2
       pumps.forEach((pump, i) => {
         const holder = state['pump' + i]
+        wheels[i].show(holder)
         if (holder >= 0) { pump.holder.value = holder; open++ }
         pump.glow.value += ((holder >= 0 ? 1 : 0) - pump.glow.value) * Math.min(1, dt * 9)
         // Each side turns its wheels its own way.

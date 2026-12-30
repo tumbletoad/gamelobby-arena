@@ -106,7 +106,8 @@ export function createPanel({ panel, newsLine, slot, team, level }: Pick<ViewKit
     signs: [hint, ...signs, climb],
     prompt(target: number, { state }: ViewFrame) {
       const holder = state[key(target)]
-      return holder === own ? null : holder === -1 ? 'Open the pump' : 'Close their pump'
+      // After a flood a Ram does nothing until all pumps are shut again.
+      return holder === own || state.over ? null : holder === -1 ? 'Open the pump' : 'Close their pump'
     },
     update({ state, machine, phase, time, tick, teamPoints, self }: ViewFrame) {
       sides.forEach((_, i) => {

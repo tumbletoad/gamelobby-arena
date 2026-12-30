@@ -93,6 +93,7 @@ Every model, texture coordinate and light of this map comes from the scripts in 
 | `art/sluice.py` | Runs all of them, bakes the light and writes what ships |
 | `art/place.json` | Sun, sky, haze and the places the pictures are taken from |
 | `scenery.ts` | Puts it together in the game and moves the machine |
+| `wheels.ts` | The paint of the wheels, which says what the next Ram does |
 | `storm.ts`, `gate.ts` | The Storm Gate that falls after a flood, and the sea it throws up. `gate.ts` has the moments, for the picture, the sound and the test |
 | `panel.ts`, `ways.ts` | Tanks and pipes at the top of the screen, the signs, and the way up for whoever does not know it yet |
 | `coast.ts` | The other side of the bay: three ranges in the haze and a house on a rock, computed at the start |
@@ -103,7 +104,7 @@ node tools/forge/blender.mjs --light --minutes 10 maps/sluice/art/sluice.py --lo
 node tools/forge/blender.mjs --minutes 45 maps/sluice/art/sluice.py --bake --final                # what ships, in assets
 ```
 
-Yellow is what a Ram works. Red-orange with a sun, teeth or zigzags belongs to Ember, blue with waves to Tide. Brass and red iron move.
+Yellow is what a Ram works. A shut wheel is all yellow. One that the others hold has blocks of their colour on its rim, and one Ram strikes them off. The own one wears the own colour and dark arms, without any yellow. Red-orange with a sun, teeth or zigzags belongs to Ember, blue with waves to Tide. Brass and red iron move.
 
 Every space has one thing people call it by. It stands in view of whoever comes in:
 
