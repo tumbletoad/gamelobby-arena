@@ -100,7 +100,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   const toolName = text(element(carry, 'name'))
   const ammoLine = element(carry, 'ammo')
   const ammo = text(element(ammoLine, '', 'span'))
-  const chargeBox = element(ammoLine, 'charges', 'span')
+  const chargeBox = element(carry, 'charges')
   const chargeKey = text(element(chargeBox, '', 'kbd'))
   const chargePips = Array.from({ length: tools.charge.most }, () => toggle(element(chargeBox, '', 'i'), 'on'))
   const rack = element(carry, 'rack')

@@ -47,14 +47,14 @@ export const style = `
 .hud .shield .bar::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(20% - 1.5px), rgba(10,14,16,.6) calc(20% - 1.5px) 20%) }
 .hud .gauge.danger, .hud .gauge.down { color: #ff7a5c }
 .hud .gauge.filling { color: #d3f7ff }
-.hud .carry { right: 1.7em; bottom: 1.6em; padding: .75em .85em .7em 1em; clip-path: polygon(.9em 0, 100% 0, 100% 100%, 0 100%, 0 .9em); text-align: right }
+.hud .carry { right: 1.7em; bottom: 1.6em; padding: .7em .75em .6em .8em; clip-path: polygon(.9em 0, 100% 0, 100% 100%, 0 100%, 0 .9em); text-align: right }
 .hud .carry .ammo { font-size: 2.9em; font-weight: 600; line-height: .95 }
 .hud .carry .name { font-size: 1.1em; opacity: .85; margin-bottom: .2em }
-.hud .rack { display: flex; justify-content: flex-end; gap: .55em; margin-top: .5em }
-.hud .rack span { min-width: 2.1em; padding: .18em .2em .1em; text-align: center; opacity: .55; border-top: 2px solid currentColor; font-size: .92em }
+.hud .rack { display: flex; justify-content: flex-end; gap: .4em; margin-top: .55em }
+.hud .rack span { width: 1.35em; padding: .18em 0 .1em; text-align: center; opacity: .55; border-top: 2px solid currentColor; font-size: .92em }
 .hud .rack span.on { opacity: 1 }
 .hud .rack span.none { display: none }
-.hud .charges { display: inline-flex; gap: .3em; margin-left: .9em; vertical-align: .45em; font-size: .36em }
+.hud .charges { display: flex; justify-content: flex-end; align-items: center; gap: .3em; margin-top: .35em }
 .hud .charges i { width: .95em; height: .95em; border-radius: 50%; border: 2px solid #f6f2ea; background: transparent }
 .hud .charges i.on { background: #f6f2ea }
 .hud .charges kbd { font: inherit; font-weight: 600; line-height: 1; opacity: .75; margin-right: .1em }
