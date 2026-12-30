@@ -198,7 +198,13 @@ def winch():
         # The end is as far out as its columns, so a shot at it stops where the picture stops it.
         clad(p, facing((0, k * 2.56, z + 1.58), (0, k, 0)), 0.94, 2.38, IRON, 0.08, 0.012, (1, 2), 0.2)
         p.box((0.96, 0.09, 2.4), (0, k * 2.515, z + 1.58), IRON, 0, skip='-x +x -z +z')
-        p.lathe([(1.16, 0.0), (1.16, 0.05), (1.1, 0.07), (0.98, 0.07), (0.96, 0.04), (0, 0.04)], facing((k * 0.61, 0, z + 1.2), (k, 0, 0)), IRON, 40, exact=True)
+        # The bearing of the yellow wheel: a ring of cast iron around a turned face of steel, with a groove, a boss and twelve bolts.
+        m = facing((k * 0.61, 0, z + 1.2), (k, 0, 0))
+        p.lathe([(1.16, 0.0), (1.16, 0.05), (1.1, 0.07), (0.98, 0.07), (0.96, 0.05)], m, IRON, 40, exact=True)
+        p.lathe([(0.97, 0.056), (0.6, 0.056), (0.59, 0.046), (0.54, 0.046), (0.53, 0.056), (0.3, 0.056), (0.27, 0.07), (0, 0.07)], m, 'steel_turned', 40, exact=True)
+        for i in range(12):
+            a = math.radians(30 * i + 15)
+            stud(p, m @ Vector((0.78 * math.cos(a), 0.78 * math.sin(a), 0.056)), (k, 0, 0), 0.05, 'steel_dark')
     low, high = z + 2.9, AXLE - GREAT - 1.4
     for s in (-1, 1):
         y = s * 2.2

@@ -170,7 +170,8 @@ def stair(p):
         m.translation = foot + d * (i + 0.5) / n
         p.box((0.05, y1 - y0 - 0.5, 0.012), (0, 0, 0.006), 'steel_dark', 0.004, m, skip='-z')
     m = facing((0, y0, 0), -Y)
-    p.slab([(0.4, SUMP), (9.4, SUMP), (0.4, WINCH)], 0.03, m @ move(0, 0, -0.016), IRON, 0.0, back=False)
+    # Its upper edge ends a centimetre below the plates that people walk on.
+    p.slab([(0.4, SUMP), (9.382, SUMP), (0.4, WINCH - 0.01)], 0.03, m @ move(0, 0, -0.016), IRON, 0.0, back=False)
     slope = lambda x_: SUMP + (9.4 - x_) * 5 / 9
     for i in range(1, 9):
         x_ = 9.4 - i
@@ -270,7 +271,25 @@ def back(p):
         p.box((1.6, 1.3 - 0.008, 0.06), c + Vector((0, -0.65 + 1.3 * i, 1.07)), 'steel_tread', 0.006)
 
 
+LOW_LAMP = (27.5, SUMP + 0.65)
+
+
+def low_lamp(p):
+    """It lights the side of the deck across the walk. A hood keeps it out of the eyes of whoever comes down the ramp or stands above it."""
+    m = facing((LOW_LAMP[0], FAR, LOW_LAMP[1]), -Y)
+    p.box((0.92, 0.3, 0.04), (0, 0, 0.02), 'steel_dark', 0.006, m, skip='-z')
+    p.box((0.74, 0.11, 0.05), (0, -0.02, 0.06), 'beacon', 0.012, m, skip='-z')
+    p.box((0.92, 0.022, 0.2), (0, 0.085, 0.13), IRON, 0.005, m)
+    for x in (-0.45, 0.45):
+        p.box((0.02, 0.19, 0.12), (x, -0.01, 0.1), IRON, 0.004, m, skip='-z')
+    for x in (-0.19, 0.19):
+        p.box((0.02, 0.17, 0.02), (x, -0.015, 0.105), 'steel_dark', 0.004, m)
+    for x in (-0.41, 0.41):
+        stud(p, m @ Vector((x, -0.12, 0.04)), m.to_3x3() @ Z, 0.03, 'steel_dark')
+
+
 def fittings():
+    both('low_lamp', low_lamp)
     for h in HALVES:
         up = 'lamp_bulkhead'
         # The rooms take their light from the well and the slot. Lamps mark the corners where the ways part.
@@ -281,9 +300,13 @@ def fittings():
             h.put(up, (x, y, z), turn_, scale=1.25, lod=1)
         for x, y in ((3.4, 1.0), (8.2, 1.0), (13.4, 1.0), (5.0, 10.2), (10.4, 10.2), (5.0, -10.2), (10.4, -10.2)):
             h.put('lamp_strip', (x, y, SLAB - 0.02), 90, scale=1.2, lod=0)
-        for at, size, watts in (((8.2, 0, SLAB - 0.4), (15, 5), 210), ((8.2, 10.4, SLAB - 0.4), (15, 6), 210), ((8.2, -10.4, SLAB - 0.4), (15, 6), 210),
-                                ((9.6, 0, CEIL - 0.4), (3, 9), 60), ((5.4, 10.4, CEIL - 0.4), (9, 5), 60), ((5.4, -10.4, CEIL - 0.4), (9, 5), 60)):
-            fill(h.m @ Vector(at), size, watts)
+        # The sump is cool, as deep under the ground as it lies. Only the corner where both ways up begin is warm, so light shows the way out as well.
+        cool, warm = '#d3e2f5', '#ffcf8f'
+        for at, size, watts, color in (((8.2, 0, SLAB - 0.4), (15, 5), 250, cool), ((8.2, 10.4, SLAB - 0.4), (15, 6), 250, cool), ((8.2, -10.4, SLAB - 0.4), (15, 6), 250, cool), ((11.4, 12.4, SLAB - 0.4), (2, 2), 240, warm),
+                                       ((9.6, 0, CEIL - 0.4), (3, 9), 60, None), ((5.4, 10.4, CEIL - 0.4), (9, 5), 60, None), ((5.4, -10.4, CEIL - 0.4), (9, 5), 60, None)):
+            fill(h.m @ Vector(at), size, watts, *[color] * bool(color))
+        # One lamp low beside the deck, or its side would be a black hole from the walk there.
+        wash(h.m @ facing((LOW_LAMP[0], FAR - 0.25, LOW_LAMP[1] + 0.25), -Y) @ turn('X', -20), (6, 1), 12, cool)
         dice = random.Random(71 + h.team)
         for at, n in (((GATE[1], 4.9, 3.9), X), ((GATE[0], -4.4, 3.9), -X), ((2.0, NEAR, 3.9), -Y), ((7.4, FARTHER, 3.9), Y), ((9.6, FAR, 3.9), -Y), ((4.4, -FAR, 3.9), Y)):
             leak(h.m @ Vector(at), h.m.to_3x3() @ n, 0.8, dice)

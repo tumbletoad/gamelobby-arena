@@ -82,6 +82,13 @@ def fill(at, size, watts, color='#fff0dc'):
     return ob
 
 
+def wash(m, size, watts, color):
+    """Soft light from a wall, only in the bake, out of the frame m as `facing` gives it. It stands for a lamp that hangs there."""
+    ob = fill((0, 0, 0), size, watts, color)
+    ob.matrix_world = m @ turn('X', 180)
+    return ob
+
+
 def upright(s, n, at):
     return abs(n.z) < 0.5
 
@@ -180,6 +187,15 @@ def stamp(p, what, m, size, paint='decal_marks_dark'):
     m = p.frame @ m
     corners = ((-s, -s, c / 4 + e, 1 - (r + 1) / 4 + e), (s, -s, (c + 1) / 4 - e, 1 - (r + 1) / 4 + e), (s, s, (c + 1) / 4 - e, 1 - r / 4 - e), (-s, s, c / 4 + e, 1 - r / 4 - e))
     p._face([p.bm.verts.new(m @ Vector((x, y, 0.003))) for x, y, _, _ in corners], [(u * w, v * h) for _, _, u, v in corners], p._slot(paint))
+
+
+def repaint(p, since, old, new):
+    """Another look for what was built after face number `since`. Boards are built as timber first, so their edges keep to the joints of its picture."""
+    old, new = p._slot(old), p._slot(new)
+    p.bm.faces.ensure_lookup_table()
+    for f in p.bm.faces[since:]:
+        if f.material_index == old:
+            f.material_index = new
 
 
 def materials():

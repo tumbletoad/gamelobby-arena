@@ -19,8 +19,15 @@ def deck():
     hull(p)
     slings(p)
     cargo(p)
-    # Every plank and block has aged on its own.
-    tones(moving(p, 'deck'), None, 0.5, random.Random(77))
+    limed(p)
+    # Every plank and block has aged on its own. The pale plates have less dirt, or some of them would be as dark as the straps.
+    ob = tones(moving(p, 'deck'), None, 0.5, random.Random(77))
+    slot, layer = ob.data.materials.find('iron_limed'), surface.colours(ob.data)
+    for face in ob.data.polygons:
+        if face.material_index == slot:
+            for i in face.loop_indices:
+                r, dirt, wet, light_ = layer.data[i].color
+                layer.data[i].color = (r, dirt * 0.4, wet, light_)
 
 
 def top(p):
@@ -54,6 +61,20 @@ def top(p):
     p.box((2 * L - 0.1, 2 * W - 0.1, 0.02), (0, 0, -0.14), 'steel_dark', 0, skip='-z -x +x -y +y')
 
 
+def cells(w):
+    return 8 if w > 8 else 6
+
+
+def limed(p):
+    """The plates between the straps of the hull. The floods have left their lime on them, so whoever stands in the sump stands before a pale wall."""
+    tall, down = H - 0.9, 5
+    for n, w, far in ((-X, W, L), (X, W, L), (Y, L, W), (-Y, L, W)):
+        body, across = facing(n * far + Z * -H / 2, n) @ move(0, -0.42, 0), cells(w)
+        for i in range(across):
+            for j in range(down):
+                p.box((2 * w / across - 0.02, tall / down - 0.02, 0.008), (2 * w * ((i + 0.5) / across - 0.5), tall * ((j + 0.5) / down - 0.5), 0), 'iron_limed', 0, body, skip='-z')
+
+
 def hull(p):
     # The plates themselves. Their upper edge is the nose of the floor.
     p.box((2 * L, 2 * W, H - 0.05), (0, 0, -0.05 - (H - 0.05) / 2), IRON, 0.0, skip='+z')
@@ -68,7 +89,7 @@ def hull(p):
             stud(p, m @ Vector((x, H / 2 - 0.12, 0.11)), n, 0.05, IRON)
             stud(p, m @ Vector((x, H / 2 - 0.28, 0.11)), n, 0.05, IRON)
         body = m @ move(0, -0.42, 0)
-        clad(p, body, 2 * w, H - 0.9, IRON, 0.16, 0.014, (8 if w > 8 else 6, 5), 0.4, 0.045)
+        clad(p, body, 2 * w, H - 0.9, IRON, 0.16, 0.014, (cells(w), 5), 0.4, 0.045)
         # Marks for the crew of the tower: one line for a quarter of a step, a long one for a whole.
         for k in (-1, 1):
             x = k * (w - 1.0)
@@ -242,10 +263,11 @@ def cargo(p):
         for y in (y0 + 0.7, y1 - 0.7):
             strap(p, (x0, y0, 0.2), (x1, y1, 2.38), y, 1)
             p.lathe([(0.03, 0), (0.03, 0.02)], move((x0 + x1) / 2, y, 2.39), 'steel_dark', 8)
-    # The chest of the riggers.
-    x0, x1 = 4.8, 6.2
+    # The chest of the riggers, of younger oak than the deck: it stands in the shade behind whoever defends.
+    x0, x1, since = 4.8, 6.2, len(p.bm.faces)
     p.box((1.36, 3.16, 1.0), ((x0 + x1) / 2, 0, 0.56), 'timber', 0.015, grain='y')
     p.box((1.4, 3.2, 0.1), ((x0 + x1) / 2, 0, 1.13), 'timber', 0.02, grain='y')
+    repaint(p, since, 'timber', 'timber_pale')
     p.box((1.3, 3.1, 0.06), ((x0 + x1) / 2, 0, 0.03), 'steel_dark', 0, skip='-z')
     for y in (-1.5, -0.5, 0.5, 1.5):
         for x, n in ((x0 - 0.004, -1), (x1 + 0.004, 1)):

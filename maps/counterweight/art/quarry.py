@@ -6,6 +6,9 @@ from works import *
 LOWER = (-5.0, -2.1, 1.3, FLOOD, 7.4, 9.5)
 # Courses of every step back above, and how long the blocks of each part are.
 COURSES, LENGTHS = (3, 3, 4), (4.8, 3.6, 2.4, 1.8)
+# Nobody comes near the walls above the first step back. A chamfer up there is thinner than a pixel, and the sun turns it into a row of white dashes.
+# So those stones have sharp edges and wide joints, filled with mortar this far behind the wall, a little darker than the stone.
+MORTAR, GREY = 0.008, 0.5
 
 
 def build():
@@ -20,16 +23,23 @@ def build():
     rings()
 
 
-def blocks(p, m, length, heights, dice, deep=0.012, thick=1.3, bevel=0.02, long=4.8):
+def blocks(p, m, length, heights, dice, deep=0.012, thick=1.3, bevel=0.02, long=4.8, mortar=False):
     """One wall in the frame m: x along it, y up, z out of it to the runners. Nothing comes out further than the plane.
     The blocks of a course are equally long, and every second course begins with half a one."""
+    kerf, deep, bevel = (0.018, 0.004, 0) if mortar else (0.006, deep, bevel)
     n = max(1, round(length / long))
-    step, kerf = length / n, 0.006
+    step = length / n
     for k, (z0, z1) in enumerate(zip(heights, heights[1:])):
         cuts = [0.0, *(step * (i + (0.5 if k % 2 else 0)) + dice.uniform(-0.05, 0.05) * step for i in range(0 if k % 2 else 1, n)), length]
         for a, b in zip(cuts, cuts[1:]):
             back = dice.uniform(0, deep)
             p.box((b - a - 2 * kerf, z1 - z0 - 2 * kerf, thick - back), ((a + b) / 2, (z0 + z1) / 2, -back - (thick - back) / 2), STONE, bevel, m, skip='-z')
+        if mortar:
+            fill = lambda a, b, low, high: p.box((b - a, high - low, 0.02), ((a + b) / 2, (low + high) / 2, -MORTAR - 0.01), STONE, 0, m, skip='-z -x +x -y +y')
+            fill(0, length, z1 - kerf, z1 + kerf)
+            for c in cuts[1:-1]:
+                fill(c - kerf, c + kerf, z0 + kerf, z1 - kerf)
+            continue
         # Behind the cuts it is dark, and nobody looks through.
         p.box((length, z1 - z0, 0.02), (length / 2, (z0 + z1) / 2, -thick + 0.02), STONE, 0, m, skip='-z -x +x -y +y')
 
@@ -47,8 +57,8 @@ def walls():
                 # It reaches behind the two others, so that no corner opens where blocks sit deeper.
                 ('end', facing((END + near, -FAR - near - 1.2, 0), -X), 2 * (FAR + near + 1.2)),
             ):
-                p = Part(f'wall_{h.name}_{name}_{i}')
-                blocks(p, h.m @ m @ move(-length, 0, 0), length, heights, dice, thick=1.35 if i else 1.1, long=LENGTHS[i])
+                p, at_wall = Part(f'wall_{h.name}_{name}_{i}'), h.m @ m @ move(-length, 0, 0)
+                blocks(p, at_wall, length, heights, dice, thick=1.35 if i else 1.1, bevel=0.01, long=LENGTHS[i], mortar=i > 0)
                 if i == 0:                                              # the lowest step reaches below the wall behind it
                     p.box((length, 0.1, 0.3), (-length / 2, LEDGE - 0.07, -1.2), STONE, 0, h.m @ m, skip='-x +x -y -z')
                 ob = p.object()
@@ -57,6 +67,18 @@ def walls():
                     ob['texels'] = 6
                 wet = lambda at, n=None: (max(0, 0.75 * (1 - (at.z + 5) / 1.6), 0.4 * (1 - abs(at.z - 9.3) / 0.8) if at.z < 9.6 else 0, silt(at.z)), max(soaked(at.z), max(0, min(1, (-3.4 - at.z) / 2.2)) * 0.75))
                 tones(ob, wet, 0.3, dice)
+                if i:
+                    joints(ob, at_wall)
+
+
+def joints(ob, m):
+    """All mortar has the same grey."""
+    layer, back = surface.colours(ob.data), m.inverted() @ ob.matrix_world
+    for face in ob.data.polygons:
+        if abs((back @ face.center).z + MORTAR) < 0.001:
+            for i in face.loop_indices:
+                r, _, wet, light_ = layer.data[i].color
+                layer.data[i].color = (r, GREY, wet, light_)
 
 
 def sills():
@@ -71,12 +93,12 @@ def sills():
             for m, length in ((facing((0, -FAR - near, 0), Y), END + near), (facing((END + near, FAR + near, 0), -Y), END + near), (facing((END + near, -FAR - near, 0), -X), 2 * (FAR + near))):
                 n = round(length / 2.4)
                 for k in range(n):
-                    p.box((length / n - 0.01, high, 0.7), (-(k + 0.5) * length / n, z - high / 2 + 0.012, out - 0.35), STONE, 0.025, h.m @ m, skip='-z')
+                    p.box((length / n - (0.004 if i else 0.01), high, 0.7), (-(k + 0.5) * length / n, z - high / 2 + 0.012, out - 0.35), STONE, 0 if i else 0.008, h.m @ m, skip='-z')
                 if i == COUNT:
                     n = round(length / 2.4)
                     for k in range(n):
                         for t, w in ((0, 0.34), (1, 0.18)):
-                            p.box((0.5, 0.3, w + 0.2), (-(k + 0.5) * length / n, z - high - 0.15 - 0.3 * t, w / 2 - 0.1), STONE, 0.03, h.m @ m, skip='-z')
+                            p.box((0.5, 0.3, w + 0.2), (-(k + 0.5) * length / n, z - high - 0.15 - 0.3 * t, w / 2 - 0.1), STONE, 0, h.m @ m, skip='-z')
         ob = p.object()
         ob['light'], ob['texels'] = 'map', 6
         tones(ob, lambda at, n=None: (0.25, 0), 0.3, random.Random(43 + h.team))
@@ -115,7 +137,7 @@ def rim():
         for m, length in ((facing((0, -FAR - out + 1.2, 0), Y), END + out + 0.9), (facing((END + out + 0.9, FAR + out - 1.2, 0), -Y), END + out + 0.9), (facing((END + out - 1.2, -FAR - out - 0.9, 0), -X), 2 * (FAR + out + 0.9))):
             n = round(length / 2)
             for k in range(n):
-                p.box((length / n - 0.012, 0.42, 1.5), (-(k + 0.5) * length / n, TOP + 0.21, -0.55), STONE, 0.03, h.m @ m)
+                p.box((length / n - 0.004, 0.42, 1.5), (-(k + 0.5) * length / n, TOP + 0.21, -0.55), STONE, 0, h.m @ m)
     p.object()['texels'] = 5
 
 

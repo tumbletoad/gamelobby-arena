@@ -38,11 +38,12 @@ def ashlar(p, m, box, courses, dice, long=(0.8, 1.5), thick=SKIN, relief=0.012, 
 
 
 def portal(p, m, left, right, high, wide=0.3, deep=0.5, proud=0.05, colour=None, thick=SKIN):
-    """An iron frame around an opening that reaches the floor: posts, a girder over them, and angles in the reveals of a wall that is `thick`."""
+    """An iron frame around an opening that reaches the floor: posts, a girder over them, and angles on the corners of a wall that is `thick`.
+    Between the angles the reveal is stone, because a black plate as deep as the wall would hide whoever stands before it."""
     for s, x in ((-1, left), (1, right)):
         p.box((wide, high, proud), (x + s * wide / 2, high / 2, proud / 2), IRON, 0.008, m, skip='-z', grain='y')
-        if thick:
-            p.box((0.02, high, thick + 0.02), (x + s * 0.004, high / 2, -thick / 2), IRON, 0.0, m, skip='-y')
+        for z in (-0.05, 0.05 - thick) if thick else ():
+            p.box((0.02, high, 0.12), (x + s * 0.004, high / 2, z), IRON, 0.002, m, skip='-y')
         n = round(high / 0.3)
         for i in range(n):
             for k in (0.25, 0.75):
