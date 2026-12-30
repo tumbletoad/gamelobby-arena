@@ -58,7 +58,8 @@ export class World implements Outside {
   private seq: number | undefined
   /** While hands act, damage and launches wait here, so nobody is faster because of a slot number. */
   private blows: Blow[] | null = null
-  private protectedHands = 0
+  /** Whoever was protected when hands began to act. An attack ends it for the next step only. */
+  private guarded = 0
   private readonly launched: Projectile[] = []
   /** Whoever falls in one exchange falls at its end, so two who take each other out get the same. */
   private deaths: Death[] | null = null
@@ -114,9 +115,8 @@ export class World implements Outside {
     })
     // Both sides see the same protection for the whole exchange, even
     // if one player drops it by attacking during this very step.
-    this.protectedHands = 0
     for (const r of acting) if (r.safeLeft > 0) r.safeLeft--
-    for (const r of order) if (r.safeLeft) this.protectedHands |= 1 << r.slot
+    for (const r of order) if (r.safeLeft) this.guarded |= 1 << r.slot
     this.blows = []
     for (const r of acting) {
       this.follow(orders[r.slot])
@@ -129,6 +129,7 @@ export class World implements Outside {
     this.seq = undefined
     this.projectiles.push(...this.launched.splice(0))
     this.together(() => this.fly())
+    this.guarded = 0
     for (const p of this.projectiles) {
       p.vx = snap(p.vx); p.vy = snap(p.vy); p.vz = snap(p.vz)
     }
@@ -385,13 +386,18 @@ export class World implements Outside {
     settle(r)
   }
 
+  private safe(r: Runner): boolean { return r.safeLeft > 0 || (this.guarded & (1 << r.slot)) !== 0 }
+
   private contact(r: Runner): boolean {
-    return r.alive && !r.safeLeft && !(this.blows && (this.protectedHands & (1 << r.slot))) &&
-      !this.overAt && !this.deaths?.some(d => d.victim === r)
+    return r.alive && !this.safe(r) && !this.overAt && !this.deaths?.some(d => d.victim === r)
   }
 
   hurt(victim: Runner, amount: number, attacker: Runner | null, cause: Cause, vx: number, vy: number, vz: number, head = 1, x = victim.x, y = victim.y + 1, z = victim.z, shot: Shot = null, report?: TraceEvent): void {
-    if (!this.contact(victim)) return
+    if (!this.contact(victim)) {
+      // Protection keeps nobody from jumping with their own blast.
+      if (attacker === victim && this.safe(victim) && !this.overAt) this.throwBack(victim, vx, vy, vz)
+      return
+    }
     if (this.blows) { this.blows.push({ args: [victim, amount, attacker, cause, vx, vy, vz, head, x, y, z, shot, report], seq: this.seq }); return }
     // Only the first accepted body on a piercing line earns accuracy.
     // A target already finished in this exchange cannot earn another hit.

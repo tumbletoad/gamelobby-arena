@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import { Prediction } from '../../src/net/predict.ts'
 import { Interest } from '../../src/net/interest.ts'
 import { capture, packSnapshot, unpackSnapshot } from '../../src/net/snapshot.ts'
-import { Button } from '../../src/sim/types.ts'
+import { Button, Tool } from '../../src/sim/types.ts'
 import { rewind, vitals } from '../../src/sim/tuning.ts'
-import { course, degrees, press, put, start } from '../sim/yard.ts'
+import { course, degrees, pitchDegrees, press, put, start } from '../sim/yard.ts'
 
 test('only a real release rearms an attack held through respawn, including during replay', () => {
   for (const buttons of [Button.fire, Button.alt, Button.ram, Button.charge]) {
@@ -52,6 +52,30 @@ test('protected runners take no contact, impulse, hit mark or accuracy credit', 
   const p = new Prediction(course, [-1, -1], {}, 0)
   p.restore(unpackSnapshot(packSnapshot(s, 0, w.rules.fields), 0, w, new Map())!)
   assert.notEqual(p.shove(p.self, press(), 0, 0, -1), 'runner')
+})
+
+test('an attack ends protection for the next step, also against what flies', () => {
+  const w = start()
+  const a = put(w, 0, 0, 0, 0), b = put(w, 1, 0, 0, -2, { safeLeft: 60 })
+  const puck = () => w.launch(a, press(), 'puck', 0, 0, 1, -1.5, 0, 0, -60)
+  puck()
+  w.step([null, press({ buttons: Button.fire })])
+  assert.equal(b.safeLeft, 0)
+  assert.ok(!w.events.some(e => e.type === 'hit'))
+  w.projectiles = []
+  puck()
+  w.step([])
+  assert.ok(w.events.some(e => e.type === 'hit' && e.slot === 1))
+})
+
+test('the own blast throws a protected runner and does no harm', () => {
+  const w = start()
+  const r = put(w, 0, 0, 0, 0, { safeLeft: 60, owned: 9, ammo: [0, 0, 0, 5, 0], tool: Tool.piledriver, toolNext: Tool.piledriver })
+  w.step([press({ buttons: Button.fire, pitch: pitchDegrees(-89) })])
+  let up = 0
+  for (let i = 0; i < 40; i++) { r.safeLeft = 2; w.step([press({ pitch: pitchDegrees(-89) })]); up = Math.max(up, r.y) }
+  assert.ok(up > 1, String(up))
+  assert.equal(r.shield, vitals.shield)
 })
 
 for (const kind of ['rifle', 'fragment']) test('one finishing contact for simultaneous shots from two people with ' + kind, () => {
