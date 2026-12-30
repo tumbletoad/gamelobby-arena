@@ -9,7 +9,7 @@ A hoist in a deep shaft. Two crews of up to four stand on two iron decks with a 
 - The last crew standing takes the round. Five rounds take the match. If the last two take each other out, nobody gets the round.
 - One runner of difference in a full crew moves both decks 3.25 m, two move them 6.5 m. A smaller crew has heavier runners, so the last one of two counts as much as the last two of four.
 - A deck starts 0.4 s after the loss and needs 1.9 s for one step and 2.9 s for two. It stays under 4 m/s.
-- Shields run on the height of the deck. They return half a second after the last hit at the top, 4 s when level and 9 s at the bottom. All the way up they charge to 150.
+- Shields run on the height of the deck. They return half a second after the last hit at the top, 4 s when level and 9 s at the bottom. That wait goes with the deck while it moves, also for whoever was hit before. All the way up they charge to 150.
 - A Ram on the yellow wheel turns the winch. The own deck goes up one step, the other one down one step, on top of the weight. It stays that way until the others turn it back, 3 s later at the earliest. No deck goes past its ends.
 - The great wheel lets go 18, 22, 26 or 28 s after the start, with one to four a side. Every loss brings that 8 s closer, but never closer than the 8 s in which it creaks before. Both decks and both counterweights sink, and after 3 s the water rises. Whoever runs at the creak or even at the drop gets to the head dry.
 - Deep water takes a whole runner in exactly 9 s, at every height of the deck, also one who hops at its surface. It takes first what a high deck charged on top of a full shield. Nobody gets a shield back while adrift, and whoever stands again waits 4 s for it.

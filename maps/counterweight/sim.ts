@@ -312,6 +312,9 @@ function rules({ settings, slots }: RulesOptions): Rules {
 
   function recharge(world: World) {
     const heights = [0, 1].map(team => heightOf(state, team, world.tick))
+    // The wait goes with the deck, so a deck that rises brings the shield sooner also to whoever was hit before.
+    const later = heights.map((h, team) => patience(h) - patience(heightOf(state, team, world.tick - 1)))
+    for (const r of world.runners) if (r.shieldWait) r.shieldWait = Math.max(1, r.shieldWait + later[r.team]!)
     for (const e of world.events) if (e.type === 'hit') world.runners[e.slot].shieldWait = patience(heights[world.runners[e.slot].team])
     for (const r of world.runners) if (r.alive && !r.shieldWait && r.shield >= vitals.shield && r.shield < charge.most && heights[r.team] > deck.most - 0.1) r.shield = snap(Math.min(charge.most, r.shield + vitals.refill))
   }

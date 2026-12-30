@@ -188,6 +188,22 @@ test('the winch answers wherever one of its two wheels can be seen, and not thro
   assert.equal(ramWinch(world, 0, 2, sump, 0), false)
 })
 
+test('the wait for a shield goes with the deck, also for whoever was hit before it moved', () => {
+  const waits = [1, 0, -1].map(lift => {
+    const world = begin(), { rules } = world, { state, step } = rules, r = world.runners[0]
+    put(world, 0, 0, sump + 0.02, 4, { shield: 40 })
+    const hit = world.tick + 1
+    rules.step = w => { if (w.tick === hit) w.hurt(r, 10, w.runners[1], 'riveter', 0, 0, 0); step(w) }
+    run(world, 0.5 * TICK)
+    state.lift = lift
+    while (r.shieldWait) { world.step([]); assert.ok(world.tick < hit + 12 * TICK) }
+    const waited = (world.tick - hit) / TICK
+    assert.ok(Math.abs(waited - patience(heightOf(state, 0, world.tick)) / TICK) < 0.05, `winch ${lift}: ${waited} s`)
+    return waited
+  })
+  assert.ok(waits[0] < charge.level - 1 && Math.abs(waits[1] - charge.level) < 0.05 && waits[2] > charge.level + 1, waits.join())
+})
+
 test('after half a minute the great wheel lets go, both decks sink and the water comes, slowly at first', () => {
   const world = begin(), heard: string[] = [], { state } = world.rules
   const from = world.tick
