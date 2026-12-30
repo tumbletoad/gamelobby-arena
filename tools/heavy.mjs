@@ -1,29 +1,48 @@
 // Shares this machine between jobs, for example a bake or a browser with a GPU.
-// node tools/heavy.mjs [--light | --quiet] <minutes> -- <command> [args]
+// node tools/heavy.mjs [--light | --quiet] [--card | --no-card] <minutes> -- <command> [args]
 // Two heavy jobs run at a time. --light has four places of its own, for looks and checks that need little memory. Blender grows while it works, so it is never light. A browser always is, or the line for the card would wait for a bake to end.
 // --quiet waits until nothing else runs and keeps it that way. Use it for timing, for a minute at most.
 // Whoever asks first goes first. A quiet job passes only those who came in the last four minutes. Jobs start only while enough memory is free, and run below normal priority.
 // A heavy job beside another one needs twice as much free, because the other one still grows. After three minutes it has done most of that.
 // The graphics card either bakes or draws: Blender and a browser never run at the same time, and one browser runs at a time. Whoever came first goes first here as well.
+// --card says that a job opens a browser or the desktop app, --no-card that it does not. Without them the queue reads the scripts and what they import or start. What it cannot read, such as a shell, has to say.
 // While somebody plays on the server of GameLobby on its usual port or in its built desktop app, or the file arena-hold in the folder for temporary files names a later time and a reason, no bake, browser or heavy job starts.
 // echo "2027-01-31T19:47+01:00 the owner plays" > "$TEMP/arena-hold"
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createConnection, createServer } from 'node:net'
 import { constants, freemem, setPriority, tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { fileURLToPath } from 'node:url'
 
-const input = process.argv.slice(2)
-const asked = ['--light', '--quiet'].includes(input[0]) ? input.shift().slice(2) : 'heavy'
+const input = process.argv.slice(2), usage = 'node tools/heavy.mjs [--light | --quiet] [--card | --no-card] <minutes> -- <command> [args]'
+const flags = input.splice(0, input.findIndex(arg => !/^--[a-z]/.test(arg)))
+const asked = ['quiet', 'light'].find(flag => flags.includes('--' + flag)) ?? 'heavy'
 const [minutes, dash, command, ...args] = input
 const limit = Number(minutes) * 60_000
-if (!(limit > 0) || dash !== '--' || !command) {
-  console.error('node tools/heavy.mjs [--light | --quiet] <minutes> -- <command> [args]')
+if (!(limit > 0) || dash !== '--' || !command || flags.some(flag => !['--light', '--quiet', '--card', '--no-card'].includes(flag))) {
+  console.error(usage)
+  process.exit(2)
+}
+const script = /\.[cm]?[jt]s$/
+/** Whether a script opens a browser or the desktop app, itself or through another one that it names. */
+function opens(path, seen = new Set([fileURLToPath(import.meta.url)])) {
+  if (seen.has(path) || !script.test(path) || !statSync(path, { throwIfNoEntry: false })?.isFile()) return false
+  seen.add(path)
+  const text = readFileSync(path, 'utf8')
+  return /playwright|electron/i.test(text) || [...text.matchAll(/['"`]([^'"`\s]+)['"`]/g)].some(([, to]) => (script.test(to) ? [resolve(dirname(path), to), resolve(to)] : to.startsWith('.') ? [resolve(dirname(path), to + '.ts')] : []).some(file => opens(file, seen)))
+}
+/** Whether the job draws, from its flag or its scripts. */
+function draws() {
+  if (flags.includes('--card') || flags.includes('--no-card')) return flags.includes('--card')
+  if (args.some(arg => opens(resolve(arg)))) return true
+  if (/^node(\.exe)?$/i.test(basename(command)) && args.some(arg => script.test(arg))) return false
+  console.error('Say --card if this opens a browser or the desktop app, or --no-card if it does not: ' + [command, ...args].join(' ').slice(0, 200) + '\n' + usage)
   process.exit(2)
 }
 /** What a job does with the card, empty when it does not need it. Only bakes share it with each other. For `blender.mjs --processor` the card is `none`. */
-const card = /blender/i.test(command) ? process.env.ARENA_CARD === 'none' ? '' : 'bake' : !args.some(arg => /typescript/.test(arg)) && args.some(arg => /browser|chrome|capture/i.test(arg) || /\.m?[jt]s$/.test(arg) && existsSync(arg) && /playwright/.test(readFileSync(arg, 'utf8'))) ? 'draw' : ''
+const card = /blender/i.test(command) ? process.env.ARENA_CARD === 'none' ? '' : 'bake' : draws() ? 'draw' : ''
 const kind = asked === 'quiet' ? asked : card === 'draw' ? 'light' : /blender/i.test(command) ? 'heavy' : asked
 const spare = kind === 'light' ? 5 : 6.5
 const windows = process.platform === 'win32'
