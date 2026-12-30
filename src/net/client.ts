@@ -1,15 +1,17 @@
 import type { Match } from 'gamelobby-sdk'
 import type { Machine, MapSim, Outcome, Rules, Target } from '../map/contract.ts'
 import type { GameEvent, Command, Item, Projectile, Runner } from '../sim/types.ts'
+import { Button } from '../sim/types.ts'
 import type { Tally } from '../sim/world.ts'
 import type { Surface } from '../sim/solids.ts'
 import type { Space } from '../sim/space.ts'
 import { isPractice, slotsFor, type Slot } from './slots.ts'
-import { unpackSnapshot, type Snapshot } from './snapshot.ts'
+import { checkMap, unpackSnapshot, type Snapshot } from './snapshot.ts'
 import { packInput, repeat } from './commands.ts'
 import { Prediction, predictionKey } from './predict.ts'
 import { Clock, playback, stepMs } from './playback.ts'
 import { clamp } from '../sim/math.ts'
+import { locate, type SoundCue } from './cues.ts'
 
 export { slotsFor, type Slot } from './slots.ts'
 
@@ -75,6 +77,7 @@ export interface Frame {
   teamPoints: number[]
   tally: Tally[]
   events: GameEvent[]
+  cues: SoundCue[]
   net: NetStats
 }
 
@@ -95,6 +98,7 @@ export function createClient(options: ClientOptions): Client {
   const slot = slots.findIndex(s => s.id === selfId && !s.bot)
   if (slot < 0) throw new RangeError('Local player missing from match')
   const world = new Prediction(map, slots.map(s => s.team), match.mapSettings, slot)
+  checkMap(world)
   const clock = new Clock()
   const history = new Map<number, Snapshot>()
   const net: NetStats = { rttMs: 0, jitterMs: 0, delayMs: 0, loss: 0, error: 0, corrections: 0,
@@ -103,6 +107,7 @@ export function createClient(options: ClientOptions): Client {
   const predicted = new Map<string, number>()
   const arrived = new Set<number>()
   const due: GameEvent[] = []
+  let cues: SoundCue[] = []
   let latest: Snapshot | undefined, previous: Snapshot | undefined
   let spawn: Frame['spawn'] = null
   let closed = false, delivered = 0, seq = 0, mask = 0, alive = false
@@ -110,6 +115,7 @@ export function createClient(options: ClientOptions): Client {
   let prior = 0, nextSend = 0, sentSeq = 0, fraction = 0
   const sends: number[] = []
   let last: Command | undefined
+  let lastRunners: VisibleRunner[] | undefined
   let correction = { x: 0, y: 0, z: 0, left: 0 }
   let before: Pick<Runner, 'x' | 'y' | 'z' | 'alive'> | undefined
 
@@ -122,7 +128,8 @@ export function createClient(options: ClientOptions): Client {
     if (s.epoch !== latest?.epoch) {
       if (latest && s.tick <= latest.tick) return
       latest = previous = before = last = undefined
-      pending.length = due.length = delivered = 0
+      lastRunners = undefined
+      pending.length = due.length = cues.length = delivered = 0
       arrived.clear()
       predicted.clear()
       history.clear()
@@ -139,6 +146,7 @@ export function createClient(options: ClientOptions): Client {
     for (const { id, event } of s.notices) {
       if (id <= delivered || arrived.has(id)) continue
       arrived.add(id)
+      if (event.type === 'cue') { cues.push(locate(event, s.runners[slot])); continue }
       const key = predictionKey(event)
       if (event.slot !== slot || !key || !predicted.has(key)) due.push(event)
     }
@@ -170,7 +178,9 @@ export function createClient(options: ClientOptions): Client {
     const s = latest, elapsed = Math.max(0, now - prior)
     prior = now
     const seen = clock.view || s.tick
-    const view = clock.advance(now, s.tick, net.delayMs)
+    const interval = stepMs / (1 + s.rate / 1000)
+    fraction += Math.min(100, elapsed) / interval
+    const view = clock.advance(now, elapsed, s.tick, s.tick + pending.length + fraction, net)
     const events: GameEvent[] = []
     let waiting = 0
     for (const e of due) {
@@ -179,8 +189,10 @@ export function createClient(options: ClientOptions): Client {
     }
     due.length = waiting
 
-    world.restore(s)
-    for (const c of pending) world.run(c)
+    if (previous !== s) {
+      world.restore(s)
+      for (const c of pending) world.run(c)
+    }
     // Compare at the exact same command, before this frame's new input.
     const r = world.self
     const fade = Math.max(0, correction.left - elapsed)
@@ -193,13 +205,13 @@ export function createClient(options: ClientOptions): Client {
       if (error) {
         net.corrections++
         net.maxError = Math.max(net.maxError, error)
-        correction = error > 2 ? { x: 0, y: 0, z: 0, left: 0 } :
-          { x: correction.x + x, y: correction.y + y, z: correction.z + z, left: 80 }
+        // Even a shove several metres ahead of the displayed pose gets a
+        // continuous path. Only the rendered copy receives this offset.
+        correction.x += x; correction.y += y; correction.z += z
+        correction.left = clamp(Math.hypot(correction.x, correction.y, correction.z) * 55, 80, 150)
       }
     }
     previous = s
-    const interval = stepMs / (1 + s.rate / 1000)
-    fraction += Math.min(100, elapsed) / interval
     const count = Math.floor(fraction + 1e-8)
     fraction = clamp(fraction - count, 0, 1)
     for (let i = 0; i < count; i++) {
@@ -207,6 +219,7 @@ export function createClient(options: ClientOptions): Client {
       const wish = input.take(until)
       if (pending.length >= 60) continue
       const c: Command = { ...wish, seq: ++seq, view: Math.round(seen * 256) / 256 }
+      if (lastRunners && !spawn && (c.buttons & Button.ram)) world.ramView.set(c, lastRunners)
       pending.push(c)
       last = c
       for (const e of world.run(c)) {
@@ -243,6 +256,7 @@ export function createClient(options: ClientOptions): Client {
     net.error = Math.hypot(correction.x, correction.y, correction.z)
     self.x += correction.x; self.y += correction.y; self.z += correction.z
     const runners = playback(self, view, history, s, space)
+    lastRunners = runners
     for (const p of picture.projectiles) if (p.stuck >= 0) {
       const target = runners.find(r => r.slot === p.stuck)
       if (target) { p.x = target.x + p.ox; p.y = target.y + p.oy; p.z = target.z + p.oz }
@@ -251,9 +265,10 @@ export function createClient(options: ClientOptions): Client {
       ...picture, practice, runners, view, time: (now - start!) / 1000, dt: elapsed / 1000,
       phase: s.overAt ? 'over' : tick > s.liveFrom ? 'live' : 'countdown',
       spawn, liveFrom: s.liveFrom, overAt: s.overAt, outcome: s.outcome, state: s.state, targets: world.rules.targets, score: world.rules.score,
-      points: s.points, teamPoints: s.teamPoints, tally: s.tally, events, net,
+      points: s.points, teamPoints: s.teamPoints, tally: s.tally, events, cues, net,
     }
     spawn = null
+    cues = []
     return result
   }
 

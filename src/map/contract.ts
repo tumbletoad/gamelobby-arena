@@ -51,6 +51,8 @@ export interface Outcome { /** Slot number, team number, or null for a draw. */ 
 export interface Rules {
   state: Record<string, number>
   fields: Record<string, number>
+  /** Names passed to world.announce in stable wire order. Undeclared names stay local. */
+  announcements?: readonly string[]
   points: number[]
   teamPoints: number[]
   /** What the core writes at the top of the screen: the points that win, and which number in `state` holds the last step of the match. */

@@ -17,11 +17,11 @@ function range(cover: boolean) {
 }
 
 /** Shoot at the torso in the last rendered frame, not the current server coordinates. */
-function drill(rtt: number, cover: boolean) {
+function drill(rtt: number, cover: boolean, every = 2) {
   let picture: Frame | null = null, fired = false, shots = 0, hits = 0
   let behind = 0, died = 0, vpBehind = 0, vpDied = 0
   play({
-    map: range(cover), steps: cover ? 900 : 1540, paths: [{ rtt }, { rtt: 50 }],
+    map: range(cover), steps: cover ? 900 : 1540, paths: [{ rtt, every }, { rtt: 50 }],
     input: i => ({ take(ms) {
       if (i) return { ...idle(1), right: ms < 4500 ? 0 : cover || Math.floor((ms - 4500) / 1100) % 2 === 0 ? 1 : -1 }
       const target = picture?.runners.find(r => r.slot === 1)
@@ -61,17 +61,25 @@ function drill(rtt: number, cover: boolean) {
     screenMs: vpDied && vpBehind ? Math.max(0, vpDied - vpBehind) * 1000 / TICK : 0 }
 }
 
+test('slow displays and long trips use the picture that was actually shown', t => {
+  for (const [fps, rtt] of [[20, 90], [30, 150], [60, 180], [120, 190]]) {
+    const track = drill(rtt, false, TICK / fps)
+    t.diagnostic(JSON.stringify({ fps, ...track }))
+    assert.ok(track.shots >= 50)
+    assert.ok(track.hits >= track.shots - (rtt <= 150 ? 0 : 6))
+  }
+})
+
 test('replayed tracking shots agree within the rewind window and cover deaths stay bounded', t => {
   for (const rtt of [0, 50, 100, 150, 250]) {
     const track = drill(rtt, false), corner = drill(rtt, true)
     t.diagnostic(JSON.stringify({ track, corner }))
     assert.ok(track.shots >= 50 && track.shots <= 55)
     if (rtt <= 150) assert.equal(track.hits, track.shots)
-    if (rtt === 250) assert.ok(track.hits < track.shots / 2)
+    if (rtt === 250) assert.ok(track.hits >= .8 * track.shots)
     assert.equal(corner.shots, 1)
     if (rtt <= 150) assert.ok(corner.hits === 1 && corner.died > 600)
     if (rtt > 0 && rtt <= 150) assert.ok(corner.coverMs > 0 && corner.screenMs > 0)
-    if (rtt === 250) assert.equal(corner.hits, 0)
     assert.ok(corner.coverMs <= rewind * 1000 / TICK && corner.screenMs <= 225)
   }
 })

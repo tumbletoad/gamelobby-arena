@@ -3,6 +3,9 @@ import type { World } from '../sim/world.ts'
 import type { Vec } from '../sim/math.ts'
 import { eyeHeight } from '../sim/move.ts'
 import { Blocks, createTrace, type Solid } from '../sim/solids.ts'
+import { body, TICK } from '../sim/tuning.ts'
+import { cue, sound, type Cue } from './cues.ts'
+import type { Snapshot } from './snapshot.ts'
 
 export function distance2(a: Vec, b: Vec) {
   const x = a.x - b.x, y = a.y - b.y, z = a.z - b.z
@@ -10,12 +13,15 @@ export function distance2(a: Vec, b: Vec) {
 }
 
 const trace = createTrace()
+const observer = { x: 0, y: 0, z: 0 }, target = { x: 0, y: 0, z: 0 }
 
-/** Cap the leading point at a wall. Looking through it could expose the whole room. */
-function lead(w: World, r: Runner, dt: number) {
+/** Leave room for both shoulders. Clipping only the centre could put the
+ * projected shoulder through a thin wall and expose the whole runner. */
+function lead(w: World, r: Runner, dt: number, out: Vec) {
   const y = r.y + eyeHeight(r)
-  const t = dt * w.space.ray(trace, r.x, y, r.z, r.x + r.vx * dt, y + r.vy * dt, r.z + r.vz * dt, Blocks.sight).t
-  return { x: r.x + r.vx * t, y: y + r.vy * t, z: r.z + r.vz * t }
+  const t = dt * w.space.sweep(trace, r.x, y, r.z, r.x + r.vx * dt, y + r.vy * dt, r.z + r.vz * dt,
+    body.half, 0, body.half, Blocks.sight).t
+  out.x = r.x + r.vx * t; out.y = y + r.vy * t; out.z = r.z + r.vz * t
 }
 
 /** Test the previous fixed obstruction first. A hint is never sufficient on
@@ -36,75 +42,141 @@ function blocked(wall: Solid, x0: number, y0: number, z0: number, x1: number, y1
   return true
 }
 
-/** Full circle because look direction can change between any two steps. */
-function sight(w: World, a: Runner, b: Runner, seconds: number, walls: (Solid | null)[]) {
-  const space = w.space, y = a.y + eyeHeight(a), top = b.y + (b.low ? 1.04 : 1.81)
-  const sees = (index: number, x: number, h: number, z: number, fromX = a.x, fromY = y, fromZ = a.z) => {
-    const key = b.slot * 7 + index, wall = walls[key]
-    if (wall && blocked(wall, fromX, fromY, fromZ, x, h, z)) return false
-    const hit = space.ray(trace, fromX, fromY, fromZ, x, h, z, Blocks.sight)
-    if (hit.mover === -1) walls[key] = hit.solid
-    return hit.t === 1 && !hit.inside
-  }
-  const chest = top - .53
-  if (sees(0, b.x, chest, b.z) || sees(1, b.x, top, b.z) || sees(2, b.x, b.y + .15, b.z)) return true
-  const dx = b.x - a.x, dz = b.z - a.z, span = .42 / (Math.sqrt(dx * dx + dz * dz) || 1)
-  const sx = dz * span, sz = -dx * span
-  if (sees(3, b.x + sx, chest, b.z + sz) || sees(4, b.x - sx, chest, b.z - sz)) return true
-  if (a.vx === 0 && a.vy === 0 && a.vz === 0 && b.vx === 0 && b.vy === 0 && b.vz === 0) return false
-  const p = lead(w, a, seconds), q = lead(w, b, seconds)
-  return sees(5, q.x + sx, q.y, q.z + sz, p.x, p.y, p.z) || sees(6, q.x - sx, q.y, q.z - sz, p.x, p.y, p.z)
+function clear(w: World, walls: (Solid | null)[], key: number,
+  x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) {
+  const wall = walls[key]
+  if (wall && blocked(wall, x0, y0, z0, x1, y1, z1)) return false
+  const hit = w.space.ray(trace, x0, y0, z0, x1, y1, z1, Blocks.sight)
+  if (hit.mover === -1) walls[key] = hit.solid
+  return hit.t === 1 && !hit.inside
 }
 
-// Muffled sounds still travel through walls. Match the audible ranges in audio/mix.
-function sound(e: GameEvent) {
+/** Full circle because look direction can change between any two steps. */
+function sight(w: World, a: Runner, b: Runner, seconds: number, walls: (Solid | null)[]) {
+  const key = b.slot * 7, y = a.y + eyeHeight(a), top = b.y + (b.low ? 1.04 : 1.81)
+  const chest = top - .53
+  if (clear(w, walls, key, a.x, y, a.z, b.x, chest, b.z) ||
+      clear(w, walls, key + 1, a.x, y, a.z, b.x, top, b.z) ||
+      clear(w, walls, key + 2, a.x, y, a.z, b.x, b.y + .15, b.z)) return true
+  const dx = b.x - a.x, dz = b.z - a.z, span = body.half / (Math.sqrt(dx * dx + dz * dz) || 1)
+  const sx = dz * span, sz = -dx * span
+  if (clear(w, walls, key + 3, a.x, y, a.z, b.x + sx, chest, b.z + sz) ||
+      clear(w, walls, key + 4, a.x, y, a.z, b.x - sx, chest, b.z - sz)) return true
+  if (a.vx === 0 && a.vy === 0 && a.vz === 0 && b.vx === 0 && b.vy === 0 && b.vz === 0) return false
+  const p = observer, q = target
+  if (Number.isNaN(p.y)) lead(w, a, seconds, p)
+  lead(w, b, seconds, q)
+  return clear(w, walls, key + 5, p.x, p.y, p.z, q.x + sx, q.y, q.z + sz) ||
+    clear(w, walls, key + 6, p.x, p.y, p.z, q.x - sx, q.y, q.z - sz)
+}
+
+// Match the audible ranges in audio/mix. A heard sound never sets a visibility bit.
+function reach(e: GameEvent) {
   switch (e.type) {
     case 'fire': case 'ram': case 'tether': case 'throw': return 62
-    case 'slide': case 'land': case 'jump': case 'kick': case 'splash': return 28
-    case 'pickup': case 'spawn': case 'swap': case 'dry': return 34
+    case 'slide': case 'land': case 'jump': case 'kick': case 'splash':
+    case 'bounce': case 'impact': return 28
+    case 'pickup': case 'return': case 'spawn': case 'swap': case 'dry': return 34
     case 'shield-break': case 'shield-return': return 36
+    case 'explode': return 75
     default: return 0
   }
 }
 
-export function visibleSlots(w: World, a: Runner, rttMs: number, events: GameEvent[], walls: (Solid | null)[] = []): number {
+export function visibleSlots(w: World, a: Runner, rttMs: number, walls: (Solid | null)[] = []): number {
   let mask = 1 << a.slot
   const horizon = Math.min(.25, .05 + rttMs / 1000)
+  observer.y = NaN
   for (const r of w.runners) {
-    if (r === a) continue
-    const d = distance2(a, r)
-    const feet = r.alive && (r.grounded || r.water >= 2) && r.vx * r.vx + r.vz * r.vz > .36
-    if (!w.enemies(a, r) || (feet && d < 28 ** 2) || (r.tether && d < 62 ** 2) || sight(w, a, r, horizon, walls)) {
-      mask |= 1 << r.slot
-    }
-  }
-  for (const e of events) {
-    const radius = sound(e)
-    if (radius && e.slot >= 0 && distance2(a, w.runners[e.slot]) < radius * radius) mask |= 1 << e.slot
+    if (r !== a && (!w.enemies(a, r) || sight(w, a, r, horizon, walls))) mask |= 1 << r.slot
   }
   return mask
 }
 
-export function noticeable(w: World, a: Runner, mask: number, e: GameEvent): boolean {
-  if (e.slot === a.slot || e.type === 'map' || e.type === 'death') return true
-  if (e.type === 'hit') return e.attacker === a.slot
-  // Keep the muzzle sound but don't identify an unseen victim at the ray endpoint.
-  if (e.type === 'shot' && e.victim >= 0 && !(mask & (1 << e.victim))) return false
-  if (e.type === 'return') {
-    const item = w.items[e.item]
-    return distance2(a, item) < 34 ** 2 || w.space.sees(a.x, a.y + eyeHeight(a), a.z, item.x, item.y + .4, item.z)
-  }
-  if (e.type === 'explode' || e.type === 'bounce' || e.type === 'impact') {
-    return distance2(a, e) < (e.type === 'explode' ? 75 : 28) ** 2 ||
-      w.space.sees(a.x, a.y + eyeHeight(a), a.z, e.x, e.y, e.z)
-  }
-  return !!(mask & (1 << e.slot))
+function sees(w: World, a: Runner, p: Vec, h: number, walls: (Solid | null)[], key: number) {
+  return clear(w, walls, key, a.x, a.y + eyeHeight(a), a.z, p.x, p.y + h, p.z)
 }
 
-export function flights(a: Runner, mask: number, all: Projectile[]): Projectile[] {
-  // A rivet attached to a hidden opponent would be a tracking beacon.
-  const list = all.filter(p => p.stuck < 0 || (mask & (1 << p.stuck)))
+export function prioritise(a: Runner, list: Projectile[]) {
   if (list.length > 32) list.sort((p, q) =>
     Number(q.owner === a.slot) - Number(p.owner === a.slot) || distance2(p, a) - distance2(q, a))
   return list
+}
+
+/** Per listener. Keep only static blocker hints and sound cadence between sends. */
+export class Interest {
+  private runnerWalls: (Solid | null)[] = []
+  private itemWalls: (Solid | null)[] = []
+  private shotWalls: (Solid | null)[] = []
+  private stride = new Float32Array(8)
+  private flightAt = new Uint32Array(128)
+  private lastFlight = new Uint32Array(128)
+  private readonly tell: (e: GameEvent | Cue) => void
+
+  constructor(tell: (e: GameEvent | Cue) => void) { this.tell = tell }
+
+  filter(w: World, a: Runner, s: Snapshot, events: GameEvent[], shots?: readonly Projectile[]) {
+    const mask = s.visible = visibleSlots(w, a, s.rtt, this.runnerWalls)
+    for (const r of w.runners) {
+      const i = r.slot, swim = r.water >= 2
+      if ((mask & (1 << i)) || !r.alive || r.sliding || !(swim || r.grounded) || distance2(a, r) >= 28 ** 2) {
+        this.stride[i] = 0
+        continue
+      }
+      const speed = Math.hypot(r.vx, r.vz), step = swim ? 2.67 : 1.87
+      this.stride[i] = speed > .6 ? this.stride[i] + speed * 2 / TICK : 0
+      if (this.stride[i] >= step) {
+        this.stride[i] %= step
+        this.tell(cue(w.tick, swim ? 'swim' : r.water ? 'wade' : 'step.concrete', a, r))
+      }
+    }
+    for (let i = 0; i < w.items.length; i++) {
+      const item = w.items[i]
+      s.waits[i] = sees(w, a, item, .4, this.itemWalls, i) ? item.wait : -1
+    }
+    for (const e of events) this.event(w, a, s, e)
+    for (const p of shots ?? w.projectiles) {
+      const key = p.id & 127
+      if (p.stuck >= 0 && !(mask & (1 << p.stuck))) continue
+      if (sees(w, a, p, 0, this.shotWalls, key)) {
+        s.projectiles.push(shots ? p : { ...p })
+      } else if (p.stuck === -1 && p.index === 0 && distance2(a, p) < 18 ** 2 &&
+          (this.lastFlight[key] !== p.id || w.tick >= this.flightAt[key])) {
+        this.lastFlight[key] = p.id
+        this.flightAt[key] = w.tick + 36
+        this.tell(cue(w.tick, 'fly.' + p.kind, a, p))
+      }
+    }
+    prioritise(a, s.projectiles)
+  }
+
+  private event(w: World, a: Runner, s: Snapshot, e: GameEvent) {
+    const visible = (s.visible & (1 << e.slot)) !== 0
+    if (e.type === 'map') {
+      if (s.announcements?.includes(e.name)) this.tell(e)
+      return
+    }
+    if (e.type === 'death') return this.tell(visible ? e : { ...e, vx: 0, vy: 0, vz: 0 })
+    if (e.type === 'hit') {
+      if (e.slot === a.slot) this.tell(e)
+      else if (e.attacker === a.slot) this.tell(visible ? e : { ...e, x: a.x, y: a.y, z: a.z })
+      return
+    }
+    if (e.type === 'shot' && e.victim >= 0 && !(s.visible & (1 << e.victim))) return
+    let at: Vec
+    if (e.type === 'explode' || e.type === 'bounce' || e.type === 'impact') {
+      at = e
+      if (w.space.sees(a.x, a.y + eyeHeight(a), a.z, e.x, e.y, e.z)) return this.tell(e)
+    } else if (e.type === 'return' || e.type === 'pickup') {
+      at = w.items[e.item]
+      if (e.slot === a.slot || (s.waits[e.item] >= 0 && (e.type === 'return' || visible))) return this.tell(e)
+    } else {
+      if (visible) return this.tell(e)
+      at = w.runners[e.slot]
+    }
+    const radius = reach(e)
+    if (!radius || !at || distance2(a, at) >= radius * radius) return
+    const id = sound(e)
+    if (id) this.tell(cue(e.tick, id, a, at))
+  }
 }

@@ -3,6 +3,7 @@ import { feats, type GameEvent, type ProjectileKind, type Cause } from '../sim/t
 import type { Surface } from '../sim/solids.ts'
 import { GRID } from '../sim/math.ts'
 import type { Bits } from './bits.ts'
+import { readCue, writeCue, type Cue } from './cues.ts'
 
 export const kinds: ProjectileKind[] = ['rivet', 'fragment', 'puck', 'slug', 'charge']
 export const surfaces: (Surface | null)[] = [null, 'concrete', 'tile', 'iron', 'grate', 'stone', 'sand', 'wood', 'glass', 'rubber']
@@ -13,13 +14,16 @@ const types: GameEvent['type'][] = [
   'fire', 'dry', 'swap', 'shot', 'impact', 'bounce', 'explode', 'hit', 'shield-break', 'shield-return',
   'spawn', 'throw', 'slide', 'death', 'jump', 'splash', 'kick', 'land', 'step', 'ram', 'tether', 'pickup', 'return', 'map',
 ]
-const encoder = new TextEncoder()
-const decoder = new TextDecoder('utf-8', { fatal: true })
 
-export interface Notice { id: number; event: GameEvent; retry: number }
+export interface Notice { id: number; event: GameEvent | Cue; retry: number }
 
 /** Spatial events carry their own coordinates even when the owner has gone out of sight. */
-export function writeEvent(b: Bits, e: GameEvent, tick: number, self: number) {
+export function writeEvent(b: Bits, e: GameEvent | Cue, tick: number, self: number, names?: readonly string[]) {
+  if (e.type === 'cue') {
+    b.uint(5, 31)
+    b.delta(e.tick, tick)
+    return writeCue(b, e)
+  }
   b.uint(5, types.indexOf(e.type))
   b.delta(e.tick, tick)
   b.uint(4, e.slot + 1)
@@ -53,16 +57,16 @@ export function writeEvent(b: Bits, e: GameEvent, tick: number, self: number) {
     case 'tether': b.flag(e.on); break
     case 'pickup': case 'return': b.uint(8, e.item); b.uint(3, items.indexOf(e.kind)); break
     case 'map': {
-      const bytes = encoder.encode(e.name)
-      b.uint(8, bytes.length)
-      for (const byte of bytes) b.uint(8, byte)
+      b.uint(8, names?.indexOf(e.name))
       b.delta(e.value, 0, GRID)
     }
   }
 }
 
-export function readEvent(b: Bits, tick: number): GameEvent {
-  const type = types[b.uint(5)]
+export function readEvent(b: Bits, tick: number, names?: readonly string[]): GameEvent | Cue {
+  const index = b.uint(5)
+  if (index === 31) return readCue(b, b.delta(0, tick))
+  const type = types[index]
   const base = { tick: b.delta(0, tick), slot: b.uint(4) - 1, ...(b.flag() && { seq: b.uint(24) }) }
   const grid = () => b.delta(0, 0, GRID)
   const position = () => ({ x: grid(), y: grid(), z: grid() })
@@ -84,10 +88,9 @@ export function readEvent(b: Bits, tick: number): GameEvent {
     case 'tether': return { ...base, type, ...position(), on: b.flag() }
     case 'pickup': case 'return': return { ...base, type, item: b.uint(8), kind: items[b.uint(3)] }
     case 'map': {
-      const at = position()
-      const bytes = new Uint8Array(b.uint(8))
-      for (let i = 0; i < bytes.length; i++) bytes[i] = b.uint(8)
-      return { ...base, type, ...at, name: decoder.decode(bytes), value: grid() }
+      const at = position(), name = names?.[b.uint(8)]
+      if (!name) throw new RangeError('Unknown announcement')
+      return { ...base, type, ...at, name, value: grid() }
     }
     default: throw new RangeError('Unknown event')
   }

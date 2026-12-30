@@ -91,6 +91,7 @@ function rules({ settings, slots }: RulesOptions): Rules {
   const self: Rules = {
     state,
     fields: { balance: 1, since: 1, pump0: 1, pump1: 1, pump2: 1, beat: 1, begun: 1, over: 1, ends: 1, overtime: 1 },
+    announcements: ['flood', 'horn', 'surge', 'overtime', ...owners.flatMap((_, i) => states.map(s => `valve.${i}.${s}`))],
     points: Array(slots).fill(0),
     work: Array(slots).fill(0),
     teamPoints: [0, 0],

@@ -11,10 +11,13 @@ export interface Batch {
 }
 
 export const repeat = 12
+/** Maximum forward projection encoded in a command, in simulation steps. */
+export const forecast = 18
+export { rewind } from '../sim/tuning.ts'
 
 export function packInput(batch: Batch): Uint8Array {
   const b = new Bits()
-  b.uint(8, 0xa2)
+  b.uint(8, 0xa3)
   b.uint(16, batch.epoch)
   b.uint(24, batch.tick)
   b.uint(32, batch.mask)
@@ -35,8 +38,8 @@ export function packInput(batch: Batch): Uint8Array {
     if (!prev || b.flag(c.view !== prev.view)) {
       // Repeated commands may predate a long gap in the downlink. The server
       // independently clamps their view to its much shorter rewind window.
-      const age = clamp(batch.tick - c.view, -4, Math.min(batch.tick, 128))
-      b.uint(16, 1024 + Math.round(age * 256))
+      const age = clamp(batch.tick - c.view, -forecast, Math.min(batch.tick, 128))
+      b.uint(16, forecast * 256 + Math.round(age * 256))
     }
     prev = c
   }
@@ -50,7 +53,7 @@ export function unpackInput(data: Uint8Array): Batch | null {
 }
 
 function read(b: Bits): Batch | null {
-  if (b.uint(8) !== 0xa2) return null
+  if (b.uint(8) !== 0xa3) return null
   const epoch = b.uint(16), tick = b.uint(24), mask = b.uint(32)
   const first = b.uint(24), count = b.uint(4)
   if (!first || !tick || !count || count > repeat) return null
@@ -59,7 +62,7 @@ function read(b: Bits): Batch | null {
   for (let i = 0; i < count; i++) {
     if (!i || b.flag()) { yaw = b.uint(20); pitch = b.uint(19) - PITCH_LIMIT }
     if (!i || b.flag()) { forward = b.uint(2) - 1; right = b.uint(2) - 1; buttons = b.uint(6); tool = b.uint(3) - 1 }
-    if (!i || b.flag()) view = tick + 4 - b.uint(16) / 256
+    if (!i || b.flag()) view = tick + forecast - b.uint(16) / 256
     if (pitch > PITCH_LIMIT || forward > 1 || right > 1 || tool > 4 || view < Math.max(0, tick - 128)) return null
     commands.push({ seq: first + i, yaw, pitch, forward, right, buttons, tool, view })
   }

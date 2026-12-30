@@ -1,8 +1,8 @@
 import type { Command } from '../sim/types.ts'
 import { Button } from '../sim/types.ts'
 import { clamp } from '../sim/math.ts'
-import { TICK, rewind } from '../sim/tuning.ts'
-import type { Batch } from './commands.ts'
+import { TICK } from '../sim/tuning.ts'
+import { rewind, type Batch } from './commands.ts'
 
 /** One command at most per world step. Correct clock drift on the producer, never by
  * taking two turns or silently merging a pair of clicks on the authority. */
@@ -12,6 +12,9 @@ export class InputQueue {
   rate = 0
   lastPacket = -1
   private next = new Map<number, Command>()
+  // First arrival on the host's clock, less the round trip measured then.
+  // The maximum 24-command window cannot alias two live entries here.
+  private readonly origin = new Float64Array(32)
   private high = 0
   private last: Command | null = null
   private started = false
@@ -34,6 +37,7 @@ export class InputQueue {
   accept(batch: Batch, tick: number, measured: number) {
     const commands = batch.commands, end = commands[commands.length - 1].seq
     if (end <= this.ack || end > this.ack + 24) return false
+    const rtt = Number.isFinite(measured) ? Math.round(clamp(measured, 0, 4095)) : 0
     if (end > this.high) {
       const elapsed = this.lastPacket >= 0 ? tick - this.lastPacket : 0
       const fresh = end - this.high
@@ -43,10 +47,11 @@ export class InputQueue {
       }
       this.lastPacket = tick
       this.high = end
-      this.rtt = Number.isFinite(measured) ? Math.round(clamp(measured, 0, 4095)) : 0
+      this.rtt = rtt
     }
     for (const c of commands) {
       if (c.seq <= this.ack || this.next.has(c.seq)) continue
+      this.origin[c.seq & 31] = tick - rtt * TICK / 1000
       this.next.set(c.seq, c)
     }
     return true
@@ -76,9 +81,9 @@ export class InputQueue {
     this.missing = 0
     this.ack = c.seq
     this.next.delete(c.seq)
-    // The transport measures the round trip. Add queueing and the two-step picture
-    // buffer, allow modest jitter and never let the clock run backwards.
-    const expected = tick - this.rtt * TICK / 1000 - Math.min(8, this.mean) - 2
+    // Time actually spent waiting is implicit in the first arrival. Commands
+    // queued behind this one can never move its window further into the past.
+    const expected = this.origin[c.seq & 31] - 2
     const oldest = Math.max(0, tick - rewind, expected - 2, this.previous)
     c.view = clamp(c.view, oldest, Math.max(oldest, Math.min(tick, expected + 2)))
     this.previous = c.view

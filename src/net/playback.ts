@@ -1,6 +1,7 @@
 import { ANGLE_STEPS, clamp, wrapYaw } from '../sim/math.ts'
 import type { Runner } from '../sim/types.ts'
-import { body, DT, rewind, TICK } from '../sim/tuning.ts'
+import { body, DT, move, TICK } from '../sim/tuning.ts'
+import { forecast, rewind } from './commands.ts'
 import { Blocks, createTrace } from '../sim/solids.ts'
 import type { Space } from '../sim/space.ts'
 import type { VisibleRunner, NetStats } from './client.ts'
@@ -11,7 +12,7 @@ export const stepMs = 1000 / TICK
 export class Clock {
   private origin = 0
   private last = 0
-  private lead = 0
+  private period = 2
   view = 0
 
   observe(tick: number, previous: number, now: number, stats: NetStats) {
@@ -23,37 +24,72 @@ export class Clock {
     } else {
       this.origin = origin
       this.view = 0
+      this.period = 2
     }
     this.last = origin
-    // As the return trip approaches the rewind limit spend the interpolation
-    // margin first, then lead by at most two steps on a steady connection.
-    const budget = rewind * stepMs - stats.rttMs - 5 * stepMs
-    const delay = clamp(budget, -2 * stepMs, 2 * stepMs) + Math.min(4 * stepMs, 1.5 * stats.jitterMs)
-    stats.delayMs = Math.max(0, delay)
-    this.lead = Math.max(0, -delay)
   }
 
-  advance(now: number, latest: number, delay: number) {
-    this.view = Math.max(this.view, Math.min(latest + 3, (now - this.origin - delay + this.lead) / stepMs))
+  advance(now: number, elapsed: number, latest: number, predicted: number, stats: NetStats) {
+    if (elapsed > 0) this.period += .15 * (clamp(elapsed / stepMs, .5, 6) - this.period)
+    const remote = (now - this.origin) / stepMs
+    // This picture serves the next frame's entire input batch. Reserve that time
+    // and the host's queue before spending spare time on interpolation.
+    // Reserve three quarters of one frame. A two-step allowance avoids
+    // forecasting a reversal just to correct a torso-width timing error.
+    const budget = Math.min(4 - this.period, remote - predicted + rewind - .75 * this.period + 2)
+    const delay = Math.min(budget, 2 + Math.min(4, 1.5 * stats.jitterMs / stepMs))
+    stats.delayMs = Math.max(0, delay * stepMs)
+    const limit = Math.min(forecast, 3 + stats.rttMs / (2 * stepMs) + Math.max(0, this.period - 2))
+    this.view = Math.max(this.view, Math.min(latest + limit, remote - delay))
     return this.view
   }
 }
 
 const floor = createTrace()
 
-function pose(r: Runner, other: Runner, f: number, extra: number): VisibleRunner {
+function pose(r: Runner, other: Runner, f: number): VisibleRunner {
   const turn = ANGLE_STEPS
   const angle = ((other.yaw - r.yaw + turn * 1.5) % turn) - turn * .5
   const near = f < .5 ? r : other
   return {
     slot: r.slot, team: r.team, alive: r.alive,
-    x: r.x + (other.x - r.x) * f + r.vx * extra,
-    y: r.y + (other.y - r.y) * f + r.vy * extra,
-    z: r.z + (other.z - r.z) * f + r.vz * extra,
+    x: r.x + (other.x - r.x) * f,
+    y: r.y + (other.y - r.y) * f,
+    z: r.z + (other.z - r.z) * f,
     eye: r.eye + (other.eye - r.eye) * f,
     vx: near.vx, vy: near.vy, vz: near.vz, yaw: wrapYaw(r.yaw + angle * f), pitch: r.pitch + (other.pitch - r.pitch) * f,
     low: near.low, grounded: near.grounded, sliding: near.sliding, water: near.water, tool: near.tool,
     tether: near.tether, tetherX: near.tetherX, tetherY: near.tetherY, tetherZ: near.tetherZ,
+  }
+}
+
+function project(r: VisibleRunner, prior: Runner | undefined, dt: number, space: Space) {
+  let dx = r.vx * dt, dz = r.vz * dt
+  let dy = r.vy * dt - (r.grounded || r.water || r.tether ? 0 : .5 * move.gravity * dt * dt)
+  // Infer a continuing turn from two ground samples. Never continue a sudden
+  // knockback as if it were held acceleration.
+  if (prior?.alive && prior.grounded && r.grounded && !r.sliding) {
+    const ax = (r.vx - prior.vx) / (2 * DT), az = (r.vz - prior.vz) / (2 * DT)
+    const rate = Math.hypot(ax, az)
+    if (rate > move.run && rate <= move.run * (move.acceleration + move.friction)) {
+      const vx = r.vx + ax * dt, vz = r.vz + az * dt
+      const scale = Math.min(1, move.run / (Math.hypot(vx, vz) || 1))
+      dx = (r.vx + vx * scale) * .5 * dt
+      dz = (r.vz + vz * scale) * .5 * dt
+    }
+  }
+  // Slide once along the first contact. In particular, landing must not stop
+  // all horizontal motion just because a capsule touched the ground.
+  const h = (r.low ? body.low : body.tall) / 2
+  for (let pass = 0; pass < 2; pass++) {
+    const { t, nx, ny, nz } = space.sweep(floor, r.x, r.y + h, r.z, r.x + dx, r.y + h + dy, r.z + dz,
+      body.half, h, body.half, Blocks.runners)
+    r.x += dx * t; r.y += dy * t; r.z += dz * t
+    if (t === 1) break
+    const into = dx * nx + dy * ny + dz * nz
+    dx = (dx - nx * into) * (1 - t)
+    dy = (dy - ny * into) * (1 - t)
+    dz = (dz - nz * into) * (1 - t)
   }
 }
 
@@ -66,7 +102,8 @@ export function playback(self: Runner, view: number, history: Map<number, Snapsh
   }
   a ??= b
   const f = b.tick === a.tick ? 0 : clamp((view - a.tick) / (b.tick - a.tick), 0, 1)
-  const extra = clamp(view - latest.tick, 0, 3) * DT
+  const extra = clamp(view - latest.tick, 0, forecast) * DT
+  const previous = history.get(latest.tick - 2)
   const runners: VisibleRunner[] = []
   for (const r of a.runners) {
     const i = r.slot, bit = 1 << i
@@ -75,13 +112,9 @@ export function playback(self: Runner, view: number, history: Map<number, Snapsh
     const next = b.runners[i]
     const interpolate = (b.visible & bit) && b.tick - a.tick <= 12 && next.alive === r.alive &&
       Math.abs(r.x - next.x) + Math.abs(r.y - next.y) + Math.abs(r.z - next.z) < 3
-    let flight = extra
-    if (extra && r.alive) {
-      const h = (r.low ? body.low : body.tall) / 2
-      flight *= space.sweep(floor, r.x, r.y + h, r.z, r.x + r.vx * extra, r.y + h + r.vy * extra, r.z + r.vz * extra,
-        body.half, h, body.half, Blocks.runners).t
-    }
-    runners.push(pose(r, interpolate ? next : r, f, flight))
+    const runner = pose(r, interpolate ? next : r, f)
+    if (extra && r.alive) project(runner, previous?.liveFrom === latest.liveFrom ? previous.runners[i] : undefined, extra, space)
+    runners.push(runner)
   }
   for (const r of runners) if (r.grounded) {
     r.surface = space.ray(floor, r.x, r.y + .1, r.z, r.x, r.y - .3, r.z, Blocks.runners).solid?.surface ?? null

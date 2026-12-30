@@ -3,12 +3,30 @@ import type { Projectile, Runner } from '../sim/types.ts'
 import type { World, Tally } from '../sim/world.ts'
 import { GRID, snap } from '../sim/math.ts'
 import { DT } from '../sim/tuning.ts'
-import { createRunner } from '../sim/runner.ts'
+import { copyRunner, createRunner } from '../sim/runner.ts'
 import { Bits } from './bits.ts'
 import { kinds, readEvent, writeEvent, type Notice } from './events.ts'
 import type { VisibleRunner } from './client.ts'
 
 export const limit = 1376
+
+/** Reserve the maximum widths of eight poses, local inventory, scores,
+ * tallies and a full event. Each field or visible timer needs at most 36 bits. */
+export function checkMap(w: World) {
+  const { fields, state, announcements: names = [], points, teamPoints } = w.rules
+  const id = w.map.id
+  if (names.length > 256) throw new RangeError(id + ' exceeds 256 announcements')
+  if (new Set(names).size !== names.length || names.some(name => !name)) {
+    throw new RangeError(id + ' has an empty or duplicate announcement')
+  }
+  if (Object.keys(fields).length + w.items.length > 88) throw new RangeError(id + ' exceeds 88 fields and items combined')
+  if (points.length !== w.runners.length || teamPoints.length > 2) throw new RangeError(id + ' has invalid score counts')
+  for (const k in fields) {
+    if (!(fields[k] > 0) || !Number.isFinite(1 / fields[k]) || !Number.isFinite(state[k] / fields[k])) {
+      throw new RangeError(id + ' has invalid field ' + k)
+    }
+  }
+}
 
 export interface Snapshot {
   tick: number
@@ -29,11 +47,35 @@ export interface Snapshot {
   tally: Tally[]
   projectiles: Projectile[]
   notices: Notice[]
+  announcements?: readonly string[]
 }
 
-export function capture(w: World): Snapshot {
+/** Only recycle a sample once all peers have retired it as a possible baseline. */
+export function capture(w: World, reuse?: Snapshot): Snapshot {
+  if (reuse) {
+    reuse.tick = w.tick
+    reuse.liveFrom = w.liveFrom
+    reuse.overAt = w.overAt
+    reuse.outcome = w.outcome
+    Object.assign(reuse.state, w.rules.state)
+    for (let i = 0; i < w.runners.length; i++) {
+      copyRunner(w.runners[i], reuse.runners[i])
+      Object.assign(reuse.tally[i], w.tally[i])
+      reuse.points[i] = w.rules.points[i]
+    }
+    for (let i = 0; i < w.rules.teamPoints.length; i++) reuse.teamPoints[i] = w.rules.teamPoints[i]
+    for (let i = 0; i < w.items.length; i++) reuse.waits[i] = w.items[i].wait
+    for (let i = 0; i < w.projectiles.length; i++) {
+      const p = w.projectiles[i]
+      if (reuse.projectiles[i]) Object.assign(reuse.projectiles[i], p)
+      else reuse.projectiles.push({ ...p })
+    }
+    reuse.projectiles.length = w.projectiles.length
+    return reuse
+  }
   return {
     tick: w.tick, liveFrom: w.liveFrom, overAt: w.overAt, outcome: w.outcome,
+    announcements: w.rules.announcements,
     epoch: 0, ack: 0, rtt: 0, rate: 0, visible: 0,
     runners: w.runners.map(r => ({ ...r, ready: r.ready.slice(), ammo: r.ammo.slice() })),
     waits: w.items.map(i => i.wait),
@@ -100,6 +142,7 @@ function state(b: Bits, s: Snapshot, self: number, fields: Record<string, number
   for (let i = 0; i < s.points.length; i++) s.points[i] = b.delta(s.points[i], base?.points[i], GRID)
   for (let i = 0; i < s.teamPoints.length; i++) s.teamPoints[i] = b.delta(s.teamPoints[i], base?.teamPoints[i], GRID)
   for (let i = 0; i < s.waits.length; i++) {
+    if (!b.flag(s.waits[i] >= 0)) { s.waits[i] = -1; continue }
     const predicted = base ? Math.max(0, base.waits[i] + base.tick - s.tick) : 0
     s.waits[i] = b.delta(s.waits[i], predicted)
   }
@@ -134,22 +177,34 @@ function projectile(b: Bits, p: Projectile, old: Projectile | undefined, age: nu
   }
 }
 
+// Usually the same index, with a bounded scan when a launch, removal or
+// visibility change moved it. No transient map of ID/object pairs per packet.
+function earlier(base: Snapshot | undefined, index: number, id: number) {
+  if (!base) return
+  const list = base.projectiles
+  if (list[index]?.id === id) return list[index]
+  for (const p of list) if (p.id === id) return p
+}
+
+// Packing is synchronous. packet() hands the transport a separate sized copy.
+const writer = new Bits()
+
 /** A baseline contains exactly the entities sent to this recipient. Leave room for fresh events. */
 export function packSnapshot(s: Snapshot, self: number, fields: Record<string, number>, base?: Snapshot): Uint8Array {
-  const b = new Bits()
-  b.uint(8, 0xb2)
+  const b = writer
+  b.pos = 0
+  b.uint(8, 0xb3)
   b.uint(16, s.epoch)
   b.uint(24, s.tick)
   b.uint(24, base?.tick)
   state(b, s, self, fields, base)
-  const before = new Map(base?.projectiles.map(p => [p.id, p]))
   const budget = (s.notices.length ? limit - 280 : limit - 1) * 8
   let prev = 0, count = 0
   for (const p of s.projectiles) {
     const mark = b.pos
     b.flag(true)
     b.delta(p.id, prev)
-    projectile(b, p, before.get(p.id), s.tick - (base?.tick ?? 0), self)
+    projectile(b, p, earlier(base, count, p.id), s.tick - (base?.tick ?? 0), self)
     if (b.pos > budget) { b.pos = mark; break }
     prev = p.id
     count++
@@ -158,12 +213,14 @@ export function packSnapshot(s: Snapshot, self: number, fields: Record<string, n
   b.flag(false)
   prev = count = 0
   for (const n of s.notices) {
+    if (n.event.type === 'map' && !s.announcements?.includes(n.event.name)) continue
     const mark = b.pos
     b.flag(true)
     b.delta(n.id, prev)
-    writeEvent(b, n.event, s.tick, self)
+    writeEvent(b, n.event, s.tick, self, s.announcements)
     if (b.pos + 1 > limit * 8) { b.pos = mark; break }
     prev = n.id
+    s.notices[count] = n
     count++
   }
   s.notices.length = count
@@ -175,7 +232,7 @@ export function packSnapshot(s: Snapshot, self: number, fields: Record<string, n
 export function unpackSnapshot(data: Uint8Array, self: number, world: World, history: Map<number, Snapshot>): Snapshot | null {
   if (!(data instanceof Uint8Array) || data.length > limit || data.length < 16) return null
   const b = new Bits(data)
-  if (b.uint(8) !== 0xb2) return null
+  if (b.uint(8) !== 0xb3) return null
   const epoch = b.uint(16), tick = b.uint(24), from = b.uint(24)
   const base = history.get(from)
   if (!tick || (from && (!base || base.epoch !== epoch || from >= tick || ((tick - from) & 1)))) return null
@@ -187,13 +244,12 @@ export function unpackSnapshot(data: Uint8Array, self: number, world: World, his
     projectiles: [], notices: [],
   }
   state(b, s, self, world.rules.fields, base)
-  const before = new Map(base?.projectiles.map(p => [p.id, p]))
   let prev = 0
   while (b.flag()) {
     const id = b.delta(0, prev)
     const p: Projectile = { id, owner: 0, kind: 'rivet', index: 0, seq: -1, age: 0, bounces: 0, stuck: -1,
       x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, ox: 0, oy: 0, oz: 0 }
-    projectile(b, p, before.get(id), tick - from, self)
+    projectile(b, p, earlier(base, s.projectiles.length, id), tick - from, self)
     if (!p.kind || !s.runners[p.owner] || p.stuck >= s.runners.length) throw new RangeError('Unknown projectile')
     s.projectiles.push(p)
     prev = id
@@ -201,7 +257,7 @@ export function unpackSnapshot(data: Uint8Array, self: number, world: World, his
   prev = 0
   while (b.flag()) {
     const id = b.delta(0, prev)
-    s.notices.push({ id, event: readEvent(b, tick), retry: 0 })
+    s.notices.push({ id, event: readEvent(b, tick, world.rules.announcements), retry: 0 })
     prev = id
   }
   b.end()

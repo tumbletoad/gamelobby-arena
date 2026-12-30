@@ -6,10 +6,48 @@ import { Prediction } from '../../src/net/predict.ts'
 import { capture, packSnapshot } from '../../src/net/snapshot.ts'
 import { idle } from '../../src/sim/runner.ts'
 import { Button } from '../../src/sim/types.ts'
-import { TICK } from '../../src/sim/tuning.ts'
+import { ram, TICK } from '../../src/sim/tuning.ts'
+import { Blocks, SolidSet, createTrace } from '../../src/sim/solids.ts'
 import { course, pitchDegrees, press, put, start } from '../sim/yard.ts'
 import { match } from './match.ts'
 import { play } from './links.ts'
+
+test('without another snapshot a fractional picture costs at most one speculative step', t => {
+  const w = start([-1])
+  put(w, 0, 0, 0, 0)
+  w.tick = 600
+  const c = createClient({ map: course, match: match(1), selfId: 'p0', send() {} })
+  c.receive(packSnapshot({ ...capture(w), epoch: 1, visible: 1 }, 0, w.rules.fields), 0)
+  const input = { take: () => ({ ...idle(1), right: 1, buttons: Button.charge }) }
+  const time = 6.5 * 1000 / TICK
+  const f = c.frame(time, input)!
+  const spy = t.mock.method(Prediction.prototype, 'run')
+  const repeat = c.frame(time, input)!
+  assert.deepEqual(repeat.self, f.self)
+  assert.deepEqual(repeat.projectiles, f.projectiles)
+  assert.deepEqual(repeat.items, f.items)
+  assert.deepEqual(repeat.events, [])
+  assert.ok(spy.mock.callCount() <= 1)
+  const next = c.frame(7 * 1000 / TICK, input)!
+  for (let i = 0; i < 7; i++) w.step([input.take()])
+  assert.deepEqual(next.self, { ...w.runners[0], surface: 'concrete' })
+  assert.equal(next.projectiles[0].age, w.projectiles[0].age)
+  c.dispose()
+})
+
+test('sweeps retain the traversal storage and repeat the same trace', () => {
+  const set = new SolidSet(course.level.solids)
+  const sweep = () => {
+    const hit = createTrace()
+    set.sweep(hit, 0, 1, 0, 40, 1, 0, 0, 0, 0, Blocks.sight)
+    return hit
+  }
+  const expected = sweep()
+  const stack = Reflect.get(set, 'stack')
+  assert.ok(stack.length > 0 && expected.t < 1)
+  Object.seal(stack)
+  assert.deepEqual(sweep(), expected)
+})
 
 test('a slow frame sends the click aim, keeps the newer camera aim and advances the fractional step', () => {
   const w = start([-1])
@@ -111,6 +149,50 @@ test('an external displacement fades in the picture only, within 80 ms plus one 
   const duration = (finished - first) * 1000 / TICK
   assert.ok(first > 0 && duration >= 80 && duration <= 80 + 1000 / TICK)
   t.diagnostic(JSON.stringify({ magnitude: .75, duration }))
+})
+
+test('a confirmed push moves the camera over several frames without changing firing position', () => {
+  for (const rtt of [120, 180]) {
+    let prior = 0, largest = 0, first = 0, finish = 0, shots = 0
+    play({ map: course, paths: [{ rtt }, { rtt: 50 }], steps: 770,
+      input: i => ({ take: ms => ({ ...idle(1), buttons: !i && ms > 5310 ? Button.fire : 0 }) }),
+      afterTick(w) {
+        if (w.tick === 480) {
+          put(w, 0, 0, .004, 0)
+          put(w, 1, 0, .004, -32)
+        }
+        if (w.tick === 620) w.hurt(w.runners[0], ram.damage, w.runners[1], 'ram', ram.shove, 3, 0)
+        for (const e of w.events) if (e.type === 'shot' && e.slot === 0) {
+          assert.equal(e.x, w.runners[0].x)
+          shots++
+        }
+      },
+      picture(i, f, tick) {
+        if (i || tick < 600) return
+        largest = Math.max(largest, Math.abs(f.self.x - prior))
+        prior = f.self.x
+        if (!first && f.net.error > .1) first = tick
+        if (first && !finish && !f.net.error) finish = tick
+      },
+    })
+    assert.ok(largest < .7, String(largest))
+    assert.ok(shots > 1 && first && finish > first && finish - first <= 20)
+  }
+})
+
+test('a visible Ram contact prevents predicted floor recoil and a hidden opponent cannot', () => {
+  const w = start()
+  w.tick = 600
+  put(w, 0, 0, .004, 0)
+  put(w, 1, 0, .004, -2)
+  const p = new Prediction(course, [-1, -1], {}, 0)
+  const cmd = press({ pitch: pitchDegrees(-37), buttons: Button.ram })
+  for (const visible of [3, 1]) {
+    p.restore({ ...capture(w), visible })
+    const e = p.run(cmd).find(e => e.type === 'ram')
+    assert.equal(e?.on, visible === 3 ? 'runner' : 'surface')
+    assert.equal(p.self.vy > 1, visible !== 3)
+  }
 })
 
 test('self-blast, tool, movement and pickup prediction follow the simulation step for step', () => {

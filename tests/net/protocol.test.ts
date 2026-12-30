@@ -6,7 +6,7 @@ import type { EventBody, GameEvent } from '../../src/sim/types.ts'
 import { createRandom } from '../../src/sim/random.ts'
 import { capture, packSnapshot, unpackSnapshot, limit } from '../../src/net/snapshot.ts'
 import { packInput, unpackInput } from '../../src/net/commands.ts'
-import { visibleSlots, flights, noticeable } from '../../src/net/interest.ts'
+import { visibleSlots, prioritise, Interest } from '../../src/net/interest.ts'
 import { put, start } from '../sim/yard.ts'
 
 test('button and sub-step view history round-trips with exact aim, strict lengths and zero padding', () => {
@@ -83,6 +83,7 @@ test('a pinned rivet only ages until a Ram sets it moving again', () => {
 
 test('every event, including a named moving objective, survives a packet with other events', () => {
   const w = start()
+  w.rules.announcements = ['next', 'valve.1.ember']
   w.step([]); w.step([])
   const at = { x: -21.5, y: 0, z: 2 }
   const contact = { nx: -1, ny: 0, nz: 0, surface: 'tile' as const }
@@ -105,19 +106,21 @@ test('every event, including a named moving objective, survives a packet with ot
   assert.deepEqual(decoded.notices.map(n => n.event), events)
 })
 
-test('a silent runner and attached rivet disappear behind a wall, footsteps and an approaching crossing give warning', t => {
+test('a hidden runner and attached rivet stay private until an approaching crossing', t => {
   const w = start([-1, -1])
   const a = put(w, 0, 10, 0, 0), b = put(w, 1, 26, 0, 0, { grounded: true })
-  const walls: NonNullable<Parameters<typeof visibleSlots>[4]> = []
-  const mask = () => visibleSlots(w, a, 120, [], walls)
+  const walls: NonNullable<Parameters<typeof visibleSlots>[3]> = []
+  const mask = () => visibleSlots(w, a, 120, walls)
   assert.equal(mask(), 1)
   w.launch(a, idle(5), 'rivet', 0, b.x, b.y, b.z, 0, 0, 0)
   w.step([])
   w.projectiles[0].stuck = 1
-  assert.equal(flights(a, mask(), w.projectiles).length, 0)
-  assert.equal(noticeable(w, a, 1, { slot: 1, tick: 1, type: 'pickup', kind: 'plate', item: 0 }), false)
+  const s = capture(w)
+  s.projectiles = []
+  new Interest(() => {}).filter(w, a, s, [])
+  assert.equal(s.projectiles.length, 0)
   b.vz = 8
-  assert.equal(mask(), 3)
+  assert.equal(mask(), 1)
   a.x = -12
   assert.equal(mask(), 1)
   // Run around the north end of the east wall, beyond footstep range.
@@ -149,7 +152,7 @@ test('synchronised fragment volleys and event bursts fit the packet ceiling with
   const s = capture(w)
   s.visible = 255
   s.notices = notices
-  s.projectiles = flights(s.runners[7], 255, s.projectiles)
+  prioritise(s.runners[7], s.projectiles)
   const bytes = packSnapshot(s, 7, w.rules.fields)
   const got = unpackSnapshot(bytes, 7, w, new Map())!
   assert.ok(bytes.length <= limit && bytes.length > 1300)

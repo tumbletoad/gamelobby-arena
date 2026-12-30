@@ -14,6 +14,36 @@ import { PITCH_LIMIT } from '../../src/sim/math.ts'
 import { countdown, outro } from '../../src/sim/tuning.ts'
 import { course, put, start } from '../sim/yard.ts'
 import { match } from './match.ts'
+import type { MapSim } from '../../src/map/contract.ts'
+
+function speaking(announcements: string[]): MapSim {
+  return { ...course, rules: options => ({ ...course.rules(options), announcements }) }
+}
+
+test('map limits fail at load, long declared announcements cost one index and unknowns never break play', () => {
+  const m = match(1)
+  let packet = new Uint8Array() as Uint8Array
+  const output = { send(bytes: Uint8Array) { packet = bytes }, update() {}, finish() {} }
+  const tooMany = speaking(Array.from({ length: 257 }, (_, i) => String(i)))
+  assert.throws(() => new ArenaAuthority(tooMany, m, output), /yard.*256 announcements/)
+  assert.throws(() => createClient({ map: tooMany, match: m, selfId: 'p0', send() {} }), /yard.*256 announcements/)
+  assert.throws(() => new ArenaAuthority(speaking(['bell', 'bell']), m, output), /yard.*duplicate/i)
+  const items = Array(257).fill(course.level.items[0])
+  assert.throws(() => new ArenaAuthority({ ...course, level: { ...course.level, items } }, m, output), /yard.*items/)
+  const name = 'bell'.repeat(100)
+  const game = new ArenaAuthority(speaking([name]), m, output)
+  const w = game.world
+  w.tick = 600
+  w.rules.step = () => {
+    w.announce('unexpected'.repeat(100), 0, 0, 0, 0)
+    w.announce(name, 1, 0, 0, 0)
+  }
+  game.tick(601); game.tick(602)
+  assert.ok(packet.length < 200)
+  const s = unpackSnapshot(packet, 0, w, new Map())!
+  assert.deepEqual(s.notices.map(n => n.id), [1, 2, 3])
+  assert.deepEqual(s.notices.flatMap(n => n.event.type === 'map' ? [n.event.name] : []), [name, name])
+})
 
 test('human team choices stand, open slots and bots favour the smaller team', () => {
   const m = match(3, 'sluice')
@@ -177,6 +207,18 @@ test('forged fields, spoofed acknowledgements, future time, duplicates and flood
   assert.equal(w.tick, 650)
 })
 
+test('packing future commands cannot buy rewind for an identical shot', () => {
+  for (const count of [2, 12]) {
+    const q = new InputQueue()
+    const commands = Array.from({ length: count }, (_, i) => idle(i + 1, 0, 0, 589))
+    assert.ok(q.accept({ tick: 600, epoch: 1, mask: 0, commands }, 600, 0))
+    assert.equal(q.take(601)!.view, 596)
+    // Duplicates do not reset the residence of a queued step.
+    q.accept({ tick: 600, epoch: 1, mask: 0, commands }, 601, 0)
+    assert.equal(q.take(602)!.view, 596)
+  }
+})
+
 test('the authority bounds backdating by measured latency and accepts a jittered batch in sequence', () => {
   const q = new InputQueue()
   const send = (seq: number) => q.accept({ epoch: 1, mask: 0, tick: 1998, commands: [idle(seq, seq, 0, 1900)] }, 2000, 0)
@@ -191,10 +233,11 @@ test('the authority bounds backdating by measured latency and accepts a jittered
 
 test('the first announcement can arrive last, even repeatedly, and both are delivered once', () => {
   const m = match(1)
+  const map = speaking(['first', 'second'])
   let now = 0
   let held: Uint8Array | undefined
   const heard: string[] = []
-  const game = new ArenaAuthority(course, m, {
+  const game = new ArenaAuthority(map, m, {
     send(data) {
       if (now === 600) { held = data; return }
       c.receive(data, now * 1000 / 120)
@@ -202,7 +245,7 @@ test('the first announcement can arrive last, even repeatedly, and both are deli
     },
     finish() {}, update() {},
   })
-  const c = createClient({ map: course, match: m, selfId: 'p0', send: bytes => game.input('p0', bytes, 0) })
+  const c = createClient({ map, match: m, selfId: 'p0', send: bytes => game.input('p0', bytes, 0) })
   const w = game.world
   w.rules.step = () => {
     if (w.tick === 600) w.announce('first', 1, 0, 1, 0)
@@ -244,7 +287,7 @@ test('resume at a late tick rejects old epochs and sends a fresh bounded view be
 test('reconnect sends a full state, retires old inputs and does not replay a suspended tab’s backlog', () => {
   const m = match(1)
   let last = new Uint8Array() as Uint8Array
-  const game = new ArenaAuthority(course, m, { send(b) { last = b }, update() {}, finish() {} })
+  const game = new ArenaAuthority(speaking(['bell']), m, { send(b) { last = b }, update() {}, finish() {} })
   const w = game.world
   w.rules.step = () => w.announce('bell', 1, 0, 1, 0)
   for (let t = 1; t <= 600; t++) game.tick(t)

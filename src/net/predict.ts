@@ -1,5 +1,6 @@
 import type { Command, GameEvent, Runner } from '../sim/types.ts'
 import type { Snapshot } from './snapshot.ts'
+import type { VisibleRunner } from './client.ts'
 import { copyRunner, createRunner, idle } from '../sim/runner.ts'
 import { World } from '../sim/world.ts'
 import { kinds } from './events.ts'
@@ -11,9 +12,14 @@ import type { Settings } from 'gamelobby-sdk'
 export class Prediction extends World {
   readonly self: Runner
   private readonly commands: (Command | null)[]
+  private current!: Snapshot
+  private readonly settings: Settings
+  private preview?: Prediction
+  readonly ramView = new WeakMap<Command, readonly VisibleRunner[]>()
 
   constructor(map: MapSim, teams: number[], settings: Settings, slot: number) {
     super(map, { settings, teams, active: teams.map((_, i) => i === slot), random: () => 0 })
+    this.settings = settings
     this.self = this.runners[slot]
     this.commands = teams.map(() => null)
     this.rules.step = () => {}
@@ -28,7 +34,27 @@ export class Prediction extends World {
     if (args[0] === args[2]) super.hurt(...args)
   }
 
+  /** Expose the picture that caused this press to the shared Ram test only.
+   * Other runners never take simulated turns, hits, or pickups here. */
+  override shove(r: Runner, cmd: Command, x: number, y: number, z: number) {
+    const seen = this.ramView.get(cmd)
+    for (const pose of seen ?? this.current.runners) {
+      if (pose.slot === r.slot || !pose.alive || (!seen && !(this.current.visible & (1 << pose.slot)))) continue
+      const other = this.runners[pose.slot]
+      other.alive = true
+      other.x = pose.x; other.y = pose.y; other.z = pose.z; other.low = pose.low
+    }
+    const contact = super.shove(r, { ...cmd, view: this.tick }, x, y, z)
+    for (const other of this.runners) if (other !== r && other.alive) {
+      const pose = this.current.runners[other.slot]
+      other.alive = false
+      other.x = pose.x; other.y = pose.y; other.z = pose.z
+    }
+    return contact
+  }
+
   restore(s: Snapshot) {
+    this.current = s
     this.tick = s.tick
     this.liveFrom = s.liveFrom
     this.overAt = s.overAt
@@ -41,7 +67,8 @@ export class Prediction extends World {
     }
     Object.assign(this.rules.state, s.state)
     this.rules.machine(this.tick, this.space.machine)
-    this.items.forEach((item, i) => { item.wait = s.waits[i] })
+    // Unknown items cannot be collected during speculative movement.
+    this.items.forEach((item, i) => { item.wait = s.waits[i] < 0 ? Infinity : s.waits[i] })
     // Keep host IDs disjoint from the temporary IDs used during re-simulation.
     this.projectiles = s.projectiles.map(p => ({ ...p, id: -p.id }))
   }
@@ -52,31 +79,51 @@ export class Prediction extends World {
     return this.events
   }
 
-  /** Render the fraction of the next step. This branch is discarded before replay. */
+  /** Never advance the committed state to draw part of the next step. The
+   * scratch world also owns the fractional machine used for drawing and rays. */
+  private ahead(last?: Command) {
+    const p = this.preview ??= new Prediction(this.map, this.runners.map(r => r.team), this.settings, this.self.slot)
+    p.current = this.current
+    p.tick = this.tick
+    p.liveFrom = this.liveFrom
+    p.overAt = this.overAt
+    copyRunner(this.self, p.self)
+    for (const r of this.runners) if (r !== this.self) {
+      const other = p.runners[r.slot]
+      other.x = r.x; other.y = r.y; other.z = r.z
+    }
+    Object.assign(p.rules.state, this.rules.state)
+    p.rules.machine(p.tick, p.space.machine)
+    for (let i = 0; i < p.items.length; i++) p.items[i].wait = this.items[i].wait
+    p.projectiles = this.projectiles.map(shot => ({ ...shot }))
+    p.run(last ?? idle(-1, p.self.yaw, p.self.pitch, p.tick))
+    return p
+  }
+
   picture(fraction: number, last: Command | undefined) {
     const self = copyRunner(this.self, createRunner(this.self.slot, this.self.team))
     const projectiles = this.projectiles.map(p => ({ ...p }))
-    const items = this.items.map(i => ({ ...i }))
+    const items = this.items.map(i => ({ ...i, wait: i.wait === Infinity ? -1 : i.wait }))
     const tick = this.tick + fraction
+    const branch = fraction ? this.ahead(last) : this
     if (fraction) {
-      this.run(last ?? idle(-1, self.yaw, self.pitch, tick))
-      if (self.alive && this.self.alive) {
-        for (const k of ['x', 'y', 'z', 'eye'] as const) self[k] += (this.self[k] - self[k]) * fraction
+      if (self.alive && branch.self.alive) {
+        for (const k of ['x', 'y', 'z', 'eye'] as const) self[k] += (branch.self[k] - self[k]) * fraction
       }
       for (let i = 0; i < projectiles.length; i++) {
-        const p = projectiles[i], next = this.projectiles[i]
+        const p = projectiles[i], next = branch.projectiles[i]
         if (p.id === next?.id) {
           for (const k of ['x', 'y', 'z'] as const) p[k] += (next[k] - p[k]) * fraction
         }
       }
-      this.rules.machine(tick, this.space.machine)
+      branch.rules.machine(tick, branch.space.machine)
     }
     for (const p of projectiles) {
       // One command can throw a charge and fire nine fragments. Keep the same
       // sound/visual handle when a predicted launch gets its authoritative ID.
       p.id = p.owner === self.slot && p.seq >= 0 ? -(1 + p.seq * 64 + kinds.indexOf(p.kind) * 10 + p.index) : -p.id
     }
-    return { self, projectiles, items, tick, space: this.space, machine: this.space.machine }
+    return { self, projectiles, items, tick, space: branch.space, machine: branch.space.machine }
   }
 }
 
