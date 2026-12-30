@@ -7,6 +7,7 @@ A tidal lock on a cold coast. Each team has a chamber at its end. The pump hall 
 ## A match
 
 - Three pumps start closed. A Ram opens a closed wheel for the own team and closes one of the enemy.
+- When both teams strike a closed wheel within a quarter of a second it jerks and stays closed. Both have spent their Ram and both are told.
 - Each open pump moves the same amount of water, for both sides and at every level. Two against one is a slow win, three against none floods a chamber in 80 s.
 - The pumps speed up at 60, 120, 180 and 240 s of a flood, for both sides alike.
 - The last fifth of the way to the red line takes twice as long, so whoever is losing has time for a last try. The way back never slows down.
