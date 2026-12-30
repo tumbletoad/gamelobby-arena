@@ -13,7 +13,7 @@ import { createBots } from '../../src/bots/index.ts'
 import { charge, clock, drown, heightOf, patience, sim, topOf, travel, waterAt, worth } from '../../maps/counterweight/sim.ts'
 import { build } from '../../maps/counterweight/layout.ts'
 import { news } from '../../maps/counterweight/panel.ts'
-import { berth, bridge, winch, deck, head, shaft, sump, water, weight, wheel } from '../../maps/counterweight/plan.ts'
+import { berth, bridge, crown, winch, deck, dry, head, shaft, sump, water, weight, wheel } from '../../maps/counterweight/plan.ts'
 import { degrees, press, put } from '../sim/yard.ts'
 import { spaceOf, walk } from './walk.ts'
 
@@ -202,7 +202,7 @@ test('before a minute is over the great wheel lets go, both decks sink and the w
   for (let t = 0; t < 60; t += 0.1) { if (!wet && depth(t, sump) > 0) wet = t; if (!deep && depth(t, sump) > 0.9) deep = t }
   assert.ok(wet > 8 && deep - wet > 1.7, `${wet} and ${deep}`)
   // At the end one still stands on the head, and nowhere else.
-  assert.ok(depth(20, head) < 0 && depth(60, head) > 0.5 && depth(60, head) < 0.8 && depth(60, winch) > 4)
+  assert.ok(depth(20, head) < 0 && depth(60, head) > 0.3 && depth(60, head) < 0.5 && depth(60, winch) > 4)
   // The decks end where a jump still reaches the sump. No pit to drown in.
   for (const team of [0, 1]) assert.equal(heightOf(state, team, state.fall + 60 * TICK), -deck.most)
   assert.ok(deck.most + sump < 1.6 && -deck.most - deck.hull > shaft.bottom)
@@ -313,7 +313,7 @@ const still: Way = () => press(), hop: Way = () => jump()
 /** Goes to the bridge in time and stays there. */
 const stand: Way = (world, slot) => {
   const r = world.runners[slot]
-  if (world.tick === world.rules.state.fall + clock.under - TICK) put(world, slot, 2 - 4 * slot, head + 0.02, 0)
+  if (world.tick === world.rules.state.fall + clock.under - TICK) put(world, slot, 2 - 4 * slot, crown + 0.02, 0)
   return press({ yaw: r.yaw })
 }
 const drumTop: Point = [-1.9, head + 2.6, -10.3], weightTop: Point = [-weight.u, winch + deck.most, weight.s]
@@ -370,6 +370,18 @@ test('a crew that holds the bridge alone outlives everybody who does not come, a
   assert.equal(winner, -1)
   assert.ok(ends[0] < (clock.under + 11.5 * TICK) / TICK)
   assert.ok(bridge.wide < 2 && bridge.long > 5)
+})
+
+test('the top of the bridge stays dry, and only who stands there has it', () => {
+  assert.ok(crown > water.full + 0.1 && dry > 4)
+  const world = begin([0, 1]), { state } = world.rules, r = world.runners[0]
+  Object.assign(state, { drop: world.tick + 1 })
+  put(world, 1, 12, head + 0.02, 8)
+  while (!state.last || waterAt(state, world.tick) < water.full) { put(world, 0, -12, head + 0.02, 8, { health: 100, shield: 100 }); put(world, 1, 12, head + 0.02, 8, { health: 100, shield: 100 }); world.step([press(), press()]) }
+  for (const [x, z, hold, wet] of [[0, 0, 1, 0], [-dry + 0.1, 1.5, 1, 0], [-bridge.long, 0, 0, 1], [-7, 0, 0, 1]] as const) {
+    put(world, 0, x, crown + 0.02, z); run(world, TICK / 2)
+    assert.deepEqual([state.hold, r.water], [hold, wet], `at ${x} ${z}`)
+  }
 })
 
 test('when the wheel lets go the counterweights sink as well', () => {

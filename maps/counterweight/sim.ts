@@ -4,7 +4,7 @@ import type { World } from '../../src/sim/world.ts'
 import { TICK, vitals } from '../../src/sim/tuning.ts'
 import { snap } from '../../src/sim/math.ts'
 import data from './generated/level.json' with { type: 'json' }
-import { berth, bridge, winch, deck, head, shaft, sump, water, weight, wheel } from './plan.ts'
+import { berth, bridge, crown, winch, deck, dry, head, shaft, sump, water, weight, wheel } from './plan.ts'
 
 // Two crews stand on two decks that hang from one wheel. Whoever loses somebody gets lighter and goes up, the
 // others go down by as much. One number holds both: the height of the deck of team 0. Nobody returns before
@@ -258,19 +258,20 @@ function rules({ settings, slots }: RulesOptions): Rules {
     state.ends = countdown(under, tick)
     if (tick >= under && !state.last) {
       state.last = tick
-      world.announce('last', 0, 0, head + 1, 0)
+      world.announce('last', 0, 0, crown + 0.4, 0)
       // What a high deck charged on top is no reason to hide.
       for (const r of world.runners) if (r.alive) r.shield = Math.min(r.shield, vitals.shield)
     }
     if (state.last) {
+      // Whoever stands on the part above the water, or hops there.
       const on = [0, 0]
-      for (const r of world.runners) if (r.alive && Math.abs(r.x) <= bridge.long && Math.abs(r.z) <= bridge.wide + 0.3 && r.y > head - 0.1 && r.y < head + 2) on[r.team]!++
+      for (const r of world.runners) if (r.alive && Math.abs(r.x) <= dry && Math.abs(r.z) <= bridge.wide + 0.3 && r.y > water.full - 0.05 && r.y < crown + 2) on[r.team]!++
       state.hold = on[0] && !on[1] ? 1 : on[1] && !on[0] ? -1 : 0
       if (tick >= state.last + clock.last) return finish(world, -1)
     }
     if (tick % (TICK / 2)) return
     // Not more than twice a second, for two who push each other around on its edge.
-    if (state.hold !== told) { told = state.hold; world.announce('bridge', told ? told > 0 ? 0 : 1 : -1, 0, head + 1, 0) }
+    if (state.hold !== told) { told = state.hold; world.announce('bridge', told ? told > 0 ? 0 : 1 : -1, 0, crown + 0.4, 0) }
     const age = Math.floor((tick - state.last) / (TICK / 2)), cold = state.last ? drain.first + drain.more * age : 0
     for (const r of world.runners) {
       const lost = (state.hold === (r.team ? -1 : 1) ? 0 : cold) + (adrift[r.slot] ? drown : 0)
@@ -307,10 +308,10 @@ function rules({ settings, slots }: RulesOptions): Rules {
     /** One of them is meant, the others are worth less. */
     const pick = (list: Goal[], from = turn) => { const chosen = list[from % list.length]; for (const g of list) if (g !== chosen) g.value *= 0.55; return list }
     // The last stand is about the bridge. Two stand on it, the others beside it. The way there leads over its own end, for a jump
-    // across the well falls short in water, and whoever swims below the bridge does not get up.
+    // across the well falls short in water, and whoever swims below the bridge loses time.
     if (state.fall && tick >= state.fall + clock.under - steps(5)) {
       const near = r.y > head - 0.3 && Math.abs(r.z) < bridge.wide && Math.abs(r.x) < bridge.long + 2.4
-      if (place < 2) return near ? [at(r.team, 1.4 + place * 1.4, head, place ? 0.5 : -0.5, 9, 1)] : [at(r.x * (r.team ? 1 : -1) < -1 ? other : r.team, bridge.long + 1.2, head, 0, 9, 1)]
+      if (place < 2) return near ? [at(r.team, 1.2 + place * 1.4, crown, place ? 0.5 : -0.5, 9, 1)] : [at(r.x * (r.team ? 1 : -1) < -1 ? other : r.team, bridge.long + 1.2, head, 0, 9, 1)]
       return [at(r.team, 7, head, place === 2 ? -4 : 4, 8, 2)]
     }
     // Three seconds before the wheel lets go it is time to climb. Everybody keeps one place, on the side of the head without the
@@ -332,7 +333,7 @@ function rules({ settings, slots }: RulesOptions): Rules {
       list.push(...pick(parts, place * 3 + Math.floor(age / steps(4)) + state.round))
     } else {
       // Over, under, through and beside, one each.
-      list.push(...pick([at(r.team, 0, head, 0, 5, 4), at(r.team, 0, sump, 0, 5, 3.5), at(r.team, 3, winch, 8.8, 5), at(r.team, 8, head, -9, 5)]))
+      list.push(...pick([at(r.team, 0, crown, 0, 5, 4), at(r.team, 0, sump, 0, 5, 3.5), at(r.team, 3, winch, 8.8, 5), at(r.team, 8, head, -9, 5)]))
     }
     return list
   }

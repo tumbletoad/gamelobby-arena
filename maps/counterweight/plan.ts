@@ -38,14 +38,19 @@ export const weight = { u: 9.6, s: -4.4, half: 1.2, long: 15, gap: 0.6 }
 /** The yellow wheel of the winch, at the chest of somebody on its floor. */
 export const wheel = { radius: 1.6, height: 1.2 }
 
-/** The great wheel over the tower. The chains of the decks hang from its two sides. */
-export const great = { radius: deck.u, y: 38.5, thick: 1.2 }
+/** The great wheel over the tower. The chains of the decks hang from its two sides, and its lowest part is low enough to be in every view. */
+export const great = { radius: deck.u, y: 34.5, thick: 1.2 }
 
-/** The water. Out of sight until the great wheel lets go. It ends knee-deep over the head, so the last fight is one on foot. */
-export const water = { dry: -7, full: head + 0.6 }
+/** The water. Out of sight until the great wheel lets go. It ends knee-deep over the head, so the last fight is one on foot, and leaves the bridge dry. */
+export const water = { dry: -7, full: head + 0.45 }
 
-/** The open bridge across the well in the middle of the head, half its length and width. The last stand of a round is about it. */
-export const bridge = { long: 5.6, wide: 1.7 }
+/**
+ * The open bridge across the well in the middle of the head, half its length and width. The last stand of a round is about it.
+ * It is a low hump: a ramp at both ends and a flat top that stays above the water, so everybody sees where to go.
+ */
+export const bridge = { long: 5.6, wide: 1.7, high: 0.6, ramp: 1.5 }
+/** Height of the top of the bridge, and half the length of the part of it that stays dry. */
+export const crown = head + bridge.high, dry = bridge.long - bridge.ramp * (water.full - head) / bridge.high
 
 /**
  * Height of the deck of a side when `mine` of a crew of `crew` stand against `theirs`. A smaller crew has heavier runners.

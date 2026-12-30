@@ -1,7 +1,7 @@
 import type { Sign, ViewFrame, ViewKit } from '../../src/map/view.ts'
 import type { GameEvent } from '../../src/sim/types.ts'
 import { TICK } from '../../src/sim/tuning.ts'
-import { berth, winch, deck, head, wheel } from './plan.ts'
+import { berth, bridge, crown, winch, deck, dry, head, wheel } from './plan.ts'
 import { clock, heightOf } from './sim.ts'
 
 // A small section through the shaft: two decks on one chain, at their real height, with the living on top of them, and the
@@ -11,6 +11,8 @@ import { clock, heightOf } from './sim.ts'
 
 const teams = ['Ember', 'Tide'], colors = ['#ff8a6f', '#6fb8ff'], yellow = '#ffd23f', cold = '#c9d0d0'
 const stay = 2.8
+/** Seconds before the last stand from which the way up is a way to the bridge. */
+const early = 5
 /** Drawn in the signs, because a letter looks like a key: the wheel of the winch as in the section, the way up, and the bridge with the water below it. */
 const icons = {
   wheel: 'M12 1.5a10.5 10.5 0 0 1 0 21a10.5 10.5 0 0 1 0-21zM12 5a7 7 0 0 0 0 14a7 7 0 0 0 0-14zM10.5 4h3v16h-3zM4 10.5h16v3h-16z',
@@ -69,7 +71,7 @@ export function createPanel({ panel, team, names, level: { marks } }: Pick<ViewK
 
   const [x, y, z] = marks.winch.at
   const wheelSign: Sign = { x, y: y + wheel.height, z, color: yellow, full: true, text: 'Winch', icon: icons.wheel }
-  const high: Sign = { x: 0, y: head + 2.6, z: 0, color: cold, full: true, text: 'Climb', icon: icons.up, hidden: true }
+  const high: Sign = { x: 0, y: crown + 1.1, z: 0, color: yellow, full: true, text: 'Climb', icon: icons.up, hidden: true }
   const drawn: Record<string, unknown> = {}
   /** Touches the page only when something changed. */
   const set = (key: string, value: unknown, apply: () => void) => { if (drawn[key] !== value) { drawn[key] = value; apply() } }
@@ -86,12 +88,12 @@ export function createPanel({ panel, team, names, level: { marks } }: Pick<ViewK
   }
 
   return {
-    goal: 'Be the last crew standing. Every loss lifts your deck',
+    goal: 'Be the last team standing. Every loss lifts your deck',
     signs: [wheelSign, high],
     prompt(_target: number, { state, tick }: ViewFrame) {
       return ready(state, tick) ? 'Lift our deck' : null
     },
-    update({ state, machine, tick, runners }: ViewFrame) {
+    update({ state, machine, tick, runners, self }: ViewFrame) {
       const tops = sides.map(side => heightOf(state, side, tick)).map(h => Math.round(Math.min(floor, up(h)) * 10) / 10)
       counts = [state.ember, state.tide]
       // Before the first round nobody has been weighed. The others are out of sight then, but they have names.
@@ -117,17 +119,22 @@ export function createPanel({ panel, team, names, level: { marks } }: Pick<ViewK
       set('winch', color, () => { mark.style.color = color })
       wheelSign.color = can ? yellow : color
       wheelSign.full = can
-      wheelSign.hidden = !!state.fall || !!state.away
-      high.hidden = !state.fall
-      // Before the head is under the sign shows the way up, then the place that everybody needs, in the colour of who has it.
-      high.text = state.last ? 'Bridge' : 'Climb'
-      high.icon = state.last ? icons.bridge : icons.up
-      high.color = state.last ? state.hold ? colors[state.hold > 0 ? 0 : 1] : yellow : cold
-      const holder = state.hold > 0 ? 0 : 1, rest = Math.max(0, Math.ceil((state.ends - tick) / TICK))
+      // From the warning on the way up is what matters, and the winch no longer.
+      const climb = !!state.fall || state.begun > 0 && !state.over && tick >= state.drop - clock.notice
+      wheelSign.hidden = climb || !!state.away
+      const holder = state.hold > 0 ? 0 : 1, rest = Math.max(1, Math.ceil((state.ends - tick) / TICK))
+      // The sign shows the way up, and in time the place that everybody needs, in the colour of who has it.
+      const close = !!state.last || !!state.fall && rest <= early
+      high.text = close ? 'Bridge' : 'Climb'
+      high.icon = close ? icons.bridge : icons.up
+      high.color = state.last && state.hold ? colors[holder] : yellow
+      // Somebody beside the bridge needs the sign as well. Whoever stands on the dry part has what it points to.
+      high.close = close
+      high.hidden = !climb || !!state.over || close && Math.abs(self.x) <= dry && Math.abs(self.z) <= bridge.wide + 0.3 && self.y > crown - 0.2
       const [line, tint] = state.away ? [`Waiting for ${teams[state.gone]}. ${rest} s`, '']
         : !state.begun || state.over ? ['', '']
         : state.last ? state.hold ? holder === own ? ['We hold the bridge', colors[own]] : [`${teams[holder]} holds the bridge. Take it back`, colors[holder]] : ['Hold the bridge alone or drown', yellow]
-        : [state.fall ? `Tower under water in ${rest} s` : `Flood in ${rest} s`, state.fall || rest <= clock.notice / TICK ? yellow : '']
+        : [close ? rest > 1 ? `Get on the bridge. ${rest} s` : 'The water comes' : state.fall ? `Tower under water in ${rest} s` : rest > 1 ? `Flood in ${rest} s` : 'The wheel lets go', state.fall || rest <= clock.notice / TICK ? yellow : '']
       set('phase', line, () => { phase.textContent = line })
       set('tint', tint, () => { phase.style.color = tint })
     },
@@ -141,7 +148,6 @@ export function createPanel({ panel, team, names, level: { marks } }: Pick<ViewK
         else if (!state.fall) say(news(own, loss, now, state.crew, state.lift), colors[loss])
       } else if (e.name === 'brake') say(e.value === own ? 'We lift our deck' : 'They lift their deck. Turn the wheel back', colors[e.value])
       else if (e.name === 'creak') say('Flood soon. Climb the tower', yellow)
-      else if (e.name === 'drop') say('The decks sink and the water comes. Climb', yellow)
       else if (e.name === 'round') say(e.value < 0 ? 'Nobody is left. Play it again' : e.value === own ? 'The round is ours' : 'The round is theirs', colors[e.value] ?? '')
     },
   }

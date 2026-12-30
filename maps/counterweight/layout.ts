@@ -1,7 +1,7 @@
 import { LevelBuilder, type Look } from '../../src/map/build.ts'
 import type { Level, Point } from '../../src/map/contract.ts'
 import { Blocks, type Surface } from '../../src/sim/solids.ts'
-import { bridge, deck, great, head, ledge, rake, shaft, sump, water, weight, winch } from './plan.ts'
+import { bridge, crown, deck, great, head, ledge, rake, shaft, sump, water, weight, winch } from './plan.ts'
 
 // Counterweight. A tower in a shaft with a sliding deck on both sides, equal after half a turn.
 //
@@ -141,7 +141,9 @@ function side(b: LevelBuilder, team: Team) {
   box('head/floor/right-end', 'stone', [0, well.u], [head - slab, head], [slot.s[1], far])
   box('head/floor/behind-slot', 'stone', [0, slot.u[0]], [head - slab, head], slot.s)
   box('head/floor/before-slot', 'stone', [slot.u[1], well.u], [head - slab, head], slot.s)
-  box('head/bridge', 'iron', [0, well.u], [head - slab, head], [-bridge.wide, bridge.wide])
+  const flat = bridge.long - bridge.ramp
+  box('head/bridge', 'iron', [0, flat], [crown - slab, crown], [-bridge.wide, bridge.wide])
+  slope('head/bridge-end', 'iron', [bridge.long, head, 0], [flat, crown, 0], 2 * bridge.wide)
   box('head/parapet', 'stone', [wall - 0.4, wall], [head, head + 1], [4.5, 11])
   box('head/drum', 'iron', [0, 3.8], [head, head + 2.6], [-12.4, -8.2])
   box('head/chest', 'iron', [5.6, 7.6], [head, head + 1.2], [7.6, 8.8])
@@ -222,8 +224,8 @@ export function build(): Level {
   b.box([-end - wide, top, -far - wide], [end + wide, top + 1, far + wide], look('clip/sky', 'stone', Blocks.runners))
   b.water('shaft', [-end, bottom, -far], [end, water.full + 1, far])
 
-  b.item('piledriver', [0, head, 0])
+  b.item('piledriver', [0, crown, 0])
   b.item('plate', [0, sump, 0])
-  b.mark('head', [0, head, 0]); b.mark('winch', [0, winch, 0]); b.mark('sump', [0, sump, 0])
+  b.mark('head', [0, crown, 0]); b.mark('winch', [0, winch, 0]); b.mark('sump', [0, sump, 0])
   return b.finish(bottom)
 }

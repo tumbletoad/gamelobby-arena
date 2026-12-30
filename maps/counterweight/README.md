@@ -13,7 +13,7 @@ A hoist in a deep shaft. Two crews of up to four stand on two iron decks with a 
 - A Ram on the yellow wheel turns the winch. The own deck goes up one step, the other one down one step, on top of the weight. It stays that way until the others turn it back, 3 s later at the earliest. No deck goes past its ends.
 - 32 s after the start the great wheel lets go. It creaks for 8 s before. Both decks and both counterweights sink, and after 3 s the water rises. Whoever runs at the creak or even at the drop gets to the head dry. One against one, the wheel lets go within 10 s.
 - Deep water takes a whole runner in 9 s, also one who hops at its surface. It lets go of whoever stands again.
-- 28 s after the wheel the water reaches the head and stays knee-deep over it. The last stand begins: everybody loses life, 4 every half second and a little more each time, wherever they are and whatever they do. A whole runner has 11 s. Only a crew that has the bare bridge in the middle for itself loses nothing. While both stand on it, both lose.
+- 28 s after the wheel the water reaches the head and stays knee-deep over it. Only the bridge in the middle stays dry, a low hump 0.15 m above the last water, 9 m long and 3.4 m wide. The last stand begins: everybody loses life, 4 every half second and a little more each time, wherever they are and whatever they do. A whole runner has 11 s. Only a crew that has the dry part of the bridge for itself loses nothing. While both stand on it, both lose. The phase line and the sign say "Get on the bridge" from 5 s before.
 - A round needs somebody on both sides. If a crew has left, the next one waits up to 30 s for its return. Then the match belongs to those who stayed.
 - Draws cannot go on for ever. After twice the rounds plus one the match ends with whoever leads.
 
@@ -37,7 +37,7 @@ The counterweight of each deck stands in the gate room of its side. It is a seco
 | Winch | The middle of the tower, open to the sky, with a wheel on both faces of the housing |
 | Aisle | Along both sides of the middle floor, with the Breaker under a slot in the roof and the stair from the sump |
 | Window, hatch | The two ends of an aisle |
-| Head | The top of the tower. The Piledriver lies on the bare bridge over the winch, and the last stand is about it |
+| Head | The top of the tower. The Piledriver lies on the bare bridge over the winch, a hump 0.6 m high with a ramp of 22 degrees at both ends, and the last stand is about it |
 | Sump | The bottom, between the feet of the tower, with the plate in the middle |
 | Shelf, gutter | The walks beside a deck, high on the left with the Plumbline where it meets the head, low on the right with the Arc |
 | Back rake | Behind the deck, from the gutter to the shelf, with the only large health of a side on its landing |
@@ -65,18 +65,18 @@ Both crews are as fast, so a race for the middle is a fight.
 
 Bots play whole matches. 4 v 4 with hard bots, nobody helped in secret. The last column adds up three sets of 200 matches with other seeds:
 
-| | Shields the same at every height | Shields by height, a brake on the wheel | With the winch | Now, with the bridge in the flood |
+| | Shields the same at every height | Shields by height, a brake on the wheel | With the winch | Now, with a dry bridge in the flood |
 |---|---|---|---|---|
-| Rounds | 895 | 3654 | 4578 | **4535** |
-| Round, median (10% to 90%) | 45 s (26 to 63) | 47 s (29 to 64) | 49 s (30 to 64) | **47 s (29 to 57)** |
-| Rounds of 35 to 80 s | 76% | 82% | 83% | **83%** |
+| Rounds | 895 | 3654 | 4578 | **4552** |
+| Round, median (10% to 90%) | 45 s (26 to 63) | 47 s (29 to 64) | 49 s (30 to 64) | **47 s (30 to 57)** |
+| Rounds of 35 to 80 s | 76% | 82% | 83% | **85%** |
 | The first to fall waits, median | 34 s | 37 s | 37 s | **35 s** |
-| Won from two behind | 7% | 12.6% | 12.4% | **14.6%** (473 of 3232) |
+| Won from two behind | 7% | 12.6% | 12.4% | **14.7%** (476 of 3241) |
 | Won from one behind | 29% | 33% | 33% | **34%** |
 
 | From | 2 v 4 | 1 v 2 | 1 v 3 | 1 v 4 |
 |---|---|---|---|---|
-| Won | 20% | 19% | 6% | 2% |
+| Won | 19% | 19% | 8% | 2% |
 
 The shields by height brought the comebacks. The winch does not add to them. It gives both sides something worth fighting for, see below.
 
@@ -86,19 +86,19 @@ Other crews and other hands, 200 matches each:
 
 | | 4 v 4 hard | 3 v 3 hard | 2 v 2 hard | 4 v 4 regular |
 |---|---|---|---|---|
-| Rounds | 4535 | 1500 | 1508 | 1492 |
-| Round, median | 47 s | 46 s | 46 s | 52 s |
-| Rounds of 35 to 80 s | 83% | 82% | 79% | 97% |
-| The first to fall waits, median | 35 s | 31 s | 20 s | 36 s |
-| Won from two behind | 14.6% | 11% | - | 13% |
-| Won from one behind | 34% | 30% | 22% | 34% |
-| Died without an enemy | 9% | 11% | 15% | 16% |
+| Rounds | 4552 | 1514 | 1515 | 1520 |
+| Round, median | 47 s | 46 s | 45 s | 52 s |
+| Rounds of 35 to 80 s | 85% | 81% | 78% | 97% |
+| The first to fall waits, median | 35 s | 30 s | 20 s | 36 s |
+| Won from two behind | 14.7% | 7% | - | 13% |
+| Won from one behind | 34% | 31% | 22% | 34% |
+| Died without an enemy | 9% | 11% | 15% | 18% |
 
-Bots do not see the water. Up to one death in six has no enemy behind it, mostly bots that hunt somebody or run for an item down there, and some comebacks are owed to that. In a trial where they climb as soon as the wheel lets go, 3% died without an enemy, 12% were won from two behind and the round lasted 42 s.
+Bots do not see the water. Up to one death in five has no enemy behind it, mostly bots that hunt somebody or run for an item down there, and some comebacks are owed to that. In a trial where they climb as soon as the wheel lets go, 3% died without an enemy, 12% were won from two behind and the round lasted 42 s.
 
 In a crew of three, two behind is always one against three. Heavier runners change nothing there, because the deck is at the top already, and neither does more shield at the top.
 
-A match lasts 7 minutes. The sides are even: over both versions of the flood Ember won 4474 rounds and Tide 4603. The longest round took 65 s. The longest calm of a round is 9 s in the median and 16 s in one of ten.
+A match lasts 7 minutes. The sides are even: over all versions of the flood Ember won 6759 rounds and Tide 6860. The longest round took 65 s. The longest calm of a round is 9 s in the median and 16 s in one of ten.
 
 Kills by tool: Breaker 27%, Riveter 18%, Arc 14%, Plumbline 13%, Piledriver 11%, the water 12%. Half of all fights happen within 11 m, one in ten beyond 24 m. Deaths: winch floor 37%, head 28%, front ramps 16%, sump 9%, decks 6%, shelves, gutters and back rakes 4%. Somebody comes by the back rakes in 54% of rounds and takes a large health there in 47%.
 
@@ -134,11 +134,11 @@ The same against a hard, a regular or an easy bot, 24 rounds for each of nine hi
 
 | | The bot won | The one who waited won | Nobody |
 |---|---|---|---|
-| Easy | 429 | 3 | 0 |
-| Regular | 406 | 25 | 1 |
-| Hard | 379 | 51 | 2 |
+| Easy | 432 | 0 | 0 |
+| Regular | 380 | 51 | 1 |
+| Hard | 408 | 20 | 4 |
 
-In the lost rounds that were traced the bot had stayed low for too long, and deep water took most of its life. Hard ones hunt longer. Between whole crews 3% of rounds get to a last stand, 8% with regular bots, and it is over after 1.2 s in the median and 6.8 s at most.
+In the lost rounds that were traced the bot had stayed low for too long, and deep water took most of its life. Hard ones hunt longer. Between whole crews 3% of rounds get to a last stand, 9% with regular bots, and it is over after 1.1 s in the median and 5 s at most.
 
 Seconds from the starts of a team, fastest and mean, by the height of its own deck. The runner knows the way and meets nobody:
 
