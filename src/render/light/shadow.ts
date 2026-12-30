@@ -6,6 +6,7 @@ import {
   Vector3, WebGPUCoordinateSystem, type Mesh, type Object3D, type Scene, type WebGPURenderer
 } from 'three/webgpu'
 import { float, Fn, If, screenCoordinate, texture, vec2, vec4 } from 'three/tsl'
+import { stirred } from '../frame/motion.ts'
 import { shared, type Scalar, type Vec2, type Vec3 } from '../tsl.ts'
 
 export class SunShadow {
@@ -103,7 +104,11 @@ export class SunShadow {
         const at = this.matrix.mul(vec4(position.add(normal.mul(step)), 1)).xyz.toConst()
         const depth = at.z.add(this.texel.mul(0.75).mul(this.depthScale)).toConst()
         lit.assign(disc(this.still.depthTexture!, at.xy, depth, radius.div(this.stillSize), this.turn))
-        If(lit.greaterThan(0), () => { lit.mulAssign(tent3(this.moving.depthTexture!, at.xy, depth, this.movingSize)) })
+        If(lit.greaterThan(0), () => {
+          const free = tent3(this.moving.depthTexture!, at.xy, depth, this.movingSize).toConst()
+          lit.mulAssign(free)
+          stirred.assign(free.lessThan(1).select(float(1), float(0)))
+        })
       })
       return lit
     })()

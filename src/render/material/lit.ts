@@ -4,12 +4,12 @@ import {
   type NodeBuilder
 } from 'three/webgpu'
 import { float, mrt, normalView, output, positionWorld, property, vec4 } from 'three/tsl'
-import { travel } from '../frame/motion.ts'
+import { lively, stirred, travel } from '../frame/motion.ts'
 import { pack } from '../frame/packed.ts'
 import { ambientPart, glossPart, RigNode, SplitLightingModel, type Light } from '../light/rig.ts'
 import type { Scalar, Vec3, Vec4 } from '../tsl.ts'
 
-/** 0 to 1. A high value makes temporal smoothing follow quickly, for things a player aims at. */
+/** 0 to 1. A high value makes temporal smoothing follow quickly, for things a player aims at. Above zero it keeps no lines of the past. */
 export const urgency = property('float', 'urgency') as unknown as Scalar
 
 /** The layer of three.js that holds decals, so the frame can draw them after the surfaces they lie on. */
@@ -50,7 +50,7 @@ export class LitMaterial extends MeshStandardNodeMaterial {
 }
 
 /** What the main pass writes: direct light, light that corners may darken, and direction with movement. A target takes the outputs that carry the names of its textures. */
-const written = { output: vec4(output.rgb, urgency), ambient: vec4(ambientPart, glossPart), velocity: vec4(normalView.xy as any, travel) }
+const written = { output: vec4(output.rgb, urgency.max(lively.max(stirred).mul(0.1))), ambient: vec4(ambientPart, glossPart), velocity: vec4(normalView.xy as any, travel) }
 export const layers = mrt({ ...written, whole: pack(written.output as unknown as Vec4, written.ambient as unknown as Vec4, written.velocity as unknown as Vec4) })
 /** Decals and marks cover both kinds of light. Materials that know nothing of this darken the ambient light by their alpha. */
 const covered = vec4(ambientPart.mul(output.a), output.a)

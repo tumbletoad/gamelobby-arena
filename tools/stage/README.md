@@ -96,6 +96,12 @@ node tools/stage/sizes.mjs 60
 
 Changes the size of the picture, the quality and the resolution scale many times while the game draws, on WebGPU and WebGL 2, once in the scene `hooks` and once in the middle of a fight. Sizes are small, large, odd or zero, go back to an earlier one, and come several within one frame. It fails on every console error or warning, on a picture that does not show the same as before, and on any texture, buffer or framebuffer that was not given back. Run it after a change to `src/render/frame/` and after an update of three.js. `--webgpu` or `--webgl` runs one half.
 
+## Smoothing
+
+`src/render/frame/temporal.ts` collects each picture over many frames, and keeps lines thinner than a pixel where nothing moved. What moves has to say so, or its edges stay behind as scratches. Everything made with `engine.materials` does that by itself, at any speed, with its shadow. A material that writes its own `urgency` above 0.03 keeps no lines either, as the water does.
+
+Look for scratches with the picture enlarged, right after something moved, over a plain floor of about its own brightness. On a busy floor they hide.
+
 ## Which GPU
 
 Check the `gpu` field. Headless Chrome with `channel: 'chrome'` uses the real graphics card for both paths without special flags. `--enable-webgpu-developer-features` is there for the name of the card and for timestamps finer than 0.1 ms. `--enable-unsafe-webgpu` belongs to it. A name with SwiftShader or Basic Render means that the picture came from a software renderer.
