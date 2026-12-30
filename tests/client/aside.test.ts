@@ -43,7 +43,7 @@ function scene(places: At[]) {
 }
 const ahead = { x: 0, y: body.eye, z: 0, yaw: 0, pitch: 0, fov, zoom: 1 }
 
-test('Whoever jumps close by behind the block makes it give way in the same picture, and 0.3 s after them it is back, at every frame rate', () => {
+test('Whoever jumps close by behind the block makes it give way within 0.05 s, and 0.3 s after them it is back, at every frame rate', () => {
   for (const fps of [30, 60, 144, 240]) {
     const now = scene([{ x: 0, y: 0, z: -3 }]), aside = createAside(), r = now.runners[1]
     let first = 0, last = 0, back = 0, begun = false
@@ -55,13 +55,13 @@ test('Whoever jumps close by behind the block makes it give way in the same pict
       const behind = (more: number) => [[1, 0.2], [0.72, 0.26]].some(([up, half]) => { const y = (r.y + r.eye * up - body.eye) / 3 * size, e = more * half / 3 * size; return y > 0.7 - e && y < 0.963 + e })
       if (behind(1)) { first ||= now.time; last = now.time }
       const gone = aside(now, ahead, block)
-      begun ||= behind(0)
-      if (behind(0)) assert.ok(gone, `${fps} pictures a second, ${t.toFixed(2)} s after the jump`)
+      begun ||= gone
+      if (behind(0) && now.time > first + 0.051) assert.ok(gone, `${fps} pictures a second, ${t.toFixed(2)} s after the jump`)
       if (gone) back = now.time
-      else if (begun) assert.ok(now.time > last + 0.19, 'it does not flicker')
+      else if (begun) assert.ok(now.time > last + 0.24, 'it does not flicker')
       if (!first) assert.ok(!gone, 'nobody behind it yet')
     }
-    assert.ok(first && back > last + 0.19 - 1 / fps && back <= last + 0.3, `${fps}: ${(back - last).toFixed(3)} s`)
+    assert.ok(first && back > last + 0.24 - 1 / fps && back <= last + 0.3, `${fps}: ${(back - last).toFixed(3)} s`)
   }
 })
 
@@ -101,6 +101,31 @@ test('Nobody behind a wall ever makes the block give way, at a thousand places o
   }
 })
 
+test('Somebody behind a wall changes nothing, neither when the block gives way for others nor how often it looks for them', () => {
+  // The own runner is dead and watches a friend. An ally further ahead sees the enemy behind the wall, so the computer knows of them, but the picture does not show them.
+  // Another friend crosses behind the panel, in front of the wall.
+  for (const [seed, fps] of [[1, 30], [2, 60], [3, 144], [4, 240]]) {
+    const play = (hidden: boolean) => {
+      const random = createRandom(seed), now = scene([{ x: 0, y: 0, z: 0 }, { x: -14, y: 0, z: -7 }, { x: -3.5, y: 0, z: -3 }, { x: -14, y: 0, z: -12 }]), [self, friend, ally, seen, enemy] = now.runners
+      self.alive = false
+      const asked: string[] = [], frames: boolean[] = [], aside = createAside(), view = look(friend, { x: -14, y: body.eye, z: -12 }, 0.76)
+      const runners = hidden ? [self, enemy, friend, ally, seen] : [self, friend, ally, seen]
+      const looks: Scene['space'] = { water: (...at) => space.water(...at), sees: (...at) => { if (at[5] > -6) asked.push(`${now.time} ${at}`); return space.sees(...at) } }
+      for (let time = 1; time < 11; time += (0.6 + random() * 0.8) / fps) {
+        now.time = time
+        // Both come and go behind the panel, each at a pace of their own.
+        seen.x = -3.5 + 2.8 * Math.sin(time * 3.1); enemy.x = -14 + 4 * Math.sin(time * 3.7)
+        assert.ok(!space.shows(friend, enemy) && space.shows(ally, enemy) && space.shows(friend, seen))
+        frames.push(aside({ ...now, runners, space: looks }, view, block, friend.slot))
+      }
+      return { frames, asked }
+    }
+    const [without, with_] = [play(false), play(true)], turns = without.frames.filter((gone, i) => i && gone !== without.frames[i - 1]).length
+    assert.ok(turns >= 8, `${turns} changes in ten seconds`)
+    assert.deepEqual(with_, without, `${fps} pictures a second`)
+  }
+})
+
 test('A shoulder in the wall and a corner of the box around a runner do not count, only what is behind the block and in sight itself', () => {
   // The box around them reaches past the edge of the wall, helmet and chest do not.
   const place = { x: -4 - body.half * 0.9, y: 0, z: -12 }, now = scene([place]), view = look(now.self, { ...place, y: body.eye }, 0.76)
@@ -131,7 +156,7 @@ test('After a death it does not tell of anybody whom the look back leaves out', 
   assert.ok(tested > 10, `${tested} pictures in which the rival would show, but is left out`)
 })
 
-test('It asks at most ten times a second for a free line, and never while nobody is near', () => {
+test('It asks at most twenty times a second for a free line, and never while nobody is near', () => {
   const crowd = scene(Array.from({ length: 7 }, (_, i) => ({ x: -14 - i, y: 0, z: -12 }))), asked: number[] = []
   crowd.space = { sees: (...at: Parameters<Space['sees']>) => { asked.push(crowd.time); return space.sees(...at) }, water: (...at: Parameters<Space['water']>) => space.water(...at) }
   const run = (height: number) => {
@@ -141,7 +166,7 @@ test('It asks at most ten times a second for a free line, and never while nobody
     return { looks: new Set(asked).size, lines: asked.length }
   }
   const { looks, lines } = run(0.8)
-  assert.ok(looks > 30 && looks <= 50, `${looks} looks in five seconds`)
+  assert.ok(looks > 60 && looks <= 100, `${looks} looks in five seconds`)
   assert.ok(lines <= looks * 14, `${lines} lines`)
   assert.deepEqual(run(-0.3), { looks: 0, lines: 0 })
 })
