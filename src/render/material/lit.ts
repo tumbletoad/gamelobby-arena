@@ -5,8 +5,9 @@ import {
 } from 'three/webgpu'
 import { float, mrt, normalView, output, positionWorld, property, vec4 } from 'three/tsl'
 import { travel } from '../frame/motion.ts'
+import { pack } from '../frame/packed.ts'
 import { ambientPart, glossPart, RigNode, SplitLightingModel, type Light } from '../light/rig.ts'
-import type { Scalar, Vec3 } from '../tsl.ts'
+import type { Scalar, Vec3, Vec4 } from '../tsl.ts'
 
 /** 0 to 1. A high value makes temporal smoothing follow quickly, for things a player aims at. */
 export const urgency = property('float', 'urgency') as unknown as Scalar
@@ -18,6 +19,10 @@ export class LitMaterial extends MeshStandardNodeMaterial {
   /** Light map as irradiance / pi. */
   baked: Vec3 | null = null
   urgencyNode: Scalar | null = null
+  /** Part of the light around it that a corner of the model receives. A light map knows that already, so there it only darkens reflections. */
+  cornerNode: Scalar | null = null
+  /** Has holes, so its shadow is a thin one. */
+  sheer = false
   private readonly rig: Light
   /**
    * three.js looks for nodes among the properties of a material. Without one it takes a still object for unchanged and leaves its textures as they were,
@@ -29,11 +34,13 @@ export class LitMaterial extends MeshStandardNodeMaterial {
     super()
     this.rig = rig
   }
+  /** three.js makes the copy without arguments, which would leave it without light. */
+  override clone(): this { return new (this.constructor as new (rig: Light) => this)(this.rig).copy(this) }
   override setupLightingModel() { return new SplitLightingModel() }
   override setupMaterialLightings(builder: NodeBuilder) {
     if (this.urgencyNode) urgency.assign(this.urgencyNode)
     const occlusion = (builder.context as any).ambientOcclusion
-    return [new RigNode(this.rig, this.baked, occlusion ?? null)] as any
+    return [new RigNode(this.rig, this.baked, occlusion ?? null, this.cornerNode)] as any
   }
   /** Solid surfaces get their haze from the frame. Reflections and transparent things add it here. */
   override setupFog(builder: NodeBuilder, color: any) {
@@ -42,8 +49,9 @@ export class LitMaterial extends MeshStandardNodeMaterial {
   }
 }
 
-/** What the main pass writes: direct light, light that corners may darken, and direction with movement. */
-export const layers = mrt({ output: vec4(output.rgb, urgency), ambient: vec4(ambientPart, glossPart), velocity: vec4(normalView.xy as any, travel) })
+/** What the main pass writes: direct light, light that corners may darken, and direction with movement. A target takes the outputs that carry the names of its textures. */
+const written = { output: vec4(output.rgb, urgency), ambient: vec4(ambientPart, glossPart), velocity: vec4(normalView.xy as any, travel) }
+export const layers = mrt({ ...written, whole: pack(written.output as unknown as Vec4, written.ambient as unknown as Vec4, written.velocity as unknown as Vec4) })
 /** Decals and marks cover both kinds of light. Materials that know nothing of this darken the ambient light by their alpha. */
 const covered = vec4(ambientPart.mul(output.a), output.a)
 export const decalLayers = mrt({ output, ambient: covered, velocity: vec4(normalView.xy as any, travel) }).setBlendMode('ambient', new BlendMode(MaterialBlending))

@@ -1,12 +1,14 @@
 // Surfaces from the library in assets/surfaces: concrete, tile, iron and so on. One material can cover a whole hall without showing its repeat.
-import { Color, type ColorRepresentation, type Texture } from 'three/webgpu'
+import { Color, DoubleSide, Vector2, type ColorRepresentation, type Texture } from 'three/webgpu'
 import {
-  attribute, cameraViewMatrix, dFdx, dFdy, float, Fn, mix, modelNormalMatrix, normalGeometry, normalLocal, normalWorldGeometry, positionGeometry, positionWorld,
-  texture, uniform, uv, vec2, vec3, vec4
+  attribute, bitangentView, cameraViewMatrix, dFdx, dFdy, float, Fn, fwidth, mix, modelNormalMatrix, normalGeometry, normalLocal, normalViewGeometry, normalWorldGeometry,
+  positionGeometry, positionViewDirection, positionWorld, tangentView, texture, uniform, uv, vec2, vec3, vec4
 } from 'three/tsl'
 import type { Assets } from '../assets.ts'
 import type { Light } from '../light/rig.ts'
+import { grain } from '../light/shadow.ts'
 import { luminance, noise, rgb, type Scalar, type Vec2, type Vec3, type Vec4 } from '../tsl.ts'
+import { GlassMaterial } from './glass.ts'
 import { LitMaterial } from './lit.ts'
 
 export interface SurfaceLook {
@@ -15,7 +17,7 @@ export interface SurfaceLook {
   /**
    * `world` lays the picture on walls and floors by their direction and is right for still, mostly flat things.
    * `blend` does the same with soft transitions, for round and rough shapes. It costs three times as much.
-   * `object` moves with the object. `uv` uses the first UV set, one repeat per unit.
+   * `object` moves with the object. `uv` uses the first UV set, one repeat of the library's size per unit.
    */
   map?: 'world' | 'blend' | 'object' | 'uv'
   /** Shifts the picture in metres, so two parts of the same material differ. */
@@ -39,10 +41,13 @@ export interface SurfaceLook {
   dirt?: { color?: ColorRepresentation; stains?: number }
   /** Water on the surface, 0 to 1, besides the places marked blue in the vertex colours. */
   wet?: number
-  /** Whether vertex colours hold these marks. */
+  /** Whether vertex colours hold these marks. Their alpha is the part of the light around it that a corner receives. */
   marks?: boolean
 }
-interface Entry { tile: number; maps: Partial<Record<'base' | 'normal' | 'orm' | 'height' | 'mask', string>>; macro?: number; alpha?: boolean; decal?: boolean }
+interface Entry { tile: number; maps: Partial<Record<'base' | 'normal' | 'orm' | 'height' | 'mask', string>>; macro?: number; alpha?: boolean; decal?: boolean; look?: SurfaceLook }
+
+/** Bar gratings for far away, as a sheet with holes. How deep the bars are and how far apart, in metres. */
+const GRATING = { depth: 0.035, pitch: 1 / 30 }
 
 export class Surfaces {
   private readonly assets: Assets
@@ -53,7 +58,11 @@ export class Surfaces {
   constructor(assets: Assets, rig: Light) { this.assets = assets; this.rig = rig }
 
   private list(): Promise<Record<string, Entry>> { return this.index ??= this.assets.data<Record<string, Entry>>('surfaces/surfaces.json') }
-  async has(name: string): Promise<boolean> { return name in await this.list() }
+  /** What the library says about a surface, if it has it. */
+  async find(name: string): Promise<{ kind: 'solid' | 'decal' | 'glass' } | null> {
+    const entry = (await this.list())[name]
+    return entry?.maps.base ? { kind: entry.decal ? 'decal' : /^glass/.test(name) ? 'glass' : 'solid' } : null
+  }
   /** The same name and look give the same material. */
   get(name: string, look: SurfaceLook = {}): Promise<LitMaterial> {
     const key = name + JSON.stringify(look)
@@ -62,18 +71,39 @@ export class Surfaces {
     return material
   }
 
-  private async make(name: string, look: SurfaceLook): Promise<LitMaterial> {
+  private async make(name: string, changes: SurfaceLook): Promise<LitMaterial> {
     const list = await this.list(), entry = list[name]
     if (!entry?.maps.base) throw new Error(`No surface "${name}". There are: ${Object.keys(list).join(', ')}`)
+    const look = { ...entry.look, ...changes }
     const read = (file: string | undefined, use: 'color' | 'data') => file ? this.assets.shared('surfaces/' + file, use) : null
     const [base, normal, orm, macro, fine] = await Promise.all([
       read(entry.maps.base, 'color'), read(entry.maps.normal, 'data'), read(entry.maps.orm, 'data'), read(list.macro?.maps.mask, 'data'),
       look.detail ? read(list[look.detail.surface]?.maps.normal, 'data') : null
     ])
-    const material = new LitMaterial(this.rig)
+    const material = (await this.find(name))!.kind === 'glass' ? new GlassMaterial(this.rig) : new LitMaterial(this.rig)
     material.name = name
-    paint(material, look, { ...entry, tile: look.tile ?? entry.tile }, { base: base!, normal, orm, macro, fine })
+    paint(material, look, entry, { base: base!, normal, orm, macro, fine })
+    if (name === 'grating') this.pierce(material, base!)
     return material
+  }
+
+  /**
+   * Holes in a grating. Far away a pixel covers several bars, so it takes the part of the light that they stop, as a grain that the smoothing over time
+   * evens out. Seen from the side the bars stand in front of each other, and the sheet closes as the real grating does.
+   */
+  private pierce(material: LitMaterial, base: Texture): void {
+    const at = uv() as unknown as Vec2, bars = (texture(base, at as any) as any).a.toConst() as Scalar
+    const pixel = fwidth(at).length().toConst(), near = bars.sub(0.5).div(fwidth(bars).max(1e-3)).add(0.5).clamp(0, 1)
+    const eye = positionViewDirection as unknown as Vec3
+    const side = eye.dot(tangentView as unknown as Vec3).abs().div(eye.dot(normalViewGeometry as unknown as Vec3).abs().max(0.05))
+    const far = bars.add(side.mul(GRATING.depth / GRATING.pitch)).min(1)
+    material.maskNode = mix(near, far, pixel.smoothstep(0.001, 0.005)).greaterThan(grain().add(this.rig.shadow.turn).fract()) as any
+    material.sheer = true
+    // A walkway is seen from below too. Its sheet often lies in the plane of the beams that carry it, and gives way to them.
+    material.side = DoubleSide
+    material.polygonOffset = true
+    material.polygonOffsetFactor = 1
+    material.polygonOffsetUnits = 4
   }
 }
 
@@ -81,88 +111,96 @@ interface Maps { base: Texture; normal: Texture | null; orm: Texture | null; mac
 /** One way in which a picture lies on the surface: its coordinates in metres, and its right and up in the space of the normal. */
 interface Sheet { at: Vec2; right: Vec3; up: Vec3; share: Scalar }
 
+/** Numbers of a look are uniforms, never constants. Surfaces that differ only in numbers then share one shader, and a map starts faster. */
+const number = (value: number): Scalar => uniform(value) as unknown as Scalar
+
 function paint(material: LitMaterial, look: SurfaceLook, entry: Entry, maps: Maps): void {
-  const map = look.map ?? 'world', own = map === 'object'
+  const map = look.map ?? 'world', own = map === 'object', sheet = map === 'uv'
   const position = (own ? positionGeometry : positionWorld) as unknown as Vec3
   const face = (own ? normalGeometry : normalWorldGeometry) as unknown as Vec3
-  const sheets = map === 'uv' ? [{ at: (uv() as unknown as Vec2).mul(entry.tile), right: vec3(0), up: vec3(0), share: float(1) }] : lay(position, face, map === 'blend')
-  const offset = vec2(...(look.offset ?? [0, 0]))
+  // Pictures count downwards, relief upwards.
+  const sheets = sheet
+    ? [{ at: (uv() as unknown as Vec2).mul(number(entry.tile)) as unknown as Vec2, right: tangentView as unknown as Vec3, up: (bitangentView as unknown as Vec3).negate(), share: float(1) }]
+    : lay(position, face, map === 'blend')
+  const offset = uniform(new Vector2(...(look.offset ?? [0, 0]))) as unknown as Vec2, tile = number(look.tile ?? entry.tile)
 
   /** Reads a picture on every sheet and mixes. */
-  const all = (picture: Texture, tile: number): Vec4 => {
+  const all = (picture: Texture, size: Scalar): Vec4 => {
     let sum: Vec4 | null = null
     for (const { at, share } of sheets) {
-      const color = read(picture, at.add(offset).div(tile), look.scatter ?? false).mul(sheets.length > 1 ? share : float(1))
+      const color = read(picture, at.add(offset).div(size), look.scatter ?? false).mul(sheets.length > 1 ? share : float(1))
       sum = sum ? sum.add(color) : color
     }
     return sum!
   }
-  const base = all(maps.base, entry.tile).toConst()
-  const orm = (maps.orm ? all(maps.orm, entry.tile) : vec4(1, 0.7, 0, 1)).toConst()
+  const base = all(maps.base, tile).toConst()
+  const orm = (maps.orm ? all(maps.orm, tile) : vec4(1, 0.7, 0, 1)).toConst()
   let color = base.rgb.mul(rgb(uniform(new Color(look.tint ?? '#ffffff').multiplyScalar(look.brightness ?? 1)))) as unknown as Vec3
-  let roughness: Scalar = orm.y.mul(look.roughness ?? 1), metalness: Scalar = orm.z
+  let roughness: Scalar = orm.y.mul(number(look.roughness ?? 1)), metalness: Scalar = orm.z
 
-  // Two slow patterns at sizes that never line up with the repeat.
-  const strength = (look.variation ?? 1) * (entry.macro ?? 0.1)
-  const slow = maps.macro && (strength > 0 || look.dirt) ? mix(all(maps.macro, 23), all(maps.macro, 7.3), 0.35).toConst() : null
-  if (slow && strength > 0) {
-    color = color.mul(slow.x.sub(0.5).mul(2 * strength).add(1))
-    roughness = roughness.add(slow.z.sub(0.5).mul(strength * 1.2))
-  }
-
-  const marks = look.marks ? (attribute('color', 'vec4') as unknown as Vec4).toConst() : null
-  // Fine breaks for the edges of wear and dirt, from the surface itself.
-  const crumbs = luminance(base.rgb).mul(0.6).add(slow ? slow.y.mul(0.8) : float(0.4)).toConst()
-  if (look.wear && marks) {
-    const worn = marks.x.mul(1.6).sub(crumbs.mul(0.8)).smoothstep(0.15, 0.4).toConst()
-    color = mix(color, rgb(uniform(new Color(look.wear.color))), worn)
-    roughness = mix(roughness, float(look.wear.roughness), worn)
-    metalness = mix(metalness, float(look.wear.metalness), worn)
-  }
-  if (look.dirt) {
-    const stains = slow ? slow.y.smoothstep(0.55, 0.95).mul(look.dirt.stains ?? 0.3) : float(0)
-    const dirt = (marks ? stains.max(marks.y.mul(1.5).sub(crumbs.mul(0.6)).smoothstep(0, 0.7)) : stains).toConst()
-    color = mix(color, color.mul(rgb(uniform(new Color(look.dirt.color ?? '#c2b8a6')))), dirt)
-    roughness = mix(roughness, roughness.max(0.85), dirt)
-    metalness = metalness.mul(dirt.mul(-0.7).add(1))
-  }
+  // Decals, glass and gratings are thin things that nothing else happens to.
+  const thick = entry.macro !== 0, marks = look.marks ? (attribute('color', 'vec4') as unknown as Vec4).toConst() : null
   let flat: Scalar = float(0)
-  if (look.wet || marks) {
-    // Water soaks in first, which makes a surface darker and richer. Where more of it gathers it stands as a pool with a clear edge.
-    const water = marks ? marks.z.max(look.wet ?? 0) : float(look.wet ?? 0), uneven = slow ? slow.y.sub(0.5).mul(0.45) : float(0)
-    const level = water.add(uneven.mul(water.min(1).mul(4).min(1))).add(crumbs.sub(0.4).mul(-0.25)).toConst()
-    const damp = level.smoothstep(0.05, 0.45).mul(metalness.oneMinus()), pool = level.smoothstep(0.52, 0.62).toConst()
-    color = color.mul(mix(vec3(1), color.pow(vec3(0.35)).mul(0.6), damp))
-    roughness = mix(mix(roughness, roughness.mul(0.6), damp), float(0.045), pool)
-    flat = pool.mul(0.97).toConst()
+  if (thick) {
+    // Two slow patterns at sizes that never line up with the repeat.
+    const slow = maps.macro ? mix(all(maps.macro, float(23)), all(maps.macro, float(7.3)), 0.35).toConst() : vec4(0.5)
+    const strength = number((look.variation ?? 1) * (entry.macro ?? 0.1))
+    color = color.mul(slow.x.sub(0.5).mul(2).mul(strength).add(1))
+    roughness = roughness.add(slow.z.sub(0.5).mul(1.2).mul(strength))
+
+    // Fine breaks for the edges of wear and dirt, from the surface itself.
+    const crumbs = luminance(base.rgb).mul(0.6).add(slow.y.mul(0.8)).toConst()
+    if (marks) {
+      const { color: under = '#808080', roughness: smooth = 0.5, metalness: metal = 0 } = look.wear ?? {}
+      const worn = marks.x.mul(1.6).sub(crumbs.mul(0.8)).smoothstep(0.15, 0.4).mul(number(look.wear ? 1 : 0)).toConst()
+      color = mix(color, rgb(uniform(new Color(under))), worn)
+      roughness = mix(roughness, number(smooth), worn)
+      metalness = mix(metalness, number(metal), worn)
+    }
+    if (look.dirt || marks) {
+      const stains = slow.y.smoothstep(0.55, 0.95).mul(number(look.dirt ? look.dirt.stains ?? 0.3 : 0))
+      const dirt = (marks ? stains.max(marks.y.mul(1.5).sub(crumbs.mul(0.6)).smoothstep(0, 0.7).mul(number(look.dirt ? 1 : 0))) : stains).toConst()
+      color = mix(color, color.mul(rgb(uniform(new Color(look.dirt?.color ?? '#c2b8a6')))), dirt)
+      roughness = mix(roughness, roughness.max(0.85), dirt)
+      metalness = metalness.mul(dirt.mul(-0.7).add(1))
+    }
+    if (look.wet || marks) {
+      // Water soaks in first, which makes a surface darker and richer. Where more of it gathers it stands as a pool with a clear edge.
+      const wet = number(look.wet ?? 0), water = marks ? marks.z.max(wet) : wet, uneven = slow.y.sub(0.5).mul(0.45)
+      const level = water.add(uneven.mul(water.min(1).mul(4).min(1))).add(crumbs.sub(0.4).mul(-0.25)).toConst()
+      const damp = level.smoothstep(0.05, 0.45).mul(metalness.oneMinus()), pool = level.smoothstep(0.52, 0.62).toConst()
+      color = color.mul(mix(vec3(1), color.pow(vec3(0.35)).mul(0.6), damp))
+      roughness = mix(mix(roughness, roughness.mul(0.6), damp), float(0.045), pool)
+      flat = pool.mul(0.97).toConst()
+    }
   }
 
-  material.colorNode = vec4(color, entry.alpha ? base.w : 1) as any
-  material.roughnessNode = roughness.clamp(0.045, 1) as any
-  material.metalnessNode = metalness as any
+  const rough = roughness.clamp(0.045, 1)
+  if (material instanceof GlassMaterial) material.fill(color, base.w, rough)
+  else {
+    material.colorNode = vec4(color, entry.decal ? base.w : 1) as any
+    material.roughnessNode = rough as any
+    material.metalnessNode = metalness as any
+  }
   material.aoNode = orm.x as any
+  material.cornerNode = marks?.w ?? null
   if (!maps.normal) return
 
-  const depth = uniform(look.relief ?? 1), fineDepth = uniform(look.detail?.strength ?? 0.5)
-  if (map === 'uv') {
-    material.normalMap = maps.normal
-    material.normalNode = null
-    return
-  }
+  const depth = number(look.relief ?? 1), fineDepth = number(look.detail?.strength ?? 0.5), fineTile = number(look.detail?.tile ?? 1)
   const bumped = (() => {
     let sum: Vec3 | null = null
     for (const { at, right, up, share } of sheets) {
-      let slope = read(maps.normal!, at.add(offset).div(entry.tile), look.scatter ?? false).xy.mul(2).sub(1).mul(depth) as unknown as Vec2
-      if (maps.fine) slope = slope.add(read(maps.fine, at.div(look.detail!.tile), false).xy.mul(2).sub(1).mul(fineDepth)) as unknown as Vec2
+      let slope = read(maps.normal!, at.add(offset).div(tile), look.scatter ?? false).xy.mul(2).sub(1).mul(depth) as unknown as Vec2
+      if (maps.fine) slope = slope.add(read(maps.fine, at.div(fineTile), false).xy.mul(2).sub(1).mul(fineDepth)) as unknown as Vec2
       const lean = slope.mul(flat.oneMinus()).toConst()
       const tilt = right.mul(lean.x).add(up.mul(lean.y)).mul(sheets.length > 1 ? share : float(1)) as unknown as Vec3
       sum = sum ? sum.add(tilt) : tilt
     }
     return sum!
   })()
-  const smooth = (own ? normalLocal : normalWorldGeometry) as unknown as Vec3
+  const smooth = (sheet ? normalViewGeometry : own ? normalLocal : normalWorldGeometry) as unknown as Vec3
   const pointing = smooth.normalize().add(bumped).normalize()
-  material.normalNode = (own ? modelNormalMatrix.mul(pointing).normalize() : cameraViewMatrix.transformDirection(pointing)) as any
+  material.normalNode = (sheet ? pointing : own ? modelNormalMatrix.mul(pointing).normalize() : cameraViewMatrix.transformDirection(pointing)) as any
 }
 
 /** Lays pictures along the three axes. Up in the picture is up in the world, and on floors it points to -Z. */

@@ -1,5 +1,5 @@
 // Reads models and textures from memory. The game frame has no network, so nothing here fetches a file.
-import { LinearFilter, LinearMipmapLinearFilter, LoadingManager, RepeatWrapping, SRGBColorSpace, NoColorSpace, type AnimationClip, type Group, type Texture, type WebGPURenderer } from 'three/webgpu'
+import { IntType, LinearFilter, LinearMipmapLinearFilter, LoadingManager, RepeatWrapping, SRGBColorSpace, NoColorSpace, type AnimationClip, type Group, type Mesh, type Texture, type WebGPURenderer } from 'three/webgpu'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
@@ -80,6 +80,11 @@ export class Assets {
   private async parse(file: ArrayBuffer): Promise<Model> {
     const loader = new GLTFLoader().setKTX2Loader(this.textures).setMeshoptDecoder(MeshoptDecoder)
     const { scene, animations } = await Promise.race([loader.parseAsync(file, ''), this.broken])
+    scene.traverse(object => {
+      // Read as whole numbers. As fractions Direct3D 11 cannot take them, and WebGL would build the shader again at the first picture.
+      const joints = (object as Mesh).geometry?.getAttribute('skinIndex') as any
+      if (joints) joints.gpuType = (joints.data ?? joints).gpuType = IntType
+    })
     return { scene, animations }
   }
 

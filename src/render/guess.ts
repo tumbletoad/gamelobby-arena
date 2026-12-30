@@ -44,19 +44,23 @@ export function guess(card: string, pixels: number): { level: QualityLevel; scal
 /** Watches what the card needs for a frame of play. Other programs can only make a frame slower, so the fast quarter tells what the game itself costs. */
 export class Judge {
   private readonly times: number[] = []
+  private readonly paces: number[] = []
   private lowered = false
 
-  /** Milliseconds of the card. */
-  add(milliseconds: number): void {
+  /** Milliseconds of the card for a picture, and since the picture before. */
+  add(milliseconds: number, pace: number): void {
     this.times.push(milliseconds)
-    if (this.times.length > 240) this.times.shift()
+    this.paces.push(pace)
+    if (this.times.length > 240) { this.times.shift(); this.paces.shift() }
   }
   /** What fits better, or null. Ask only while nobody fights. */
   advise(level: QualityLevel, scale: number): { level: QualityLevel; scale: number } | null {
     if (this.times.length < 60) return null
     const typical = [...this.times].sort((a, b) => a - b)[this.times.length >> 2]!, order: QualityLevel[] = ['low', 'medium', 'high', 'ultra'], at = order.indexOf(level)
     let next: { level: QualityLevel; scale: number } | null = null
-    if (typical > (at > 1 ? 9 : 14)) {
+    // A card with little to do runs slowly to save power, and then looks busy. It only limits the game when it needs most of the time between two pictures.
+    const pace = [...this.paces].sort((a, b) => a - b)[this.paces.length >> 1]!, limits = typical > pace * 0.75
+    if (limits && typical > (at > 1 ? 9 : 14)) {
       this.lowered = true
       if (at > 0) next = { level: order[at - 1]!, scale }
       else if (scale > 0.55) next = { level, scale: Math.max(0.55, scale - 0.15) }
@@ -65,7 +69,7 @@ export class Judge {
       if (scale < 1) next = { level, scale: Math.min(1, scale + 0.15) }
       else if (at < 3) next = { level: order[at + 1]!, scale }
     }
-    if (next) this.times.length = 0
+    if (next) this.times.length = this.paces.length = 0
     return next
   }
 }

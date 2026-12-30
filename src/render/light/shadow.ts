@@ -5,7 +5,7 @@ import {
   Box3, DepthTexture, FloatType, GreaterEqualCompare, LessEqualCompare, LinearFilter, Matrix4, NodeMaterial, OrthographicCamera, RenderTarget,
   Vector3, WebGPUCoordinateSystem, type Mesh, type Object3D, type Scene, type WebGPURenderer
 } from 'three/webgpu'
-import { float, Fn, If, texture, vec2, vec4 } from 'three/tsl'
+import { float, Fn, If, screenCoordinate, texture, vec2, vec4 } from 'three/tsl'
 import { shared, type Scalar, type Vec2, type Vec3 } from '../tsl.ts'
 
 export class SunShadow {
@@ -14,19 +14,25 @@ export class SunShadow {
   readonly matrix = shared(new Matrix4())
   private readonly texel = shared(0.02)
   private readonly depthScale = shared(0.01)
-  /** Width of the soft edge in texels of the still map. */
+  /** Softness of the sun, see `Environment`. */
   readonly softness = shared(1)
+  /** Turns the samples of the soft edge, 0 to 1. Another value in every frame lets the smoothing over time fill them in. */
+  readonly turn = shared(0)
   private readonly movingSize = shared(1024)
   private readonly stillSize = shared(1024)
   private readonly still = target('still')
   private readonly moving = target('moving')
   private readonly material = new NodeMaterial()
+  /** For gratings. Every other point of the map stays open, which the soft edge turns into half a shadow. */
+  private readonly thin = new NodeMaterial()
   private reversed = false
   private size = 2048
 
   constructor() {
     this.material.name = 'Shadow'
-    this.material.colorNode = vec4(0, 0, 0, 1)
+    this.thin.name = 'Thin shadow'
+    this.material.colorNode = this.thin.colorNode = vec4(0, 0, 0, 1)
+    this.thin.maskNode = grain().greaterThan(0.5) as any
   }
 
   /** Tells whether the maps have to be drawn again. */
@@ -70,7 +76,11 @@ export class SunShadow {
     scene.overrideMaterial = this.material
     renderer.transparent = false
     const own = renderer.renderObject as (...args: unknown[]) => void
-    renderer.setRenderObjectFunction((object, ...rest) => { if ((object as Mesh).castShadow) own.call(renderer, object, ...rest) })
+    renderer.setRenderObjectFunction((object, ...rest) => {
+      if (!(object as Mesh).castShadow) return
+      scene.overrideMaterial = ((object as Mesh).material as { sheer?: boolean }).sheer ? this.thin : this.material
+      own.call(renderer, object, ...rest)
+    })
     renderer.setRenderTarget(this[which])
     renderer.render(scene, this.camera)
     renderer.setRenderTarget(previous)
@@ -88,10 +98,11 @@ export class SunShadow {
       If(facing.greaterThan(0), () => {
         // A wide filter needs a larger step off the surface, most of all under grazing light.
         const slope = facing.mul(facing).oneMinus().max(0).sqrt()
-        const step = this.texel.mul(this.softness.mul(1.5).add(1)).mul(slope.add(0.15))
+        const radius = this.softness.mul(0.05).div(this.texel).max(1.5).toConst()
+        const step = this.texel.mul(radius.add(0.8)).mul(slope.add(0.15))
         const at = this.matrix.mul(vec4(position.add(normal.mul(step)), 1)).xyz.toConst()
         const depth = at.z.add(this.texel.mul(0.75).mul(this.depthScale)).toConst()
-        lit.assign(tent5(this.still.depthTexture!, at.xy, depth, this.stillSize, this.softness))
+        lit.assign(disc(this.still.depthTexture!, at.xy, depth, radius.div(this.stillSize), this.turn))
         If(lit.greaterThan(0), () => { lit.mulAssign(tent3(this.moving.depthTexture!, at.xy, depth, this.movingSize)) })
       })
       return lit
@@ -108,6 +119,7 @@ export class SunShadow {
     this.still.dispose()
     this.moving.dispose()
     this.material.dispose()
+    this.thin.dispose()
   }
 }
 
@@ -118,21 +130,23 @@ function target(name: string): RenderTarget {
   return new RenderTarget(1, 1, { count: 0, depthTexture: depth } as any)
 }
 
+/** A number from 0 to 1 for every pixel that differs evenly from its neighbours. After Jimenez, "Next Generation Post Processing in Call of Duty". */
+export const grain = (): Scalar => screenCoordinate.x.mul(0.06711056).add(screenCoordinate.y.mul(0.00583715)).fract().mul(52.9829189).fract() as unknown as Scalar
+
 const compare = (map: DepthTexture, at: Vec2, depth: Scalar): Scalar => texture(map, at).level(float(0)).compare(depth) as unknown as Scalar
 
-// Tent filters from few hardware lookups. They give a smooth edge without noise. After Ignacio Castaño, "Shadow Mapping Summary".
-function tent5(map: DepthTexture, at: Vec2, depth: Scalar, size: Scalar, spread: Scalar): Scalar {
-  const p = at.mul(size).toConst(), base = p.add(0.5).floor().toConst(), f = p.add(0.5).sub(base).toConst()
-  const origin = base.sub(0.5).div(size).toConst()
-  const weights = [f.mul(-3).add(4), vec2(7), f.mul(3).add(1)]
-  const offsets = [f.mul(-2).add(3).div(weights[0]!).sub(2), f.add(3).div(7), f.div(weights[2]!).add(2)]
-  let sum: Scalar = float(0)
-  for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) {
-    const offset = vec2(offsets[x]!.x, offsets[y]!.y).mul(spread).div(size)
-    sum = sum.add(compare(map, origin.add(offset), depth).mul(weights[x]!.x).mul(weights[y]!.y))
-  }
-  return sum.div(144)
+// Twelve filtered lookups on a round spiral, turned differently at every pixel. A grid of lookups would show the steps of the map in long edges.
+const TAPS = Array.from({ length: 12 }, (_, i) => { const far = Math.sqrt((i + 0.5) / 12), way = i * Math.PI * (3 - Math.sqrt(5)); return [Math.cos(way) * far, Math.sin(way) * far] as const })
+function disc(map: DepthTexture, at: Vec2, depth: Scalar, radius: Scalar, turn: Scalar): Scalar {
+  const way = grain().add(turn).mul(2 * Math.PI).toConst()
+  const x = way.cos().mul(radius).toConst(), y = way.sin().mul(radius).toConst()
+  const read = (taps: typeof TAPS): Scalar => taps.map(([a, b]) => compare(map, at.add(vec2(x.mul(a).sub(y.mul(b)), y.mul(a).add(x.mul(b)))) as Vec2, depth)).reduce((sum, one) => sum.add(one))
+  // The outer four tell whether there is an edge at all.
+  const rim = read(TAPS.slice(8)).toConst(), lit = rim.div(4).toVar()
+  If(rim.greaterThan(0).and(rim.lessThan(4)), () => { lit.assign(rim.add(read(TAPS.slice(0, 8))).div(12)) })
+  return lit
 }
+// A tent filter from few hardware lookups. It gives a smooth edge without noise, for things that move. After Ignacio Castaño, "Shadow Mapping Summary".
 function tent3(map: DepthTexture, at: Vec2, depth: Scalar, size: Scalar): Scalar {
   const p = at.mul(size).toConst(), base = p.add(0.5).floor().toConst(), f = p.add(0.5).sub(base).toConst()
   const origin = base.sub(0.5).div(size).toConst()

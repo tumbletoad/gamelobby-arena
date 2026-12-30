@@ -25,11 +25,19 @@ test('the first guess leaves room for a fight', () => {
 
 test('the correction ignores frames that somebody else made slow', () => {
   const judge = new Judge()
-  for (let i = 0; i < 100; i++) judge.add(i % 3 ? 25 : 5)
+  for (let i = 0; i < 100; i++) judge.add(i % 3 ? 25 : 5, 16)
   assert.equal(judge.advise('high', 1), null)
-  for (let i = 0; i < 240; i++) judge.add(12)
+  for (let i = 0; i < 240; i++) judge.add(12, 13)
   assert.deepEqual(judge.advise('high', 1), { level: 'medium', scale: 1 })
   assert.equal(judge.advise('medium', 1), null)
-  for (let i = 0; i < 240; i++) judge.add(2)
+  for (let i = 0; i < 240; i++) judge.add(2, 7)
   assert.equal(judge.advise('medium', 1), null, 'it does not go back up')
+})
+
+test('a card that saves power is not taken for a slow one', () => {
+  const judge = new Judge()
+  for (let i = 0; i < 240; i++) judge.add(10, 16.7)
+  assert.equal(judge.advise('ultra', 1), null)
+  for (let i = 0; i < 240; i++) judge.add(16, 16.7)
+  assert.deepEqual(judge.advise('ultra', 1), { level: 'high', scale: 1 })
 })

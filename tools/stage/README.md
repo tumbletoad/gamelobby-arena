@@ -48,13 +48,45 @@ Each capture prints one line of JSON with the GPU that was used, the size in met
 | --- | --- |
 | `corner` | An old pump room at full quality: concrete, tile, iron, brass, glass, a wet floor, sun shafts and a lamp |
 | `greybox` | A level of brushes with the measured grid |
-| `hooks` | One example each of glass, a decal, a mark, a late glow, a refraction, a light map, runners and a tool in the hands |
+| `hooks` | One example each of glass, a decal, a mark, a late glow, a refraction, clear water, a light map, runners and a tool in the hands |
+| `place` | A baked place, loaded with `engine.place` as a map does it. `STAGE_ASSETS` names the folder above `place/`, with `world.glb`, `props.glb`, `light.json` and what that names. `stage.json` beside them may hold an `environment` and `cameras` as `{ eye, at, fov }`. |
 
 A scene is a function that fills an engine and returns named cameras. Add it to `scenes.ts`.
 
 ## Times
 
 `measured.gpu` runs from the first pass of a frame to the last, with the gaps between them. `measured.parts` times every pass alone, so their sum is what the card really worked. On WebGL 2 the parts are the better number, because the browser puts other work in the gaps.
+
+## Start
+
+```sh
+node tools/stage/start.mjs                      # both backends, one player, twice the same map
+node tools/stage/start.mjs --webgl --players 2  # two pages at the same time on one card
+node tools/stage/start.mjs --webgl --covered    # behind the loading picture, as in the lobby
+```
+
+Measures a launch from the page of the lobby to the first complete picture, with every step the game names in `src/render/trace.ts`. The first launch has no known shaders: every shader gets a number that is new in each run, so neither the browser nor the driver has seen it. `--known` leaves that out. Quality `auto` writes the level it chose into the table. In the game, the setting for the frame rate prints the same steps to the console.
+
+Three rules keep a start short. Nothing waits for a picture tick, because Chrome gives a game behind the loading picture of the lobby only one per second (`src/render/awake.ts`). A look of a surface is numbers and pictures, never another shader, so all surfaces of a map share a few programs. Solid things on WebGL 2 are drawn into one target of whole numbers (`src/render/frame/packed.ts`), because Direct3D 11 builds a shader for three targets twice.
+
+## A fight
+
+```sh
+node tools/stage/fight.mjs --crowd --quiet        # every pass on every quality level, eight runners in front of the camera
+node tools/stage/fight.mjs --watch 45 --players 2 # what quality `auto` does over time
+```
+
+Bots play a real match and one of them holds the camera. `--quiet` takes the whole machine, so use it for numbers that decide something and leave it out for a look.
+
+## Light of a map
+
+A place from `tools/forge/lib/light.py` brings its own `light.probes`, and `engine.place` loads it. A map without a bake calls `engine.light.gather(area, bounces, file)`. That collects the light at every start and takes seconds, until this has written the file:
+
+```sh
+node tools/stage/probes.mjs heliostat             # writes maps/heliostat/assets/light.probes
+```
+
+Run it again when walls, colours or the sun change.
 
 ## Sizes
 

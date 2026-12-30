@@ -1,7 +1,8 @@
 // Measures a launch, from the page of the lobby to the first complete picture, for the first time and for the second time.
-// node tools/stage/start.mjs [--webgpu | --webgl] [--players 2] [--map sluice] [--next heliostat] [--set quality:high] [--size 1920x1080] [--entry view.ts] [--profile] [--known] [--quiet] [--out .audit/start]
+// node tools/stage/start.mjs [--webgpu | --webgl] [--players 2] [--map sluice] [--next heliostat] [--set quality:high] [--size 1920x1080] [--entry view.ts] [--profile] [--known] [--covered] [--quiet] [--out .audit/start]
 // Every launch is a new page in one browser with its own profile on the disk, so shaders are kept as they are for a player.
 // Every shader gets a number that is new in each run, because the driver of this computer remembers shaders of earlier runs. --known leaves that out.
+// --covered lays a picture over the game until it is ready, as the lobby does. Chrome then slows down the picture ticks of the game.
 // With two players both pages load at the same time on one card. --profile keeps a profile of the functions of the page.
 // It runs in the light lane, where other jobs make it slower. --quiet is for the one measurement that decides something.
 import { spawnSync } from 'node:child_process'
@@ -16,7 +17,7 @@ const { values: options } = parseArgs({
   options: {
     webgpu: { type: 'boolean', default: false }, webgl: { type: 'boolean', default: false }, players: { type: 'string', default: '1' }, map: { type: 'string', default: 'sluice' }, next: { type: 'string' },
     set: { type: 'string', default: '' }, size: { type: 'string', default: '1920x1080' }, profile: { type: 'boolean', default: false }, out: { type: 'string', default: '.audit/start' },
-    quiet: { type: 'boolean', default: false }, known: { type: 'boolean', default: false }, entry: { type: 'string' }, launches: { type: 'string', default: '2' },
+    quiet: { type: 'boolean', default: false }, known: { type: 'boolean', default: false }, covered: { type: 'boolean', default: false }, entry: { type: 'string' }, launches: { type: 'string', default: '2' },
   },
 })
 if (!inside) {
@@ -49,8 +50,8 @@ function count({ webgl, salt }) {
     .replace(/return output;(\s*\}\s*)$/, (all, end) => { const first = /struct OutputStruct \{[^@]*@location\(\s*0\s*\)\s*(\w+)\s*:\s*vec4/.exec(code)?.[1]; return first ? `output.${first}.x += select( 0.0, 1.0, output.${first}.x > ${salt}e9 );\nreturn output;${end}` : all })
   const glsl = code => {
     if (code.includes('gl_Position')) return code.replace(/\}\s*$/, `gl_Position.x += gl_Position.y > ${salt}e9 ? 1.0 : 0.0;\n}\n`)
-    const first = /layout\s*\(\s*location\s*=\s*0\s*\)\s*out\s+(?:\w+\s+)?vec4\s+(\w+)/.exec(code)?.[1]
-    return first ? code.replace(/\}\s*$/, `${first}.x += ${first}.x > ${salt}e9 ? 1.0 : 0.0;\n}\n`) : code
+    const [, whole, first] = /layout\s*\(\s*location\s*=\s*0\s*\)\s*out\s+(?:\w+\s+)?(u?)vec4\s+(\w+)/.exec(code) ?? []
+    return first ? code.replace(/\}\s*$/, `${first}.x += ${whole ? 'gl_FragCoord' : first}.x > ${salt}e9 ? ${whole ? '1u : 0u' : '1.0 : 0.0'};\n}\n`) : code
   }
   const change = salt ? { wgsl: ([d]) => [{ label: d.label, code: wgsl(d.code) }], glsl: ([shader, code]) => [shader, glsl(code)] } : {}
   wrap(window.GPUDevice, 'createShaderModule', undefined, change.wgsl)
@@ -63,7 +64,7 @@ function count({ webgl, salt }) {
 }
 
 async function measure(webgl) {
-  const name = `${webgl ? 'webgl' : 'webgpu'}-${players}${options.entry ? '-' + basename(options.entry, '.ts') : ''}`
+  const name = `${webgl ? 'webgl' : 'webgpu'}-${players}${options.entry ? '-' + basename(options.entry, '.ts') : ''}${options.covered ? '-covered' : ''}`
   const profile = resolve(options.out, 'browser-' + name), launches = []
   rmSync(profile, { recursive: true, force: true })
   const salt = options.known ? 0 : 1000 + Math.random() * 8999
@@ -86,7 +87,14 @@ async function measure(webgl) {
           await session.send('Profiler.enable'); await session.send('Profiler.setSamplingInterval', { interval: 500 }); await session.send('Profiler.start')
         })
         await page.goto(`${servers[map].url}?map=${map}&bots=6&auto=false${options.set ? '&set=' + options.set : ''}`)
-        const loaded = await page.evaluate(async () => (await window.match).loaded)
+        const loaded = await page.evaluate(async covered => {
+          const cover = document.createElement('div')
+          cover.style.cssText = 'position:fixed;inset:0;background:#223'
+          if (covered) document.body.append(cover)
+          const { loaded } = await window.match
+          cover.remove()
+          return loaded
+        }, options.covered)
         if (session) writeFileSync(join(options.out, `${name}-${index + 1}.cpuprofile`), JSON.stringify((await session.send('Profiler.stop')).profile))
         const inside = await page.frames()[1].evaluate(() => ({
           marks: performance.getEntriesByType('measure').filter(m => m.name.startsWith('arena ')).map(m => [m.name.slice(6), m.startTime, m.duration]),

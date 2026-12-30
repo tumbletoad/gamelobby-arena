@@ -7,9 +7,12 @@ import { luminance, type Scalar, type Vec2, type Vec3, type Vec4 } from '../tsl.
 import { FAR, FIRST, type Lens } from './lens.ts'
 import { Pass } from './pass.ts'
 
-/** Strength and roughness of a reflection in one number, as the main pass stores it. */
-export const packGloss = (strength: Scalar, roughness: Scalar): Scalar => strength.clamp(0, 1).mul(255).floor().add(roughness.clamp(0, 0.99))
-export const glossStrength = (packed: Scalar): Scalar => packed.floor().div(255)
+/** Strength and roughness of a reflection in one whole number of twelve bits, six for each. Weak reflections get the finer steps. 0 is none. */
+export const packGloss = (strength: Scalar, roughness: Scalar): Scalar => strength.clamp(0, 1).sqrt().mul(63).round().mul(64).add(roughness.clamp(0, 1).mul(63).round())
+export const glossStrength = (packed: Scalar): Scalar => packed.div(64).floor().div(63).pow(2)
+const glossRoughness = (packed: Scalar): Scalar => packed.mod(64).div(63)
+/** Weaker reflections are left out. */
+const WEAK = 7 * 64
 const REACH = 9
 
 export class Mirror {
@@ -38,9 +41,9 @@ export class Mirror {
   private search(lens: Lens, direct: any, ambient: any, normals: any, light: Light): Vec4 {
     return Fn(() => {
       const texel = ivec2(screenCoordinate.xy.floor().mul(2)).toConst(), at = vec2(texel).add(0.5).mul(lens.size.zw).toConst() as unknown as Vec2
-      const gloss = ambient.load(texel).a.toConst() as Scalar, rough = gloss.fract().toConst()
+      const gloss = ambient.load(texel).a.toConst() as Scalar, rough = glossRoughness(gloss).toConst()
       const distance = lens.at(texel).toConst(), found = vec4(0).toVar()
-      If(gloss.greaterThan(3).and(rough.lessThan(0.45)).and(distance.greaterThan(FIRST)).and(distance.lessThan(60)), () => {
+      If(gloss.greaterThanEqual(WEAK).and(rough.lessThan(0.45)).and(distance.greaterThan(FIRST)).and(distance.lessThan(60)), () => {
         const p = lens.local(at, distance).toConst(), v = p.normalize().toConst()
         const packed = normals.load(texel).xy.toConst(), n = vec3(packed, packed.dot(packed).oneMinus().max(0.0001).sqrt()).normalize().toConst() as unknown as Vec3
         const ray = v.reflect(n).toConst()
@@ -88,8 +91,8 @@ export class Mirror {
     return Fn(() => {
       const spot = ivec2(screenCoordinate.xy).toConst(), centre = source.load(spot).toConst(), gloss = ambient.load(spot.mul(int(2))).a.toConst()
       const sum = vec3(0).toVar(), total = float(0).toVar()
-      If(gloss.greaterThan(3), () => {
-        const narrow = gloss.fract().mul(9).add(0.35).pow(2).reciprocal().toConst()
+      If(gloss.greaterThanEqual(WEAK), () => {
+        const narrow = glossRoughness(gloss).mul(9).add(0.35).pow(2).reciprocal().toConst()
         for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) {
           const other = source.load(max(spot.add(ivec2(x, y)) as any, ivec2(0) as any)).toConst()
           const weight = narrow.mul(-(x * x + y * y)).sub(abs(other.w.sub(centre.w)).div(centre.w.mul(0.03))).exp().toConst()

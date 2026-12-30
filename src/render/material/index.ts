@@ -1,21 +1,25 @@
 // The materials of the works. Everything that is drawn in the world gets its material here.
 import { Color, Mesh, type ColorRepresentation, type Material, type Object3D, type Texture } from 'three/webgpu'
-import { texture, uv, vec3 } from 'three/tsl'
+import { attribute, texture, uv, vec3 } from 'three/tsl'
 import type { Solid } from '../../sim/solids.ts'
 import type { Assets } from '../assets.ts'
 import type { Light } from '../light/rig.ts'
 import { merge } from '../merge.ts'
-import type { Vec3 } from '../tsl.ts'
+import type { Vec3, Vec4 } from '../tsl.ts'
 import { greyboxMaterial, greyboxMesh } from './greybox.ts'
 import { GlassMaterial, type GlassLook } from './glass.ts'
 import { DECALS, LitMaterial, overlay } from './lit.ts'
 import { RunnerMaterial, type RunnerMaps } from './runner.ts'
 import { Surfaces, type SurfaceLook } from './surface.ts'
 
+/** Changes of surfaces by the name of the material in a model. */
+export type Looks = Record<string, SurfaceLook & { surface?: string }>
+
 export class Materials {
   private readonly rig: Light
   readonly assets: Assets
   private readonly surfaces: Surfaces
+  private readonly lamps = new Map<Material, Material>()
   private box: LitMaterial | null = null
 
   constructor(rig: Light, assets: Assets) {
@@ -35,29 +39,45 @@ export class Materials {
     return material
   }
 
-  /** A material from the library in assets/surfaces, for example `concrete_board`. */
+  /** A material from the library in assets/surfaces, for example `concrete_board`. What the library says about its wear and dirt comes along, unless `look` changes it. */
   surface(name: string, look?: SurfaceLook): Promise<LitMaterial> { return this.surfaces.get(name, look) }
   glass(look?: GlassLook): LitMaterial { return new GlassMaterial(this.rig, look) }
   /** All runners can share one. Every runner sets `userData.runner` on its root. */
   runner(maps: RunnerMaps = {}): LitMaterial { return new RunnerMaterial(this.rig, maps) }
 
   /**
-   * Dresses a model whose materials are named after surfaces. `looks` changes some of them by the name in the model,
-   * and may point to another surface. Every other material goes through `adopt`.
+   * Dresses a model whose materials are named after surfaces, with everything the library says about them: wear and dirt at the marks in the vertex colours,
+   * decals, glass and gratings. Models with texture coordinates use them. `looks` changes some materials by the name in the model, and may point to
+   * another surface. Every other material goes through `adopt`. There only `brightness` counts, for things that glow.
    */
-  async dress(root: Object3D, looks: Record<string, SurfaceLook & { surface?: string }> = {}): Promise<void> {
-    const meshes: Mesh[] = []
+  async dress(root: Object3D, looks: Looks = {}): Promise<void> {
+    const meshes: Mesh[] = [], flat: Mesh[] = [], clear: Mesh[] = []
     root.traverse(object => { if (object instanceof Mesh) meshes.push(object) })
     const find = async (material: Material, mesh: Mesh): Promise<Material> => {
-      const { surface = material.name, ...look } = looks[material.name] ?? {}
-      if (!await this.surfaces.has(surface)) return material
-      const marks = mesh.geometry.hasAttribute('color')
-      return this.surface(surface, marks ? { marks, ...look } : look)
+      const { surface = material.name, ...changes } = looks[material.name] ?? {}, found = await this.surfaces.find(surface)
+      if (!found) return this.glow(material, changes.brightness)
+      const has = (name: string) => mesh.geometry.hasAttribute(name)
+      const made = await this.surface(surface, { ...has('uv') && { map: 'uv' as const }, ...has('color') && { marks: true }, ...changes })
+      if (found.kind === 'decal') { flat.push(mesh); return this.decal(made) }
+      if (found.kind === 'glass') clear.push(mesh)
+      return made
     }
     await Promise.all(meshes.map(async mesh => {
       mesh.material = Array.isArray(mesh.material) ? await Promise.all(mesh.material.map(part => find(part, mesh))) : await find(mesh.material, mesh)
     }))
-    this.adopt(root)
+    this.adopt(root, true)
+    for (const mesh of flat) this.lay(mesh)
+    for (const mesh of clear) mesh.castShadow = false
+  }
+  /** A lamp is far brighter than a wall in the sun. Models only say its colour. */
+  private glow(material: Material, brightness = material.name === 'lamp_glow' ? 14 : 1): Material {
+    if (brightness === 1 || !('emissiveIntensity' in material)) return material
+    let bright = this.lamps.get(material)
+    if (!bright) {
+      this.lamps.set(material, bright = material.clone())
+      ;(bright as Material & { emissiveIntensity: number }).emissiveIntensity *= brightness
+    }
+    return bright
   }
 
   /**
@@ -80,9 +100,9 @@ export class Materials {
 
   /**
    * Gives every mesh below `root` a material that uses the light of the engine, and turns its shadow on.
-   * Transparent materials with a name that starts with `decal` become decals.
+   * Transparent materials with a name that starts with `decal` become decals. `marks` says that vertex colours are marks, not paint.
    */
-  adopt(root: Object3D): void {
+  adopt(root: Object3D, marks = false): void {
     const known = new Map<Material, LitMaterial>()
     root.traverse(object => {
       if (!(object instanceof Mesh)) return
@@ -94,6 +114,10 @@ export class Materials {
           known.set(material, lit = new LitMaterial(this.rig))
           lit.copy(material as any)
           lit.name = material.name
+          if (marks && lit.vertexColors) {
+            lit.vertexColors = false
+            lit.cornerNode = (attribute('color', 'vec4') as unknown as Vec4).w
+          }
           if (material.transparent && /^decal/i.test(material.name)) this.decal(lit)
         }
         return lit

@@ -219,11 +219,13 @@ export class RigNode extends LightingNode {
   private readonly rig: Light
   private readonly baked: Vec3 | null
   private readonly occlusion: Scalar | null
-  constructor(rig: Light, baked: Vec3 | null, occlusion: Scalar | null) {
+  private readonly corner: Scalar | null
+  constructor(rig: Light, baked: Vec3 | null, occlusion: Scalar | null, corner: Scalar | null = null) {
     super()
     this.rig = rig
     this.baked = baked
     this.occlusion = occlusion
+    this.corner = corner
   }
 
   override setup(builder: NodeBuilder): null {
@@ -256,11 +258,13 @@ export class RigNode extends LightingNode {
     }
     irradiance.addAssign(indirect)
     if (this.occlusion) context.ambientOcclusion.mulAssign(this.occlusion)
+    if (this.corner && !this.baked) context.ambientOcclusion.mulAssign(this.corner)
 
     const reflected = positionViewDirection.negate().reflect(normalView).transformDirection(cameraWorldMatrix)
     const mirror = mix(reflected, normal, roughness.pow(4)).normalize().toConst()
     const ambient: Scalar = luminance(this.baked ?? around.mean).max(1e-4)
-    radiance.addAssign(rig.reflections.sample(positionWorld, mirror, roughness as unknown as Scalar, ambient))
+    const reflection = rig.reflections.sample(positionWorld, mirror, roughness as unknown as Scalar, ambient)
+    radiance.addAssign(this.corner && this.baked ? reflection.mul(this.corner) : reflection)
     return null
   }
 }

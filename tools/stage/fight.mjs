@@ -1,5 +1,7 @@
 // What a picture costs in a fight between bots in the real game, for every pass and every quality level.
-// node tools/stage/fight.mjs [--webgpu | --webgl] [--map sluice] [--size 1920x1080] [--levels low,medium,high,ultra] [--seconds 4] [--entry view.ts] [--quiet]
+// node tools/stage/fight.mjs [--webgpu | --webgl] [--map sluice] [--size 1920x1080] [--levels low,medium,high,ultra] [--seconds 4] [--crowd] [--entry view.ts] [--quiet]
+// --crowd puts all eight runners in front of the camera, which is the most that a picture can ask for.
+// node tools/stage/fight.mjs --watch 40 [--players 2]   What quality `auto` picks and when it changes, with that many players on one card.
 // The pass times need the whole card, so numbers for a decision need --quiet. Without it other jobs make them larger.
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -11,6 +13,7 @@ const { values: options } = parseArgs({
   options: {
     webgpu: { type: 'boolean', default: false }, webgl: { type: 'boolean', default: false }, map: { type: 'string', default: 'sluice' }, size: { type: 'string', default: '1920x1080' },
     levels: { type: 'string', default: 'low,medium,high,ultra' }, seconds: { type: 'string', default: '4' }, entry: { type: 'string' }, quiet: { type: 'boolean', default: false },
+    watch: { type: 'string' }, players: { type: 'string', default: '1' }, crowd: { type: 'boolean', default: false },
   },
 })
 if (!inside) {
@@ -23,26 +26,76 @@ const { startMatch } = await import('../match/server.mjs')
 const [width, height] = options.size.split('x').map(Number), levels = options.levels.split(',')
 const server = await startMatch({ map: options.map, entry: options.entry })
 
+const flags = webgl => ['--enable-unsafe-webgpu', '--enable-webgpu-developer-features', '--mute-audio', '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', ...webgl ? ['--disable-features=WebGPU'] : []]
+async function open(browser, webgl, level, problems) {
+  const page = await browser.newPage({ viewport: { width, height } })
+  page.setDefaultTimeout(150_000)
+  page.on('console', message => { if (['error', 'warning'].includes(message.type())) problems.add(message.text()) })
+  page.on('pageerror', error => problems.add(String(error)))
+  await page.addInitScript(webgl => {
+    if (webgl) delete Navigator.prototype.gpu
+    window.arenaTools = { engine(engine) { window.engine = engine } }
+  }, webgl)
+  // One seat that a bot plays, so the picture moves as in a real match.
+  await page.goto(`${server.url}?map=${options.map}&bots=7&pilots=regular&set=quality:${level}`)
+  await page.evaluate(async () => { await window.match }).catch(error => { throw new Error([error.message.split('\n')[0], ...problems].join('\n')) })
+  return page
+}
+function report(problems) {
+  for (const problem of problems) if (!/powerPreference|WebGPU is not available/.test(problem)) { console.log('! ' + problem.slice(0, 400)); process.exitCode = 1 }
+}
+
+async function watch(webgl) {
+  const browser = await chromium.launch({ channel: 'chrome', headless: true, args: flags(webgl) }), problems = new Set()
+  try {
+    const pages = await Promise.all(Array.from({ length: Number(options.players) }, () => open(browser, webgl, 'auto', problems)))
+    const seen = await Promise.all(pages.map(page => page.frames()[1].evaluate(seconds => new Promise(done => {
+      const { engine } = window, { stats } = engine, start = performance.now(), changes = [], paces = [], card = []
+      let last = '', before = start, calm = 0, pictures = 0
+      const look = now => {
+        const level = `${stats.quality} ${engine.scale.toFixed(2)}`, at = (now - start) / 1000
+        if (level !== last) changes.push({ at, level, calm: engine.calm, gpu: stats.gpu })
+        last = level
+        paces.push(now - before); before = now; pictures++
+        if (engine.calm) calm++
+        if (stats.gpu) card.push(stats.gpu)
+        if (at < seconds) return requestAnimationFrame(look)
+        const middle = (list, part) => list.toSorted((a, b) => a - b)[Math.floor(list.length * part)] ?? 0
+        done({ changes, calm: calm / pictures, pace: middle(paces, 0.5), slow: middle(paces, 0.99), card: middle(card, 0.5) })
+      }
+      requestAnimationFrame(look)
+    }), Number(options.watch))))
+    for (const [i, { changes, calm, pace, slow, card }] of seen.entries()) {
+      console.log(`${webgl ? 'webgl' : 'webgpu'} ${options.size} player ${i + 1} of ${options.players}: card ${card.toFixed(1)} ms, a picture every ${pace.toFixed(1)} ms, 1 % slower than ${slow.toFixed(1)} ms, calm ${(calm * 100).toFixed(0)} % of the time`)
+      for (const { at, level, calm, gpu } of changes) console.log(`  ${at.toFixed(1).padStart(5)} s  ${level}${at > 0.2 ? calm ? '  while calm' : '  IN A FIGHT' : ''}  card ${gpu?.toFixed(1) ?? '-'} ms`)
+    }
+  } finally { await browser.close() }
+  report(problems)
+}
+
 async function measure(webgl) {
   const browser = await chromium.launch({
     channel: 'chrome', headless: true,
-    args: ['--enable-unsafe-webgpu', '--enable-webgpu-developer-features', '--mute-audio', '--autoplay-policy=no-user-gesture-required', '--disable-frame-rate-limit', '--disable-gpu-vsync', ...webgl ? ['--disable-features=WebGPU'] : []],
+    args: [...flags(webgl), '--disable-frame-rate-limit', '--disable-gpu-vsync'],
   })
   const problems = new Set()
   try {
-    const page = await browser.newPage({ viewport: { width, height } })
-    page.setDefaultTimeout(90_000)
-    page.on('console', message => { if (['error', 'warning'].includes(message.type())) problems.add(message.text()) })
-    page.on('pageerror', error => problems.add(String(error)))
-    await page.addInitScript(webgl => {
-      if (webgl) delete Navigator.prototype.gpu
-      window.arenaTools = { engine(engine) { window.engine = engine } }
-    }, webgl)
-    // One seat that a bot plays, so the picture moves as in a real match.
-    await page.goto(`${server.url}?map=${options.map}&bots=7&pilots=regular&set=quality:${levels[0]}`)
-    await page.evaluate(async () => { await window.match })
-    const frame = page.frames()[1], rows = {}
-    await page.waitForTimeout(4000)
+    const page = await open(browser, webgl, levels[0], problems), frame = page.frames()[1], rows = {}
+    if (options.crowd) await frame.evaluate(() => {
+      const { engine } = window, render = engine.render
+      // The game places the runners right before each picture, so they stand here only while it is drawn.
+      engine.render = function (view, dt) {
+        const crowd = engine.scene.children.filter(child => child.userData.runner)
+        for (const [i, root] of crowd.entries()) {
+          const side = (i % 4 - 1.5) * 1.1, far = i < 4 ? 3.2 : 5.5, sin = Math.sin(view.yaw), cos = Math.cos(view.yaw)
+          root.visible = true
+          root.position.set(view.x - sin * far + cos * side, view.y - 1.62, view.z - cos * far - sin * side)
+        }
+        window.crowd = crowd.length
+        return render.call(this, view, dt)
+      }
+    })
+    await page.waitForTimeout(2500)
     for (const level of levels) {
       rows[level] = await frame.evaluate(async ({ level, seconds }) => {
         const { engine } = window, wait = s => new Promise(done => setTimeout(done, s * 1000))
@@ -64,7 +117,7 @@ async function measure(webgl) {
         return { gpu, cpu, drawCalls, triangles, parts: Object.fromEntries(Object.entries(sums).map(([name, sum]) => [name, sum / rounds])) }
       }, { level, seconds: Number(options.seconds) })
     }
-    await page.screenshot({ path: `.audit/fight-${webgl ? 'webgl' : 'webgpu'}.png` })
+    await page.screenshot({ path: `.audit/fight-${webgl ? 'webgl' : 'webgpu'}${options.crowd ? '-crowd' : ''}.png` })
     const names = [...new Set(levels.flatMap(level => Object.keys(rows[level].parts)))]
     const line = (label, cells) => console.log(label.padEnd(24) + cells.map(cell => String(cell).padStart(10)).join(''))
     line(`${webgl ? 'webgl' : 'webgpu'} ${options.size}, ms`, levels)
@@ -74,7 +127,8 @@ async function measure(webgl) {
     line('page, per picture', levels.map(level => rows[level].cpu.toFixed(2)))
     line('draw calls', levels.map(level => rows[level].drawCalls))
     line('triangles', levels.map(level => rows[level].triangles))
+    if (options.crowd) console.log(`${await frame.evaluate(() => window.crowd)} runners in front of the camera`)
   } finally { await browser.close() }
-  for (const problem of problems) if (!/powerPreference|WebGPU is not available/.test(problem)) { console.log('! ' + problem.slice(0, 400)); process.exitCode = 1 }
+  report(problems)
 }
-try { for (const webgl of [false, true]) if (options.webgpu === options.webgl || options.webgl === webgl) await measure(webgl) } finally { server.close() }
+try { for (const webgl of [false, true]) if (options.webgpu === options.webgl || options.webgl === webgl) await (options.watch ? watch : measure)(webgl) } finally { server.close() }

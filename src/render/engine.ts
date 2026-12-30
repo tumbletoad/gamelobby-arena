@@ -1,6 +1,7 @@
 // The renderer of the game. It draws one world and the tool in the player's hands, on WebGPU or WebGL 2.
-import { Color, ColorManagement, GPUTimer, Group, NoToneMapping, PerspectiveCamera, WebGPURenderer, type Object3D, type Scene } from 'three/webgpu'
+import { Color, ColorManagement, GPUTimer, Group, LOD, NoToneMapping, PerspectiveCamera, WebGPURenderer, type Object3D, type Scene } from 'three/webgpu'
 import { rehearse } from './ahead.ts'
+import { awake } from './awake.ts'
 import { Assets, type Load } from './assets.ts'
 import { Frame } from './frame/frame.ts'
 import { FAR, NEAR, type Lens } from './frame/lens.ts'
@@ -8,15 +9,17 @@ import { motion } from './frame/motion.ts'
 import type { Curve } from './frame/output.ts'
 import { guess, Judge } from './guess.ts'
 import { Light } from './light/rig.ts'
-import { Materials } from './material/index.ts'
+import { Materials, type Looks } from './material/index.ts'
+import { loadPlace, type Place } from './place.ts'
 import { qualityLevels, type Quality, type QualityLevel, type QualitySettings } from './quality.ts'
 import { tools } from './tools.ts'
 import { note, timed } from './trace.ts'
-import { settleFlips } from './webgl.ts'
+import { allowWhole, settleFlips } from './webgl.ts'
 
 export type { Environment, Light, LightRig, PictureLook, ProbeGrid, ReflectionSpot } from './light/rig.ts'
 export type { Assets, Load, Model, TextureUse } from './assets.ts'
-export type { Materials } from './material/index.ts'
+export type { Looks, Materials } from './material/index.ts'
+export type { Place } from './place.ts'
 export type { GlassLook } from './material/glass.ts'
 export type { LitMaterial } from './material/lit.ts'
 export { runnerState, type RunnerMaps, type RunnerState } from './material/runner.ts'
@@ -83,6 +86,11 @@ export interface Engine {
   motionBlur: number
   readonly materials: Materials
   readonly assets: Assets
+  /**
+   * Loads a place from the files of its bake: world.glb, props.glb, light.json and what that names. It dresses the models, joins their pieces, gives out
+   * the light and adds everything to `still`. `looks` changes surfaces by their name, as in `materials.dress`.
+   */
+  place(read: (file: string) => Promise<ArrayBuffer>, looks?: Looks): Promise<Place>
   /** Sun, sky, haze, probes, light maps and flashes. */
   readonly light: Light
   readonly stats: Readonly<Stats>
@@ -177,7 +185,11 @@ class Renderer implements Engine {
     this.timer = new GPUTimer(renderer)
     this.stats.backend = 'isWebGPUBackend' in renderer.backend ? 'webgpu' : 'webgl2'
     if (this.options.backend === 'webgpu' && this.stats.backend !== 'webgpu') throw new Error('WebGPU is not available')
-    if (this.stats.backend === 'webgl2') settleFlips()
+    if (this.stats.backend === 'webgl2') {
+      settleFlips()
+      allowWhole(renderer)
+      this.graph.pack()
+    }
     for (const camera of [this.camera, this.firstCamera]) {
       camera.coordinateSystem = renderer.coordinateSystem as typeof camera.coordinateSystem
       ;(camera as any)._reversedDepth = renderer.reversedDepthBuffer
@@ -195,6 +207,7 @@ class Renderer implements Engine {
     return job
   }
 
+  place(read: (file: string) => Promise<ArrayBuffer>, looks?: Looks): Promise<Place> { return loadPlace(this, read, looks) }
   setQuality(quality: Quality): Promise<void> {
     return this.alone(async () => {
       if (quality !== this.quality && this.lost <= 1) await this.choose(quality)
@@ -239,7 +252,7 @@ class Renderer implements Engine {
     this.graph.resize(this.renderer, this.stats, full)
   }
 
-  compile(progress?: (done: number) => void): Promise<void> { return this.alone(() => this.build(progress)) }
+  compile(progress?: (done: number) => void): Promise<void> { return this.alone(() => this.lost ? this.build(progress) : awake(() => this.build(progress))) }
   private async build(progress: (done: number) => void = () => {}): Promise<void> {
     const { renderer, graph } = this
     // The size of the picture is known now.
@@ -249,12 +262,13 @@ class Renderer implements Engine {
     this.still.traverse(object => { object.updateMatrix(); object.matrixAutoUpdate = false })
     this.scene.updateMatrixWorld(true)
     graph.look()
-    // Hidden things need their pipelines too, or the first shot would wait for them.
-    const changed: { object: Object3D; visible: boolean; culled: boolean }[] = []
+    // Hidden things and versions for far away need their pipelines and buffers too, or the first shot would wait for them.
+    const changed: { object: Object3D; visible: boolean; culled: boolean }[] = [], switching: LOD[] = []
     for (const root of [this.scene, this.first, this.marks, this.late]) root.traverse(object => {
       changed.push({ object, visible: object.visible, culled: object.frustumCulled })
       object.visible = true
       object.frustumCulled = false
+      if (object instanceof LOD && object.autoUpdate) { object.autoUpdate = false; switching.push(object) }
     })
     const view = this.view ?? somewhere(this.light.standpoints[0])
     try {
@@ -270,6 +284,7 @@ class Renderer implements Engine {
       await timed('whole picture', this.drained())
     } finally {
       for (const { object, visible, culled } of changed) { object.visible = visible; object.frustumCulled = culled }
+      for (const object of switching) object.autoUpdate = true
       graph.forget()
     }
     note(`${renderer.info.memory.programs} programs`)
@@ -307,7 +322,7 @@ class Renderer implements Engine {
     if (timed) void this.timer.end().then(result => {
       this.measuring = false
       // Without a timer only the pace of the pictures tells that the card is too slow.
-      this.judge?.add(result ? result.delta : dt > 0.019 ? dt * 1000 : 5)
+      this.judge?.add(result ? result.delta : dt > 0.019 ? dt * 1000 : 5, dt * 1000)
       if (result) stats.gpu = stats.gpu === null ? result.delta : stats.gpu + (result.delta - stats.gpu) * 0.1
     })
     stats.cpu += (performance.now() - start - stats.cpu) * 0.1

@@ -1,11 +1,16 @@
 // Smooths edges and surfaces over time. Every frame looks through a slightly different part of each pixel.
 // The past follows the movement of what it shows, and is cut back to what the present picture can explain.
+// Lines thinner than a pixel are missing in most frames. The past keeps them while it has stood still.
 // It also fills a larger picture from a smaller one. After Karis, "High Quality Temporal Supersampling", and Jimenez, "Filmic SMAA".
-import { HalfFloatType, LinearFilter, RenderTarget, Vector4, type Texture, type WebGPURenderer } from 'three/webgpu'
+import { HalfFloatType, LinearFilter, Matrix4, RenderTarget, Vector4, type Texture, type WebGPURenderer } from 'three/webgpu'
 import { float, Fn, If, ivec2, mix, screenCoordinate, texture, uniform, vec2, vec3, vec4 } from 'three/tsl'
 import { shared, within, type Scalar, type Vec2, type Vec3, type Vec4 } from '../tsl.ts'
-import type { Lens } from './lens.ts'
+import { FIRST, type Lens } from './lens.ts'
+import { motion } from './motion.ts'
 import { Pass } from './pass.ts'
+
+/** Things that move by themselves are followed with at most this many frames. A line is kept only where the past is older. */
+const LIVELY = 7
 
 export class Temporal {
   private readonly history = [target('History A'), target('History B')]
@@ -13,6 +18,7 @@ export class Temporal {
   private readonly size = shared(new Vector4(1, 1, 1, 1))
   /** 0 after a jump, when the past shows another place. */
   private readonly keep = uniform(0)
+  private readonly before = shared(new Matrix4())
   private turn = 0
 
   constructor(lens: Lens, picture: Texture, movement: Texture) {
@@ -27,6 +33,7 @@ export class Temporal {
 
   draw(renderer: WebGPURenderer): RenderTarget {
     this.turn ^= 1
+    this.before.value.copy(motion.world.before)
     const target = this.history[this.turn]!
     this.passes[this.turn]!.draw(renderer, target)
     this.keep.value = 1
@@ -43,7 +50,7 @@ export class Temporal {
       for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) {
         const texel = within(ivec2(centre).add(ivec2(x, y)), lens.size.xy).toConst()
         const sample = picture.load(texel).toConst(), color = pack(sample.rgb).toConst()
-        const way = off.add(vec2(x, y)), weight = way.dot(way).mul(-2.29).exp().toConst()
+        const way = off.add(vec2(x, y)), weight = way.dot(way).mul(-4).exp().toConst()
         sum.addAssign(color.mul(weight))
         total.addAssign(weight)
         mean.addAssign(color)
@@ -63,20 +70,55 @@ export class Temporal {
 
       const past = this.sharp(history, before).toConst()
       const color = pack(past.rgb.max(0)).toVar()
+      // Whether the thing itself moved, apart from the camera. The tool in the hands has a camera of its own.
+      const seenAt = from.add(0.5).mul(lens.size.zw).toConst() as unknown as Vec2, here = seenAt.sub(lens.jitter.mul(lens.size.zw))
+      const then = this.before.mul(lens.toWorld.mul(vec4(lens.local(seenAt, nearest), 1))).toConst() as unknown as Vec4
+      const still = here.sub(then.xy.div(then.w).mul(vec2(0.5, -0.5)).add(0.5)).toConst()
+      const moves = travel.sub(still).mul(this.size.xy).length().greaterThan(0.3).and(nearest.greaterThan(FIRST)).toConst()
       // A tight box while things move, a wider one at rest, so thin lines stay.
       const spread = square.div(9).sub(mean.mul(mean)).max(0).sqrt().mul(mix(float(1.35), float(1), speed.div(4).min(1))).toConst()
       const lower = mean.sub(spread).max(low).toConst(), upper = mean.add(spread).min(high).toConst()
       const middle = lower.add(upper).mul(0.5).toConst(), half = upper.sub(lower).mul(0.5).add(1e-4).toConst()
       const away = color.sub(middle).toConst(), unit = away.div(half).abs(), most = unit.x.max(unit.y).max(unit.z).toConst()
-      color.assign(most.greaterThan(1).select(middle.add(away.div(most)), color))
+      If(most.greaterThan(1), () => {
+        const clipped = middle.add(away.div(most)).toConst(), old = past.a.smoothstep(LIVELY + 1.5, LIVELY + 4).toConst()
+        If(old.greaterThan(0).and(moves.not()), () => {
+          const line = this.line(history, before, color, lower.x, upper.x).toConst()
+          color.assign(mix(clipped, line.xyz, line.w.mul(old)))
+        }).Else(() => { color.assign(clipped) })
+      })
 
       // Counts what a pixel has seen. New places settle in a few frames, old ones change slowly.
-      const confidence = off.dot(off).mul(-2.29).exp().toConst()
-      const limit = mix(float(18), float(7), speed.div(24).min(1)).mul(urgent.mul(-0.75).add(1))
+      const confidence = off.dot(off).mul(-4).exp().toConst()
+      const patience = mix(float(18), float(2), speed.div(4).min(1)).mul(urgent.mul(-0.75).add(1)).toConst()
+      const limit = moves.select(patience.min(LIVELY), patience)
       const seen = inside.select(past.a, float(0)).mul(this.keep).min(limit).toConst()
       const share = confidence.div(seen.add(confidence)).toConst()
       return vec4(unpack(mix(color, present, share)).max(0), seen.add(confidence))
     })() as unknown as Vec4
+  }
+
+  /**
+   * The past where it shows a thin line, and how surely it does, from 0 to 1. A line is brighter or darker than what lies on both sides of it. Those sides have to look as
+   * they do now, between `low` and `high`. Otherwise the light has changed or something has gone, and nothing is kept.
+   */
+  private line(history: any, at: Vec2, color: Vec3, low: Scalar, high: Scalar): Vec4 {
+    const texel = ivec2(at.mul(this.size.xy)).toConst()
+    const read = (x: number, y: number) => pack(history.load(within(texel.add(ivec2(x, y)), this.size.xy)).rgb).toConst() as Vec3
+    const middle = read(0, 0), here = middle.x
+    // The sharp lookup overshoots at edges. Nothing else cuts that off here, so it would add up.
+    let least: Vec3 = middle, greatest: Vec3 = middle
+    let most: Scalar = float(0)
+    for (const [x, y] of [[1, 0], [0, 1], [1, 1], [1, -1]] as const) {
+      // Two pixels on each side, because a line often lies across two of them.
+      const near = read(x, y), across = read(-x, -y), [a, b, c, d] = [near.x, read(2 * x, 2 * y).x, across.x, read(-2 * x, -2 * y).x]
+      least = least.min(near).min(across)
+      greatest = greatest.max(near).max(across)
+      const dark = a.min(b).max(c.min(d)).toConst(), light = a.max(b).min(c.max(d)).toConst()
+      const ridge = here.sub(dark).sub(outside(dark, low, high).mul(3)), groove = light.sub(here).sub(outside(light, low, high).mul(3))
+      most = most.max(ridge).max(groove)
+    }
+    return vec4(color.max(least).min(greatest), most.div(here.add(0.02)).smoothstep(0.01, 0.05))
   }
 
   // A bicubic lookup from five filtered reads, so the past does not blur as it moves.
@@ -97,6 +139,8 @@ export class Temporal {
   }
   dispose(): void { for (const part of [...this.history, ...this.passes]) part.dispose() }
 }
+
+const outside = (value: Scalar, low: Scalar, high: Scalar): Scalar => low.sub(value).max(value.sub(high)).max(0)
 
 // Brightness and two colour differences, with bright light pressed together. Single bright samples count less that way.
 const pack = (color: Vec3): Vec3 => {

@@ -15,6 +15,7 @@ import { FIRST, Lens } from './lens.ts'
 import { Mirror } from './mirror.ts'
 import { motion } from './motion.ts'
 import { Output, type Curve } from './output.ts'
+import { Packed } from './packed.ts'
 import { Pass } from './pass.ts'
 import { Temporal } from './temporal.ts'
 
@@ -48,6 +49,8 @@ export class Frame {
    */
   private readonly picture = new RenderTarget(1, 1, { type: HalfFloatType, depthTexture: this.world.depthTexture!, minFilter: NearestFilter, magFilter: NearestFilter })
   private readonly finished = new RenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter })
+  /** On WebGL 2 solid things are drawn here first. */
+  private packed: Packed | null = null
   private readonly corners: Corners
   private readonly mirror: Mirror
   private readonly composite: Composite
@@ -107,10 +110,17 @@ export class Frame {
   /** Those that show the world behind them bent, such as water. */
   private bending: Object3D[] = []
 
+  /** Draws solid things into one target of whole numbers. Call it before the first size. */
+  pack(): void {
+    this.packed ??= new Packed(this.world.depthTexture!)
+    this.steps.world.target = this.steps.first.target = this.packed.target
+  }
+
   /** `drawn` is the size of the world, `full` that of the finished picture. */
   resize(renderer: WebGPURenderer, drawn: { width: number; height: number }, full: { width: number; height: number }): void {
     const { width, height } = drawn
-    for (const target of [this.world, this.picture]) target.setSize(width, height)
+    const sharing = [this.world, this.picture, ...this.packed ? [this.packed.target] : []]
+    for (const target of sharing) target.setSize(width, height)
     this.lens.resize(width, height)
     this.corners.resize(width, height)
     this.mirror.resize(width, height)
@@ -118,8 +128,10 @@ export class Frame {
     this.temporal.resize(full.width, full.height)
     this.bloom.resize(full.width, full.height)
     // Before its first use three.js clears the depth of a target. That has to happen before the world is drawn into it.
-    renderer.setRenderTarget(this.picture)
-    renderer.clear()
+    for (const target of sharing) {
+      renderer.setRenderTarget(target)
+      renderer.clear()
+    }
     renderer.setRenderTarget(null)
   }
 
@@ -148,8 +160,16 @@ export class Frame {
   draw(renderer: WebGPURenderer, settings: QualitySettings, frame: number, sharpen: number): void {
     const { lens, steps, measure, light } = this
     const detailed = settings.occlusion[0] > 0 || settings.shafts > 0
+    light.shadow.turn.value = frame % 64 * 0.618034 % 1
     lens.align(true)
-    measure('world', () => { for (const step of [steps.world, steps.decals, steps.first]) this.run(renderer, step); lens.measure(renderer); this.run(renderer, steps.marks) })
+    measure('world', () => {
+      this.run(renderer, steps.world)
+      this.run(renderer, steps.first)
+      this.packed?.spread(renderer, this.world)
+      this.run(renderer, steps.decals)
+      lens.measure(renderer)
+      this.run(renderer, steps.marks)
+    })
     if (detailed) {
       this.corners.set(settings.occlusion, settings.shafts)
       measure('corners', () => this.corners.draw(renderer, frame))
@@ -223,7 +243,7 @@ export class Frame {
   }
 
   dispose(): void {
-    for (const part of [this.world, this.picture, this.lens, this.finished, this.corners, this.mirror, this.composite, this.temporal, this.bloom, this.output, this.copy]) part.dispose()
+    for (const part of [this.world, this.picture, ...this.packed ? [this.packed] : [], this.lens, this.finished, this.corners, this.mirror, this.composite, this.temporal, this.bloom, this.output, this.copy]) part.dispose()
   }
 }
 
