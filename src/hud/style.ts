@@ -98,6 +98,7 @@ export const style = `
 @media (max-width: 1100px), (max-aspect-ratio: 5/4) { .hud .feed { top: 5.4em; max-width: calc(50% - 14.8em) } }
 .hud .notice { left: 50%; bottom: 25%; transform: translateX(-50%); text-align: center; font-size: 1.25em; white-space: nowrap }
 .hud .notice b { display: block; font-size: 1.2em }
+.hud .notice kbd { font: inherit; font-weight: 600; margin: 0 .6em 0 -.35em; padding: .08em .45em .02em; color: #15181a; background: #f6f2ea }
 .hud .notice, .hud .taken { padding: .3em .8em .35em; background: var(--plate); text-shadow: none; opacity: 0 }
 .hud .taken { left: 50%; bottom: 12.5%; transform: translateX(-50%); text-align: center; opacity: 0 }
 .hud .count { left: 0; right: 0; top: 24%; text-align: center; font-size: min(6.5em, 17vh); font-weight: 600; line-height: 1 }

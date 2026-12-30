@@ -9,6 +9,7 @@ import type { View } from '../render/engine.ts'
 import type { Mouse } from '../client/input.ts'
 import type { Preferences } from '../client/preferences.ts'
 import { crosshair } from './crosshair.ts'
+import { createLessons, lessons, stay } from './lessons.ts'
 import { createScore } from './score.ts'
 import { createSigns } from './signs.ts'
 import { createTable } from './table.ts'
@@ -137,9 +138,12 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   let lossSince = 0, cutUntil = 0, wetUntil = 0
   const name = (slot: number) => slots[slot]?.name ?? ''
   const fade = [{ opacity: 1 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }]
+  const teacher = createLessons(self)
+  let clock = 0, saidUntil = 0, taught = -1, lesson: Animation | undefined
 
   /** `praise` names what was special about it. */
   function say(message: string, ms = 1500, praise = '') {
+    saidUntil = clock + ms / 1000
     notice.textContent = message
     if (praise) {
       const word = element(notice, '', 'b')
@@ -147,6 +151,17 @@ export function createHud(root: HTMLElement, options: HudOptions) {
       word.animate([{ transform: 'scale(1.35)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 140, easing: 'cubic-bezier(.2,.8,.3,1)' })
     }
     notice.animate(fade, { duration: ms, fill: 'forwards' })
+  }
+  /** One line on the second fire of a tool, with its key, where the notices stand. They go first. */
+  function teach(tool: number) {
+    if (tool === taught) return
+    taught = tool
+    lesson?.cancel()
+    if (tool < 0) return
+    notice.textContent = ''
+    element(notice, '', 'kbd').textContent = keyName(preferences, 'alt')
+    notice.append(lessons[tool])
+    lesson = notice.animate([{ opacity: 0 }, { opacity: 1, offset: 0.05 }, { opacity: 1, offset: 0.9 }, { opacity: 0 }], stay * 1000)
   }
   function named(slot: number) {
     const node = document.createElement('span')
@@ -156,6 +171,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   }
 
   function event(e: GameEvent, frame: Frame) {
+    teacher.event(e, frame)
     switch (e.type) {
       case 'hit':
         if (e.attacker === self && e.slot !== self) { aim.hit(e.amount, e.head); if (e.broke) aim.broke() }
@@ -296,6 +312,8 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   function update(frame: Frame, yaw: number, scores: boolean, readout: Readout) {
     const r = frame.self
     const alive = r.alive
+    clock = frame.time
+    teach(teacher.update(frame, clock >= saidUntil && !scores && (hands === 'held' || hands === 'open') && keyName(preferences, 'alt') !== ''))
     if (alive && told) forget()
     else if (!alive && !told) { told = true; respawnTotal = Math.max(1, r.respawnLeft) }
     health.number(Math.ceil(r.health)); health.now(r.health / 100); health.late(r.health / 100)
