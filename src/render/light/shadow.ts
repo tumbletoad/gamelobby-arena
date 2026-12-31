@@ -2,7 +2,7 @@
 // Still objects are drawn into it once. Moving objects have a second map in the same projection, drawn every frame.
 // Light maps therefore hold no direct sunlight. The sun is always added here, once.
 import {
-  Box3, DepthTexture, FloatType, GreaterEqualCompare, LessEqualCompare, LinearFilter, Matrix4, NodeMaterial, OrthographicCamera, RenderTarget,
+  Box3, DepthTexture, DoubleSide, FloatType, GreaterEqualCompare, LessEqualCompare, LinearFilter, Matrix4, NodeMaterial, OrthographicCamera, RenderTarget,
   Vector3, WebGPUCoordinateSystem, type Mesh, type NodeBuilder, type Object3D, type Scene, type WebGPURenderer
 } from 'three/webgpu'
 import { float, Fn, If, screenCoordinate, texture, vec2, vec4 } from 'three/tsl'
@@ -40,6 +40,8 @@ export class SunShadow {
   constructor() {
     this.material.name = 'Shadow'
     this.thin.name = 'Thin shadow'
+    // Models leave out faces that nobody sees, such as the back of an outer wall. The other side of what is left stops the sun as well.
+    this.material.side = this.thin.side = DoubleSide
     this.material.colorNode = this.thin.colorNode = vec4(0, 0, 0, 1)
     this.thin.maskNode = grain().greaterThan(0.5) as any
   }

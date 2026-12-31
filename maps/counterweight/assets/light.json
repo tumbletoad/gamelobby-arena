@@ -73,10 +73,10 @@
  ],
  "environment": {
   "sun": {
-   "azimuth": 351,
-   "elevation": 42,
+   "azimuth": 340,
+   "elevation": 50,
    "color": "#f8f5f0",
-   "power": 6.0,
+   "power": 5.75,
    "softness": 1
   },
   "sky": {

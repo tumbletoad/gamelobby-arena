@@ -22,9 +22,9 @@ def deck():
     limed(p)
     # Every plank and block has aged on its own. The pale plates have less dirt, or some of them would be as dark as the straps.
     ob = tones(moving(p, 'deck'), None, 0.5, random.Random(77))
-    slot, layer = ob.data.materials.find('iron_limed'), surface.colours(ob.data)
+    slots, layer = [ob.data.materials.find(name) for name in ('iron_limed', 'iron_chalk', 'iron_ivory')], surface.colours(ob.data)
     for face in ob.data.polygons:
-        if face.material_index == slot:
+        if face.material_index in slots:
             for i in face.loop_indices:
                 r, dirt, wet, light_ = layer.data[i].color
                 layer.data[i].color = (r, dirt * 0.4, wet, light_)
@@ -66,13 +66,13 @@ def cells(w):
 
 
 def limed(p):
-    """The plates between the straps of the hull. The floods have left their lime on them, so whoever stands in the sump stands before a pale wall."""
+    """The plates between the straps of the hull. The floods have left their lime on them, so whoever stands in the sump stands before a pale wall. The side to the tower is the palest: it closes the long view through the sump."""
     tall, down = H - 0.9, 5
     for n, w, far in ((-X, W, L), (X, W, L), (Y, L, W), (-Y, L, W)):
         body, across = facing(n * far + Z * -H / 2, n) @ move(0, -0.42, 0), cells(w)
         for i in range(across):
             for j in range(down):
-                p.box((2 * w / across - 0.02, tall / down - 0.02, 0.008), (2 * w * ((i + 0.5) / across - 0.5), tall * ((j + 0.5) / down - 0.5), 0), 'iron_limed', 0, body, skip='-z')
+                p.box((2 * w / across - 0.02, tall / down - 0.02, 0.008), (2 * w * ((i + 0.5) / across - 0.5), tall * ((j + 0.5) / down - 0.5), 0), 'iron_chalk' if n == -X else 'iron_limed', 0, body, skip='-z')
 
 
 def hull(p):
@@ -107,7 +107,7 @@ def hull(p):
 
 
 def slings(p):
-    top_ = Vector((0, 0, SLING))
+    top_, dice = Vector((0, 0, SLING)), random.Random(19)
     for s in (-1, 1):
         foot = Vector((0, s * 6.4, 2.3))
         # The stool: two cheeks with a pin between them on a plate, as wide as somebody can hide behind.
@@ -121,6 +121,11 @@ def slings(p):
                     for z in (-0.07, 0.07):
                         stud(p, m @ Vector((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, z)), m.to_3x3() @ (Z * (1 if z > 0 else -1)), 0.05, RED)
         p.box((1.06, 2.2, 1.7), (0, s * 6.4, 0.95), RED, 0.02, skip='-z -x +x', taper=(1, 0.42))
+        # Worn ivory on the four sides, or a runner in the shaded pit would stand before dark iron when the deck is down.
+        for x in (-1, 1):
+            field(p, facing((x * 0.67, s * 6.4, 0.9), X * x), [(-0.96, -0.64), (0.96, -0.64), (0.96, -0.36), (0.45, 0.7), (-0.45, 0.7), (-0.96, -0.36)], dice)
+        for y in (-1, 1):
+            field(p, facing((0, s * 6.4 + y * 0.781, 0.94), (0, y * 1.68, 0.638)), [(-0.4, -0.75), (0.4, -0.75), (0.4, 0.75), (-0.4, 0.75)], dice)
         p.lathe([(0.2, -0.78), (0.24, -0.76), (0.24, -0.7), (0.15, -0.68), (0.15, 0.68), (0.24, 0.7), (0.24, 0.76), (0.2, 0.78), (0, 0.78)], move(0, s * 6.4, 1.96) @ turn('Y', 90), 'steel_dark', 20)
         # A chain of flat bars with eyes, two and three beside each other.
         a, b = Vector((0, s * 6.4, 1.96)), top_ + Vector((0, s * 0.42, 0))
@@ -277,9 +282,9 @@ def cargo(p):
         p.box((1.42, 0.1, 0.02), ((x0 + x1) / 2, y, 1.19), IRON, 0.004)
 
 
-def ragged(dice, w, h, step=0.07):
-    """The outline of a field that was painted by hand and has lost its edges since, most at the corners. Counter-clockwise around the origin."""
-    corners, out = ((-w / 2, -h / 2), (w / 2, -h / 2), (w / 2, h / 2), (-w / 2, h / 2)), []
+def ragged(dice, corners, step=0.07):
+    """The outline of a field that was painted by hand and has lost its edges since, most at the corners, which go counter-clockwise."""
+    out = []
     for (ax, ay), (bx, by) in zip(corners, corners[1:] + corners[:1]):
         long = math.dist((ax, ay), (bx, by))
         ux, uy, n = (bx - ax) / long, (by - ay) / long, round(long / step)
@@ -308,7 +313,7 @@ def label(p, m, w, h, text, dice):
     """An ivory field on a block of the counterweight, with its number and with the red of the iron where the paint has come off."""
     x, y = w / 2 - 0.05, h / 2 - 0.05
     inner = [(-x, -y), (x, -y), (x, y), (-x, y)]
-    coat(p, [ragged(dice, w, h), inner[::-1]], m @ move(0, 0, 0.006), 'iron_ivory')
+    coat(p, [ragged(dice, [(-w / 2, -h / 2), (w / 2, -h / 2), (w / 2, h / 2), (-w / 2, h / 2)]), inner[::-1]], m @ move(0, 0, 0.006), 'iron_ivory')
     coat(p, [inner], m @ move(0, 0, 0.006), 'iron_ivory')
     number(p, text, m @ move(-w / 2 + 0.16, h / 2 - 0.13 - 0.42, 0.009), 0.42)
     for i in range(9):
@@ -316,7 +321,21 @@ def label(p, m, w, h, text, dice):
         q = Vector((dice.uniform(-x, x), dice.uniform(-y, y), 0))
         if i > 2:
             q[i % 2] = math.copysign((x, y)[i % 2] + 0.02, q[i % 2])
-        coat(p, [[(math.cos(k * math.tau / 7) * r * dice.uniform(0.6, 1.3), math.sin(k * math.tau / 7) * r * dice.uniform(0.6, 1.3)) for k in range(7)]], m @ move(q.x, q.y, 0.015), RED)
+        chip(p, m @ move(q.x, q.y, 0.015), r, dice)
+
+
+def chip(p, m, r, dice):
+    """A place where the paint has come off."""
+    coat(p, [[(math.cos(k * math.tau / 7) * r * dice.uniform(0.6, 1.3), math.sin(k * math.tau / 7) * r * dice.uniform(0.6, 1.3)) for k in range(7)]], m, RED)
+
+
+def field(p, m, corners, dice):
+    """A worn ivory field without a word on it. The frame lies on the iron, its origin inside the field. Most of the paint is lost near the edges."""
+    coat(p, [ragged(dice, corners)], m @ move(0, 0, 0.006), 'iron_ivory')
+    for i in range(12):
+        (ax, ay), (bx, by) = corners[i % len(corners)], corners[(i + 1) % len(corners)]
+        t, near = dice.random(), dice.uniform(0.9, 0.98) if i % 4 else dice.uniform(0.2, 0.8)
+        chip(p, m @ move((ax + (bx - ax) * t) * near, (ay + (by - ay) * t) * near, 0.012), dice.uniform(0.007, 0.024), dice)
 
 
 def column():

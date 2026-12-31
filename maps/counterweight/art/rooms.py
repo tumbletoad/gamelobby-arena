@@ -1,6 +1,7 @@
 """Inside the tower: the gate room behind the door, the winch chamber under the open well, the two aisles, the sump with its piers, and the ramp behind a deck.
 What a runner can touch stands out three centimetres at most, because the collision there is a flat wall. Ceilings may carry more."""
 from works import *
+from deck import coat, ragged
 from tower import ashlar, portal, tread
 
 CEIL, SLAB = HEAD - 0.4, WINCH - 0.4
@@ -15,6 +16,8 @@ def build():
         for ob in both(name, make):
             if name in ('piers', 'back'):
                 tones(ob, damp, 0.4)
+    for ob in both('pit_field', pit_field, light='map'):
+        tones(ob, lambda at: [v * max(0, min(1, (SUMP + 0.95 - at.z) / 0.8)) for v in (0.42, 0.3)], 0.08)
     paving()
     fittings()
 
@@ -271,25 +274,59 @@ def back(p):
         p.box((1.6, 1.3 - 0.008, 0.06), c + Vector((0, -0.65 + 1.3 * i, 1.07)), 'steel_tread', 0.006)
 
 
-LOW_LAMP = (27.5, SUMP + 0.65)
+def pit_field(p):
+    """A broad ivory field on the wall where the walk beside a deck ends and the ramp begins, up to the shoulders of a runner. Whoever stands there stands out by it.
+    It is the paint of the counterweights. The water has eaten its lower edge and left a few flakes under it. The sign above hangs on bare stone."""
+    dice = random.Random(83)
+    m, half, top_ = facing((END, 12.5, SUMP), -X) @ move(0, 0, 0.005), 1.33, 1.47
+    a, b, c = (dice.uniform(0, math.tau) for _ in range(3))
+    low = lambda x: 0.36 + 0.06 * math.sin(3.1 * x + a) + 0.04 * math.sin(7.7 * x + b) + 0.025 * math.sin(17 * x + c)
+    spot = lambda x, y, r: [(x + math.cos(k * math.tau / 9) * r * dice.uniform(0.6, 1.35), y + math.sin(k * math.tau / 9) * r * dice.uniform(0.5, 1.1)) for k in range(9)]
+    outline = [(x, low(x) + dice.uniform(-0.014, 0.014) if y < 0.4 else y) for x, y in ragged(dice, [(-half, 0.36), (half, 0.36), (half, top_), (-half, top_)])]
+    outline = [q for i, q in enumerate(outline) if math.dist(q, outline[i - 1]) > 0.01]
+    bare = []
+    for i in range(11):
+        x, r = -1.15 + 0.23 * i + dice.uniform(-0.05, 0.05), dice.uniform(0.012, 0.042)
+        bare.append(spot(x, low(x) + 0.08 + r + 0.45 * dice.random() ** 2, r)[::-1])
+    coat(p, [outline, *bare], m, 'iron_ivory')
+    for i in range(14):
+        x, r = -1.2 + 0.185 * i + dice.uniform(-0.04, 0.04), dice.uniform(0.01, 0.034)
+        coat(p, [spot(x, low(x) - 0.05 - r - 0.12 * dice.random() ** 2, r)], m, 'iron_ivory')
 
 
-def low_lamp(p):
-    """It lights the side of the deck across the walk. A hood keeps it out of the eyes of whoever comes down the ramp or stands above it."""
-    m = facing((LOW_LAMP[0], FAR, LOW_LAMP[1]), -Y)
-    p.box((0.92, 0.3, 0.04), (0, 0, 0.02), 'steel_dark', 0.006, m, skip='-z')
-    p.box((0.74, 0.11, 0.05), (0, -0.02, 0.06), 'beacon', 0.012, m, skip='-z')
-    p.box((0.92, 0.022, 0.2), (0, 0.085, 0.13), IRON, 0.005, m)
-    for x in (-0.45, 0.45):
-        p.box((0.02, 0.19, 0.12), (x, -0.01, 0.1), IRON, 0.004, m, skip='-z')
-    for x in (-0.19, 0.19):
-        p.box((0.02, 0.17, 0.02), (x, -0.015, 0.105), 'steel_dark', 0.004, m)
-    for x in (-0.41, 0.41):
-        stud(p, m @ Vector((x, -0.12, 0.04)), m.to_3x3() @ Z, 0.03, 'steel_dark')
+PIT_LAMPS, PIT_LAMP = (21, 29), SUMP + 4.6
+
+
+def pit_lamp(p):
+    """Two long lamps of the machine room on the wall over the walk, one for each half of it. They light whoever stands there and the side of the deck behind them.
+    A hood keeps the tubes out of the eyes of everybody above, and tie rods hold it up."""
+    for u in PIT_LAMPS:
+        m = facing((u, FAR, PIT_LAMP), -Y)
+        p.box((1.96, 0.21, 0.02), (0, 0.045, 0.01), 'steel_dark', 0.004, m, skip='-z')
+        p.extrude([(0.150, 0.0), (0.150, 0.03), (0.045, 0.235), (0.031, 0.228), (0.136, 0.024), (0.136, 0.0)], 1.94, m, IRON)
+        p.extrude([(0.132, 0.02), (0.132, 0.026), (0.030, 0.224), (0.025, 0.220), (0.124, 0.020)], 1.92, m, 'enamel_white')
+        p.tube([m @ Vector((x, 0.045, 0.105)) for x in (-0.9, 0.9)], 0.027, 'beacon', 12)
+        for x in (-0.965, 0.965):
+            p.extrude([(0.156, 0.0), (0.156, 0.034), (0.046, 0.242), (0.010, 0.236), (-0.040, 0.06), (-0.040, 0.0)], 0.014, m @ move(x, 0, 0), IRON)
+        for x in (-0.6, 0, 0.6):
+            p.tube([m @ Vector(q) for q in ((x, 0.030, 0.228), (x, -0.004, 0.17), (x, -0.020, 0.09), (x, -0.030, 0.015))], 0.006, 'steel_dark', 6, 0.04)
+        for x in (-0.72, 0.72):
+            p.tube([m @ Vector((x, 0.46, 0.012)), m @ Vector((x, 0.075, 0.195))], 0.009, 'steel_dark', 8)
+            stud(p, m @ Vector((x, 0.47, 0.0)), -Y, 0.045, 'steel_dark')
+            stud(p, m @ Vector((x, 0.078, 0.196)), m.to_3x3() @ Vector((0, 0.89, 0.46)), 0.03, 'steel_dark')
+    # They hang on one wire from a box beside the tower.
+    y, z, box = FAR - 0.03, PIT_LAMP + 0.09, 16.3
+    for a, b in ((box, PIT_LAMPS[0] - 0.96), (PIT_LAMPS[0] + 0.96, PIT_LAMPS[1] - 0.96)):
+        p.tube([(a, y, z), (b, y, z)], 0.013, 'steel_galvanised', 8)
+        for i in range(1, 4):
+            p.box((0.03, 0.05, 0.05), (a + (b - a) * i / 4, FAR - 0.024, z), 'steel_dark', 0.004, skip='+y')
+    p.box((0.34, 0.13, 0.46), (box, FAR - 0.064, z), IRON, 0.012, skip='+y')
+    p.box((0.27, 0.012, 0.37), (box, FAR - 0.134, z), 'steel_dark', 0.004, skip='+y')
+    p.tube([(box, y, z + 0.22), (box, y, z + 2.4), (box, FAR + 0.05, z + 2.4)], 0.013, 'steel_galvanised', 8, 0.08)
 
 
 def fittings():
-    both('low_lamp', low_lamp)
+    both('pit_lamp', pit_lamp)
     for h in HALVES:
         up = 'lamp_bulkhead'
         # The rooms take their light from the well and the slot. Lamps mark the corners where the ways part.
@@ -305,8 +342,10 @@ def fittings():
         for at, size, watts, color in (((8.2, 0, SLAB - 0.4), (15, 5), 250, cool), ((8.2, 10.4, SLAB - 0.4), (15, 6), 250, cool), ((8.2, -10.4, SLAB - 0.4), (15, 6), 250, cool), ((11.4, 12.4, SLAB - 0.4), (2, 2), 240, warm),
                                        ((9.6, 0, CEIL - 0.4), (3, 9), 60, None), ((5.4, 10.4, CEIL - 0.4), (9, 5), 60, None), ((5.4, -10.4, CEIL - 0.4), (9, 5), 60, None)):
             fill(h.m @ Vector(at), size, watts, *[color] * bool(color))
-        # One lamp low beside the deck, or its side would be a black hole from the walk there.
-        wash(h.m @ facing((LOW_LAMP[0], FAR - 0.25, LOW_LAMP[1] + 0.25), -Y) @ turn('X', -20), (6, 1), 12, cool)
+        # The pits. Tide's lies under the sunny wall and never sees the sun, so its lamps are stronger: both should play alike. Without them it would be a black
+        # hole, and the hull in it too dark to see anybody before it.
+        for u in PIT_LAMPS:
+            wash(h.m @ facing((u, FAR - 0.3, PIT_LAMP), -Y) @ turn('X', 42), (2.0, 0.3), (100, 140)[h.team], cool)
         dice = random.Random(71 + h.team)
         for at, n in (((GATE[1], 4.9, 3.9), X), ((GATE[0], -4.4, 3.9), -X), ((2.0, NEAR, 3.9), -Y), ((7.4, FARTHER, 3.9), Y), ((9.6, FAR, 3.9), -Y), ((4.4, -FAR, 3.9), Y)):
             leak(h.m @ Vector(at), h.m.to_3x3() @ n, 0.8, dice)

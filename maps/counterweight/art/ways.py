@@ -208,7 +208,7 @@ def plates(p):
     plate(p, facing((19.6, FAR - e, -1.3), -Y), True, size=1.0)
     plate(p, facing((28.6, FAR - e, -1.3), -Y), size=1.0)
     plate(p, facing((24.0, FAR - e, eye - 0.1), -Y), True, size=1.0)
-    plate(p, facing((END - e, 12.4, eye - 0.1), -X), size=1.0)
+    plate(p, facing((END - e, 12.4, eye + 0.12), -X), size=1.0)            # clear of the ivory field under it, see rooms.py
     plate(p, facing((END - e, 0, high), -X), size=1.0)
     # The front of the tower, for the head.
     plate(p, facing((WALL + e, -3.68, 3.62), X), True, size=0.9)
