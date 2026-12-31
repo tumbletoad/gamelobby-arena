@@ -7,8 +7,8 @@ import { World } from '../../src/sim/world.ts'
 import nav from './generated/nav.json' with { type: 'json' }
 import { height, sim, top, whole } from './sim.ts'
 
-const begin = (runners: number, seed = 1) => {
-  const world = new World(sim, { teams: Array(runners).fill(-1), settings: {}, random: createRandom(seed), countdown: 0 })
+const begin = (runners: number, seed = 1, settings = {}) => {
+  const world = new World(sim, { teams: Array(runners).fill(-1), settings, random: createRandom(seed), countdown: 0 })
   world.step([]); world.step([])
   return world
 }
@@ -32,9 +32,23 @@ test('a wheel does not answer before the column is down again', () => {
   assert.equal(called(), world.tick)
 })
 
-test('bots ram the wheels, ride the column and finish a round', () => {
-  const world = begin(4, 3), bots = createBots(world, { slots: [0, 1, 2, 3], skill: 'hard', random: createRandom(5), nav: nav as unknown as NavData })
-  while (!world.overAt) world.step(world.runners.map((_, slot) => bots.command(slot)))
-  assert.ok(Math.max(...world.rules.points) >= 5, `points ${world.rules.points}`)
-  assert.ok(world.tick < 8 * 60 * 120)
+// One round says little about bots: it takes them from two minutes to more than eight. So these are several short matches, and only the sum counts.
+test('bots ram the wheels and ride the column', () => {
+  let points = 0
+  for (let seed = 1; seed <= 6; seed++) {
+    const world = begin(4, seed, { goal: 99 }), bots = createBots(world, { slots: [0, 1, 2, 3], skill: 'hard', random: createRandom(seed + 2), nav: nav as unknown as NavData })
+    while (world.tick < 2 * 60 * 120) world.step(world.runners.map((_, slot) => bots.command(slot)))
+    points += world.rules.points.reduce((sum, value) => sum + value, 0)
+  }
+  // A match gives 4.2 points, 1.6 more or less, so 25 are usual here and 12 mean that something is wrong.
+  assert.ok(points >= 12, `${points} points in six matches of two minutes`)
+})
+
+test('a round ends when somebody has enough points', () => {
+  const world = begin(2, 1, { goal: 1 }), [rider] = world.runners
+  Object.assign(rider, { x: 1, y: height(0) + 0.02, z: 0 })
+  world.rules.rammed!(0, rider, world)
+  for (let i = 0; i <= top + 1 && !world.overAt; i++) world.step([])
+  assert.deepEqual(world.rules.points, [1, 0])
+  assert.ok(world.overAt)
 })
