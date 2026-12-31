@@ -423,7 +423,7 @@ class Renderer implements Engine {
     // Nothing is drawn after a loss or the end, whatever was waited for.
     const go = () => { if (this.over || lost !== this.lost) throw new Error(ENDED) }
     // Still objects keep their place, so their matrices are made once.
-    this.still.traverse(object => { object.updateMatrix(); object.matrixAutoUpdate = false; steady.add(object) })
+    this.still.traverse(object => { object.updateMatrix(); object.matrixAutoUpdate = false })
     await this.pose()
     go()
     graph.look(this.still)

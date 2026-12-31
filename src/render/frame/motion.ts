@@ -55,3 +55,8 @@ function placeOf(object: Object3D): Place {
   }
   return place
 }
+/** For something that is shown again just where it was, without its numbers being written. Otherwise it would seem to come into view when it moves next. */
+export function stays(object: Object3D): void {
+  const place = places.get(object)
+  if (place) place.frame = motion.frame
+}

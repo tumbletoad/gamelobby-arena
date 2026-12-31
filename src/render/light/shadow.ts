@@ -3,11 +3,17 @@
 // Light maps therefore hold no direct sunlight. The sun is always added here, once.
 import {
   Box3, DepthTexture, FloatType, GreaterEqualCompare, LessEqualCompare, LinearFilter, Matrix4, NodeMaterial, OrthographicCamera, RenderTarget,
-  Vector3, WebGPUCoordinateSystem, type Mesh, type Object3D, type Scene, type WebGPURenderer
+  Vector3, WebGPUCoordinateSystem, type Mesh, type NodeBuilder, type Object3D, type Scene, type WebGPURenderer
 } from 'three/webgpu'
 import { float, Fn, If, screenCoordinate, texture, vec2, vec4 } from 'three/tsl'
 import { stirred } from '../frame/motion.ts'
+import { watch } from '../material/steady.ts'
 import { either, shared, type Scalar, type Vec2, type Vec3 } from '../tsl.ts'
+
+/** Draws the depth alone. */
+class Depth extends NodeMaterial {
+  override setupObserver(builder: NodeBuilder) { return watch(super.setupObserver(builder)) }
+}
 
 export class SunShadow {
   readonly camera = new OrthographicCamera()
@@ -23,9 +29,9 @@ export class SunShadow {
   private readonly stillSize = shared(1024)
   private readonly still = target('still')
   private readonly moving = target('moving')
-  private readonly material = new NodeMaterial()
+  private readonly material = new Depth()
   /** For gratings. Every other point of the map stays open, which the soft edge turns into half a shadow. */
-  private readonly thin = new NodeMaterial()
+  private readonly thin = new Depth()
   /** Moving things with a smaller radius than this, in metres, throw no shadow. */
   least = 0
   private reversed = false
