@@ -226,7 +226,7 @@ export class Bot {
     this.stuckAt = this.spotAt = this.world.tick; this.stuckX = r.x; this.stuckZ = r.z
     this.nearestFor = -1; this.given.clear(); this.blocked.clear()
     this.gazeUntil = this.asideUntil = 0; this.glancedAt = -1000; this.dodgeUntil = 0; this.escapeUntil = 0; this.returning = this.heard = null; this.throwUntil = 0; this.lob = null; this.anchors.clear()
-    this.marks = []; this.marksAt = 0; this.urgent = false; this.pauseAt = this.pauseUntil = 0
+    this.marks = []; this.marksAt = 0; this.asked = []; this.urgent = false; this.pauseAt = this.pauseUntil = 0
     this.trail.length = 0; this.awayUntil = 0; this.throws = 0; this.outUntil = 0; this.calmAt = this.world.tick; this.peak = r.y; this.shutWays.length = 0
     this.targetX = r.x; this.targetY = r.y; this.targetZ = r.z
     // Some hold the key already, others need a moment.
@@ -370,7 +370,9 @@ export class Bot {
     this.held = goals.filter(g => g.act !== 'reach')
     let top = 0.001
     for (const g of goals) top = Math.max(top, g.value)
+    const hit = skill.yields > 0 && senses.contacts.some(c => now - c.hurtAt < steps(3))
     goals.forEach(g => {
+      if (this.waits(g, goals, now)) return
       let node = -1, index = -1, x = g.x, y = g.y, z = g.z
       // One that moves is still the same goal, and the way to where it just was is good enough.
       const mine = this.plan.kind === 'goal' && this.plan.act === g.act && g.act !== 'ram' && flatOf(this.plan.x - x, this.plan.z - z) < 2.5 && Math.abs(this.plan.y - y) < 1.5
@@ -392,6 +394,7 @@ export class Bot {
       if (vigour < 80) worth *= 0.55 + 0.45 * (1 - skill.prudence)
       // Beginners finish what is in front of them first.
       if (foe && age < 3 && foeFar < 20) worth *= 1 - skill.quarrel * 0.6
+      if (!g.urgent) worth *= skill.zeal * (hit ? 1 - skill.yields : 1)
       offer('goal', node, x, y, z, worth, g.act === 'ram' ? 0.6 : g.radius, g.act, g.act === 'ram' ? index : mine ? this.plan.index : Math.round(g.x * 7 + g.z * 131))
     })
 
@@ -506,6 +509,21 @@ export class Bot {
     // To be somewhere before it counts is for those who know the map.
     return this.marks = fresh.filter(g => g.urgent || !((g.act === 'ram' && this.random() < skill.overlook) || (g.act === 'reach' && g.value < top && this.random() >= skill.timing)))
   }
+  /** Beginners start late for what the map has just begun to ask for, and until then do what they did. Never for what is urgent. */
+  private waits(g: Goal, goals: Goal[], now: number): boolean {
+    const [least, most] = this.skill.starts
+    if (!most || g.urgent) return false
+    this.asked = this.asked.filter(a => now - a.seen < steps(6))
+    const asked = this.asked.filter(a => a.act === g.act), at = (a: { x: number; y: number; z: number }, b: Goal) => flatOf(a.x - b.x, a.z - b.z) < 3 && Math.abs(a.y - b.y) < 2
+    // One that only moved on is not new.
+    let known = asked.find(a => at(a, g)) ?? asked.find(a => flatOf(a.x - g.x, a.z - g.z) < 3 + (now - a.seen) / TICK * 6 && !goals.some(o => o.act === a.act && at(a, o)))
+    if (!known) this.asked.push(known = { act: g.act, x: 0, y: 0, z: 0, seen: 0, from: now + steps(least + this.random() * (most - least)) })
+    Object.assign(known, { x: g.x, y: g.y, z: g.z, seen: now })
+    return now < known.from
+  }
+  /** What the map has asked for lately, and from when on the bot goes there. */
+  private asked: { act: Goal['act']; x: number; y: number; z: number; seen: number; from: number }[] = []
+
   /** Drawn once each time nothing counts yet, so that nobody can be sure: for one of them, by what that one knows. */
   private early(now: number): boolean {
     const { crew } = this

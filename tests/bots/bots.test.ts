@@ -454,6 +454,36 @@ test('among many nobody goes looking for rivals, so a map may take a breath betw
   assert.equal(looks(3), 0, 'three meet anyway')
 })
 
+test('a beginner starts late for what the map begins to ask for, keeps moving until then, and lets go of it under fire', () => {
+  const bare = hall(1), ways = buildNav(bare).data, open = 5 * TICK, middle = (list: number[]) => [...list].sort((a, b) => a - b)[list.length >> 1]
+  const play = (skill: Skill, seed: number, { urgent = false, rival = false, hit = false, loft = false }) => {
+    const plain = loft ? loftMap : bare, [x, z] = loft ? [12, -8] : [-4, -8]
+    const map: MapSim = { ...plain, rules: options => ({ ...plain.rules(options), outcome: () => null, goals: world => world.tick < open ? [] : [{ x, y: 0, z, radius: 2, value: 5, act: 'hold', urgent }] }) }
+    const world = new World(map, { teams: [0, 1], settings: {}, random: createRandom(seed), countdown: 1 }), [me] = world.runners
+    const crew = createBots(world, { slots: [0], skill, random: createRandom(seed + 50), nav: loft ? nav : ways }), bot = crew.bots.get(0)!
+    put(world, 0, loft ? -12 : 8, 0, loft ? 12 : 8)
+    let begun = 0, goes = 0, still = 0, stood = 0
+    for (let i = 0; i < 20 * TICK; i++) {
+      // The other one is outside, or stands in the open and never falls.
+      put(world, 1, rival ? -8 : 60, 0.01, rival ? 6 : 60, { health: 100, shield: 100, grounded: true }); Object.assign(me, { health: 100, shield: 100 })
+      if (hit) bot.senses.contacts[1].hurtAt = world.tick
+      world.step([crew.command(0), idle(world)])
+      if (world.tick < open) continue
+      if (bot.plan.kind === 'goal') { begun ||= world.tick; goes++ }
+      if (!begun) { still = Math.hypot(me.vx, me.vz) < 0.5 ? still + 1 : 0; stood = Math.max(stood, still) }
+    }
+    return { late: ((begun || Infinity) - open) / TICK, goes, stood: stood / TICK }
+  }
+  const seeds = Array.from({ length: 9 }, (_, i) => i + 1), late = (skill: Skill, urgent = false) => seeds.map(seed => play(skill, seed, { urgent }).late)
+  const [easy, regular, hard] = (['easy', 'regular', 'hard'] as const).map(skill => late(skill)), where = `easy ${easy.map(v => v.toFixed(1)).join(' ')}, regular ${regular.map(v => v.toFixed(1)).join(' ')}, hard ${hard.map(v => v.toFixed(1)).join(' ')} s`
+  assert.ok(Math.min(...easy) >= abilities.easy.starts[0] && Math.max(...easy) < 9 && middle(easy) > middle(regular) + 1 && Math.max(...hard) < 0.5, where)
+  assert.ok(Math.max(...late('easy', true)) < 2.5, 'waits although it is urgent')
+  // Where there is something else to do it does that.
+  for (const seed of seeds) { const { stood } = play('easy', seed, { loft: true }); assert.ok(stood < 2.5, `seed ${seed}: stands about for ${stood} s`) }
+  const [calm, hit] = [false, true].map(hit => seeds.reduce((sum, seed) => sum + play('easy', seed, { rival: true, hit }).goes, 0) / seeds.length / TICK)
+  assert.ok(hit < calm * 0.8, `goes there for ${calm.toFixed(1)} s with somebody in view, and for ${hit.toFixed(1)} s under fire`)
+})
+
 test('what is urgent is tried again soon after it failed, and nobody walks off in the meantime', () => {
   const goal = { x: 17, y: 4, z: -12, radius: 1.5, value: 9, act: 'hold' as const, urgent: true }
   const rising: MapSim = { ...loftMap, rules: options => ({ ...loftMap.rules(options), goals: () => [goal] }) }, places = new Nav(nav)
