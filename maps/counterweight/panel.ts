@@ -130,7 +130,7 @@ export function createPanel({ panel, newsLine, team, names, level: { marks } }: 
   const step: Sign = { x: 0, y: 0, z: 0, color: yellow, full: true, text: 'Winch', icon: icons.up, close: true, hidden: true }
   const guide = createGuide(), hurry = createHurry()
   /** Whether the own runner got into deep water and has not stood since, as the rules see it, and what this player was told already. */
-  let adrift = false, deepAt = 0, whole = 0, struck = 0, bitten = false, toldRamp = 0, toldDeep = 0
+  let adrift = false, deepAt = 0, whole = 0, struck = 0, bitten = 0, dryAt = 0, toldRamp = 0, toldDeep = 0
   /** The place that the sign shows, where it came from and how far it is on its way there. A sign that jumped to the next corner would be lost from sight. */
   const goal = { x: 0, y: 0, z: 0 }, last = { x: 0, y: 0, z: 0 }
   let part = 1
@@ -236,8 +236,10 @@ export function createPanel({ panel, newsLine, team, names, level: { marks } }: 
       const life = self.health + self.shield
       if (life < whole && self.shield !== vitals.shield) struck = tick
       whole = life
-      const deep = self.water >= 2 || bitten || self.water > 0 && vitals.wait - self.shieldWait < 0.1 * TICK && tick - struck > 0.1 * TICK
-      bitten = false
+      // The news of a bite can come late, when they already stand on dry ground again.
+      if (self.grounded && !self.water) dryAt = tick
+      const deep = self.water >= 2 || bitten > dryAt || self.water > 0 && vitals.wait - self.shieldWait < 0.1 * TICK && tick - struck > 0.1 * TICK
+      bitten = 0
       // As in the rules, whoever hops at the surface is still in the water, until they touch a floor. A picture can miss that step, so a moment longer counts.
       if (deep) deepAt = tick
       adrift = self.alive && !!state.fall && (deep || adrift && (self.airborne > 2 * move.coyote || tick - deepAt < 3 * move.coyote))
@@ -261,7 +263,7 @@ export function createPanel({ panel, newsLine, team, names, level: { marks } }: 
     event(e: GameEvent, { state, self }: ViewFrame) {
       follow(state)
       // Before the last stand the water takes life only from whoever is deep in it.
-      if (e.type === 'hit' && e.slot === self.slot && e.cause === 'water' && !state.last) bitten = true
+      if (e.type === 'hit' && e.slot === self.slot && e.cause === 'water' && !state.last) bitten = e.tick
       if (e.type === 'death' && e.slot === self.slot && e.tick >= round) { played = true; lost = e.cause !== 'water' ? '' : !aloft ? 'below' : stand && e.tick >= stand ? 'above' : 'off' }
       const line = e.type === 'map' && lineOf(e, own, state)
       if (!line) return

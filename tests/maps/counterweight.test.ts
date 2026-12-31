@@ -992,6 +992,28 @@ test('whoever is in deep water reads "Swim", also when no picture shows the step
   assert.deepEqual([swam, wrong], [0, 0])
 })
 
+test('news of the water that comes late sends nobody back to swimming who stands on dry ground', () => {
+  const world = begin([0, 1]), { state } = world.rules, page = new Page()
+  while (!state.begun) world.step([])
+  Object.assign(state, { fall: world.tick, drop: world.tick }); world.step([])
+  page.querySelectorAll = () => [0, 1].map(() => new Page()) as never
+  const view = createPanel({ panel: page as never, team: 0, names: ['0', '1'], level, newsLine: () => () => () => {} })
+  let { tick } = world
+  const swims = (water: number, airborne: number, bite = 0) => {
+    const self = { ...world.runners[0]!, y: head, water, airborne, grounded: !airborne }
+    if (bite) view.event!({ type: 'hit', slot: 0, cause: 'water', tick: bite } as never, { state, self } as never)
+    view.update({ state, machine: world.space.machine, tick: tick += 2, self, runners: world.runners, dt: 2 / TICK } as never)
+    return /^Swim/.test(page.querySelector('b').textContent)
+  }
+  assert.ok(swims(2, 9))
+  const bite = tick
+  for (let i = 0; i < 3 * move.coyote; i++) swims(0, 0)
+  assert.equal(swims(0, 0), false)
+  assert.equal(swims(0, 0, bite), false)
+  assert.equal(swims(0, 30, bite), false, 'also not in a jump from there')
+  assert.equal(swims(1, 30, tick + 1), true, 'a new bite counts at the surface')
+})
+
 test('before a round a player reads what helps their crew, or what the water did to them in the last one', () => {
   const duel = 'Beat them, or climb to the bridge before the flood', crews = 'Be the last team standing. Every loss lifts your deck'
   const climb = 'The water took you. Climb the green ramps sooner', hold = 'The water took you. Hold the bridge with no rival on it'
