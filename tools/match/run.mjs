@@ -44,6 +44,7 @@ try {
   await page.goto(`${server.url}?map=${options.map}&${options.query}`)
   const loaded = await page.evaluate(async () => (await window.match).loaded)
   console.log(`Loaded in ${(loaded / 1000).toFixed(1)} s`)
+  if (/\bpilots=/.test(options.query) && !/\bbody=bot\b/.test(options.query)) console.log('Pilots play worse than bots, because their hand arrives late. Take no numbers from this match.')
   const wait = ms => page.waitForTimeout(ms)
   const seat = (index = 0) => ({
     key: (code, down) => page.evaluate(async ([i, code, down]) => (await window.match).seats[i].key(code, down), [index, code, down]),

@@ -467,7 +467,7 @@ export class Bot {
       const age = (now - c.tick) / TICK, node = age < 15 && c.tick > this.missedAt[c.slot] ? nav.nodeAt(c.x, c.y + 0.2, c.z) : -1
       if (node < 0) continue
       // What was heard beside a shaft may lead to the floor below.
-      if (this.near(c, 3) || this.near({ x: nav.x[node], y: nav.y[node], z: nav.z[node] }, 1.5)) this.missedAt[c.slot] = now
+      if (age > 1 && (this.near(c, 3) || this.near({ x: nav.x[node], y: nav.y[node], z: nav.z[node] }, 1.5))) this.missedAt[c.slot] = now
       else go(node, c.x, c.y, c.z, 1.3 * (1 - age / 20), 1000 + c.slot)
     }
     // Where most people pass, somebody may be again soon.
@@ -1609,6 +1609,8 @@ export class Bot {
       return
     }
     const moving = flatOf(r.vx, r.vz) > 3 && (this.wishX !== 0 || this.wishZ !== 0)
+    const close = this.startled(ey, now)
+    if (!Number.isNaN(close)) { hand.aim(close, this.startPitch, 0, 0, 8 * DEG, 1); return }
     // Somebody was here a moment ago, or was heard: look there.
     if (foe && now - foe.tick < steps(2.2) && foe.tick > -Infinity) {
       const dx = foe.x - r.x, dz = foe.z - r.z, up = foe.y + 1.2 - ey, yaw = yawTo(dx, dz), hurt = now - foe.hurtAt < steps(0.5)
@@ -1663,6 +1665,33 @@ export class Bot {
     }
     this.look(ey, 2.6)
   }
+
+  /**
+   * Where to turn for somebody right here who is not before the eyes: what stirs at the edge of the picture, a step heard close by, or
+   * whoever was at arm's length a moment ago, the way they went. NaN when there is nobody, or only a wall to look at.
+   */
+  private startled(ey: number, now: number): number {
+    const { r, hand } = this
+    let least = 7, found = NaN
+    for (const c of this.senses.contacts) {
+      if (c.visible && c.noticed) continue
+      const age = (now - c.tick) / TICK, glimpse = c.visible && c.notice > 0.25
+      if (!glimpse && age > 2.2) continue
+      const on = glimpse ? 0 : Math.min(age + 0.2, 0.8), dx = (glimpse ? c.seenX : c.x + c.vx * on) - r.x, dz = (glimpse ? c.seenZ : c.z + c.vz * on) - r.z, dy = (glimpse ? c.seenY : c.y) - r.y, far = flatOf(dx, dz)
+      if (far >= least || Math.abs(dy) > 2.5) continue
+      // Nobody stands where they should be, or it was so close that nobody can say where: further round, the way the view turns already.
+      const there = yawTo(dx, dz)
+      const stares = this.stares[c.slot] = !c.visible && far < 4 && Math.abs(turnTo(hand.yaw, there)) < 0.4 ? (this.stares[c.slot] ?? 0) + 1 : 0
+      const gone = !c.visible && (far < 0.7 || this.swept[c.slot] === c.tick || stares > 2 * LOOK)
+      if (gone) this.swept[c.slot] = c.tick
+      const yaw = gone ? hand.yaw + (this.round || 1) * 1.4 : there, pitch = gone ? 0 : Math.atan2(dy + 1.2 + r.y - ey, Math.max(1.5, far))
+      if (!glimpse && this.view(ey, yaw, pitch) < Math.min(2.5, far * 0.6)) continue
+      least = far; found = yaw; this.startPitch = pitch
+    }
+    if (found === found && Math.abs(turnTo(hand.yaw, found)) > 0.2) this.round = Math.sign(turnTo(hand.yaw, found))
+    return found
+  }
+  private startPitch = 0; private round = 0; private readonly swept: number[] = []; private readonly stares: number[] = []
 
   /** Turns to where the bot wants to look, and hurries past a wall that is right in front of the eyes. */
   private look(ey: number, most?: number) {
@@ -1799,10 +1828,23 @@ export class Bot {
         if (far > 24) this.buttons |= Button.alt
         break
     }
-    if (fire) this.fireUntil = now + (tool === Tool.riveter || tool === Tool.arc ? 14 : 1)
-    if (now < this.fireUntil && !this.wastes(ey, foe)) this.buttons |= Button.fire
+    const steady = tool === Tool.riveter || tool === Tool.arc
+    if (fire) this.fireUntil = now + (steady ? 14 : 1)
+    if (now < this.fireUntil && !this.fumbles(foe, now, steady) && !this.wastes(ey, foe)) this.buttons |= Button.fire
     this.seconds2(foe, far, off, size, now)
   }
+
+  /** Beginners need a moment before the first shot at somebody new, and lift the finger now and then while they keep following. */
+  private fumbles(foe: Contact, now: number, steady: boolean): boolean {
+    const { startle, bursts: [long, rest] } = this.skill, about = (seconds: number) => steps(seconds * (0.7 + this.random() * 0.6))
+    if (startle && (this.shotAt !== foe.slot || now - this.shotSeen > steps(1.5))) { this.shotFrom = now + about(startle); this.shotAt = foe.slot; this.burstUntil = 0 }
+    this.shotSeen = now
+    if (now < this.shotFrom) return true
+    if (!long || !steady) return false
+    if (now >= this.burstUntil + this.burstRest) { this.burstUntil = now + about(long); this.burstRest = about(rest) }
+    return now >= this.burstUntil
+  }
+  private shotAt = -1; private shotSeen = -Infinity; private shotFrom = 0; private burstUntil = 0; private burstRest = 0
 
   /** Second functions. */
   private seconds2(foe: Contact, far: number, off: number, size: number, now: number) {

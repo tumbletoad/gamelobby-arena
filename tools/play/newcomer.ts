@@ -26,6 +26,8 @@ import { worldFor } from './round.ts'
 // `first` is somebody in their first minutes: goes straight to the largest sign, whatever it is, stops often to look around, and takes a
 // moment before the first shot. How often and how long is a guess. `steps` is measured: a player who looked at a picture, held keys for
 // 1.6 s and looked again, every 6.3 s (22 pictures of one match, 30 December 2026). Read it as the slowest case.
+// `shooter` is somebody who has played other shooters for years and never this one: their eyes and hands are quick, but the ways, the
+// signs, the tools and the tricks are as new to them as to the others. A guess as well.
 
 /** Steps to notice somebody, looks by which they follow late, how much of that they foresee, and the wobble of the aim. */
 interface Hand {
@@ -40,8 +42,11 @@ interface Hand {
   plain?: boolean
   /** Holds keys only for the first of so many steps out of so many. */
   pace?: [number, number]
+  /** Degrees by which the view turns in a step at most. */
+  turn?: number
 }
 const hands = {
+  shooter: { notice: 24, back: 2, lead: 0.85, wobble: 0.6, stops: [8, 0.3], astray: 0.06, turn: 5 },
   steady: { notice: 30, back: 3, lead: 0.72, wobble: 1 },
   middle: { notice: 36, back: 3, lead: 0.6, wobble: 1.7 },
   shaky: { notice: 42, back: 4, lead: 0.5, wobble: 2.5 },
@@ -250,7 +255,7 @@ export function createNewcomer(world: World, slot: number, data: NavData, random
     // A turn of the view takes its time.
     const turn = (from: number, by: number, most: number) => from + limit(by * 0.23, most) / ANGLE
     const command: Command = {
-      yaw: wrapYaw(turn(r.yaw, around(yaw - r.yaw * ANGLE), 0.046)), pitch: clampPitch(r.pitch + limit(pitch - r.pitch * ANGLE, 0.04) / ANGLE), seq: now, view: now, forward, right, buttons, tool,
+      yaw: wrapYaw(turn(r.yaw, around(yaw - r.yaw * ANGLE), hand.turn ? hand.turn * Math.PI / 180 : 0.046)), pitch: clampPitch(r.pitch + limit(pitch - r.pitch * ANGLE, 0.04) / ANGLE), seq: now, view: now, forward, right, buttons, tool,
     }
     tool = -1
     return command
@@ -259,7 +264,7 @@ export function createNewcomer(world: World, slot: number, data: NavData, random
 
 /** One round of a match, for the newcomer. Seconds from its start to the first time a rival stood free in their view, and to the first hit between them and a rival. */
 interface Part { dealt: number; took: number; seen: number | null; met: number | null; wheel: number | null; water: number; fell: number; shot: number }
-interface Round { parts: Part[]; won: number; seconds: number; alive: number; kills: number; deaths: number; damage: number; others: number; work: number; friends: number; foes: number; early: number }
+interface Round { parts: Part[]; won: number; seconds: number; alive: number; kills: number; deaths: number; damage: number; others: number; work: number; friends: number; foes: number; early: number; place: number; points: number; theirs: number }
 
 const inView = (world: World, r: Runner, o: Runner) => {
   const x = o.x - r.x, y = o.y + (o.low ? 0.62 : 1.13), z = o.z - r.z
@@ -291,7 +296,10 @@ function play(world: World, skill: Skill, seed: number, data: NavData, kind: Han
   const { winner } = world.outcome ?? { winner: null }, mine = me.team < 0 ? 0 : me.team, work = world.rules.work ?? world.rules.points
   const mean = (of: (r: Runner) => boolean, value: (slot: number) => number) => { const list = world.runners.filter(r => r !== me && of(r)); return list.reduce((s, r) => s + value(r.slot), 0) / Math.max(1, list.length) }
   const own = world.tally[0]
+  const { points } = world.rules, theirs = points.slice(1)
   return {
+    // The place by the points of everybody in the match, half a place for each one with the same.
+    place: 1 + theirs.filter(p => p > points[0]).length + theirs.filter(p => p === points[0]).length / 2, points: points[0], theirs: theirs.reduce((a, b) => a + b, 0) / Math.max(1, theirs.length),
     parts, won: winner === null ? 0.5 : +(winner === mine), seconds: live / TICK, alive: alive / TICK, kills: own.kills, deaths: own.deaths, damage: own.damage, others: mean(() => true, i => world.tally[i].damage),
     work: work[0], friends: mean(r => !world.enemies(me, r), i => work[i]), foes: mean(r => world.enemies(me, r), i => work[i]), early,
   }
@@ -312,7 +320,7 @@ async function run() {
     bots: { type: 'string', default: '6' }, threads: { type: 'string', default: '6' }, seed: { type: 'string', default: '1' },
   } })
   const total = Number(values.rounds), rounds: Round[] = []
-  if (!values.map || !(values.hands! in hands)) { console.log('node tools/play/newcomer.ts --map <id> [--skill easy] [--rounds 30] [--hands steady|middle|shaky|first|steps] [--bots 6] [--threads 6] [--seed 1]'); process.exitCode = 2; return }
+  if (!values.map || !(values.hands! in hands)) { console.log('node tools/play/newcomer.ts --map <id> [--skill easy] [--rounds 30] [--hands shooter|steady|middle|shaky|first|steps] [--bots 6] [--threads 6] [--seed 1]'); process.exitCode = 2; return }
   let next = 0
   await Promise.all(Array.from({ length: Math.min(total, Number(values.threads)) }, () => new Promise<void>((done, fail) => {
     const worker = new Worker(fileURLToPath(import.meta.url), { workerData: { newcomer: true, id: values.map, skill: values.skill, bots: Number(values.bots), kind: values.hands } })
@@ -326,7 +334,7 @@ async function run() {
   const sum = (of: (r: Round) => number) => rounds.reduce((s, r) => s + of(r), 0), mean = (of: (r: Round) => number) => sum(of) / total, won = mean(r => r.won)
   console.log(`${values.map}, ${values.skill}, ${values.hands} hands, ${total} rounds: wins ${(won * 100).toFixed(0)}% ± ${(Math.sqrt(won * (1 - won) / total) * 100).toFixed(0)}, ${mean(r => r.seconds).toFixed(0)} s, ` +
     `${(sum(r => r.kills) / Math.max(1, sum(r => r.deaths))).toFixed(2)} kills per death, damage a minute ${(sum(r => r.damage) / sum(r => r.alive) * 60).toFixed(0)} (a bot ${(sum(r => r.others) / sum(r => r.seconds) * 60).toFixed(0)}), ` +
-    `work ${mean(r => r.work).toFixed(1)} (a friend ${mean(r => r.friends).toFixed(1)}, a foe ${mean(r => r.foes).toFixed(1)}), dead within 10 s of Go ${(mean(r => r.early) * 100).toFixed(0)}%`)
+    `work ${mean(r => r.work).toFixed(1)} (a friend ${mean(r => r.friends).toFixed(1)}, a foe ${mean(r => r.foes).toFixed(1)}), dead within 10 s of Go ${(mean(r => r.early) * 100).toFixed(0)}%, place ${mean(r => r.place).toFixed(1)} of ${values.bots} with ${mean(r => r.points).toFixed(1)} points (a bot ${mean(r => r.theirs).toFixed(1)})`)
   const parts = rounds.flatMap(r => r.parts), share = (of: (p: Part) => boolean) => `${(parts.filter(of).length / parts.length * 100).toFixed(0)}%`
   const middle = (of: (p: Part) => number | null) => { const list = parts.map(of).filter(v => v !== null).sort((a, b) => a - b); return list.length ? `${list[list.length >> 1].toFixed(1)} s in ${(list.length / parts.length * 100).toFixed(0)}%` : 'never' }
   console.log(`  ${parts.length} parts of matches: dealt nothing ${share(p => !p.dealt)}, took nothing ${share(p => !p.took)}, neither ${share(p => !p.dealt && !p.took)}; a rival in view after ${middle(p => p.seen)}, first hit after ${middle(p => p.met)}` +

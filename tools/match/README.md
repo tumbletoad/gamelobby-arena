@@ -15,7 +15,8 @@ node tools/match/run.mjs <script.mjs> --map sluice --query "seats=2&bots=4&delay
 | `delay`, `jitter`, `loss` | One way, in ms, and a chance from 0 to 1 |
 | `set=quality:high,fov:110` | Preferences |
 | `rules=minutes:10` | Settings of the map |
-| `pilots=hard` | A bot of this skill plays every seat, through the same events |
+| `pilots=hard` | A bot of this skill plays every seat, through the same events. Its hand arrives late, so it plays worse than a bot: take no numbers from it |
+| `body=bot` | With `pilots`: the bot moves the body itself, as in a real match, and the page follows with its view. The way for films |
 | `auto=false` | Wait for `(await match).start()` |
 | `play` | For a person. A click captures the mouse, and the page starts again when the match is replaced. Without it a script has the mouse, and your own does nothing |
 

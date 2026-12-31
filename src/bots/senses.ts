@@ -182,6 +182,8 @@ export class Senses {
       const motion = Math.sqrt(other.vx * other.vx + other.vz * other.vz)
       let time = skill.reaction * (1 + aside / HALF_WIDE * 0.7 + Math.max(0, far - 18) / 40) * (motion < 2 ? 1.25 : 1)
       if (known) time *= 0.45
+      // Whoever fills a good part of the picture catches the eye much sooner. No eye needs less than 0.2 s for that.
+      if (far < 5) time = Math.max(Math.min(time, 0.2), time * Math.max(0.35, far / 5))
       c.notice = Math.min(1.2, c.notice + LOOK / TICK / time)
       if (c.notice >= 1) c.noticed = true
     } else {

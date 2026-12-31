@@ -101,7 +101,7 @@ async function open() {
       seat.port!.postMessage({ type: 'data', sender: 'server', payload: data.payload })
     }
   }
-  tell({ type: 'open', match, pilots: query.get('pilots') as Skill | null, network: { delay: number('delay', 0), jitter: number('jitter', 0), loss: number('loss', 0) } })
+  tell({ type: 'open', match, pilots: query.get('pilots') as Skill | null, body: query.get('body') === 'bot', network: { delay: number('delay', 0), jitter: number('jitter', 0), loss: number('loss', 0) } })
   const began = performance.now()
   await Promise.all(seats.map(seat => seat.ready))
   const loaded = performance.now() - began

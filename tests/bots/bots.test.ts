@@ -44,7 +44,7 @@ function meeting(map: MapSim, skill: Skill, seed: number, at: [number, number], 
   for (let i = 0; i < 30; i++) { hold(39, 39); world.step([crew.command(0), idle(world)]) }
   const bot = crew.bots.get(0)!, c = seen ? Math.cos(bot.hand.yaw) : 1, s = seen ? Math.sin(bot.hand.yaw) : 0
   Object.assign(world.runners[0], { x: 0, y: 0, z: 0, vx: 0, vz: 0, safeLeft: 0 })
-  return { world, bot, step(safeLeft = 0) { hold(at[0] * c + at[1] * s, at[1] * c - at[0] * s, safeLeft); world.step([crew.command(0), idle(world)]) } }
+  return { world, bot, crew, step(safeLeft = 0) { hold(at[0] * c + at[1] * s, at[1] * c - at[0] * s, safeLeft); world.step([crew.command(0), idle(world)]) } }
 }
 
 test('everything in the test arena can be reached from everywhere', () => {
@@ -106,8 +106,36 @@ test('better bots react sooner, and none faster than a person', () => {
     assert.ok(Math.min(...times) >= 0.13, `${skill} fired after ${Math.min(...times)} s`)
     return times.sort((a, b) => a - b)[22]
   })
-  assert.ok(middle[0] < 1.6, `easy needs ${middle[0]} s`)
+  assert.ok(middle[0] < 2.6, `easy needs ${middle[0]} s`)
   for (let i = 1; i < 4; i++) assert.ok(middle[i] <= middle[i - 1] + 0.02, `median reaction ${middle.map(v => v.toFixed(2)).join(', ')}`)
+})
+
+test('an easy bot starts to fire late and in short bursts, the others keep the trigger down', () => {
+  const { startle, bursts: [long, rest] } = abilities.easy
+  assert.ok(startle > 0 && long > 0 && rest > 0)
+  // For every skill: from the first time before the gun to the first shot, and the longest and the shortest pull of the trigger, in seconds.
+  const [easy, ...others] = skills.map(skill => {
+    const late: number[] = [], pulls: number[] = [], breaks: number[] = []
+    for (let seed = 1; seed <= 8; seed++) {
+      const { world, bot, step } = meeting(field(false), skill, seed, [0, -9]), [r, foe] = world.runners
+      let before = 0, first = 0, down = 0, up = 0
+      for (let i = 1; i <= 7 * TICK; i++) {
+        // Both stay whole, and the riveter is all there is.
+        Object.assign(r, { owned: 1, health: 100, shield: 100 }); r.ammo.fill(50); foe.health = foe.shield = 100
+        step()
+        const dx = foe.x - r.x, dz = foe.z - r.z
+        if (!before && bot.senses.contacts[1].noticed && Math.abs(turnTo(Math.atan2(-dx, -dz), bot.hand.yaw)) < 0.05) before = i
+        if (r.held & Button.fire) { if (!first) first = i; else if (up) breaks.push(up / TICK); down++; up = 0 } else if (first) { if (down) pulls.push(down / TICK); down = 0; up++ }
+      }
+      late.push((first - before) / TICK)
+    }
+    const middle = (all: number[]) => all.sort((a, b) => a - b)[all.length >> 1]
+    return { late: middle(late), pull: Math.max(0, ...pulls), rest: middle(breaks) ?? 0, pulls: pulls.length }
+  })
+  assert.ok(easy.late >= startle * 0.6, `first shot ${easy.late} s after they were before the gun`)
+  assert.ok(easy.pull <= long * 1.3 + 0.1, `fired for ${easy.pull} s`)
+  assert.ok(easy.rest >= rest * 0.6 && easy.pulls >= 8, `${easy.pulls} bursts with breaks of ${easy.rest} s`)
+  for (const other of others) assert.ok(other.late < easy.late && (other.pull > easy.pull || !other.pulls), JSON.stringify({ easy, other }))
 })
 
 test('a bot shoots again after its own death, and not at somebody who is protected', () => {
@@ -277,6 +305,48 @@ test('a rival who ducks behind a crate between two looks is not seen to duck', (
   assert.equal(hidden, 5)
 })
 
+test('whoever stands large in the picture is noticed soon, and never at once', () => {
+  for (const skill of skills) {
+    const notice = (far: number) => {
+      const world = new World(field(false), { teams: [-1, -1], settings: {}, random: createRandom(1), countdown: 1 }), watch = new Watch(world), senses = new Senses(watch, world.runners[0], abilities[skill], () => 0.5)
+      for (let i = 0; i < 3 * TICK; i++) {
+        world.step([idle(world), idle(world)]); put(world, 0, 0, 0.01, 10); put(world, 1, 0, 0.01, 10 - far)
+        watch.step(); senses.step(0, 0)
+        if (senses.contacts[1].noticed) return (i + 1) / TICK
+      }
+      return Infinity
+    }
+    const near = notice(1.5), far = notice(14)
+    assert.ok(near < 0.35 && near < far && near > 0.09, `${skill}: noticed after ${near.toFixed(2)} s at 1.5 m, ${far.toFixed(2)} s at 14 m`)
+  }
+})
+
+/** Seconds until a bot has somebody before its eyes who fires one shot behind its back, or who runs past it at arm's length. */
+function turns(skill: Skill, seed: number, past: boolean): number {
+  const { world, bot, crew } = meeting(field(false), skill, seed, [0, 30]), [me, rival] = world.runners, yaw = bot.hand.yaw, c = Math.cos(yaw), s = Math.sin(yaw), contact = bot.senses.contacts[1]
+  const at = (right: number, back: number, v: number) => Object.assign(rival, { x: me.x + right * c + back * s, y: 0, z: me.z - right * s + back * c, vx: v * s, vy: 0, vz: v * c, safeLeft: 1000 })
+  let left = -1
+  for (let i = 0; i < 4 * TICK; i++) {
+    // Ahead until it is noticed, then past the shoulder, and it stays 4 m behind. The other one is there from the start.
+    if (past && left < 0) at(0.9, -2.5, 0)
+    else at(past ? 0.9 : 0, past ? Math.min(4, -2.5 + (i - left) / TICK * 9) : 4, past && (i - left) / TICK * 9 < 6.5 ? 9 : 0)
+    world.step([crew.command(0), { ...idle(world), buttons: !past && i === 6 ? Button.fire : 0 }])
+    if (left < 0 && (past ? contact.noticed : true)) left = i
+    if (left >= 0 && i - left > 0.35 * TICK && contact.visible && contact.noticed) return (i - left) / TICK
+  }
+  return Infinity
+}
+
+test('a bot turns to a sound close behind it, and after somebody who runs past it, as fast as people of its level do', () => {
+  const most: Record<Skill, [number, number]> = { easy: [2.9, 2.7], regular: [1.9, 1.7], hard: [1.4, 1.2], expert: [1, 0.8] }
+  for (const skill of skills) for (const past of [false, true]) {
+    const list = [1, 2, 3, 4, 5, 6].map(seed => turns(skill, seed, past)).sort((a, b) => a - b), where = `${skill}, ${past ? 'runs past' : 'sound'}: ${list.map(v => v.toFixed(2)).join(' ')} s`
+    assert.ok(list[3] < most[skill][+past], where)
+    // Hearing takes its time, and so does the turn.
+    if (!past) assert.ok(list[0] > 0.3, where)
+  }
+})
+
 test('what a bot knows of the place of others comes from its eyes, its ears, a friend or a hit from the open', async () => {
   const from = { eye: 0, ear: 0, hit: 0, friend: 0 }
   const follow = (map: MapSim, data: typeof nav, bots: number, seconds: number) => {
@@ -312,8 +382,8 @@ test('what a bot knows of the place of others comes from its eyes, its ears, a f
         Object.assign(old, { x: c.x, y: c.y, z: c.z })
         const at = (p: { x: number; y: number; z: number }, far: number) => near(p.x, c.x, far) && near(p.y, c.y, 0) && near(p.z, c.z, far)
         if (c.visible && c.noticed) {
-          // On the line between two looks that both saw them, with the posture of the first.
-          const looked = Array.from({ length: 50 }, (_, k) => k).some(k => {
+          // On the line between two looks that both saw them, with the posture of the first, and no older than the hand of this level is late.
+          const looked = Array.from({ length: Math.round(abilities[skills[(i >> 1) % 4]].lag * TICK) + LOOK }, (_, k) => k).some(k => {
             const p = was(slot, k), q = was(slot, Math.max(0, k - LOOK)), way = (key: 'x' | 'y' | 'z' | 'vx' | 'vz', on: number) => near(p[key] + (q[key] - p[key]) * on / LOOK, c[key], 0)
             return p.seen[me.slot] && p.low === c.low && p.grounded === c.grounded && [0, 1, 2, 3, 4, 5].some(on => (!on || k >= LOOK && q.seen[me.slot]) && way('x', on) && way('y', on) && way('z', on) && way('vx', on) && way('vz', on))
           })
