@@ -15,7 +15,7 @@ import { loadMap, readNav } from '../play/maps.ts'
 export type Vec = [number, number, number]
 /** A triangle with light. `n` is where it looks, `twice` its area times two, `uv` its place on a page of the light map. */
 export interface Wall { q: Vec[]; uv: number[][]; mat: string; page: number; n: Vec; twice: number }
-/** `corners` holds every triangle that can hide something, also those without a light map. */
+/** `corners` holds every triangle that can hide something, also those without a light map. One that the game draws from both sides is in it twice, once each way round. */
 export interface Scene { walls: Wall[]; corners: number[]; low: Vec; high: Vec; light: Light; eyes: Float32Array }
 /** One light map. `start` says where its pixels begin in the numbers of all of them. */
 export interface Page { file: string; width: number; height: number; start: number }
@@ -103,7 +103,7 @@ export async function openBake(id: string, folder: string, raw?: string, lost: n
     if (uv && wanted.size) show(shown, face(q, uv, mat, page), light, wanted, both)
     if ([0, 1, 2].some(c => Math.max(q[0][c], q[1][c], q[2][c]) < low[c] || Math.min(q[0][c], q[1][c], q[2][c]) > high[c])) continue
     const wall = uv && face(q, uv, mat, page)
-    if (!clear && twiceOf(q) >= 1e-7) corners.push(...q[0], ...q[1], ...q[2])
+    if (!clear && twiceOf(q) >= 1e-7) { corners.push(...q[0], ...q[1], ...q[2]); if (both) corners.push(...q[0], ...q[2], ...q[1]) }
     if (wall && wall.twice >= 0.0005) walls.push(wall)
   }
   return { walls, corners, low, high, light, eyes, clefts: info.clefts ?? [], shown }
@@ -259,7 +259,7 @@ export const dim = (v: number, usual: number): boolean => v < usual * DIM
 
 /** For every found place, from which of the `eyes` a runner sees it, counted from 1, and how much of the open it sees.
  * `strict` is for places that nobody may see at all. It tries every walkable place, near and far, also crouched and high above it, and only the picture of still
- * things can hide them, because a gate may open. A slit narrower than two centimetres shows nothing. It leaves `open` at 0. */
+ * things can hide them, because a gate may open, and only from the side that the game draws. A slit narrower than two centimetres shows nothing. It leaves `open` at 0. */
 export async function look(id: string, { corners, low, high, eyes: usual }: Scene, { at }: { at: number[] }, strict = false): Promise<{ seen: Int32Array; open: Float32Array; eyes: Float32Array }> {
   const eyes = strict ? shared(Float32Array, usual.length * (1 + HEIGHTS.length)) : usual
   if (strict) [0, ...HEIGHTS].forEach((up, k) => eyes.set(usual.map((v, i) => i % 3 === 1 ? v + up : v), usual.length * k))
@@ -279,8 +279,8 @@ async function watch({ id, from, every, spots, eyes, corners, grid, seen, open, 
   world?.step([]); world?.step([])
   const tried = new Int32Array(corners.length / 9).fill(-1), at = [0, 0, 0], next = [0, 0, 0]
   let turn = 0
-  /** Whether something of the picture itself, like a panel before a wall, stands within `far` metres. */
-  const covered = (p: Vec, d: Vec, far: number): boolean => {
+  /** Whether something of the picture itself, like a panel before a wall, stands within `far` metres. With `drawn` only what shows its front to somebody at the far end. */
+  const covered = (p: Vec, d: Vec, far: number, drawn = false): boolean => {
     turn++
     // Through every cell that the ray crosses, also those that it only cuts at a corner. `next` says how far away the next one is along each axis.
     for (let c = 0; c < 3; c++) { at[c] = Math.floor(p[c]); next[c] = d[c] ? (at[c] + (d[c] > 0 ? 1 : 0) - p[c]) / d[c] : Infinity }
@@ -293,7 +293,7 @@ async function watch({ id, from, every, spots, eyes, corners, grid, seen, open, 
         tried[one] = turn
         const ax = corners[o + 3] - corners[o], ay = corners[o + 4] - corners[o + 1], az = corners[o + 5] - corners[o + 2], bx = corners[o + 6] - corners[o], by = corners[o + 7] - corners[o + 1], bz = corners[o + 8] - corners[o + 2]
         const hx = d[1] * bz - d[2] * by, hy = d[2] * bx - d[0] * bz, hz = d[0] * by - d[1] * bx, det = ax * hx + ay * hy + az * hz
-        if (Math.abs(det) < 1e-9) continue
+        if (Math.abs(det) < 1e-9 || drawn && det > 0) continue
         const sx = p[0] - corners[o], sy = p[1] - corners[o + 1], sz = p[2] - corners[o + 2], u = (sx * hx + sy * hy + sz * hz) / det
         if (u < 0 || u > 1) continue
         const qx = sy * az - sz * ay, qy = sz * ax - sx * az, qz = sx * ay - sy * ax, v = (d[0] * qx + d[1] * qy + d[2] * qz) / det
@@ -308,7 +308,7 @@ async function watch({ id, from, every, spots, eyes, corners, grid, seen, open, 
   /** Whether the way from a place is wide enough to see something. A joint between two blocks lets a single line through. */
   const wide = (p: Vec, d: Vec, far: number): boolean => {
     const flat = Math.hypot(d[0], d[2]), a: Vec = flat < 0.01 ? [1, 0, 0] : [-d[2] / flat, 0, d[0] / flat], b: Vec = [a[1] * d[2] - a[2] * d[1], a[2] * d[0] - a[0] * d[2], a[0] * d[1] - a[1] * d[0]]
-    return [a, b].every(side => [HALF_SLIT, -HALF_SLIT].some(k => !covered([p[0] + side[0] * k, p[1] + side[1] * k, p[2] + side[2] * k], d, far)))
+    return [a, b].every(side => [HALF_SLIT, -HALF_SLIT].some(k => !covered([p[0] + side[0] * k, p[1] + side[1] * k, p[2] + side[2] * k], d, far, true)))
   }
   // Nobody has eyes above the ceiling of the room.
   const real = Array.from(before, (_, i) => { const e = i * 3, foot = e % usual, up = eyes[e + 1] - eyes[foot + 1]; return !strict || !up || !covered([eyes[foot], eyes[foot + 1], eyes[foot + 2]], [0, Math.sign(up), 0], Math.abs(up)) })
@@ -324,7 +324,7 @@ async function watch({ id, from, every, spots, eyes, corners, grid, seen, open, 
       const e = before[Math.floor(k)], dx = eyes[e] - x, dy = eyes[e + 1] - y, dz = eyes[e + 2] - z, far = Math.hypot(dx, dy, dz)
       if (world) { world.space.ray(trace, eyes[e], eyes[e + 1], eyes[e + 2], x + a * 0.05, y + b * 0.05, z + c * 0.05, 1); if (trace.t !== 1) continue }
       const p: Vec = [x + a * SKIN, y + b * SKIN, z + c * SKIN], d: Vec = [dx / far, dy / far, dz / far]
-      if (!covered(p, d, far - 0.3) && (!strict || wide(p, d, far - 0.3))) { seen[i] = e / 3 + 1; break }
+      if (!covered(p, d, far - 0.3, strict) && (!strict || wide(p, d, far - 0.3))) { seen[i] = e / 3 + 1; break }
     }
     if (seen[i] && !strict) for (const [u, v, w] of WAYS) {
       const [p, q] = Math.abs(b) > 0.9 ? [[1, 0, 0], [0, 0, 1]] : [[-c, 0, a].map(k => k / Math.hypot(a, c)), [0, 1, 0]]

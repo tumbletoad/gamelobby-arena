@@ -107,7 +107,7 @@ const plate = ([x, y, z]: Vec, up: number, size = 2, mat = 'iron_green'): Wall[]
   const q: Vec[] = [[x - size, y, z + size], [x + size, y, z + size], [x + size, y, z - size], [x - size, y, z - size]], uv = [[0, 1], [1, 1], [1, 0], [0, 0]]
   return [[0, 1, 2], [0, 2, 3]].map(k => { const t = up > 0 ? k : [k[0], k[2], k[1]]; return face(t.map(i => q[i]), t.map(i => uv[i]), mat) })
 }
-const sides = ([x, y, z]: Vec, high: number, size: number): Wall[] => [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]].flatMap(([a, b, c, d]) => {
+const sides = ([x, y, z]: Vec, high: number, size: number): Wall[] => [[1, -1, -1, -1], [1, 1, 1, -1], [-1, 1, 1, 1], [-1, -1, -1, 1]].flatMap(([a, b, c, d]) => {
   const q: Vec[] = [[x + a * size, y, z + b * size], [x + c * size, y, z + d * size], [x + c * size, y + high, z + d * size], [x + a * size, y + high, z + b * size]]
   return [[0, 1, 2], [0, 2, 3]].map(k => face(k.map(i => q[i]), k.map(() => [0, 0]), 'iron_green'))
 })
@@ -135,6 +135,14 @@ test('A runner also looks from below and from a jump, but not through the ceilin
   const roof = plate([0, 4, 0], 1, 10)
   assert.ok((await ask(roof, [])).unseen.length > 0)
   assert.ok((await ask(plate([0, 4, 0], 1), [])).seen.length > 0)
+})
+
+test('A plate hides a place only from the side that the game draws, but nobody has eyes above it either way', async () => {
+  const floor = plate([0, 0, 0], 1), shelf = sides([0, 0, 0], 1, 1), lid = (up: 1 | -1) => plate([0, 1, 0], up, 1)
+  assert.equal((await ask(floor, [...shelf, ...lid(1)])).seen.length, 0)
+  assert.ok((await ask(floor, [...shelf, ...lid(-1)])).seen.length > 0)
+  assert.equal((await ask(floor, [...shelf, ...lid(-1), ...lid(1)])).seen.length, 0)
+  for (const up of [1, -1] as const) assert.equal((await ask(plate([0, 4, 0], 1), plate([0, 3.5, 0], up, 10))).seen.length, 0)
 })
 
 test('A joint between two plates of a shelf shows nothing, a wide gap does', async () => {
