@@ -37,29 +37,44 @@ export function project(at: { x: number; y: number; z: number }, view: Pick<View
 /** How far down a tag at the edge may stand: above the gauges in the corners, whose upper edges these are. */
 export const lowest = (tops: number[]) => Math.min(0, Math.max(-room.y, ...tops.map(top => top + room.gap * 1.3)))
 
-/** Several at one edge stand apart, each as near to its own height as there is room above the `floor`. */
-export function place(taken: number[], y: number, floor: number): number {
+/** Several at one edge stand apart, each as near to its own height as there is room above the `floor`. `em` is the font size of the screen in half screen heights. */
+export function place(taken: number[], y: number, floor: number, em: number): number {
+  const gap = Math.max(room.gap, 1.66 * em)
   y = Math.max(floor, y)
   for (let i = 0; i < 40; i++) {
-    const at = y + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * room.gap
-    if (at >= floor && at <= room.y && !taken.some(other => Math.abs(other - at) < room.gap * 0.99)) { y = at; break }
+    const at = y + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * gap
+    if (at >= floor && at <= room.y && !taken.some(other => Math.abs(other - at) < gap * 0.99)) { y = at; break }
   }
   taken.push(y)
   return y
 }
 
-/** Two places in one direction stand beside each other. The later one gives way. Returns whether there is room for its name. */
-export function part(taken: { x: number; y: number }[], at: { x: number; y: number }): boolean {
-  let free = true
-  for (const other of taken) {
-    const dx = at.x - other.x, dy = at.y - other.y, far = Math.hypot(dx, dy)
-    if (far < room.apart) {
-      const side = dx < 0 ? -1 : 1, more = Math.sqrt(room.apart * room.apart - dy * dy) - Math.abs(dx)
-      at.x += side * more
-    }
-    if (Math.abs(at.x - other.x) < 0.2 && Math.abs(dy) < 0.12) free = false
+/** From the middle of a sign to its tips, how far the tip of its arrow stands out from there, and half the width of the arrow, in font sizes. */
+const tip = 1.1, peak = 0.76, wing = 0.92
+/** How far beside another sign one has to stand, in font sizes, when it is `up` higher or lower and so many of their arrows point at the other. */
+const beyond = (up: number, arrows: number) => Math.max(2 * tip - up, arrows ? Math.min(tip + wing, 2 * tip + peak - up) : 0, arrows > 1 ? Math.min(2 * wing, 2 * (tip + peak) - up) : 0)
+
+/** A sign in view, and on which side it has its arrow: 1 above, -1 below. */
+interface Standing { x: number; y: number; floor?: number }
+/**
+ * Places in one direction stand beside each other. The later one gives way, to where it has the shortest way. Returns whether there is room for its name.
+ * `em` is the font size of the screen in half screen heights. On a small screen the letters keep their size, so there the signs need more of it.
+ */
+export function part(taken: Standing[], at: Standing, em: number): boolean {
+  const { x, y, floor = 0 } = at
+  const apart = (other: Standing) => {
+    const up = y - other.y, need = beyond(Math.abs(up) / em, +(floor * up < 0) + +((other.floor ?? 0) * up > 0))
+    // A little air, which also takes what is lost when signs go to whole pixels.
+    return Math.max(need > 0 ? (need + 0.17) * em : 0, Math.sqrt(Math.max(0, room.apart * room.apart - up * up)))
   }
-  taken.push({ x: at.x, y: at.y })
+  const fits = (to: number) => taken.every(other => Math.abs(to - other.x) >= apart(other) - 1e-9)
+  if (!fits(x)) {
+    let best = Infinity
+    for (const other of taken) for (const to of [other.x + apart(other), other.x - apart(other)]) if (Math.abs(to - x) < Math.abs(best - x) - 1e-9 && fits(to)) best = to
+    at.x = best
+  }
+  const free = !taken.some(other => Math.abs(at.x - other.x) < 0.2 && Math.abs(y - other.y) < 0.12)
+  taken.push({ x: at.x, y, floor })
   return free
 }
 
@@ -111,12 +126,10 @@ export function clear(signs: Lying[], x: number, y: number, em: number): boolean
 /** The sign of the others, from its dark edge inwards. Straight sides, and filled like everything on the screen. */
 const eight = `<svg class="eight" viewBox="-10 -10 20 20">${[8.2, 7.2, 5.9].map(a => { const b = (a * 0.4142).toFixed(2); return `<path d="M-${b}-${a}H${b}L${a}-${b}V${b}L${b} ${a}H-${b}L-${a} ${b}V-${b}Z"/>` }).join('')}</svg>`
 
-/** How far the tip of the arrow stands out from the tip of a sign, in font sizes. */
-const peak = 0.76
 /** The arrow of a place on another floor: a chevron along the edge of the sign, in its colour and with its dark edge. Below the sign it is the same upside down. */
 const chevron = (() => {
   const shape = (from: number, to: number, wide: number) => `M${-wide} ${(wide - from).toFixed(2)}V${(wide - to).toFixed(2)}L0 ${-to}L${wide} ${(wide - to).toFixed(2)}V${(wide - from).toFixed(2)}L0 ${-from}Z`
-  return `<svg class="floor" viewBox="-1 -1.9 2 1.7"><path d="${shape(1.16, 1.1 + peak, 0.92)}"/><path d="${shape(1.3, 1.72, 0.78)}"/></svg>`
+  return `<svg class="floor" viewBox="-1 -1.9 2 1.7"><path d="${shape(1.16, tip + peak, wing)}"/><path d="${shape(1.3, 1.72, 0.78)}"/></svg>`
 })()
 
 type Way = '' | 'left' | 'right' | 'up' | 'down'
@@ -130,7 +143,7 @@ export function createSigns(parent: HTMLElement, panel: HTMLElement, corners: re
   const heads = Array.from({ length: friends }, () => { const node = element(box, 'friend'); node.innerHTML = arrowhead; return { node, x: NaN, y: NaN, on: false } })
   const lying: (Lying & { mark: ReturnType<typeof make> })[] = [], spot: Spot = { x: 0, y: 0, far: 0, out: false, side: 0 }
   const shown: { node: HTMLElement; color: string; x: number; y: number; light: number; spot: Spot; way: (v: Way) => void; word: (v: string, icon?: string) => void; full: (v: boolean) => void; theirs: (v: boolean) => void; above: (v: boolean) => void; named: (v: boolean) => void; higher: (v: boolean) => void; lower: (v: boolean) => void; back: number; beside: boolean; floor: number }[] = []
-  const left: number[] = [], right: number[] = [], inside: { x: number; y: number }[] = []
+  const left: number[] = [], right: number[] = [], inside: Standing[] = []
   let half = innerHeight / 2, wide = innerWidth / 2, em = 0.031, side = 0, low = 1, floor = -room.y
   // Read where the browser has the numbers anyway, never in a picture.
   const measure = () => { half = innerHeight / 2; wide = innerWidth / 2; em = parseFloat(getComputedStyle(box).fontSize) / half; side = panel.offsetWidth / 2 / half; low = 1 - (panel.offsetTop + panel.offsetHeight) / half; floor = lowest(corners.map(box => 1 - box.offsetTop / half)) }
@@ -183,8 +196,8 @@ export function createSigns(parent: HTMLElement, panel: HTMLElement, corners: re
         const step = spot.out ? 0 : mark.floor
         // A name or an arrow on top needs its own room below the panel.
         if (!spot.out || !spot.side) under(spot, side, low - (above ? 0.4 : step > 0 ? 0.3 : 0) * em)
-        const free = spot.out || part(inside, spot), { x, y: height, far, out, side: turn } = spot
-        const y = out && turn ? place(turn < 0 ? left : right, height, floor) : height
+        const at = { x: spot.x, y: spot.y, floor: step }, free = spot.out || part(inside, at, em), { x } = at, { y: height, far, out, side: turn } = spot
+        const y = out && turn ? place(turn < 0 ? left : right, height, floor, em) : height
         mark.way(!out ? '' : turn < 0 ? 'left' : turn ? 'right' : y < 0 ? 'down' : 'up')
         const middle = Math.hypot(x, y)
         mark.beside = beside(far, mark.beside)

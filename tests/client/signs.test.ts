@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { PerspectiveCamera, Vector3 } from 'three'
 import { beside, clear, createSigns, lowest, part, place, project, storey, under } from '../../src/hud/signs.ts'
 import { style } from '../../src/hud/style.ts'
+import { createRandom } from '../../src/sim/random.ts'
 import { body } from '../../src/sim/tuning.ts'
 import { stations } from '../../maps/heliostat/plan.ts'
 import { Page, resized } from './page.ts'
@@ -51,18 +52,18 @@ test('a place straight behind does not jump from one edge to the other while one
 test('signs in one direction stand beside each other, and only the first keeps its name', () => {
   for (const [dx, dy] of [[0, 0], [0.03, 0.02], [-0.04, 0.05], [0.01, -0.08]]) {
     const taken: { x: number; y: number }[] = [], first = { x: 0.3, y: 0.1 }, second = { x: 0.3 + dx, y: 0.1 + dy }
-    assert.ok(part(taken, first))
-    assert.ok(!part(taken, second))
+    assert.ok(part(taken, first, 0.031))
+    assert.ok(!part(taken, second, 0.031))
     assert.deepEqual(first, { x: 0.3, y: 0.1 })
     assert.ok(Math.hypot(second.x - first.x, second.y - first.y) > 0.0849 && second.y === 0.1 + dy)
   }
-  assert.ok(part([{ x: 0, y: 0 }], { x: 0.4, y: 0 }))
+  assert.ok(part([{ x: 0, y: 0 }], { x: 0.4, y: 0 }, 0.031))
 })
 
 test('tags at one edge stand apart and above the gauges in the corners', () => {
   const floor = lowest([-0.55, -0.5]), taken: number[] = []
   assert.ok(floor > -0.45 && floor < -0.4)
-  for (const y of [-0.64, -0.6, -0.3, -0.64]) assert.ok(place(taken, y, floor) >= floor)
+  for (const y of [-0.64, -0.6, -0.3, -0.64]) assert.ok(place(taken, y, floor, 0.031) >= floor)
   taken.sort((a, b) => a - b)
   for (let i = 1; i < taken.length; i++) assert.ok(taken[i] - taken[i - 1] > 0.06)
   assert.equal(lowest([-0.9, -0.85]), -0.64)
@@ -193,5 +194,60 @@ test('the arrow stands clear of the sign, its name and the panel, and no arrowhe
   assert.ok(y - 1.86 * 12 >= panel - 1, `the tip at ${y - 1.86 * 12} below the panel, which ends at ${panel}`)
   const em = 0.031, on = (floor: number, up: number) => clear([{ x: 0, y: 0, name: 0, floor, covers: false }], 0, up * em, em)
   assert.deepEqual([on(0, 1.8), on(1, 1.8), on(-1, 1.8), on(-1, -2.4), on(1, -2.4)], [true, false, true, false, true])
+  Object.assign(globalThis, { innerWidth: 1920, innerHeight: 1080, getComputedStyle: () => ({ color: '' }) })
+})
+
+/** Half the width of a sign at each tenth of a letter above and below its middle, in font sizes, as the page draws it: the square on its tip, and the arrow of another floor. */
+function outline(arrow: number) {
+  const css = (rule: RegExp) => Number(rule.exec(style)![1]), tip = css(/\.sign i \{[^}]*width: ([\d.]+)em/) / Math.SQRT2, said: string[] = [], own = Page.prototype.insertAdjacentHTML
+  Page.prototype.insertAdjacentHTML = (...what: unknown[]) => { said.push(String(what[1])) }
+  createSigns(new Page() as never, new Page() as never, [])
+  Page.prototype.insertAdjacentHTML = own
+  const [, wide, top, low, peak] = /class="floor" viewBox="-1 -1\.9 2 1\.7"><path d="M-([\d.]+) (-?[\d.]+)V(-?[\d.]+)L0 -([\d.]+)/.exec(said.join())!.map(Number) as [number, number, number, number, number]
+  return (up: number) => Math.max(tip - Math.abs(up), arrow && up * arrow >= -top && up * arrow <= peak ? Math.min(wide, wide - low - up * arrow) : 0)
+}
+/** By how many pixels two signs lie on each other, at the height where it is worst. Below zero there is air between them. */
+const over = (a: { x: number; y: number; arrow: number }, b: typeof a, letters: number, shapes: Record<number, (up: number) => number>) => {
+  let worst = -Infinity
+  for (let up = -20; up <= 20; up += 1) { const v = up / 10, one = shapes[a.arrow]!(v), two = shapes[b.arrow]!(v - (a.y - b.y) / letters); if (one > 0 && two > 0) worst = Math.max(worst, (one + two) * letters - Math.abs(a.x - b.x)) }
+  return worst
+}
+const [, least, share, most] = /font: 500 clamp\((\d+)px, ([\d.]+)vh, (\d+)px\)/.exec(style)!.map(Number) as [number, number, number, number]
+for (const height of [480, 720, 1080, 2160]) for (const count of [2, 3]) test(`${count} signs in one direction never lie on each other, with and without the arrow of another floor, at ${height} pixels`, () => {
+  const letters = Math.min(most, Math.max(least, share * height / 100)), width = Math.round(height * 16 / 9), shapes = Object.fromEntries([-1, 0, 1].map(arrow => [arrow, outline(arrow)]))
+  Object.assign(globalThis, { innerWidth: width, innerHeight: height, getComputedStyle: () => ({ color: '', fontSize: letters + 'px' }) })
+  const root = new Page(), draw = createSigns(root as never, Object.assign(new Page(), { offsetTop: 0, offsetHeight: height * 0.1, offsetWidth: height * 0.3 }) as never, [])
+  for (const measure of resized) measure()
+  const eyes = view({ x: 0, y: 0, z: 0 }), size = Math.tan(eyes.fov / 2) * 9 / 16, random = createRandom(count * height)
+  let bad = 0, worst = 0, where = ''
+  const look = (wanted: { x: number; y: number; arrow: number }[]) => {
+    draw(wanted.map(({ x, y, arrow }) => ({ x: x * 2 / height * 30 * size, y: -y * 2 / height * 30 * size, z: -30, ground: arrow * 9, color: '#fff', full: true, text: 'Crown' })), eyes, 1, true, false, [], 0)
+    const found = root.all('sign').slice(-count).map((node, i) => { const [, x, y] = /translate\((.*)px,(.*)px\)/.exec(node.style.transform)!.map(Number); return { x: x!, y: y!, arrow: node.is('higher') ? 1 : node.is('lower') ? -1 : 0, wanted: wanted[i]! } })
+    found.forEach((a, i) => {
+      assert.equal(a.arrow, a.wanted.arrow)
+      assert.ok(Math.abs(a.y - a.wanted.y) <= 0.51, 'a sign gives way to the side and never up or down')
+      if (!i) assert.ok(Math.abs(a.x - a.wanted.x) <= 0.51, 'the first one stays')
+      for (const b of found.slice(0, i)) { const by = over(a, b, letters, shapes); if (by > 0) { bad++; if (by > worst) { worst = by; where = JSON.stringify(wanted) } } }
+    })
+  }
+  // The first one stands beside the crosshair, and the others all around it.
+  const first = { x: 0.3 * height, y: 0.05 * height }, near = (arrow: number, dx: number, dy: number) => ({ x: first.x + dx * letters, y: first.y + dy * letters, arrow }), arrows = [-1, 0, 1]
+  if (count === 2) { for (const one of arrows) for (const two of arrows) for (let dx = -3.2; dx <= 3.2; dx += 0.4) for (let dy = -4.2; dy <= 4.2; dy += 0.3) look([{ ...first, arrow: one }, near(two, dx, dy)]) }
+  else for (let i = 0; i < 1500; i++) { const any = () => near(arrows[Math.floor(random() * 3)]!, random() * 6 - 3, random() * 6 - 3); look([{ ...first, arrow: any().arrow }, any(), any()]) }
+  Object.assign(globalThis, { innerWidth: 1920, innerHeight: 1080, getComputedStyle: () => ({ color: '' }) })
+  assert.equal(bad, 0, `${bad} pairs, the worst by ${worst.toFixed(1)} pixels: ${where}`)
+})
+
+test('tags at one edge do not lie on each other at any height of the window', () => {
+  const tall = Number(/\.sign i \{[^}]*height: ([\d.]+)em/.exec(style)![1])
+  for (const height of [480, 720, 1080, 2160]) {
+    const letters = Math.min(most, Math.max(least, share * height / 100)), root = new Page()
+    Object.assign(globalThis, { innerWidth: Math.round(height * 16 / 9), innerHeight: height, getComputedStyle: () => ({ color: '', fontSize: letters + 'px' }) })
+    const draw = createSigns(root as never, Object.assign(new Page(), { offsetTop: 0, offsetHeight: height * 0.1, offsetWidth: height * 0.3 }) as never, [])
+    for (const measure of resized) measure()
+    draw([0, 0.2, 0.4].map(y => ({ x: 30, y, z: 4, color: '#fff', full: true, text: 'Crown' })), view({ x: 0, y: 0, z: 0 }), 1, true)
+    const at = root.all('sign').slice(-3).map(node => Number(/translate\(.*px,(.*)px\)/.exec(node.style.transform)![1])).sort((a, b) => a - b)
+    for (let i = 1; i < at.length; i++) assert.ok(at[i]! - at[i - 1]! >= tall * letters, `${(at[i]! - at[i - 1]!).toFixed(1)} pixels between tags of ${(tall * letters).toFixed(1)}, at ${height}`)
+  }
   Object.assign(globalThis, { innerWidth: 1920, innerHeight: 1080, getComputedStyle: () => ({ color: '' }) })
 })
