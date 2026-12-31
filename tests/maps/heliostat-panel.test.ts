@@ -1,10 +1,12 @@
 // What the panel of Heliostat says to a player, and which wheel it marks.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { news } from '../../src/hud/news.ts'
 import type { Sign, ViewFrame } from '../../src/map/view.ts'
 import { ANGLE } from '../../src/sim/math.ts'
 import { createRunner } from '../../src/sim/runner.ts'
 import { TICK, body } from '../../src/sim/tuning.ts'
+import type { GameEvent } from '../../src/sim/types.ts'
 import { createPanel } from '../../maps/heliostat/panel.ts'
 import { stationNames, stations, type StationName } from '../../maps/heliostat/plan.ts'
 import { CONTESTED, NOBODY, clock, sim } from '../../maps/heliostat/sim.ts'
@@ -26,16 +28,17 @@ function play() {
     const { at: [x, y, z], face } = stations[name].wheel, a = face * Math.PI / 180
     Object.assign(self, { x: x - Math.sin(a) * away, y: y - 1.3, z: z - Math.cos(a) * away, yaw: (a + Math.PI + turned) / ANGLE })
   }
+  const frame = () => ({ time, dt: 1 / 60, tick: time * TICK, phase: 'live', state, targets: [], points: [0, 0], teamPoints: [], self, runners: [self, rival] }) as unknown as ViewFrame
   /** Plays on. Returns whether a wheel wears the mark. */
   function run(seconds = 0, more: Record<string, number> = {}) {
     Object.assign(state, more)
     for (let i = 0; i < Math.max(1, seconds * 60); i++) {
       time += 1 / 60
-      panel.update({ time, dt: 1 / 60, tick: time * TICK, phase: 'live', state, targets: [], points: [0, 0], teamPoints: [], self, runners: [self, rival] } as unknown as ViewFrame)
+      panel.update(frame())
     }
     return !mark.hidden
   }
-  const call = (slot: number) => panel.event({ tick: 0, slot, type: 'map', name: 'call', value: id('kiln'), x: 0, y: 0, z: 0 })
+  const call = (slot: number) => panel.event({ tick: 0, slot, type: 'map', name: 'call', value: id('kiln'), x: 0, y: 0, z: 0 }, frame())
   return { panel, state, self, mark, at, run, call, rival, says: () => ['.where', '.who'].map(at => ['i', 'b', '.after'].map(name => box.querySelector(at + ' ' + name).textContent).join('')), next: () => box.querySelector('.next b').textContent, color: () => box.querySelector('.who').style.color }
 }
 
@@ -252,4 +255,95 @@ test('Whoever saw the mark three times is left alone', () => {
   at('kiln', 5)
   const seen = Array.from({ length: 5 }, () => { const on = run(1); self.alive = false; run(1); self.alive = true; return on })
   assert.deepEqual(seen, [true, true, true, false, false])
+})
+
+/** A match on the real rules with the panel of the first of three players. Words whose name fits `lose` do not arrive, and `late` brings the first of them. */
+function listen() {
+  const w = start([-1, -1, -1], sim), { state, points } = w.rules, names = ['Me', 'Flint', 'Mika'], plates: Record<string, { text: string; until: number }> = {}
+  const panel = createPanel({ panel: new Page() as never, slot: 0, names, colors: ['#888', '#c33', '#3c3'], newsLine: () => (text, about = -1) => {
+    const plate = plates[news(text, 0, names, about).side] = { text, until: w.tick + 2.8 * TICK }
+    return () => { plate.until = 0 }
+  } })
+  const kept: GameEvent[] = [], frame = () => ({ time: w.tick / TICK, dt: 1 / TICK, tick: w.tick, phase: w.overAt ? 'over' : 'live', state, targets: [], points, teamPoints: [], self: w.runners[0], runners: w.runners }) as unknown as ViewFrame
+  // As the client does it: first what happened, then how things stand.
+  const read = () => { panel.update(frame()); return Object.values(plates).filter(plate => plate.until > w.tick).map(plate => plate.text) }
+  const hear = (lose = /^$/) => { for (const e of w.events) if (e.type === 'map') if (lose.test(e.name)) kept.push(e); else panel.event(e, frame()); w.events = []; return read() }
+  const on = (steps: number, lose?: RegExp) => { for (let i = 0; i < steps; i++) { w.step([]); hear(lose) } return read() }
+  const late = (name: string) => { panel.event(kept.find(e => e.type === 'map' && e.name === name)!, frame()); return read() }
+  const clear = () => { for (const plate of Object.values(plates)) plate.until = 0 }
+  on(2)
+  // The light rests in the Dish, nobody is in it, and every wheel answers.
+  Object.assign(state, { from: id('dish'), to: id('dish'), left: -100000, next: -1, called: 0, go: 100000 })
+  stationNames.forEach((name, i) => Object.assign(state, { ['shut' + i]: name === 'dish' ? 1 : 0, ['turn' + i]: -100000, ['wheel' + i]: 0 }))
+  w.runners.forEach((_, i) => put(w, i, 16.8, 4.52, -15.2 + i))
+  read(); clear()
+  const call = (slot: number, name: StationName, lose?: RegExp) => { w.rules.rammed!(id(name), w.runners[slot]!, w); return hear(lose) }
+  /** The light goes there by itself in a moment. */
+  const soon = (name: StationName) => { Object.assign(state, { next: id(name), go: w.tick + 0.1 * TICK }) }
+  return { w, state, points, on, hear, late, call, soon, clear }
+}
+const delays = [0.3, 1, 3]
+
+test('A call that comes late is read only while the light still goes there', () => {
+  for (const delay of delays) {
+    // It leaves a moment after the call, and somebody else calls it on at once.
+    const one = listen()
+    one.soon('kiln'); one.call(1, 'kiln', /call/); one.on(0.2 * TICK)
+    assert.deepEqual(one.call(0, 'crown'), ['You call the light to the Crown'])
+    one.on((delay - 0.2) * TICK); one.clear()
+    assert.deepEqual(one.late('call'), [], `${delay} s late, and the Crown is next`)
+    // Nobody else does. From the Dish to the Throat it takes 2.9 s.
+    const two = listen()
+    two.soon('throat'); two.call(1, 'throat', /call/); two.on((delay + 0.1) * TICK)
+    assert.deepEqual(two.late('call'), delay < 2.9 ? ['Flint calls the light to the Throat'] : [], `${delay} s late`)
+    // It has not even left.
+    const three = listen()
+    three.call(1, 'throat', /call/); three.on(delay * TICK)
+    assert.deepEqual(three.late('call'), ['Flint calls the light to the Throat'], `${delay} s late, before it leaves`)
+  }
+  // A line that still stands goes as well.
+  const { on, call, soon } = listen()
+  soon('kiln')
+  assert.deepEqual(call(1, 'kiln'), ['Flint calls the light to the Kiln'])
+  assert.deepEqual(on(0.2 * TICK), ['Flint calls the light to the Kiln'], 'it is on its way')
+  assert.deepEqual(call(0, 'crown'), ['You call the light to the Crown'])
+})
+
+test('Fewer points never replace more of the same runner, however late they come', () => {
+  for (const delay of delays) {
+    const { points, on, late, clear } = listen()
+    points[1] = 50; on(1, /last/)
+    points[1] = 54; on(delay * TICK / 2)
+    assert.deepEqual(late('last'), ['Flint reached 50 points'], 'nothing newer has been said about them')
+    points[1] = 55
+    assert.deepEqual(on(delay * TICK / 2), ['Flint reached 55 points'])
+    assert.deepEqual(late('last'), ['Flint reached 55 points'], `${delay} s late`)
+    clear()
+    assert.deepEqual(late('last'), [])
+  }
+})
+
+test('After the end no word speaks of what is still to come, and whoever took the holder down reads what it brought', () => {
+  for (const delay of delays) {
+    const one = listen()
+    one.state.end = one.w.tick + 1; one.points[1] = one.points[2] = 50
+    assert.deepEqual(one.on(2, /last/), ['Overtime. Take the lead to win'])
+    one.points[1]++
+    assert.deepEqual(one.on(1), [], 'the line goes with the end')
+    assert.ok(one.w.overAt)
+    one.on(delay * TICK)
+    assert.deepEqual(one.late('last'), [], `${delay} s late`)
+
+    const two = listen()
+    two.state.end = two.w.tick + 1; two.on(2, /overtime/)
+    assert.deepEqual(two.late('overtime'), ['Overtime. Take the lead to win'], 'while it lasts')
+    two.clear()
+    // This decides the match.
+    two.state.who = 1
+    two.w.rules.died!(two.w.runners[1]!, two.w.runners[0]!, two.w)
+    two.hear(/down/); two.on(delay * TICK)
+    assert.ok(two.w.overAt)
+    assert.deepEqual(two.late('overtime'), [], `${delay} s late`)
+    assert.deepEqual(two.late('down'), ['Holder down, +5'])
+  }
 })

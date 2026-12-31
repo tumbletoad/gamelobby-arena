@@ -12,7 +12,7 @@ arena({
     return {
       goal: panel.goal, earns: panel.earns, signs: panel.signs, prompt: panel.prompt,
       update(frame) { place.update(frame); light.update(frame); panel.update(frame); sound.update(frame) },
-      event(e, frame) { place.event?.(e, frame); panel.event(e); sound.event(e, frame) },
+      event(e, frame) { place.event?.(e, frame); panel.event(e, frame); sound.event(e, frame) },
       dispose() { place.dispose(); light.dispose(); sound.dispose() },
     }
   },

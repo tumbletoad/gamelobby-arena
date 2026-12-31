@@ -18,6 +18,7 @@ const target = 'M3 12a9 9 0 1 1 18 0a9 9 0 1 1-18 0zM5.7 12a6.3 6.3 0 1 0 12.6 0
 const names = stationNames.map(name => name[0].toUpperCase() + name.slice(1))
 /** Metres from the eyes to the top of the helmet, and seconds in which a sign goes from the light to a runner or back. */
 const helmet = 0.18, swap = 0.15
+type Word = Extract<GameEvent, { type: 'map' }>
 const readable = (color: string) => `color-mix(in oklab, ${color} 72%, white)`
 
 const style = `
@@ -65,6 +66,17 @@ export function createPanel({ panel, newsLine, slot, names: runners, colors }: P
   /** Whom the first sign rides on, or -1 for the light, since when, and how far it was from there at that moment. On its way back it follows nobody. */
   let rides = -1, since = -Infinity, offX = 0, offY = 0, offZ = 0
   let holder = -9, owner = -9, ring = -1, soon = '', own = 0, early = false
+  /** What stands beside the panel because of a word of the rules, and how to take it back. */
+  const words = new Set<{ e: Word; back(): void }>()
+  /** Whether a word is still true. One that got lost on the way is sent again, so it can come when things have gone on. */
+  function holds(e: Word, { state, points, phase, tick }: ViewFrame) {
+    // What it brought stays theirs, also when it decided the match.
+    if (e.name === 'down') return true
+    if (phase === 'over') return false
+    if (e.name === 'call') return state.next >= 0 ? state.next === e.value : state.to === e.value && lightAt(state, tick, light).moving
+    // Five points later comes the next word about them, or the end.
+    return e.name !== 'last' || points[e.slot] < e.value + 5
+  }
 
   return {
     goal: `Stand alone in the light to score, or bring its holder down for ${worth.holder} points`,
@@ -75,6 +87,7 @@ export function createPanel({ panel, newsLine, slot, names: runners, colors }: P
     },
     update(frame: ViewFrame) {
       mark.update(frame)
+      for (const word of words) if (!holds(word.e, frame)) { word.back(); words.delete(word) }
       const { state, tick, time, points, runners: seen } = frame
       const gone = state.next >= 0 && tick >= state.go, at = gone ? state.next : state.to, falls = landing(state, tick), coming = falls ? state.to : gone ? -1 : state.next
       lightAt(state, tick, light)
@@ -134,10 +147,11 @@ export function createPanel({ panel, newsLine, slot, names: runners, colors }: P
         next.classList.toggle('none', !(soon = text))
       }
     },
-    event(e: GameEvent) {
+    event(e: GameEvent, frame: ViewFrame) {
       mark.event(e)
-      const line = e.type === 'map' && lineOf(e, slot, runners)
-      if (line) say(...line)
+      if (e.type !== 'map' || !holds(e, frame)) return
+      const line = lineOf(e, slot, runners)
+      if (line) words.add({ e, back: say(...line) })
     },
   }
 }
