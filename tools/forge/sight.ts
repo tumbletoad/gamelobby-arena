@@ -98,9 +98,9 @@ export async function openBake(id: string, folder: string, raw?: string, lost: n
   await MeshoptDecoder.ready
   const info = JSON.parse(readFileSync(join(folder, 'light.json'), 'utf8')) as { maps: { file: string; node: string; size: number[] }[]; clefts?: string[] }
   const light = await readLight(folder, info.maps, raw), corners: number[] = [], walls: Wall[] = [], wanted = new Set(lost.map(([page, x, y]) => light.texel(page, x, y))), shown: Shown = { at: [], texel: [] }
-  for (const name of ['world.glb', 'props.glb']) if (existsSync(join(folder, name))) for (const { q, uv, mat, clear, page } of triangles(join(folder, name), info.maps.map(m => m.node))) {
-    // Far things count here as well, and small ones. One sees a sheet of grating from both sides.
-    if (uv && wanted.size) show(shown, face(q, uv, mat, page), light, wanted, clear)
+  for (const name of ['world.glb', 'props.glb']) if (existsSync(join(folder, name))) for (const { q, uv, mat, clear, both, page } of triangles(join(folder, name), info.maps.map(m => m.node))) {
+    // Far things count here as well, and small ones.
+    if (uv && wanted.size) show(shown, face(q, uv, mat, page), light, wanted, both)
     if ([0, 1, 2].some(c => Math.max(q[0][c], q[1][c], q[2][c]) < low[c] || Math.min(q[0][c], q[1][c], q[2][c]) > high[c])) continue
     const wall = uv && face(q, uv, mat, page)
     if (!clear && twiceOf(q) >= 1e-7) corners.push(...q[0], ...q[1], ...q[2])
@@ -113,7 +113,7 @@ const cross = (q: Vec[]): Vec => { const a = q[1].map((x, c) => x - q[0][c]), b 
 const twiceOf = (q: Vec[]): number => Math.hypot(...cross(q))
 export function face(q: Vec[], uv: number[][], mat: string, page = 0): Wall { const n = cross(q), twice = Math.hypot(...n); return { q, uv, mat, page, n: n.map(x => x / twice) as Vec, twice } }
 
-/** Adds the places where a face shows texels of a list. A texel colours what lies less than a texel from its middle, so its corners on the face count too. */
+/** Adds the places where a face shows texels of a list, on its back as well when the game draws `both` sides. A texel colours what lies less than a texel from its middle, so its corners on the face count too. */
 export function show(to: Shown, { q, uv, n, page, twice }: Wall, light: Light, texels: Set<number>, both = false): void {
   if (!twice) return
   const { width, height } = light.pages[page], x = uv.map(o => o[0] * width - 0.5), y = uv.map(o => o[1] * height - 0.5), det = (x[1] - x[0]) * (y[2] - y[0]) - (x[2] - x[0]) * (y[1] - y[0])
@@ -358,8 +358,17 @@ function sort(corners: number[], low: Vec, high: Vec): Grid {
   return { low, size, first, items }
 }
 
+/** The surfaces that the game dresses with pictures. Their list lies beside this file, and those without pictures are `plain` in it. */
+const DRESSED = new Set(Object.entries(JSON.parse(readFileSync(new URL('surfaces/surfaces.json', import.meta.url), 'utf8')) as Record<string, { plain?: object }>).flatMap(([name, { plain }]) => plain ? [] : [name]))
+/** How the game draws a material of a model. `clear` hides nothing. `both` says that its back shows too, and has nothing to do with that. A dressed surface shows
+ * its front only, but for grating. Any other material keeps the flag of the model, and Blender sets that everywhere. src/render/material/index.ts decides it. */
+function drawn({ name = '', doubleSided = false, alphaMode = 'OPAQUE', extras }: { name?: string; doubleSided?: boolean; alphaMode?: string; extras?: { surface?: string } }): { clear: boolean; both: boolean } {
+  const surface = extras?.surface ?? name
+  return { clear: name.startsWith('decal') || name.startsWith('glass') || alphaMode !== 'OPAQUE', both: surface === 'grating' || doubleSided && !DRESSED.has(surface) }
+}
+
 /** The triangles of a model file in the world, with the light map they use, if any. */
-function* triangles(path: string, roots: string[]): Generator<{ q: Vec[]; uv: number[][] | null; mat: string; clear: boolean; page: number }> {
+function* triangles(path: string, roots: string[]): Generator<{ q: Vec[]; uv: number[][] | null; mat: string; clear: boolean; both: boolean; page: number }> {
   const bytes = readFileSync(path), head = bytes.readUInt32LE(12), gltf = JSON.parse(bytes.toString('utf8', 20, 20 + head)), body = bytes.subarray(28 + head)
   const views = gltf.bufferViews.map((v: any) => {
     const packed = v.extensions?.EXT_meshopt_compression
@@ -386,12 +395,12 @@ function* triangles(path: string, roots: string[]): Generator<{ q: Vec[]; uv: nu
     const many = n.extensions?.EXT_mesh_gpu_instancing?.attributes, [T, R, S] = ['TRANSLATION', 'ROTATION', 'SCALE'].map(k => many?.[k] == null ? null : reader(many[k])), copies = (T ?? R ?? S)?.count ?? 1
     for (const part of gltf.meshes[n.mesh].primitives) {
       const P = reader(part.attributes.POSITION), U = part.attributes.TEXCOORD_1 == null ? null : reader(part.attributes.TEXCOORD_1), I = reader(part.indices), m = gltf.materials[part.material] ?? {}, mat = m.name ?? ''
-      const clear = mat.startsWith('decal') || mat.startsWith('glass') || (m.alphaMode ?? 'OPAQUE') !== 'OPAQUE'
+      const { clear, both } = drawn(m)
       for (let one = 0; one < copies; one++) {
         const all = many ? [place(T ? [0, 1, 2].map(c => T.at(one, c)) : undefined, R ? [0, 1, 2, 3].map(c => R.at(one, c)) : undefined, S ? [0, 1, 2].map(c => S.at(one, c)) : undefined), ...way] : way
         for (let i = 0; i < I.count; i += 3) {
           const v = [0, 1, 2].map(k => I.at(i + k, 0))
-          yield { q: v.map(k => all.reduce((p, f) => f(p), [P.at(k, 0), P.at(k, 1), P.at(k, 2)] as Vec)), uv: U && v.map(k => [U.at(k, 0), U.at(k, 1)]), mat, clear, page: of }
+          yield { q: v.map(k => all.reduce((p, f) => f(p), [P.at(k, 0), P.at(k, 1), P.at(k, 2)] as Vec)), uv: U && v.map(k => [U.at(k, 0), U.at(k, 1)]), mat, clear, both, page: of }
         }
       }
     }

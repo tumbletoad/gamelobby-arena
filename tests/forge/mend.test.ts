@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import test from 'node:test'
 import { DataUtils } from 'three'
 import { lines } from '../../tools/forge/dark.ts'
 import { describe, hidden, judge, mended, repair } from '../../tools/forge/mend.ts'
-import { Light, face, search, show, type Scene, type Shown, type Vec, type Wall } from '../../tools/forge/sight.ts'
+import { Light, face, openBake, search, show, type Scene, type Shown, type Vec, type Wall } from '../../tools/forge/sight.ts'
 
 // Upright faces that look along z, each with a patch of 16 x 16 texels of its own and one brightness.
 const PATCH = 16, SIZE = 128, LIT = 0.5
@@ -156,4 +159,34 @@ test('A face narrower than a texel shows the row that it lies in, and texels tha
   assert.ok(row.seen.length > 0); assert.equal(new Set(row.shown.texel).size, 3); assert.equal(row.astray, 6)
   const lost = await ask(away, [])
   assert.equal(lost.astray, 9); assert.equal(lost.seen.length + lost.unseen.length, 0)
+})
+
+/** A baked folder with one plate below all of Sluice that looks down, so that everybody sees it from behind. */
+function bakeOf(material: object): string {
+  const folder = mkdtempSync(join(tmpdir(), 'arena-bake-')), data = Buffer.from(Float32Array.of(-2, -30, 2, 2, -30, 2, 2, -30, -2, -2, -30, -2, 0, 1, 1, 1, 1, 0, 0, 0).buffer), order = Buffer.from(Uint32Array.of(0, 2, 1, 0, 3, 2).buffer)
+  const json = JSON.stringify({
+    asset: { version: '2.0' }, scenes: [{ nodes: [0] }], nodes: [{ name: 'light_0', mesh: 0 }], meshes: [{ primitives: [{ attributes: { POSITION: 0, TEXCOORD_1: 1 }, indices: 2, material: 0 }] }], materials: [material],
+    accessors: [{ bufferView: 0, componentType: 5126, count: 4, type: 'VEC3' }, { bufferView: 0, byteOffset: 48, componentType: 5126, count: 4, type: 'VEC2' }, { bufferView: 1, componentType: 5125, count: 6, type: 'SCALAR' }],
+    bufferViews: [{ byteOffset: 0, byteLength: 80 }, { byteOffset: 80, byteLength: 24 }],
+  }), text = Buffer.from(json.padEnd(Math.ceil(json.length / 4) * 4)), word = (...v: number[]) => Buffer.from(Uint32Array.from(v).buffer)
+  writeFileSync(join(folder, 'world.glb'), Buffer.concat([word(0x46546c67, 2, 28 + text.length + 104, text.length, 0x4e4f534a), text, word(104, 0x004e4942), data, order]))
+  writeFileSync(join(folder, 'light.json'), JSON.stringify({ maps: [{ file: 'light_0.ktx2', node: 'light_0', size: [32, 32] }] }))
+  writeFileSync(join(folder, 'light_0.half'), new Uint8Array(32 * 32 * 8))
+  return folder
+}
+
+test('A wall that everybody sees from behind counts when the game draws its back, whether light passes through it or not', async () => {
+  const lost = [-1, 0, 1].flatMap(v => [-1, 0, 1].map(u => [0, 16 + u, 16 + v]))
+  for (const [material, wanted] of [
+    [{ name: 'enamel_black', doubleSided: true }, true], [{ name: 'enamel_black' }, false],
+    // The game gives a surface of the library a material of its own, whatever the model says. Only grating has two sides there.
+    [{ name: 'iron_green', doubleSided: true }, false], [{ name: 'limewash', doubleSided: true, extras: { surface: 'limestone' } }, false],
+    [{ name: 'decal_leak', doubleSided: true, alphaMode: 'BLEND' }, false], [{ name: 'grating', alphaMode: 'BLEND' }, true],
+  ] as const) {
+    const folder = bakeOf(material)
+    try {
+      const scene = await openBake('sluice', folder, folder, lost), { seen, unseen, astray } = await hidden(scene, scene.shown, lost.length), what = JSON.stringify(material)
+      assert.equal(astray, 0, what); assert.equal(seen.length > 0, wanted, what); assert.equal(unseen.length > 0, !wanted, what)
+    } finally { rmSync(folder, { recursive: true }) }
+  }
 })
