@@ -123,7 +123,7 @@ const doors: Spot[] = [
 const housing: Box[] = [[0, 1.7, -1.7, 1.7], [0, 0.7, -2.7, 2.7]]
 /** The head with the shelf beside each deck: the well, the holes, the drums and the steps. In front of the tower is nothing to stand on. */
 const above: Box[] = [
-  [0, bridge.long, -5.2, 5.2], hole, [0, 3.8, -12.4, -8.2], [5.6, 7.6, 7.6, 8.8], [1.6, 5.2, 7.6, 11.6], [wall - 0.4, wall, 4.5, 11], [wall, edge, -rake.foot, far], [13.2, edge, -far, -12.4],
+  [0, bridge.long, -5.2, 5.2], hole, [0, 3.8, -12.4, -8.2], [5.6, 7.6, 7.6, 8.8], [1.6, 5.2, 7.6, 11.6], [wall - 0.4, wall, 4.5, 11], [wall, edge, 1.2 - rake.foot, far], [13.2, edge, -far, -12.4],
   [deck.u - deck.long, deck.u + deck.long - 0.4, 0.5 - deck.wide, deck.wide - 0.5], [deck.u - 1.4, deck.u + 1.4, -12.4, -pit], [rear, rear + 1.6, -13.4, -pit - 0.2],
 ]
 const around: Spot[] = [
@@ -185,7 +185,10 @@ export function createGuide(): Guide {
       if (other || lands) on = gone(self.x, self.z, x!, z!) < 2.4 && Math.abs(stood - y!) < 0.8
       // Whoever still stands in the door sees the ramp from the side.
       const to = on ? null : floor(way!)?.look(self.x, self.z).to
-      out.way = way!; out.x = on ? way!.top[0] : to ? to[0] : x!; out.y = Math.min(crown + 1, (on ? way!.top[1] : y!) + hang); out.z = on ? way!.top[2] : to ? to[1] : z!
+      const [topX, topY, topZ] = way!.top
+      out.way = way!; out.x = on ? topX : to ? to[0] : x!; out.y = Math.min(crown + 1, (on ? topY : y!) + hang); out.z = on ? topZ : to ? to[1] : z!
+      // The last steps to the head already lead round its corner. Over the end of the ramp the sign would hang before the bare wall of the shaft.
+      if (on && way!.name === 'ramp' && topY === head && gone(self.x, self.z, topX, topZ) < 2.4) out.x -= Math.sign(topX) * 1.8
       return out
     },
 

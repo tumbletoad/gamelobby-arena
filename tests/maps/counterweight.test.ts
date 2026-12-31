@@ -722,6 +722,24 @@ test('the sign stays on the bridge for whoever turns late and runs a little past
   }
 })
 
+test('at the end of the ramp the sign goes round the corner in time, never rests on the wall behind it, and never goes back', () => {
+  for (const every of [12, 24, 36]) for (const slot of [0, 1]) {
+    const world = begin([0, 1]), r = world.runners[slot]!, guide = createGuide(), k = slot ? 1 : -1, places: string[] = []
+    put(world, slot, 14.2 * k, winch + 0.02, 2.4 * k, { grounded: true })
+    let yaw = r.yaw, rests = 0
+    for (let i = 0; i < 3 * TICK; i++) {
+      const next = guide.next(r, 'bridge'), [x, z] = next ? [next.x, next.z] : guide.onto(r, 'bridge')
+      if (r.y > 2.5 && places.at(-1) !== `${x},${z}`) places.push(`${x},${z}`)
+      if (Math.abs(x) > shaft.wall && Math.hypot(r.x - x, r.z - z) < 3.2) rests++
+      if (i % every === 0) yaw = degrees(Math.atan2(r.x - x, r.z - z) * 180 / Math.PI + 360)
+      world.step(world.runners.map(o => press(o === r ? { yaw, forward: 1 } : {})))
+    }
+    assert.ok(rests / TICK <= 0.2, `${rests / TICK} s`)
+    assert.equal(new Set(places).size, places.length, places.join(' > '))
+    assert.ok(r.y > head - 0.1 && Math.abs(r.x) < shaft.wall)
+  }
+})
+
 test('whoever walks straight at the sign and steers late still gets there: a quarter of a turn wrong at the start, and from everywhere', () => {
   for (const every of [12, 24, 36]) {
     const winch: number[] = [], bridge: number[] = []
