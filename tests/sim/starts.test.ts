@@ -69,6 +69,21 @@ test('a marked place serves only the opening, and a side that has one opens nowh
   }
 })
 
+test('whoever comes back waits until the machine has left their place', () => {
+  const b = new LevelBuilder()
+  b.box([-80, -1, -80], [80, 0, 80])
+  b.mover('lift', () => b.box([-2, -0.25, -2], [2, 0, 2]))
+  b.water('pool', [70, -1, 70], [71, 1, 71])
+  b.spawn([0, 0, 50], 0)
+  const world = start([-1], { id: 'field', teams: 0, level: b.finish(-30), rules: plainRules }), [r] = world.runners, seen: string[] = []
+  const go = (steps: number) => { for (let i = 0; i < steps; i++) { world.step([press()]); seen.push(...world.events.map(e => e.type)) } }
+  go(2); world.rules.state.lift = 1; world.kill(r!, null, 'fall'); r!.respawnLeft = 5; world.step([]); go(300)
+  assert.ok(!r!.alive)
+  assert.deepEqual(seen.filter(type => type === 'spawn' || type === 'death'), ['spawn'], 'neither a life nor a death while it stands there')
+  world.rules.state.lift = 5; go(1)
+  assert.ok(r!.alive && r!.health === 100)
+})
+
 test('a side with more runners than places never starts among the enemy', () => {
   const b = new LevelBuilder()
   b.box([-80, -1, -80], [80, 0, 80])

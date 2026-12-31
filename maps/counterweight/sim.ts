@@ -1,4 +1,4 @@
-import type { Goal, Level, Machine, MapSim, Outcome, Point, Rules, RulesOptions } from '../../src/map/contract.ts'
+import type { Goal, Level, Machine, MapSim, Outcome, Point, Rules, RulesOptions, Spawn } from '../../src/map/contract.ts'
 import type { Command, Runner } from '../../src/sim/types.ts'
 import type { World } from '../../src/sim/world.ts'
 import { move, TICK, vitals } from '../../src/sim/tuning.ts'
@@ -218,6 +218,7 @@ function rules({ settings, slots }: RulesOptions): Rules {
       if (!warned && tick >= state.drop - clock.notice) { warned = true; world.announce('creak', clock.notice / TICK, 0, head + 8, 0) }
       if (tick >= state.drop) {
         state.fall = tick
+        shut(world)
         // From this step on the clock counts to the water on the head.
         state.ends = tick + clock.under
         world.announce('drop', 0, 0, head + 8, 0)
@@ -250,11 +251,13 @@ function rules({ settings, slots }: RulesOptions): Rules {
     respawn: () => never,
 
     // One or two on a side begin at the front of their deck, between both ramps, with the wall beside the door one step away.
+    // Whoever comes back into a round begins on the deck as it stands now. A body whose player has left still takes its place.
     start(r: Runner, world: World) {
-      const crews = [0, 1].map(team => world.runners.filter(o => o.team === team && world.played(o.slot))), crew = crews[r.team]
-      if (crews.some(all => all.length > few)) return
-      const k = r.team ? -1 : 1, s = crew.length > 1 ? crew.indexOf(r) * 3.2 - 1.6 : 0
-      return { at: [-front * k, winch, s * k], yaw: r.team ? 90 : 270 }
+      const { tick, runners } = world, crews = [0, 1].map(team => runners.filter(o => o.team === team && world.played(o.slot))), crew = crews[r.team]
+      const h = Math.max(...[tick, tick + 1].map(at => heightOf(state, r.team, at))), k = r.team ? -1 : 1, places: Pick<Spawn, 'at' | 'yaw'>[] = []
+      if (crews.every(all => all.length <= few)) for (const s of crew.length < 2 ? [0, -1.6, 1.6] : crew[0] === r ? [-1.6, 1.6, 0] : [1.6, -1.6, 0]) places.push({ at: [-front * k, winch + h, s * k], yaw: r.team ? 90 : 270 })
+      if (h || places.length) for (const { team, at: [x, y, z], yaw } of level.spawns) if (team === r.team) places.push({ at: [x, y + h, z], yaw })
+      return places.find(({ at: [x, , z] }) => runners.every(o => o === r || !o.alive || Math.hypot(o.x - x, o.z - z) > 1.4))
     },
 
     outcome(): Outcome | null {
@@ -276,6 +279,8 @@ function rules({ settings, slots }: RulesOptions): Rules {
   function again(world: World) {
     reset(world.tick + clock.wait)
     world.restart(clock.wait)
+    // Whoever is not here may still come into this round, until the great wheel lets go.
+    for (const r of world.runners) if (!r.alive) r.respawnLeft = 0
     const [ember, tide] = count(world)
     Object.assign(state, { ember, tide })
     const crews = [ember, tide], gone = crews.findIndex((n, team) => !n && world.runners.some(r => r.team === team))
@@ -336,7 +341,11 @@ function rules({ settings, slots }: RulesOptions): Rules {
     }
   }
 
+  /** Nobody comes in fresh for the last stand, nor into the picture of a victory. */
+  const shut = (world: World) => { for (const r of world.runners) if (!r.alive) r.respawnLeft = never }
+
   function finish(world: World, winner: number) {
+    shut(world)
     state.over = world.tick
     state.ends = 0
     state.winner = winner

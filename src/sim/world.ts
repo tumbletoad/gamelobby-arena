@@ -195,7 +195,7 @@ export class World implements Outside {
     if (cmd.seq >= 0) r.held = cmd.buttons
     if (r.respawnLeft > 0) { r.respawnLeft--; return }
     if (this.overAt) return
-    this.spawn(r)
+    this.spawn(r, true)
   }
 
   /** For rules with several rounds in one match. Everybody and everything returns, then play waits `wait` steps. Scores stay. */
@@ -209,13 +209,15 @@ export class World implements Outside {
     for (const r of this.runners) if (this.played(r.slot)) this.spawn(r)
   }
 
-  spawn(r: Runner): void {
+  /** `careful`: whoever comes back while the machine runs waits until their place is free of it. */
+  spawn(r: Runner, careful = false): void {
     const spot = this.rules.start?.(r, this) ?? this.chooseSpawn(r)
     this.past[r.slot].length = 0
     r.held = this.lastButtons[r.slot] ?? r.held
     equip(r)
     this.pushed[r.slot].by = -1
     r.x = spot.at[0]; r.y = spot.at[1] + 0.02; r.z = spot.at[2]
+    if (careful && !free(r, this.space)) { r.alive = false; return }
     r.yaw = Math.round(((spot.yaw % 360) + 360) % 360 / 360 * (1 << 20)) % (1 << 20)
     settle(r)
     this.emit(r, { type: 'spawn', yaw: r.yaw })

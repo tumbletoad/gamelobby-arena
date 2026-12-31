@@ -623,6 +623,46 @@ test('a body whose player left starts no round, whether they left with the round
   assert.ok(!state.away && world.runners.every(r => r.alive))
 })
 
+test('whoever comes back into a round stands on their deck as it is now, and stays out once the great wheel has let go', () => {
+  for (const teams of [[0, 0, 1], [0, 0, 0, 0, 1, 1, 1]]) for (const lift of [1, -1]) for (const late of [2, 5]) {
+    const world = begin(teams), { state } = world.rules, back = world.runners[1]!, other = teams.indexOf(1)
+    teams.forEach((team, slot) => { if (team) drop(world, slot, 0) })
+    // They leave while the picture of the victory is there, and the next round begins without them.
+    until(world, 'round'); world.leave(1)
+    run(world, clock.look + clock.wait + 3)
+    assert.ok(state.begun && !back.alive)
+    assert.ok(ramWinch(world, lift > 0 ? 0 : other))
+    run(world, late * TICK); world.join(1); run(world, 1)
+    const what = `${teams.join('')}, winch ${lift}, ${late} s: ${[back.x, back.y, back.z].join()} on ${height(world, 0)}`
+    assert.ok(Math.abs(height(world, 0)) > 0.5, what)
+    assert.ok(back.alive && Math.abs(back.y - height(world, 0)) < 0.1, what)
+    for (let i = 0; i < 3 * TICK; i++) { world.step([]); assert.ok(back.alive && back.y > height(world, 0) - 0.05 && back.y < height(world, 0) + 0.3, what) }
+
+    // Nobody comes in fresh for the last stand, nor into the picture of a victory. The next round has them again.
+    world.kill(back, null, 'fall'); run(world, 1); until(world, 'round'); world.leave(1)
+    run(world, clock.look + clock.wait + 3); until(world, 'drop')
+    world.join(1); run(world, 2 * TICK)
+    assert.ok(!back.alive && back.respawnLeft > TICK, 'the flood')
+    teams.forEach((team, slot) => { if (team) drop(world, slot, 0) })
+    until(world, 'round'); run(world, 5)
+    assert.ok(!back.alive, 'the picture')
+    run(world, clock.look + 2)
+    assert.ok(back.alive && Math.abs(back.y - winch) < 0.1, 'the next round')
+  }
+})
+
+test('whoever comes back never starts in the body of somebody else, also not of one whose player has left', () => {
+  for (const place of [-1.6, 0, 1.6]) {
+    const world = new World(sim, { teams: [0, 0, 0, 1], settings: {}, random: createRandom(3) }), [first, second, third] = world.runners
+    world.leave(0); run(world, 2)
+    assert.ok(!first!.alive && second!.alive && third!.alive)
+    world.leave(1); Object.assign(second!, { z: place }); run(world, 2)
+    world.join(0); run(world, 1)
+    const gaps = [second!, third!].map(r => Math.hypot(r.x - first!.x, r.z - first!.z))
+    assert.ok(first!.alive && gaps.every(gap => gap > 1.4), gaps.join())
+  }
+})
+
 test('everybody who just walks from a start comes through the door', () => {
   for (const spawn of level.spawns) {
     const world = begin([spawn.team, 1 - spawn.team]), r = put(world, 0, spawn.at[0], spawn.at[1] + 0.02, spawn.at[2])
