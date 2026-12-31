@@ -19,6 +19,9 @@ test('the first guess leaves room for a fight', () => {
   assert.deepEqual(guess(angle('NVIDIA GeForce RTX 3090'), wide), { level: 'ultra', scale: 1 })
   assert.equal(guess(angle('NVIDIA GeForce RTX 3060'), 2560 * 1440).level, 'high')
   assert.equal(guess(angle('Intel(R) Iris(R) Xe Graphics'), HD).level, 'low')
+  const apple = (name: string) => `ANGLE (Apple, ANGLE Metal Renderer: Apple ${name}, Unspecified Version)`
+  assert.deepEqual([HD, 2560 * 1440, 3200 * 1800].map(pixels => guess(apple('M6'), pixels).level), ['high', 'medium', 'low'])
+  assert.deepEqual(guess(apple('M1'), 2560 * 1440), { level: 'low', scale: 0.9 })
   assert.equal(guess('', HD).level, 'medium')
   assert.deepEqual(guess(angle('Intel(R) UHD Graphics 620'), HD), { level: 'low', scale: 0.5 })
   const { level, scale } = guess(angle('AMD Radeon(TM) Graphics'), HD)

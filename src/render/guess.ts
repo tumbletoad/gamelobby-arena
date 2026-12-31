@@ -17,7 +17,8 @@ export function speedOf(card: string): number | null {
     return (({ 7: 1.2, 6: 0.9, 5: 0.75 } as Record<string, number>)[generation!] ?? 0.4) * ({ 9: 1, 8: 0.75, 7: 0.55, 6: 0.36, 5: 0.25 }[tier!] ?? 0.2) * (small ? 0.7 : 1) * faster
   }
   const apple = found(/\bApple M(\d+)(?: (Pro|Max|Ultra))?/i)
-  if (apple) return (0.06 + 0.03 * Number(apple[1])) * ({ pro: 1.9, max: 3.7, ultra: 7 }[apple[2]?.toLowerCase() ?? ''] ?? 1)
+  // Counted as 30 % more with every generation. An M6 held 60 pictures a second on `high` with 5.8 million pixels.
+  if (apple) return 0.09 * 1.3 ** (Number(apple[1]) - 1) * ({ pro: 1.9, max: 3.7, ultra: 7 }[apple[2]?.toLowerCase() ?? ''] ?? 1)
   if (found(/\bArc\b.*\b[AB]\d{3}\b/i)) return 0.35
   if (found(/\bArc\b/i)) return 0.1
   if (found(/iris/i)) return 0.05
