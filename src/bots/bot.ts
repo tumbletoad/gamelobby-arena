@@ -47,12 +47,12 @@ interface Lob { /** At whom. */ slot: number; x: number; y: number; z: number; t
 
 interface ItemMemory { /** Known to be away until about this step. */ back: number; /** Last look at it. */ seen: number }
 
-/** What bots of one team tell each other, and what all share about the map. */
 type Offer = (kind: Plan['kind'], node: number, x: number, y: number, z: number, worth: number, radius: number, act: Plan['act'], index: number) => void
 
 /** `share` is 1 for the one that most people pass, and less for the others. */
 export interface Place { node: number; x: number; y: number; z: number; share: number }
 
+/** What bots of one team tell each other, and what all share about the map. */
 export interface Crew {
   bots: Bot[]
   watch: Watch
@@ -340,7 +340,8 @@ export class Bot {
     const theirs = foe ? senses.left(foe) : 200
     const foeFar = foe ? Math.sqrt((foe.x - r.x) ** 2 + (foe.y - r.y) ** 2 + (foe.z - r.z) ** 2) : Infinity
     // The map asks for nothing: then it is about the others, and nobody walks off for a tool while one of them is behind the next corner.
-    const seeks = world.live && !goals.length && world.goals(r).every(g => g.act === 'ram')
+    // Only where they are few, one or a pair: among more somebody comes along anyway. Many maps just take a breath before they ask again, and then it is good to be near.
+    const seeks = world.live && !goals.length && this.rivals() <= (r.team < 0 ? 1 : 2) && world.goals(r).every(g => g.act === 'ram')
     const behind = seeks && foe !== null && foe.tick > this.missedAt[foe.slot] && age < 4 && foeFar < 14
 
     // Items.
@@ -471,6 +472,11 @@ export class Bot {
     }
     // Where most people pass, somebody may be again soon.
     crew.places.forEach(({ node, x, y, z, share }, i) => go(node, x, y, z, 1.1 * share * Math.min(1, (now - this.looked[i]) / steps(8)), i))
+  }
+  /** How many rivals play now or are back soon. The panel of a map in which nobody returns says how many are left. */
+  private rivals(): number {
+    const { world, r } = this
+    return world.runners.filter(o => world.enemies(r, o) && world.played(o.slot) && (o.alive || o.respawnLeft < steps(30))).length
   }
   /** The place is before the eyes, or right here. */
   private watches({ x, y, z }: { x: number; y: number; z: number }): boolean {

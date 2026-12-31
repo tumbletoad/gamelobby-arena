@@ -369,6 +369,21 @@ test('where a map asks for nothing a bot goes to what it heard, and otherwise pa
   assert.ok(mean < 12.5, `places are out of sight for up to ${mean.toFixed(1)} s, a walk without a plan takes about 14 s`)
 })
 
+test('among many nobody goes looking for rivals, so a map may take a breath between its goals', () => {
+  const empty: MapSim = { ...loftMap, rules: options => ({ ...loftMap.rules(options), goals: () => [] }) }
+  const looks = (count: number) => {
+    const world = new World(empty, { teams: Array(count).fill(-1), settings: {}, random: createRandom(3), countdown: 1 }), crew = createBots(world, { slots: world.runners.map(r => r.slot), skill: 'regular', random: createRandom(53), nav })
+    let n = 0
+    for (let i = 0; i < 40 * TICK; i++) {
+      world.step(world.runners.map((_, slot) => crew.command(slot)))
+      for (const bot of crew.bots.values()) { const { plan } = bot as unknown as { plan: { kind: string; index: number } }; if (plan.kind === 'roam' && plan.index >= 0) n++ }
+    }
+    return n
+  }
+  assert.ok(looks(2) > 0, 'two look for each other')
+  assert.equal(looks(3), 0, 'three meet anyway')
+})
+
 test('what is urgent is tried again soon after it failed, and nobody walks off in the meantime', () => {
   const goal = { x: 17, y: 4, z: -12, radius: 1.5, value: 9, act: 'hold' as const, urgent: true }
   const rising: MapSim = { ...loftMap, rules: options => ({ ...loftMap.rules(options), goals: () => [goal] }) }, places = new Nav(nav)
