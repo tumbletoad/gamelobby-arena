@@ -76,10 +76,10 @@ export class SolidSet {
     }
   }
 
-  /** A quick test that never turns anything. True when a path cannot meet any solid. */
+  /** A quick test that never turns anything. True when a path cannot meet any solid. The sweep turns the box with the part, so its corner may point at the part. */
   misses(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, hx: number, hy: number, hz: number): boolean {
-    const r = this.radius + SKIN * 2
-    return Math.min(x0, x1) - hx > r || Math.max(x0, x1) + hx < -r || Math.min(z0, z1) - hz > r || Math.max(z0, z1) + hz < -r ||
+    const r = this.radius + Math.sqrt(hx * hx + hz * hz) + SKIN * 2
+    return Math.min(x0, x1) > r || Math.max(x0, x1) < -r || Math.min(z0, z1) > r || Math.max(z0, z1) < -r ||
       Math.min(y0, y1) - hy - SKIN * 2 > this.high || Math.max(y0, y1) + hy + SKIN * 2 < this.low
   }
 

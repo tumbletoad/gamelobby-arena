@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Button } from '../../src/sim/types.ts'
 import { fits } from '../../src/sim/move.ts'
+import { Space } from '../../src/sim/space.ts'
+import { Blocks, createTrace } from '../../src/sim/solids.ts'
 import { createRandom } from '../../src/sim/random.ts'
 import { body } from '../../src/sim/tuning.ts'
 import { LevelBuilder } from '../../src/map/build.ts'
@@ -258,6 +260,25 @@ test('under a ceiling that comes down a runner ducks, stands up again as soon as
   assert.deepEqual(eyes, key, 'the eye goes down and up as with the key')
   for (let height = 1.99; height > 0.8; height -= 0.02) under(height)
   assert.ok(!r.alive)
+})
+
+test('standing still and stepping agree on whether a turned part holds a runner, also at its far corner', () => {
+  // When they do not, the way out sees a free runner, the step sees a stuck one, and nobody moves until the part turns again.
+  const b = new LevelBuilder(), random = createRandom(5), t = createTrace(), h = body.tall / 2
+  b.mover('door', () => b.box([-2.5, 0, -0.1], [2.5, 3, 0.1]))
+  b.spawn([0, 0, 9], 0)
+  const space = new Space(b.finish(-20)), [pose] = space.machine.poses
+  let inside = 0
+  for (let i = 0; i < 20000; i++) {
+    pose.yaw = random() * Math.PI * 2
+    // Around the end of the door.
+    const x = Math.cos(pose.yaw) * 2.5 + random() * 1.4 - 0.7, z = -Math.sin(pose.yaw) * 2.5 + random() * 1.4 - 0.7
+    const held = (dx: number, dz: number) => space.sweep(t, x, h, z, x + dx, h, z + dz, body.half, h, body.half, Blocks.runners).inside
+    const still = held(0, 0)
+    if (still) inside++
+    for (const [dx, dz] of [[0.07, 0], [-0.07, 0], [0, 0.07], [0, -0.07]]) assert.equal(held(dx, dz), still, `at ${x}, ${z}, turned ${pose.yaw}`)
+  }
+  assert.ok(inside > 2000)
 })
 
 test('ten thousand random steps never leave a runner inside the level', () => {
