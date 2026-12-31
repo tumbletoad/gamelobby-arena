@@ -2,6 +2,7 @@
 // node tools/forge/mend.ts <map> <folder of a bake> [--raw folder] [--clefts rock_cut,...] [--out folder]
 // A black place in the open takes the light of the nearest lit surface that looks the same way, 60 cm away at most. Where two faces lie in one plane, the darker one
 // takes the light of the brighter one, because nobody knows which of them the picture shows.
+// Where nothing near looks the same way, like at the flat side of a ring, a black place takes the light of what is lit within 30 cm, but never from a surface turned away.
 // --raw is the scratch folder of the bake with the light from before it was packed. Without it the packed light is read, and packed a second time.
 // --clefts names the materials that are dark on purpose. The recipe says so in light.bake(clefts=...), and light.json passes it on.
 // --out writes the light maps there. Without it the tool only says what it would change.
@@ -23,7 +24,7 @@ export interface Change { to: number; from: number; before: number; after: numbe
 const AROUND = 0.3, REACH = 0.6, MOST = 0.02
 
 /** Which texels to change. `seen` and `open` belong to the places, as `look` gives them. */
-export function repair({ walls, light }: Scene, { usual, at, area, wall, twin, lit }: Places, seen: ArrayLike<number>, open: ArrayLike<number>): Change[] {
+export function repair({ walls, light }: Scene, { usual, limit, at, area, wall, twin, lit }: Places, seen: ArrayLike<number>, open: ArrayLike<number>): Change[] {
   /** The middle one of the lights that lie 40 cm away and look the same way, or 0. */
   const around = (p: Vec, n: Vec) => {
     const found = [0, 1, 2].flatMap(c => [-0.4, 0.4].map(d => lit.near(p.map((v, k) => k === c ? v + d : v) as Vec, n, 0.3))).filter(i => i >= 0).map(i => light.value(i)).sort((a, b) => a - b)
@@ -51,7 +52,9 @@ export function repair({ walls, light }: Scene, { usual, at, area, wall, twin, l
         p = [0, 1, 2].map(c => q[0][c] * (1 - s - t) + q[1][c] * s + q[2][c] * t) as Vec
       }
       if (!list.some(i => Math.hypot(at[i * 6] - p[0], at[i * 6 + 1] - p[1], at[i * 6 + 2] - p[2]) < AROUND)) continue
-      const other = pair ? lit.twin(p, w) : -1, both = other >= 0 && light.value(other) > 2 * before, from = both ? other : dark ? lit.near(p, n, REACH) : -1
+      const other = pair ? lit.twin(p, w) : -1, both = other >= 0 && light.value(other) > 2 * before
+      let from = both ? other : dark ? lit.near(p, n, REACH) : -1
+      if (from < 0 && before < limit) from = lit.near(p, n, AROUND, 0)
       if (from < 0 || light.value(from) <= (changes.get(to)?.after ?? 0)) continue
       const after = light.value(from), near = both ? around(p, n) : 0, change = { to, from, before, after, p, n, mat, twin: both, area: 0, odd: after > near * 2 ? near : 0 }
       changes.set(to, change); mine.push(change)

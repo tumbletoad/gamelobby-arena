@@ -117,7 +117,8 @@ def slot():
         p.box((0.012, 4.7, 0.06), (11.330, -4, -0.970), 'iron_green', 0.003)
         for y in (-6.344, -4.78, -3.22, -1.656):
             p.box((0.16, 0.012, 0.24), (11.408, y, -1.066), 'iron_green', 0.003)
-        p.object()
+        # Three centimetres from the lamp, so all of it would be as white as the tubes.
+        p.object()['glare'] = 0.3
         # The tubes only glow. What they would light, the lamp above them does, and it reaches no farther than the foot of the ramp.
         p = h.part('ramp_tubes')
         for y in (-5.562, -4, -2.438):

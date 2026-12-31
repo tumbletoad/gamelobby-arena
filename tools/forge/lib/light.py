@@ -14,6 +14,7 @@ Writes into the folder
 Properties on objects steer it
     light    'map' or 'probe' to overrule the choice, 'shade' for things that only throw shade and are not written
     texels   texels per metre, instead of the density of the bake
+    glare    for the case of a lamp, 0 to 1: the share that stays of all light beyond GLARE. Without it iron right beside a lamp is as white as its tubes
 Empties made by `spot` become reflection spots."""
 import json
 import math
@@ -30,6 +31,7 @@ from . import export, heaven, image, scene, surface
 F = np.float32
 CELL = 4          # texels, the size of a compressed block. Charts never share one.
 WIDTH = 4096      # of a light map, at most
+GLARE = 0.35      # what a well lit wall has
 MEND = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'mend.ts')
 
 
@@ -402,7 +404,7 @@ def bake(out, environment, preview=False, density=16, samples=None, bounces=8, s
     graph = bpy.context.evaluated_depsgraph_get()
 
     # Who takes part, and how
-    shapes, world, props = {}, [], []
+    shapes, world, props, glare = {}, [], [], []
     spots = [o for o in s.objects if o.type == 'EMPTY' and 'spot' in o]
     originals = set()
     for inst in graph.object_instances:
@@ -430,6 +432,7 @@ def bake(out, environment, preview=False, density=16, samples=None, bounces=8, s
             props.append((source, shape, matrix, key))
         else:
             world.append((shape, matrix, shape.split(size, texels), np.linalg.det(matrix[:3, :3]) < 0))
+            glare += [float(source.get('glare', 1))] * len(world[-1][2].blocks)
             if not inst.is_instance:
                 originals.add(source)
     if not world:
@@ -576,6 +579,7 @@ def bake(out, environment, preview=False, density=16, samples=None, bounces=8, s
         color = image.dilate(color, covered, 3)
         color = np.clip(np.nan_to_num(color), 0, 1000)
         lost += _lost(color, px[..., :3], good, covered & (back < 0.6), hosts[i], page)
+        color = _calm(color, np.append(np.array(glare, F)[place[:, 0] == i], F(1))[own])
         half = np.dstack([color, np.ones(color.shape[:2], F)]).astype(np.float16)
         path = os.path.join(scratch, f'light_{i}.half')
         half.tofile(path)
@@ -687,6 +691,12 @@ def _owners(place, blocks, page):
     for k, ((_, x, y), (w, h)) in enumerate(zip(place, blocks)):
         own[y * CELL:(y + h) * CELL, x * CELL:(x + w) * CELL] = k
     return own
+
+
+def _calm(color, share):
+    """Leaves only a share of the light beyond GLARE. What is darker stays as it is."""
+    bright = color @ np.array((0.2126, 0.7152, 0.0722), F)
+    return color * (1 - np.maximum(bright - GLARE, 0) * (1 - share) / np.maximum(bright, GLARE))[..., None]
 
 
 def _spread(color, good, own, steps):

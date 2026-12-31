@@ -159,14 +159,14 @@ export class Lit {
     const [A, B, C] = this.size, [a, b, c] = [0, 1, 2].map(k => Math.floor(p[k] / CELL) - this.low[k])
     for (let x = Math.max(0, a - r); x <= Math.min(A - 1, a + r); x++) for (let y = Math.max(0, b - r); y <= Math.min(B - 1, b + r); y++) for (let z = Math.max(0, c - r); z <= Math.min(C - 1, c + r); z++) visit((x * B + y) * C + z)
   }
-  /** The texel of the nearest lit place within `reach` metres that looks the same way, or -1. */
-  near(p: Vec, n: Vec, reach: number): number {
+  /** The texel of the nearest lit place within `reach` metres that looks the same way, or -1. `same` says how much the same, 1 is exactly and 0 a right angle. */
+  near(p: Vec, n: Vec, reach: number, same = 0.9): number {
     const { shape, at } = this
     let best = -1, far = reach * reach
     this.around(p, Math.ceil(reach / CELL), cell => {
       for (let k = this.first[cell]; k < this.first[cell + 1]; k++) {
         const o = this.wall[k] * 13
-        if (shape[o] * n[0] + shape[o + 1] * n[1] + shape[o + 2] * n[2] < 0.9) continue
+        if (shape[o] * n[0] + shape[o + 1] * n[1] + shape[o + 2] * n[2] < same) continue
         const x = at[k * 3] - p[0], y = at[k * 3 + 1] - p[1], z = at[k * 3 + 2] - p[2], d = x * x + y * y + z * z
         if (d < far) { far = d; best = this.texel[k] }
       }

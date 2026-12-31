@@ -73,6 +73,18 @@ test('What is dark on purpose, out of sight, turned away or far from light stays
   near(run(build([wall, { ...foot, light: 0.1 }])).light(1), 0.1)
 })
 
+test('A black face with nothing beside it that looks the same way takes the light of what is lit around its edge', () => {
+  // The flat side of a ring, 0.23 m wide, and the rim next to it. Its other neighbour looks the opposite way.
+  const ring = (light: number, turned: number) => {
+    const scene = build([{ from: [0, 0, 0], wide: 0.23, high: 1, light }, { from: [0.23, 0, 0], wide: 0.2, high: 1, light: LIT }]), a = turned * Math.PI / 180
+    for (const w of scene.walls.slice(2)) { const turn = ([x, y, z]: Vec): Vec => [0.23 + (x - 0.23) * Math.cos(a) + z * Math.sin(a), y, z * Math.cos(a) - (x - 0.23) * Math.sin(a)]; w.n = [Math.sin(a), 0, Math.cos(a)]; w.q = w.q.map(turn) }
+    return run(scene).light(0)
+  }
+  near(ring(0, 85), LIT)
+  near(ring(0, 100), 0)
+  near(ring(0.02, 85), 0.02)
+})
+
 test('A thin dark line is listed by its length, and gone after the repair', () => {
   const scene = build([wall, { from: [0, 0, 0.003], wide: 6, high: 0.013, light: 0 }]), { places, seen, changes } = run(scene), all = places.wall.map((_, i) => i), [line, ...more] = lines(places, all, seen, () => 'iron_green')
   assert.equal(more.length, 0)
