@@ -114,6 +114,12 @@ const PENDING = 60
 export const cutOff = ({ silentMs, pending, capacity = PENDING, unconfirmed }: NetStats) =>
   silentMs > 500 || pending >= capacity || unconfirmed === true
 
+// A correction can shift a held trigger onto a different command without
+// moving the shot. Each player can fire a tool only once on that step.
+function shotStep(e: Extract<GameEvent, { type: 'fire' | 'shot' }>) {
+  return e.type + '@' + e.tick + ':' + e.tool + (e.type === 'fire' && e.alt ? ':alt' : '')
+}
+
 export function createClient(options: ClientOptions): Client {
   const { map, match, selfId, send } = options
   const slots = slotsFor(match, map)
@@ -199,9 +205,17 @@ export function createClient(options: ClientOptions): Client {
       if (event.type === 'cue') { cues.push(locate(event, s.runners[event.ears < 0 ? slot : event.ears])); continue }
       // By the time a snapshot shows the new life, an old command may have turned it already.
       if (event.type === 'spawn' && event.slot === slot && event.tick > born) { born = event.tick; spawn = { yaw: event.yaw, pitch: 0 } }
-      if (event.slot === slot && event.type === 'ram' && predicted.has('ram@' + event.tick)) continue
-      const key = predictionKey(event)
-      if (event.slot !== slot || !key || !predicted.has(key)) due.push(event)
+      if (event.slot === slot) {
+        if (event.type === 'ram' && predicted.has('ram@' + event.tick)) continue
+        const key = predictionKey(event)
+        if (key && (event.type === 'fire' || event.type === 'shot')) {
+          // Consume the prediction once, by command first or by an exact step.
+          if (predicted.delete(key)) continue
+          const at = predicted.get(shotStep(event))
+          if (at !== undefined && predicted.delete(at + ':' + event.type)) continue
+        } else if (key && predicted.has(key)) continue
+      }
+      due.push(event)
     }
     while (arrived.delete(delivered + 1)) delivered++
     if (latest && s.tick < latest.tick) {
@@ -364,6 +378,7 @@ export function createClient(options: ClientOptions): Client {
             predicted.set(press.seq + ':ram', c.seq)
           }
         }
+        if (e.type === 'fire' || e.type === 'shot') predicted.set(shotStep(e), c.seq)
         predicted.set(key, c.seq)
         events.push(e)
       }
