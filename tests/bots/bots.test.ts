@@ -6,7 +6,7 @@ import { buildNav, printOf } from '../../src/bots/build.ts'
 import { Hand, turnTo } from '../../src/bots/hand.ts'
 import { createBots, type Skill } from '../../src/bots/index.ts'
 import type { Bot, Crew } from '../../src/bots/bot.ts'
-import { MOVER, Nav, STATIC, VERSION, halves } from '../../src/bots/nav.ts'
+import { MOVER, Nav, STATIC, VERSION, Way, halves } from '../../src/bots/nav.ts'
 import { LOOK, Senses, Watch } from '../../src/bots/senses.ts'
 import { abilities } from '../../src/bots/skill.ts'
 import { LevelBuilder } from '../../src/map/build.ts'
@@ -412,6 +412,36 @@ test('a vent that throws a bot up does not keep it', async () => {
   // The round in which one was caught there for 20 seconds.
   const caught = playRound({ map, nav, bots: 6, skills: ['regular'], seed: 3, settings: {}, trace: false })
   assert.deepEqual([...caught.stays, ...caught.circles].filter(({ at }) => Math.hypot(at[0] - 18.4, at[2] + 8.5) < 6), [])
+})
+
+test('whoever looks elsewhere on the way beside an edge does not slip off it', async () => {
+  // From the Plumbline of Heliostat the way back runs along the deep. With the eyes to the side the keys lead a little outwards.
+  const map = await loadMap('heliostat'), data = readNav('heliostat')!, fell: string[] = []
+  for (const yaw of [4.9, 5.2]) for (let seed = 1; seed <= 40; seed++) {
+    const world = new World(map, { teams: [-1], settings: {}, random: createRandom(seed), countdown: 0 }), crew = createBots(world, { slots: [0], skill: skills[seed % 4], random: createRandom(seed + 40), nav: data })
+    for (let i = 0; i < 8; i++) world.step([crew.command(0)])
+    put(world, 0, 27.3, 0.01, -16.6, { vx: -4.6 - seed % 3, vz: 3 + seed % 4 * 0.5 }); crew.bots.get(0)!.hand.set(yaw, 0)
+    for (let i = 0; i < 1.5 * TICK; i++) { world.step([crew.command(0)]); if (world.runners[0].y < -1) { fell.push(`${seed} at ${yaw}`); break } }
+  }
+  assert.deepEqual(fell, [])
+})
+
+test('a drop over the deep is steered straight, also when the one before it needed a look aside', async () => {
+  // On Heliostat from the upper floor down to the balcony with the Plumbline, over a gap.
+  const map = await loadMap('heliostat'), data = readNav('heliostat')!, deep: string[] = []
+  for (const aside of [1, -1]) for (let seed = 1; seed <= 24; seed++) {
+    const world = new World(map, { teams: [-1], settings: {}, random: createRandom(seed), countdown: 0 }), crew = createBots(world, { slots: [0], skill: skills[seed % 4], random: createRandom(seed + 40), nav: data })
+    const [me] = world.runners, bot = crew.bots.get(0)!, { nav } = bot['crew'].routes!
+    const drop = nav.way.findIndex((way, k) => way === Way.fall && Math.hypot(nav.x[nav.from[k]] - 16.75, nav.z[nav.from[k]] + 19.25) < 0.3 && nav.y[nav.from[k]] > 4 && Math.hypot(nav.x[nav.to[k]] - 24.25, nav.z[nav.to[k]] + 16.75) < 0.3)
+    assert.ok(drop >= 0)
+    for (let i = 0; i < 8; i++) world.step([crew.command(0)])
+    put(world, 0, 16.8, 4.53, -19.6); bot['aside'] = aside; bot['board'](drop)
+    let flew = false
+    for (let i = 0; i < 3 * TICK && !(flew && me.grounded) && me.y > -2; i++) { world.step([crew.command(0)]); flew ||= !me.grounded && me.y < 4 }
+    if (me.y < -0.5) deep.push(`${seed} ${aside}`)
+    assert.ok(flew, `it did not drop, seed ${seed}`)
+  }
+  assert.deepEqual(deep, [])
 })
 
 test('one who knows the map may be at the first light before it counts, a beginner never is', async () => {

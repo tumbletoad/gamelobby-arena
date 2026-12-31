@@ -585,6 +585,7 @@ export class Bot {
     if (this.dives()) { this.buttons |= Button.slide; return }
     if (r.water >= 2) { this.buttons |= Button.jump; return }
     this.climb(far)
+    if (far > 1.2) this.keepOff()
     // Under fire on the way, do not walk in a line.
     if (engaged && r.grounded && foe!.hurtAt > now - TICK) {
       this.sway(now)
@@ -886,6 +887,8 @@ export class Bot {
     })
     this.pilot.begin()
     this.pilot.deep = false
+    // A look aside in the last flight would steer this one off its line.
+    this.aside = 0
     if (nav.way[link] === Way.fall && nav.base[b] === STATIC) for (let i = 0; i < 8 && !this.pilot.deep; i++) this.pilot.deep = this.empty(leg.bx + Math.cos(i * Math.PI / 4) * 1.5, leg.by, leg.bz + Math.sin(i * Math.PI / 4) * 1.5)
   }
 
@@ -1252,6 +1255,23 @@ export class Bot {
     if (reach.whole || reach.end !== 'drop' || !this.empty(reach.x + x * 0.9, reach.y, reach.z + z * 0.9)) return false
     this.wishX = -x; this.wishZ = -z
     return true
+  }
+
+  /**
+   * The way runs right beside the deep: a little to the other side. The keys know only eight directions,
+   * so whoever looks elsewhere while running never goes quite where he wants to, and a drift adds to that.
+   */
+  private keepOff() {
+    const { r, crew } = this, x = this.wishX, z = this.wishZ
+    if (!crew.routes || !r.grounded || r.ride >= 0 || r.water >= 1) return
+    const drift = r.vz * x - r.vx * z
+    for (const side of drift < 0 ? [-1, 1] : [1, -1]) {
+      const sx = -z * side, sz = x * side, look = 0.4 + Math.max(0, drift * side) * 0.2
+      const reach = crew.routes.nav.walk(r.x, r.y, r.z, r.x + x * 0.8 + sx * look, r.z + z * 0.8 + sz * look)
+      if (reach.whole || reach.end !== 'drop' || !this.empty(reach.x + sx * 0.9, reach.y, reach.z + sz * 0.9)) continue
+      this.wishX = (x - sx) * Math.SQRT1_2; this.wishZ = (z - sz) * Math.SQRT1_2
+      return
+    }
   }
 
   /** Whether a hop from here ends on a floor, also when it drifts a little to a side. */
