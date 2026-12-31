@@ -102,7 +102,8 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
   let cy = 1, sy = 0, cp = 1, sp = 0
   let low: Loop | undefined, ramReady = true
   let random = 4153
-  const ready = loadSounds(ctx, load, options.mapLoad).then((result): 'partial' | 'silent' | void => {
+  const ended = new AbortController()
+  const ready = loadSounds(ctx, load, options.mapLoad, undefined, ended.signal).then((result): 'partial' | 'silent' | void => {
     if (disposed) return
     samples = result.samples
     if (!samples.size) { dispose(); return 'silent' }
@@ -342,6 +343,7 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
   function dispose() {
     if (disposed) return
     disposed = true
+    ended.abort()
     if (live) {
       window.removeEventListener('pointerdown', unlock, true)
       window.removeEventListener('click', unlock, true)

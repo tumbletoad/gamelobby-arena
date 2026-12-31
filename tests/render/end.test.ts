@@ -397,12 +397,14 @@ test('a first start without any answer ends by itself, well before the lobby giv
 test('a loss after a start that failed for another reason brings nothing back', async t => {
   const { WebGPURenderer } = await import('three/webgpu'), stage = Object.getPrototypeOf(WebGPURenderer.prototype), { init } = stage, card = createCard()
   t.after(() => { stage.init = init })
-  let made = 0, lost = 0
-  stage.init = async function () { made++; await init.call(this); throw new Error('something else') }
+  // three.js asks for its start again when it ends, so this counts renderers.
+  const made = new Set<object>()
+  let lost = 0
+  stage.init = async function () { made.add(this); await init.call(this); throw new Error('something else') }
   await assert.rejects(start(t, card, 0, 'low', 3, undefined, () => lost++), /something else/)
   await blink(card)
   await pause(50)
-  assert.deepEqual([made, lost], [1, 0])
+  assert.deepEqual([made.size, lost], [1, 0])
 })
 
 test('a start that breaks off for another reason closes the engine before the lobby hears of it, and a later loss brings nothing back', async t => {

@@ -45,6 +45,7 @@ export async function play(session: GameSession, map: MapPackage, fail: Failure)
     trace: (a, b) => frame !== null && frame.space.ray(line, a.x, a.y, a.z, b.x, b.y, b.z, Blocks.sight).t < 1,
   })
   // Sounds are the last files to arrive. The place gets built meanwhile, and nobody plays before both are there.
+  fail.keep(audio)
   const sounds = timed('sound', audio.ready)
   sounds.catch(() => {})
   const engine = await timed('engine', createEngine(canvas, {

@@ -247,14 +247,36 @@ test('nobody asks for ever whether a picture is done that a loss has ended', asy
   assert.deepEqual(card.late, [])
 })
 
-test('without any picture nobody waits for one', async t => {
-  const { card, engine, compiled } = await start(t)
+test('without any picture nobody waits for one, and all hear of the loss that ended it', async t => {
+  const { card, engine, fates, compiled, stopAt } = await start(t), message = 'The graphics device was lost'
   assert.equal(await compiled, 'ready')
-  for (let i = 0; i < 4; i++) {
+  // The first loss ends nothing. Whoever waits goes on waiting for the next picture, which never gets done here.
+  stopAt(card.done)
+  card.lose()
+  const waiting = engine.settled().then(() => 'settled', (error: Error) => error.message)
+  await pause(20)
+  card.restore()
+  assert.equal(await Promise.race([waiting, pause(20)]), undefined)
+  assert.deepEqual(fates, [])
+  for (let i = 0; i < 3; i++) {
     card.lose()
     await pause(20)
     card.restore()
     await pause(20)
   }
-  await assert.rejects(engine.settled(), /no picture/)
+  assert.equal(await waiting, message)
+  assert.deepEqual(fates, ['lost'])
+  await assert.rejects(engine.settled(), { message })
+  await assert.rejects(engine.compile(), { message })
+  engine.dispose()
+  await assert.rejects(engine.settled(), { message })
+})
+
+test('a loss that came back is not the reason of a later end', async t => {
+  const { card, engine, compiled } = await start(t)
+  assert.equal(await compiled, 'ready')
+  await blink(card)
+  await engine.settled()
+  engine.dispose()
+  await assert.rejects(engine.settled(), { message: 'There is no picture any more' })
 })

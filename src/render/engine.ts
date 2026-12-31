@@ -173,8 +173,11 @@ class Renderer implements Engine {
   private lose: (reason: Error) => void = () => {}
   /** Done when the picture is back after a loss. */
   private back: Promise<void> = Promise.resolve()
-  /** No device will come any more. */
+  /** No device will come any more, and why. Whoever asks later hears the same. */
   private over = false
+  private why = new Error(ENDED)
+  /** Hears no more of lost contexts. */
+  private deafen: () => void
   /** Gives up the wait for a device. */
   private halt = () => {}
   /** After a loss `auto` stays on the lowest level, until the player asks for another one. */
@@ -204,12 +207,14 @@ class Renderer implements Engine {
     still.updateMatrixWorld = force => { if (force || children !== still.children.length) { children = still.children.length; update.call(still, force) } }
     this.light.onrefresh = () => this.alone(() => this.prepare())
     // three.js asks the browser for every lost context back. After the last loss nobody does.
-    canvas.addEventListener('webglcontextlost', event => {
+    const hear = (event: Event) => {
       const info: Loss = { message: (event as WebGLContextEvent).statusMessage }
       if (!this.over && !this.final(info)) return
       event.stopImmediatePropagation()
       ;(this.renderer as any).onDeviceLost(info)
-    })
+    }
+    canvas.addEventListener('webglcontextlost', hear)
+    this.deafen = () => canvas.removeEventListener('webglcontextlost', hear)
   }
   get scene(): Scene { return this.graph.scene }
   get marks(): Group { return this.graph.marks }
@@ -221,7 +226,13 @@ class Renderer implements Engine {
 
   open(): Promise<void> {
     // Without a first start nobody brings anything back.
-    return this.alone(() => this.start(this.wait(START))).catch(error => { this.over = true; throw error })
+    return this.alone(() => this.start(this.wait(START))).catch(error => {
+      // Nobody gets this engine, so it gives back everything itself.
+      if (!this.over) this.why = error
+      this.over = true
+      try { this.dispose() } catch (trouble) { console.error(trouble) }
+      throw error
+    })
   }
   private async start(wait: Wait): Promise<void> {
     ColorManagement.enabled = true
@@ -234,7 +245,7 @@ class Renderer implements Engine {
     // The card can be gone before three.js is done with it.
     renderer.onDeviceLost = (info: any) => this.recover(info)
     try { await timed('device', Promise.race([init(renderer, () => lost === this.lost && wait.wanted()), gone, wait.late])) } finally { wait.end() }
-    if (lost !== this.lost) await gone
+    if (this.over || lost !== this.lost) await gone
     // The output pass writes finished colours, so three.js must not convert them again.
     renderer.outputColorSpace = ColorManagement.workingColorSpace
     renderer.toneMapping = NoToneMapping
@@ -268,11 +279,11 @@ class Renderer implements Engine {
   }
 
   private alone(work: () => Promise<unknown>): Promise<void> {
-    if (this.over) return Promise.reject(new Error(ENDED))
+    if (this.over) return Promise.reject(this.why)
     const { lost, gone } = this, old = () => lost !== this.lost
     this.jobs++
     const job = this.job.then(() => {
-      if (this.over) throw new Error(ENDED)
+      if (this.over) throw this.why
       return old() ? gone : Promise.race([work(), gone])
     }).then(() => {}, async error => {
       // An error is often the first sign of a lost device, a moment before the browser says so.
@@ -308,7 +319,7 @@ class Renderer implements Engine {
   }
   private async choose(quality: Quality): Promise<void> {
     // A guess about the card may ask the browser for a context.
-    if (this.over) throw new Error(ENDED)
+    if (this.over) throw this.why
     this.quality = quality
     const { level, scale } = this.plan(quality)
     return this.use(level, scale)
@@ -380,7 +391,7 @@ class Renderer implements Engine {
   settled(): Promise<void> { return timed('settled', this.rest()) }
   private async rest(): Promise<void> {
     while (!this.over && (this.jobs || !this.ready)) { await this.job; await turn() }
-    if (this.over) throw new Error(ENDED)
+    if (this.over) throw this.why
   }
   private async begin(): Promise<void> {
     await this.pose()
@@ -526,6 +537,8 @@ class Renderer implements Engine {
     const from = performance.now(), webgl = this.stats.backend === 'webgl2', reason = new Error(`The graphics device was lost${info.message ? '. ' + info.message : ''}`)
     console.warn(reason.message)
     this.over = this.final(info)
+    // The stack of an error keeps the renderer it comes from in memory, so only the last loss leaves its reason.
+    if (this.over) this.why = reason
     this.lost++
     this.course.stop()
     this.ready = false
@@ -544,6 +557,8 @@ class Renderer implements Engine {
     const end = (error: Error) => {
       if (this.over) return
       this.over = true
+      this.why = error
+      console.warn(`The picture does not come back. ${error.message}`)
       this.renderer.dispose().catch(() => {})
       this.options.onlost?.(error)
     }
@@ -588,17 +603,18 @@ class Renderer implements Engine {
   }
 
   dispose(): void {
-    const reason = new Error(ENDED)
+    if (!this.over) this.why = new Error(ENDED)
     this.over = true
     this.ready = false
     this.halt()
-    this.stop(reason)
-    this.lose(reason)
+    this.course.stop()
+    this.stop(this.why)
+    this.lose(this.why)
     this.graph.dispose()
     this.light.dispose()
     this.assets.dispose()
     // A card that is still there gets everything back before its context leads nowhere.
-    void this.renderer.dispose().catch(() => {}).finally(() => this.end())
+    void this.renderer.dispose().catch(() => {}).finally(() => { this.end(); this.deafen() })
   }
 }
 

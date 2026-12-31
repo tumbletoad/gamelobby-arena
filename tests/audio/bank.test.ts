@@ -62,6 +62,51 @@ test('no third file waits for a hung decoder, also when the timer runs before th
   assert.ok((await loading).missed)
 })
 
+/** Three files of one byte, and the list of them. */
+const cue = (file: string) => ({ file, starts: [0], length: 1, loop: false, bus: 'bed' })
+const tiny = async (path: string) => path.endsWith('.json') ? new TextEncoder().encode(JSON.stringify({ a: cue('a'), b: cue('b'), c: cue('c') })).buffer : new ArrayBuffer(1)
+
+test('sounds that nobody waits for any more end their timers and are neither read nor decoded', async t => {
+  const said = t.mock.method(console, 'warn', () => {}), cleared = t.mock.method(globalThis, 'clearTimeout'), ended = new AbortController()
+  let asked = 0
+  const stuck = context(() => { if (++asked > 2) throw Error('One call too many'); return new Promise<AudioBuffer>(() => {}) })
+  const loading = loadSounds(stuck, tiny, undefined, 50, ended.signal)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual([asked, cleared.mock.callCount()], [2, 0])
+  ended.abort()
+  const { samples } = await loading
+  assert.deepEqual([asked, samples.size, said.mock.callCount(), cleared.mock.callCount()], [2, 0, 0, 2])
+})
+
+test('every decoder stops listening for the end, whether it finishes, fails at once, is refused or is cut off', async t => {
+  t.mock.method(console, 'warn', () => {})
+  const ended = new AbortController(), added = t.mock.method(ended.signal, 'addEventListener'), removed = t.mock.method(ended.signal, 'removeEventListener')
+  const counts = () => [added.mock.callCount(), removed.mock.callCount()]
+  const torn = { slice() { throw Error('torn') } } as unknown as ArrayBuffer
+  let asked = 0
+  await loadSounds(context(() => { if (++asked === 1) throw Error('at once'); return Promise.resolve(good) }), path => path.endsWith('/a.ogg') ? Promise.resolve(torn) : tiny(path), undefined, undefined, ended.signal)
+  assert.deepEqual([asked, ...counts()], [2, 3, 3])
+  await loadSounds(context(async () => { asked++; throw Error('refused') }), tiny, undefined, undefined, ended.signal)
+  assert.deepEqual([asked, ...counts()], [5, 6, 6])
+  const cut = loadSounds(context(() => { if (++asked > 7) throw Error('One call too many'); return new Promise<AudioBuffer>(() => {}) }), tiny, undefined, 50, ended.signal)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual([asked, ...counts()], [7, 8, 6])
+  ended.abort()
+  await cut
+  assert.deepEqual([asked, ...counts()], [7, 8, 8])
+  // Each takes away its own.
+  assert.deepEqual(new Set(removed.mock.calls.map(call => call.arguments[1])), new Set(added.mock.calls.map(call => call.arguments[1])))
+})
+
+test('nothing is read after the end, and an end during the list reads none of its files', async () => {
+  const read: string[] = [], counting = async (path: string) => { read.push(path); return tiny(path) }, nobody = context(() => { throw Error('One call too many') })
+  assert.equal((await loadSounds(nobody, counting, counting, undefined, AbortSignal.abort())).samples.size, 0)
+  assert.deepEqual(read, [])
+  const ended = new AbortController()
+  assert.equal((await loadSounds(nobody, path => { ended.abort(); return counting(path) }, undefined, undefined, ended.signal)).samples.size, 0)
+  assert.deepEqual(read, ['sound/bank.json'])
+})
+
 test('a refused file does not end the work of a decoder that is only slow', async t => {
   let now = 0
   t.mock.method(performance, 'now', () => now)

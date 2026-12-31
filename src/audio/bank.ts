@@ -11,9 +11,9 @@ interface Entry {
 }
 export interface Sample extends Entry { buffer: AudioBuffer; last: number }
 
-async function decode(ctx: BaseAudioContext, bytes: ArrayBuffer, file: string, deadline: number, hangs: () => void) {
+async function decode(ctx: BaseAudioContext, bytes: ArrayBuffer, file: string, deadline: number, hangs: () => void, signal?: AbortSignal) {
   const remaining = deadline - performance.now()
-  let timer: ReturnType<typeof setTimeout> | undefined
+  let timer: ReturnType<typeof setTimeout> | undefined, stop = () => {}
   try {
     const timeout = new Promise<never>((_, reject) => {
       // Shader compilation can keep both an answer and the timer waiting.
@@ -21,20 +21,28 @@ async function decode(ctx: BaseAudioContext, bytes: ArrayBuffer, file: string, d
       timer = setTimeout(() => {
         timer = setTimeout(() => { hangs(); reject(Error('Sound decode timed out')) }, 1)
       }, Math.max(0, remaining))
+      stop = () => reject(Error('Nobody listens any more'))
+      signal?.addEventListener('abort', stop)
     })
     // The SDK may reuse the same bytes. Only the winner can publish a buffer.
     return await Promise.race([ctx.decodeAudioData(bytes.slice(0)), timeout])
   } catch (error) {
-    console.warn('Arena cannot decode ' + file, error)
+    if (!signal?.aborted) console.warn('Arena cannot decode ' + file, error)
     return undefined
-  } finally { clearTimeout(timer) }
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', stop)
+  }
 }
 
-export async function loadSounds(ctx: BaseAudioContext, core: Load, map?: Load, budget = 30_000) {
+/** After the signal nothing more is read or decoded, no timer goes on, and what was found so far comes back. */
+export async function loadSounds(ctx: BaseAudioContext, core: Load, map?: Load, budget = 30_000, signal?: AbortSignal) {
   const samples = new Map<string, Sample>(), ids = new Set<string>()
   let missed = false
   async function bank(load: Load) {
+    if (signal?.aborted) return
     const index = JSON.parse(new TextDecoder().decode(await load('sound/bank.json'))) as Record<string, Entry>
+    if (signal?.aborted) return
     const entries = Object.entries(index)
     if (!entries.length || Array.isArray(index)) throw Error('Empty Arena sound bank')
     for (const [id, cue] of entries) {
@@ -53,8 +61,8 @@ export async function loadSounds(ctx: BaseAudioContext, core: Load, map?: Load, 
       while (active.size >= 2) await Promise.race(active)
       deadline ??= performance.now() + budget
       // A decoder that hangs still holds its place in the browser, so it gets no more work. Only its timer decides that: a timer can run before the clock says so.
-      if (hung) return
-      const job = decode(ctx, bytes, file, deadline, () => { hung = true })
+      if (hung || signal?.aborted) return
+      const job = decode(ctx, bytes, file, deadline, () => { hung = true }, signal)
       active.add(job)
       const buffer = await job
       active.delete(job)

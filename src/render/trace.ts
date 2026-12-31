@@ -36,6 +36,12 @@ export async function timed<T>(name: string, job: Promise<T>): Promise<T> {
     if (!open.size) { clearInterval(watch); watch = undefined }
   }
 }
+/** Nobody waits any more for what is under way. */
+export function forget(): void {
+  open.clear()
+  clearInterval(watch)
+  watch = undefined
+}
 /** Adds a fact without a duration, such as the format of the textures. */
 export function note(fact: string): void { clock(fact)() }
 /** Everything measured so far, as one line per name in the order of the start. */
