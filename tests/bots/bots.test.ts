@@ -643,6 +643,27 @@ test('a drop over the deep is steered straight, also when the one before it need
   assert.deepEqual(deep, [])
 })
 
+test('in the last stand nobody hops or runs off the bridge without being hit', async () => {
+  const map = await loadMap('counterweight'), nav = readNav('counterweight')!
+  let falls = 0, rounds = 0
+  for (let seed = 1; seed <= 6; seed++) {
+    const world = new World(map, { teams: [0, 1], settings: { rounds: 5 }, random: createRandom(seed), countdown: 1 }), { state } = world.rules
+    const crew = createBots(world, { slots: [0, 1], skill: 'easy', random: createRandom(seed + 50), nav }), stood = [-1000, -1000], hit = [-1000, -1000]
+    for (let i = 0, round = 0; i < 200 * TICK && round < 3; i++) {
+      world.step([crew.command(0), crew.command(1)])
+      if (state.over === world.tick) { round++; rounds++ }
+      for (const e of world.events) if (e.type === 'hit') hit[e.slot] = world.tick
+      for (const r of world.runners) {
+        if (!r.alive || !state.fall || state.over) { stood[r.slot] = -1000; continue }
+        if (r.grounded && r.y > 4.4) stood[r.slot] = world.tick
+        // From the top to the water below it, within a second and a half.
+        else if (r.y < 3.6 && world.tick - stood[r.slot] < 1.5 * TICK) { if (stood[r.slot] - hit[r.slot] > 0.5 * TICK) falls++; stood[r.slot] = -1000 }
+      }
+    }
+  }
+  assert.ok(rounds >= 12 && falls <= 8, `${falls} falls in ${rounds} rounds`)
+})
+
 test('one who knows the map may be at the first light before it counts, a beginner never is', async () => {
   const map = await loadMap('heliostat'), nav = readNav('heliostat')
   const comes = (skill: Skill) => Array.from({ length: 12 }, (_, seed) => {

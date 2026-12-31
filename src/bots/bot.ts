@@ -1333,7 +1333,8 @@ export class Bot {
 
   /** Nothing below that would end a fall. */
   private empty(x: number, y: number, z: number): boolean {
-    const t = this.world.space.sweep(probe, x, y + 1, z, x, y - 14, z, 0.35, 0.3, 0.35, Blocks.runners)
+    // When the map calls everybody up, a floor far below is as good as none.
+    const t = this.world.space.sweep(probe, x, y + 1, z, x, y - (this.urgent ? 2 : 14), z, 0.35, 0.3, 0.35, Blocks.runners)
     return t.t === 1 && !t.inside
   }
 
