@@ -1,7 +1,7 @@
 // Plays a match of the real game on a graphics device that draws nothing, checks every draw, counts the draw calls of a picture, and shows which shader texts are new. No card, no driver and no browser take part.
 // node tools/shaders.mjs [folder] [--map heliostat | all] [--against HEAD] [--list] [--check]
 // `folder` holds a source tree with `src` and `maps`, for example a private copy. Without it this checkout is read.
-// --against takes the commit to compare with. --list names the new shaders. --check plants one error of each kind first and fails unless all are found.
+// --against takes the commit to compare with. --list names the new shaders. --check plants one error of each kind first and fails unless each is found by its own name.
 // The texts lie in .audit/shaders/<tree>/<map>/, those of a commit in .audit/shaders/<commit>/<map>/. It cannot see errors that a driver makes on its own while it translates them.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -34,10 +34,11 @@ function outside() {
     if (status !== 0) throw new Error(`${map}: ${stderr.trim().split('\n').slice(-12).join('\n') || 'no answer'}`)
     return JSON.parse(stdout.trim().split('\n').at(-1))
   }
-  if (options.check) for (const plant of ['size', 'kind', 'destroyed', 'query', 'sum']) {
-    const { problems } = run(tree, maps[0], join(kept, name, 'check'), plant)
-    console.log(`planted ${plant}: ${problems.length ? 'found, ' + problems[0][0] : 'NOT FOUND'}`)
-    if (!problems.length) process.exitCode = 1
+  // Another problem may hide that a planted one is not found, so each has to come with its own words.
+  if (options.check) for (const [plant, words] of Object.entries({ size: /wants \d+ bytes and gets/, kind: /is texture_2d<f32> and its layout/, destroyed: /the buffer .* is used after its end/, time: /pass asks the card for a time/, sum: /begins anew in every round/ })) {
+    const { problems } = run(tree, maps[0], join(kept, name, 'check'), plant), found = problems.find(([text]) => words.test(text))
+    console.log(`planted ${plant}: ${found ? 'found, ' + found[0] : 'NOT FOUND'}`)
+    if (!found) process.exitCode = 1
   }
   for (const map of maps) {
     const out = join(kept, name, map), old = join(kept, commit, map), made = join(old, 'made.json')

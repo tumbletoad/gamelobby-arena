@@ -45,7 +45,7 @@ function wishes(code) {
 const samplesOf = format => format.startsWith('depth') ? ['depth', 'unfilterable-float'] : format.endsWith('uint') ? ['uint'] : format.endsWith('sint') ? ['sint'] : ['float', 'unfilterable-float']
 const bytesOf = format => { const [, , bits, n] = /^(\D+)(\d+)(?:x(\d))?/.exec(format); return bits / 8 * (n ?? 1) }
 
-/** `plant` puts in one error of a kind, to see that it is found: `size`, `kind`, `destroyed`, `query` or `sum`. */
+/** `plant` puts in one error of a kind, to see that it is found: `size`, `kind`, `destroyed`, `time` or `sum`. */
 export function createDevice(plant) {
   const log = { modules: new Set(), pipelines: [], problems: new Map(), draws: 0, groups: 0 }
   const problem = text => log.problems.set(text, (log.problems.get(text) ?? 0) + 1)
@@ -148,11 +148,8 @@ export function createDevice(plant) {
         if (texture.gone) problem(`the target "${texture.label}" is drawn to after its end`)
         if (large[i].join() !== this.size.join()) problem(`the target "${texture.label}" is ${large[i].join(' x ')} beside one of ${this.size.join(' x ')}`)
       }
-      const times = d?.timestampWrites
-      if (times?.querySet) {
-        if (times.querySet.gone) problem('time is written after the end of its list')
-        for (const at of [times.beginningOfPassWriteIndex, times.endOfPassWriteIndex]) if (at >= times.querySet.count) problem(`time is written at ${at} of ${times.querySet.count}`)
-      }
+      // The game never asks how long the card takes.
+      if (d?.timestampWrites) problem(`a ${kind} pass asks the card for a time`)
     }
     setPipeline(pipeline) { this.pipeline = pipeline }
     setBindGroup(i, group) { this.groups[i] = group }
@@ -216,7 +213,7 @@ export function createDevice(plant) {
     drawIndexedIndirect() { this.check() }
   }
   class Encoder {
-    beginRenderPass(d) { return new Pass('render', d) }
+    beginRenderPass(d) { return new Pass('render', plant === 'time' ? { ...d, timestampWrites: {} } : d) }
     beginComputePass(d) { return new Pass('compute', d) }
     copyTextureToTexture(from, to, size) {
       const [width, height = 1] = Array.isArray(size) ? size : [size.width, size.height]
@@ -227,10 +224,8 @@ export function createDevice(plant) {
       }
       if (from.texture.format !== to.texture.format) problem(`a copy from ${from.texture.format} to ${to.texture.format}`)
     }
-    resolveQuerySet(list, first, count, buffer, at) {
-      if (list.gone || buffer.gone) problem('time is read after the end of its list')
-      if (first + count > list.count || at + count * 8 > buffer.size) problem(`time is read from ${first} to ${first + count} of ${list.count}`)
-    }
+    writeTimestamp() { problem('a command asks the card for a time') }
+    resolveQuerySet() { problem('answers of the card are read') }
     copyBufferToBuffer(from, at, to, there, size) { if (from.gone || to.gone || at + size > from.size || there + size > to.size) problem(`a copy of ${size} bytes from "${from.label}" to "${to.label}"`) }
     copyTextureToBuffer() {} copyBufferToTexture() {} clearBuffer() {} pushDebugGroup() {} popDebugGroup() {} insertDebugMarker() {}
     finish() { return {} }
@@ -266,7 +261,7 @@ export function createDevice(plant) {
     createBindGroupLayout: d => new Layout(d), createPipelineLayout: d => Object.assign(new Thing('layouts', d), { layouts: [...d.bindGroupLayouts] }), createBindGroup: d => new Group(d),
     createShaderModule(d) { const code = spoil(d.code); log.modules.add(code); return Object.assign(new Thing('shader', d), { code, getCompilationInfo: async () => ({ messages: [] }) }) },
     createRenderPipeline: pipeline, createComputePipeline: pipeline, createRenderPipelineAsync: async d => pipeline(d), createComputePipelineAsync: async d => pipeline(d),
-    createCommandEncoder: () => new Encoder(), createRenderBundleEncoder: () => new Pass('bundle'), createQuerySet: d => Object.assign(new Thing('queries', d), { count: plant === 'query' ? 8 : d.count }),
+    createCommandEncoder: () => new Encoder(), createRenderBundleEncoder: () => new Pass('bundle'), createQuerySet(d) { problem(`a list for questions of the kind ${d.type} is made`); return new Thing('queries', d) },
   }
   const gpu = {
     requestAdapter: async () => ({ features, limits, info: { vendor: 'nvidia', architecture: '', device: '', description: '' }, requestDevice: async () => device }),
