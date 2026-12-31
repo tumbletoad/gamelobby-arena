@@ -73,12 +73,12 @@ export function news(own: number, loss: number, now: readonly number[], crew: nu
 const worthIt = (state: ViewFrame['state'], tick: number) => tick + clock.rest < state.drop - clock.notice
 
 /**
- * What a runner of the side `own` reads about an event, which side it is about, and the colour of what concerns everybody.
+ * What a runner of the side `own` reads about an event, and which side it is about.
  * A word that got lost on the way is sent again, so it can come after the round went on. Then nobody reads it.
  */
-export function lineOf(e: { name: string; value: number; tick: number }, own: number, state: ViewFrame['state'], tick: number): [message: string, about?: number, tint?: string] | null {
+export function lineOf(e: { name: string; value: number; tick: number }, own: number, state: ViewFrame['state']): [message: string, about?: number] | null {
   const { ember, tide, crew, lift, fall, begun, over } = state, loss = ['weight.ember', 'weight.tide'].indexOf(e.name)
-  if (e.name === 'round') return e.tick === over ? [e.value < 0 ? 'Nobody is left. Play it again' : e.value === own ? 'The round is ours' : 'The round is theirs', e.value] : null
+  if (e.name === 'round') return e.tick === over ? [e.value < 0 ? 'Nobody gets the round' : e.value === own ? 'The round is ours' : 'The round is theirs', e.value] : null
   if (over || !begun || e.tick < begun) return null
   if (loss >= 0) {
     const now = [ember, tide]
@@ -88,9 +88,8 @@ export function lineOf(e: { name: string; value: number; tick: number }, own: nu
     const message = news(own, loss, now, crew, lift)
     return [message, message.startsWith('Our') ? own : 1 - own]
   }
-  if (e.name === 'brake') return lift !== (e.value ? -1 : 1) ? null : [e.value === own ? 'We lift our deck' : worthIt(state, tick) ? 'They lift their deck. Turn the wheel back' : 'They lift their deck', e.value]
-  if (e.name === 'creak' && !fall) return ['Flood soon. Climb the tower', -1, yellow]
-  return null
+  // Nobody can turn the winch back yet. Its sign says when.
+  return e.name === 'brake' && lift === (e.value ? -1 : 1) ? [e.value === own ? 'We lift our deck' : 'They lift their deck', e.value] : null
 }
 
 /** Tells whether the flood came closer a moment ago. The clock at the top jumps then, and the line beside the panel says why. */
@@ -111,8 +110,8 @@ export const goalOf = (crew: number, lost: '' | 'below' | 'off' | 'above') =>
   : lost === 'above' ? 'The water took you. Hold the bridge with no rival on it'
   : crew > 1 ? 'Be the last team standing. Every loss lifts your deck' : 'Beat them, or climb to the bridge before the flood'
 
-/** What the line says before the wheel lets go, `rest` seconds from now. */
-export const floodLine = (rest: number, sooner: boolean) => rest < 2 ? 'The wheel lets go' : sooner ? `Flood sooner. ${rest} s` : `Flood in ${rest} s`
+/** What the line says until the flood begins, `rest` seconds from now. */
+export const floodLine = (rest: number, sooner: boolean) => sooner ? `Flood sooner. ${rest} s` : `Flood in ${rest} s`
 
 export function createPanel({ panel, newsLine, team, names, level: { marks } }: Pick<ViewKit, 'panel' | 'newsLine' | 'team' | 'names' | 'level'>) {
   const own = Math.max(0, team), sides = [own, 1 - own], at = [32, 168]
@@ -125,7 +124,8 @@ export function createPanel({ panel, newsLine, team, names, level: { marks } }: 
 
   const [x, y, z] = marks.winch.at
   const wheelSign: Sign = { x, y: y + wheel.height, z, color: yellow, full: true, text: 'Winch', icon: icons.wheel }
-  const high: Sign = { x: 0, y: crown + 1.1, z: 0, color: yellow, full: true, text: 'Climb', icon: icons.up, hidden: true }
+  /** For whoever is up. */
+  const high: Sign = { x: 0, y: crown + 1.1, z: 0, color: yellow, full: true, text: 'Bridge', icon: icons.bridge, hidden: true }
   /** The foot of the next ramp, for whoever stands a floor below what they need. It takes the place of the other two. */
   const step: Sign = { x: 0, y: 0, z: 0, color: yellow, full: true, text: 'Winch', icon: icons.up, close: true, hidden: true }
   const guide = createGuide(), hurry = createHurry()
@@ -149,8 +149,7 @@ export function createPanel({ panel, newsLine, team, names, level: { marks } }: 
   /** The step up counts for Ember as 1 and for Tide as -1. */
   const mine = own ? -1 : 1
   const ready = (state: ViewFrame['state'], tick: number) => state.begun > 0 && state.lift !== mine && !state.over && tick >= state.rest && !climbing(state, tick)
-  /** Takes back the news that sends somebody to the winch. */
-  /** What asks for the winch, and everything else that stands beside the panel. The first goes with the warning, all of it with the end of the round. */
+  /** What sends somebody to the winch, and everything else that stands beside the panel. The first goes with the warning, all of it with the end of the round. */
   let calls: (() => void)[] = [], words: (() => void)[] = []
   let counts = [0, 0]
   /** How the water took this player in the round that began at `round`, whether they got up to the head after the warning, when the last stand began, and whether they were in it at all. */
@@ -220,11 +219,8 @@ export function createPanel({ panel, newsLine, team, names, level: { marks } }: 
       // Between two rounds nobody is asked for anything.
       wheelSign.hidden = climb || !!state.over || !!state.away || !!next
       const holder = state.hold > 0 ? 0 : 1, rest = Math.max(1, Math.ceil((state.ends - tick) / TICK))
-      // The sign shows the way up, and in time the place that everybody needs, in the colour of who has it.
       const close = !!state.last || !!state.fall && rest <= early
-      high.text = close ? 'Bridge' : 'Climb'
-      high.icon = close ? icons.bridge : icons.up
-      // Whose the bridge is, while somebody alone holds it.
+      // Whose the bridge is, while somebody alone holds it. The sign has their colour.
       const held = state.last && state.hold ? holder : -1
       high.color = held < 0 ? yellow : colors[held]
       high.theirs = held === 1 - own
@@ -236,27 +232,29 @@ export function createPanel({ panel, newsLine, team, names, level: { marks } }: 
       if (self.water >= 2) deepAt = tick
       adrift = self.alive && !!state.fall && (self.water >= 2 || adrift && (self.airborne > 2 * move.coyote || tick - deepAt < 3 * move.coyote))
       const wading = self.alive && !!state.fall && !state.over && (adrift || !state.last && self.water > 0)
-      if (adrift && toldDeep !== state.begun) { toldDeep = state.begun; words.push(say('Deep water takes your life', -1, yellow)) }
+      if (adrift && !state.over && toldDeep !== state.begun) { toldDeep = state.begun; words.push(say('Deep water takes your life', -1, yellow)) }
       if (next && !climb && state.begun && self.grounded && self.y < sump + 1 && toldRamp !== state.begun && worthIt(state, tick)) { toldRamp = state.begun; calls.push(say('A ramp leads up to the winch', -1, yellow)) }
       const sooner = hurry(state, tick)
       const [line, tint] = state.away ? [`Waiting for ${teams[state.gone]}. ${rest} s`, '']
         : !state.begun || state.over ? ['', '']
         // What to do next, and never as if one were out already.
         : wading ? [state.last || !next ? adrift ? 'Swim to the bridge' : 'Onto the bridge' : adrift ? next.up ? 'Swim up through the opening' : 'Swim to a green ramp' : 'Follow the green line up', yellow]
-        : held >= 0 ? [held === own ? 'We hold the bridge' : 'They hold the bridge.\nTake it back', colors[held]]
+        : held >= 0 ? [held === own ? 'We hold the bridge' : self.alive ? 'They hold the bridge.\nTake it back' : 'They hold the bridge', colors[held]]
+        // Whoever watches can do nothing, but their crew can.
+        : state.fall && !self.alive ? [state.last ? 'We need the bridge' : `We need the bridge in ${rest} s`, '']
         : state.last ? [there ? 'Get them off the bridge or drown' : 'Onto the bridge', yellow]
-        : [close ? rest > 1 ? `Get on the bridge. ${rest} s` : 'The water comes' : state.fall ? next ? 'Follow the green line up' : `Tower under water in ${rest} s` : (climb && next && rest > 1 ? 'Climb. ' : '') + floodLine(rest, sooner), state.fall || sooner || rest <= clock.notice / TICK ? yellow : '']
+        : [close ? `Get on the bridge. ${rest} s` : state.fall ? next ? 'Follow the green line up' : `Be on the bridge in ${rest} s` : (climb && next ? 'Climb. ' : '') + floodLine(rest, sooner), state.fall || sooner || rest <= clock.notice / TICK ? yellow : '']
       set('phase', line, () => { phase.textContent = line })
       set('tint', tint, () => { phase.style.color = tint })
       set('side', held === 1 - own && !wading ? 'them' : '', () => { phase.className = `plate ${drawn.side}` })
     },
-    event(e: GameEvent, { state, tick, self }: ViewFrame) {
+    event(e: GameEvent, { state, self }: ViewFrame) {
       follow(state)
       if (e.type === 'death' && e.slot === self.slot && e.tick >= round) { played = true; lost = e.cause !== 'water' ? '' : !aloft ? 'below' : stand && e.tick >= stand ? 'above' : 'off' }
-      const line = e.type === 'map' && lineOf(e, own, state, tick)
+      const line = e.type === 'map' && lineOf(e, own, state)
       if (!line) return
       const back = say(...line)
-      if (!state.over) (line[0].endsWith('back') ? calls : words).push(back)
+      if (!state.over) words.push(back)
     },
   }
 }

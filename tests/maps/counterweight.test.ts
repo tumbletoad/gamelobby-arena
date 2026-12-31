@@ -841,10 +841,11 @@ test('the line beside the panel says at once that a loss brought the flood close
   assert.ok(state.begun && state.round === 1)
 })
 
-test('from the warning on whoever is below the head reads to climb, and whoever is up there how long it lasts', () => {
-  const world = begin([0, 1]), { rules } = world, { state } = rules, panel = new Page()
+test('from the warning on whoever is below the head reads to climb, whoever is up there where to be and when, and the fallen what their crew needs', () => {
+  const world = begin([0, 1, 0]), { rules } = world, { state } = rules, panel = new Page()
   panel.querySelectorAll = () => [0, 1].map(() => new Page()) as never
-  const view = createPanel({ panel: panel as never, team: 0, names: ['0', '1'], level, newsLine: () => () => () => {} })
+  const view = createPanel({ panel: panel as never, team: 0, names: ['0', '1', '2'], level, newsLine: () => () => () => {} })
+  const sign = () => view.signs.filter(s => !s.hidden).map(s => s.text).join()
   const read = (y: number) => {
     put(world, 0, 9, y + 0.02, y === sump ? 0 : 9, { grounded: true }); put(world, 1, 0, crown + 0.02, 0, { grounded: true }); world.step([])
     view.update({ state, machine: world.space.machine, tick: world.tick, self: world.runners[0], runners: world.runners } as never)
@@ -852,10 +853,19 @@ test('from the warning on whoever is below the head reads to climb, and whoever 
   }
   assert.match(read(sump), /^Flood in \d+ s$/)
   run(world, state.drop - clock.notice - world.tick + TICK)
-  assert.match(read(sump), /^Climb. Flood in \d s$/); assert.match(read(winch), /^Climb. Flood in \d s$/); assert.match(read(head), /^Flood in \d s$/)
+  assert.match(read(sump), /^Climb. Flood in \d s$/); assert.match(read(winch), /^Climb. Flood in \d s$/); assert.equal(sign(), 'Climb')
+  assert.match(read(head), /^Flood in \d s$/); assert.equal(sign(), 'Bridge', 'a line names it soon')
   while (!state.fall) world.step([])
   run(world, TICK)
-  assert.equal(read(winch), 'Follow the green line up'); assert.match(read(head), /^Tower under water in \d+ s$/)
+  assert.equal(read(winch), 'Follow the green line up'); assert.match(read(head), /^Be on the bridge in \d+ s$/); assert.equal(sign(), 'Bridge')
+  // The one who fell still has a mate.
+  put(world, 2, 0, crown + 0.02, 0, { grounded: true }); drop(world, 0)
+  const watch = () => { world.step([]); view.update({ state, machine: world.space.machine, tick: world.tick, self: world.runners[0], runners: world.runners } as never); return panel.querySelector('b').textContent }
+  assert.match(watch(), /^We need the bridge in \d+ s$/)
+  while (!state.last) { put(world, 1, 9, head + 0.02, 9, { grounded: true }); put(world, 2, 9, head + 0.02, -9, { grounded: true }); watch() }
+  assert.equal(watch(), 'We need the bridge')
+  put(world, 1, 0, crown + 0.02, 0, { grounded: true }); watch()
+  assert.equal(watch(), 'They hold the bridge')
 })
 
 test('the sign leads out of the winch floor while the flood closes its doors, also whoever steers late and turns the wrong way first', () => {
@@ -1013,25 +1023,26 @@ test('a word that comes late says nothing that the round has overtaken, and at t
   on(1); assert.ok(ramWinch(world, 0)); kept.push(...world.events.filter(e => e.type === 'map') as Word[]); kept.push({ type: 'map', name: 'brake', value: 0, tick: world.tick } as never)
   on(clock.rest + 2); assert.ok(ramWinch(world, 1)); on(1); clear()
   assert.deepEqual(late('brake'), [], 'the winch is theirs now')
-  drop(world, 1); on(1, /^weight/); drop(world, 3); on(1, /creak/); clear()
+  drop(world, 1); on(1, /^weight/); drop(world, 3); on(1); clear()
   assert.deepEqual(late('weight.tide'), [], 'one more has fallen')
-  // The warning is lost, and the last fall ends the round.
-  while (!climbing(state, world.tick)) on(1, /creak/)
-  on(2, /creak/); drop(world, 5); drop(world, 7); on(3, /round/); clear()
+  // The last fall ends the round.
+  drop(world, 5); drop(world, 7); on(3, /round/); clear()
   assert.ok(state.over)
-  assert.deepEqual(late('creak'), [], 'nobody has to climb any more')
   assert.deepEqual(late('round'), ['The round is ours'])
   // The next one has begun, and nothing of the last one is of use.
   while (state.over || !state.begun) on(1); clear()
-  for (const name of ['round', 'creak', 'weight.tide', 'brake']) assert.deepEqual(late(name), [], name + ' of the round before')
-  // The warning stands there when the round ends. It goes, whichever side the result stands on.
-  while (!climbing(state, world.tick)) on(1); on(2)
-  assert.deepEqual(read(), ['Flood soon. Climb the tower'])
+  for (const name of ['round', 'weight.tide', 'brake']) assert.deepEqual(late(name), [], name + ' of the round before')
+  // Another word stands there when the round ends. It goes, whichever side the result stands on.
+  assert.ok(ramWinch(world, 0)); view.event({ type: 'map', name: 'brake', value: 0, tick: world.tick } as never, frame()); on(2)
+  assert.deepEqual(read(), ['We lift our deck'])
   for (const slot of [0, 2, 4, 6]) drop(world, slot); on(3)
   assert.deepEqual(read(), ['The round is theirs'])
-  // The great wheel has let go, so "soon" is over.
-  while (state.over || !state.begun) on(1); while (!state.fall) on(1, /creak/); clear()
-  assert.deepEqual(late('creak'), [])
+  // Whoever is in deep water in that moment reads the result as well.
+  while (state.over || !state.begun) on(1); while (!state.fall) on(1); clear()
+  while (world.space.machine.water[0]! < winch) { for (const { slot } of world.runners) put(world, slot, 0, crown + 0.02, slot - 3.5, { grounded: true }); on(1) }
+  put(world, 0, 0, sump + 1, 9); for (const slot of [1, 3, 5, 7]) drop(world, slot); on(3)
+  assert.ok(world.runners[0]!.water >= 2)
+  assert.deepEqual(read(), ['The round is ours'])
 })
 
 test('whoever comes back too late for this round reads why they wait', () => {
@@ -1055,8 +1066,8 @@ test('whoever comes back too late for this round reads why they wait', () => {
 })
 
 test('nobody is ever asked for two things that exclude each other: first the winch counts, and from the warning on only the way up', () => {
-  const winchOnly = /Turn the wheel back|^Winch$|^Lift our deck$|leads up to the winch/, upOnly = /Climb|Swim|Follow the green|[Bb]ridge$|Get on the bridge|Hold the bridge|off the bridge|Take it back/
-  const seen = { winch: 0, up: 0, prompt: 0, hint: 0, back: 0, cut: 0, last: 0 }
+  const winchOnly = /^Winch$|^Lift our deck$|leads up to the winch/, upOnly = /Climb|Swim|Follow the green|[Bb]ridge$|on the bridge|Hold the bridge|off the bridge|Take it back/
+  const seen = { winch: 0, up: 0, prompt: 0, hint: 0, cut: 0, last: 0, fallen: 0 }
   for (const seed of [1, 2, 3, 4]) {
     const teams = four.slice(0, seed > 2 ? 4 : 6), world = begin(teams), { rules } = world, { state } = rules, random = createRandom(seed)
     const views = [0, 1].map(own => {
@@ -1071,19 +1082,23 @@ test('nobody is ever asked for two things that exclude each other: first the win
     let later = 0, turn = -1
     const { step } = rules
     // A Ram lands inside a step, before the rules have their turn.
-    rules.step = w => { if (turn >= 0 && w.runners[turn].alive) { const before = state.rest; rules.rammed!(0, w.runners[turn], w); if (state.rest !== before && random() < 0.5) later = w.tick + TICK } turn = -1; step(w) }
+    rules.step = w => { if (turn >= 0 && w.runners[turn].alive) rules.rammed!(0, w.runners[turn], w); turn = -1; step(w) }
     while (state.round < 5 && !world.outcome) {
       const alive = world.runners.filter(r => r.alive), someone = alive[Math.floor(random() * alive.length)]
       if (world.live && someone) {
         if (random() < 1 / ((state.round % 2 ? 50 : 7) * TICK) || world.tick === later && state.round % 2 === 0) { later = 0; drop(world, someone.slot) }
-        // Every second turn is followed by a loss at once, which can bring the warning while the news of the turn still stands.
         if (random() < 1 / (3 * TICK)) turn = someone.slot
-        if (random() < 1 / (4 * TICK)) put(world, someone.slot, (random() - 0.5) * 6, (state.fall ? head : [sump, winch, head][Math.floor(random() * 3)]) + 0.05, 8.6)
+        if (random() < 1 / (4 * TICK)) {
+          const y = state.fall ? head : [sump, winch, head][Math.floor(random() * 3)]!
+          put(world, someone.slot, (random() - 0.5) * 6, y + 0.05, 8.6)
+          // A loss a second later can bring the warning while the word about the ramp still stands.
+          if (y === sump) later = world.tick + TICK
+        }
       }
       world.step([])
       for (const { own, view, plates, panel } of views) {
         const frame = { state, machine: world.space.machine, phase: 'live', time: 0, tick: world.tick, targets: rules.targets, points: rules.points, teamPoints: rules.teamPoints, self: world.runners[own], runners: world.runners } as never
-        const stood = plates.them?.until > world.tick && plates.them.text.endsWith('back')
+        const stood = plates.us?.until > world.tick && plates.us.text.startsWith('A ramp')
         for (const e of world.events) view.event(e, frame)
         view.update(frame)
         const news = Object.values(plates).filter(p => p.until > world.tick).map(p => p.text), offer = view.prompt(0, frame)
@@ -1096,8 +1111,9 @@ test('nobody is ever asked for two things that exclude each other: first the win
         if (ups.length) seen.up++
         if (offer) seen.prompt++
         if (news.some(text => text.startsWith('A ramp'))) seen.hint++
-        if (news.some(text => text.endsWith('back'))) seen.back++
-        if (stood && up && !plates.them.until) seen.cut++
+        if (stood && up) seen.cut++
+        // Signs are for the living, and so is every order.
+        if (!world.runners[own].alive && up) { seen.fallen++; assert.doesNotMatch(panel.querySelector('b').textContent, /Climb|Swim|Follow|^Be |^Get|^Onto|Take it back/) }
         if (state.last) seen.last++
       }
       // Bots go where the signs send people.

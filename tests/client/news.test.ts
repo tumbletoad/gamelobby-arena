@@ -77,8 +77,8 @@ test('in Counterweight the words, the side and the colour agree about whose deck
     // The rules have written down what the word is about when it comes.
     const read = (e: ReturnType<typeof event>, now = state) => {
       const [name, side] = e.name.split('.'), after = { ...now, ...side && { [side]: e.value }, ...name === 'brake' && { lift: e.value ? -1 : 1 }, over: name === 'round' ? 9 : 0 }
-      const line = counterweight({ ...e, tick: 9 }, own, after, 0)
-      return line && news(line[0], own, teams, line[1], line[2])
+      const line = counterweight({ ...e, tick: 9 }, own, after)
+      return line && news(line[0], own, teams, line[1])
     }
     for (const lift of [-1, 0, 1]) for (const [i, side] of teams.entries()) for (const left of [1, 2]) {
       const line = read(event('weight.' + side, left), { ...state, lift })!, mine = line.rows[0].startsWith('Our ')
@@ -89,13 +89,11 @@ test('in Counterweight the words, the side and the colour agree about whose deck
     }
     for (const by of [0, 1]) {
       const whose = by === own ? ['us', teams[own]] : ['them', teams[1 - own]], turned = read(event('brake', by))!, round = read(event('round', by))!
-      assert.deepEqual([turned.side, turned.color, turned.rows[0]], [...whose, by === own ? 'We lift our deck' : 'They lift their deck.'])
+      assert.deepEqual([turned.side, turned.color, turned.rows[0]], [...whose, by === own ? 'We lift our deck' : 'They lift their deck'])
       assert.deepEqual([round.side, round.color, round.rows[0]], [...whose, by === own ? 'The round is ours' : 'The round is theirs'])
     }
-    assert.deepEqual(read(event('round', -1)), { side: 'us', color: '', rows: ['Nobody is left.', 'Play it again'] })
+    assert.deepEqual(read(event('round', -1)), { side: 'us', color: '', rows: ['Nobody gets the round'] })
     assert.deepEqual(read(event('weight.ember', 1), { ...state, tide: 1 }), { side: 'us', color: '', rows: ['One against one'] })
-    const warning = read(event('creak', 9))!
-    assert.deepEqual([warning.side, teams.includes(warning.color), warning.color !== ''], ['us', false, true])
     assert.equal(read(event('weight.ember', 2), { ...state, fall: 1 }), null)
   }
   assert.equal(sides.size, 2)
