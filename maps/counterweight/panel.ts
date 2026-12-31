@@ -1,6 +1,6 @@
 import type { Sign, ViewFrame, ViewKit } from '../../src/map/view.ts'
 import type { GameEvent } from '../../src/sim/types.ts'
-import { move, TICK } from '../../src/sim/tuning.ts'
+import { move, TICK, vitals } from '../../src/sim/tuning.ts'
 import { berth, bridge, crown, deck, dry, head, sump, water, wheel, winch } from './plan.ts'
 import { climbing, clock, heightOf, worth } from './sim.ts'
 import { createGuide, hang } from './ways.ts'
@@ -130,7 +130,7 @@ export function createPanel({ panel, newsLine, team, names, level: { marks } }: 
   const step: Sign = { x: 0, y: 0, z: 0, color: yellow, full: true, text: 'Winch', icon: icons.up, close: true, hidden: true }
   const guide = createGuide(), hurry = createHurry()
   /** Whether the own runner got into deep water and has not stood since, as the rules see it, and what this player was told already. */
-  let adrift = false, deepAt = 0, toldRamp = 0, toldDeep = 0
+  let adrift = false, deepAt = 0, whole = 0, struck = 0, bitten = false, toldRamp = 0, toldDeep = 0
   /** The place that the sign shows, where it came from and how far it is on its way there. A sign that jumped to the next corner would be lost from sight. */
   const goal = { x: 0, y: 0, z: 0 }, last = { x: 0, y: 0, z: 0 }
   let part = 1
@@ -231,9 +231,16 @@ export function createPanel({ panel, newsLine, team, names, level: { marks } }: 
       wheelSign.close = corner
       const there = Math.abs(self.x) <= dry && Math.abs(self.z) <= bridge.wide + 0.3 && self.y > crown - 0.2
       high.hidden = !climb || !!state.over || !!next || close && there
+      // Whoever holds Space bobs with the chest out of the water and is deep in it for single steps only, which a picture can miss. Each of them starts the wait
+      // of the shield again, so that tells. A shot does so as well, but it takes life. What was charged on top of a full shield is no life, deep water ends it.
+      const life = self.health + self.shield
+      if (life < whole && self.shield !== vitals.shield) struck = tick
+      whole = life
+      const deep = self.water >= 2 || bitten || self.water > 0 && vitals.wait - self.shieldWait < 0.1 * TICK && tick - struck > 0.1 * TICK
+      bitten = false
       // As in the rules, whoever hops at the surface is still in the water, until they touch a floor. A picture can miss that step, so a moment longer counts.
-      if (self.water >= 2) deepAt = tick
-      adrift = self.alive && !!state.fall && (self.water >= 2 || adrift && (self.airborne > 2 * move.coyote || tick - deepAt < 3 * move.coyote))
+      if (deep) deepAt = tick
+      adrift = self.alive && !!state.fall && (deep || adrift && (self.airborne > 2 * move.coyote || tick - deepAt < 3 * move.coyote))
       const wading = self.alive && !!state.fall && !state.over && (adrift || !state.last && self.water > 0)
       if (adrift && !state.over && toldDeep !== state.begun) { toldDeep = state.begun; words.push(say('Deep water takes your life', -1, yellow)) }
       if (next && !climb && state.begun && self.grounded && self.y < sump + 1 && toldRamp !== state.begun && worthIt(state, tick)) { toldRamp = state.begun; calls.push(say('A ramp leads up to the winch', -1, yellow)) }
@@ -253,6 +260,8 @@ export function createPanel({ panel, newsLine, team, names, level: { marks } }: 
     },
     event(e: GameEvent, { state, self }: ViewFrame) {
       follow(state)
+      // Before the last stand the water takes life only from whoever is deep in it.
+      if (e.type === 'hit' && e.slot === self.slot && e.cause === 'water' && !state.last) bitten = true
       if (e.type === 'death' && e.slot === self.slot && e.tick >= round) { played = true; lost = e.cause !== 'water' ? '' : !aloft ? 'below' : stand && e.tick >= stand ? 'above' : 'off' }
       const line = e.type === 'map' && lineOf(e, own, state)
       if (!line) return

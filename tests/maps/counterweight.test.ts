@@ -947,6 +947,51 @@ test('the sign stays over a corner on the way also for somebody close by, becaus
   }
 })
 
+test('whoever is in deep water reads "Swim", also when no picture shows the steps in which they are deep in it', () => {
+  /** Somebody who starts dry in the flood and holds Space from `go` seconds on. Two panels look, one every second step and one every fifth. */
+  const swim = (x: number, y: number, z: number, go: number, most: number, shots = false) => {
+    const world = begin([0, 1]), { state } = world.rules, [self, rival] = world.runners
+    while (!state.begun) world.step([])
+    Object.assign(state, { fall: world.tick, drop: world.tick }); world.step([])
+    const eyes = [2, 5].map(every => {
+      const page = new Page(); page.querySelectorAll = () => [0, 1].map(() => new Page()) as never
+      return { every, page, blind: 0, view: createPanel({ panel: page as never, team: 0, names: ['0', '1'], level, newsLine: () => () => () => {} }) }
+    })
+    put(world, 0, x, y, z, { grounded: true })
+    const seen = { swam: 0, wet: 0, blind: 0, wrong: 0 }
+    for (let out = 0, adrift = false; world.tick < state.fall + most * TICK && self.alive;) {
+      put(world, 1, 0, crown, 0, { grounded: true }); rival.health = 100
+      const goes = world.tick >= state.fall + go * TICK
+      world.step([press({ yaw: degrees(Math.atan2(self.x + 4.4, self.z - 3) * 180 / Math.PI), forward: goes ? 1 : 0, buttons: goes || shots || self.water >= 2 ? Button.jump : 0 })])
+      if (shots && world.tick % 24 === 0) world.hurt(self, 1, rival, 'riveter', 0, 0, 0)
+      // What the rules ask in every step.
+      out = self.water >= 2 ? 0 : out + 1
+      adrift = self.water >= 2 || adrift && (self.airborne > move.coyote + 1 || out < 2 * move.coyote)
+      if (adrift) seen.swam++
+      if (self.water) seen.wet++
+      for (const eye of eyes) {
+        for (const e of world.events) eye.view.event!(e, { state, self } as never)
+        if (world.tick % eye.every) continue
+        eye.view.update({ state, machine: world.space.machine, tick: world.tick, self, runners: world.runners, dt: eye.every / TICK } as never)
+        const says = /^Swim/.test(eye.page.querySelector('b').textContent)
+        eye.blind = adrift && !says ? eye.blind + eye.every : 0
+        seen.blind = Math.max(seen.blind, eye.blind)
+        if (says && !adrift) seen.wrong++
+      }
+    }
+    return seen
+  }
+  for (const [x, y, z, go] of [[-3, sump, -9, 17], [-4, winch, -4, 8], [-9.6, winch, 0, 17]] as const) {
+    const seen = swim(x, y, z, go, 27)
+    assert.ok(seen.swam > 2 * TICK, `from ${[x, y, z]} they swim`)
+    assert.ok(seen.blind < 0.2 * TICK, `from ${[x, y, z]} another line stood there for ${(seen.blind / TICK).toFixed(2)} s`)
+  }
+  // Somebody under fire who hops over a floor with little water on it is not swimming.
+  const { swam, wet, wrong } = swim(-9, winch, 9, 99, 20.4, true)
+  assert.ok(wet > TICK / 4, 'the water is over their feet at times')
+  assert.deepEqual([swam, wrong], [0, 0])
+})
+
 test('before a round a player reads what helps their crew, or what the water did to them in the last one', () => {
   const duel = 'Beat them, or climb to the bridge before the flood', crews = 'Be the last team standing. Every loss lifts your deck'
   const climb = 'The water took you. Climb the green ramps sooner', hold = 'The water took you. Hold the bridge with no rival on it'
