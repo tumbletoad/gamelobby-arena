@@ -39,7 +39,7 @@ for (const map of new Set(wanted.map(name => recipes[name].map))) {
   await build({ ...options, entryPoints: [join(root, `maps/${map}/index.ts`)], outfile: files[map] })
 }
 const server = await startStage({ files })
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-webgpu', '--mute-audio', '--hide-scrollbars'] })
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--hide-scrollbars'] })
 let failed = false
 async function take(name) {
   const started = Date.now(), { out, crop: [left, top, part] = [0, 0, 1], ...recipe } = recipes[name], page = await browser.newPage({ viewport: { width, height } }), told = new Set()

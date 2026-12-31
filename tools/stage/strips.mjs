@@ -21,7 +21,7 @@ const { chromium } = await import('playwright-core')
 const { default: sharp } = await import('sharp')
 const { startStage } = await import('./server.mjs')
 const server = await startStage()
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-webgpu', '--enable-webgpu-developer-features', '--mute-audio', '--hide-scrollbars'] })
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--hide-scrollbars'] })
 const [width, height] = job.size.split('x').map(Number)
 const problems = []
 try {

@@ -158,6 +158,6 @@ It helps up to about half a metre above a floor. What floats higher, or stands a
 
 ## Which GPU
 
-Check the `gpu` field. Headless Chrome with `channel: 'chrome'` uses the real graphics card for both paths without special flags. `--enable-webgpu-developer-features` is there for the name of the card and for timestamps finer than 0.1 ms. `--enable-unsafe-webgpu` belongs to it. A name with SwiftShader or Basic Render means that the picture came from a software renderer.
+Check the `gpu` field. Headless Chrome with `channel: 'chrome'` uses the real graphics card for both paths without special flags. Pictures and matches run in the browser as players have it. Only `--measure` and the timing of `fight.mjs` add the two flags of `tools/stage/precise.mjs`, for the name of the card on WebGPU and times finer than 0.1 ms, and their output says so. A name with SwiftShader or Basic Render means that the picture came from a software renderer.
 
 One picture is no benchmark. The card runs at a low clock during a single frame, so its time is several times too high. `--measure` keeps it busy.

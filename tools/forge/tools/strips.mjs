@@ -61,7 +61,7 @@ if (!inside) {
 }
 const { chromium } = await import('playwright-core')
 const { startStage } = await import('../../stage/server.mjs')
-const server = await startStage({ files }), browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-webgpu', '--mute-audio', '--hide-scrollbars'] })
+const server = await startStage({ files }), browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--hide-scrollbars'] })
 let failed = false
 async function take(tool) {
   const list = wanted.map(name => [name, acts[name](tool)]).filter(([, act]) => act).map(([name, act]) => ({

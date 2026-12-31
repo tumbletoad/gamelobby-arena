@@ -32,12 +32,13 @@ if (!inside) {
 }
 
 const { chromium } = await import('playwright-core')
-const { startStage } = await import('./stage/server.mjs')
+const { startStage } = await import('./stage/server.mjs'), { precise } = await import('./stage/precise.mjs')
 const server = await startStage({ files: Object.fromEntries(jobs.flatMap((job, index) => job.glb ? [[String(index), resolve(job.glb)]] : [])) })
-// Headless Chrome picks the real GPU by itself. The developer features give timestamps of one nanosecond instead of 0.1 ms.
+// Headless Chrome picks the real GPU by itself.
+const flags = jobs.some(job => job.measure) ? precise : []
 const browser = await chromium.launch({
   channel: 'chrome', headless: true,
-  args: ['--enable-unsafe-webgpu', '--enable-webgpu-developer-features', '--mute-audio', '--hide-scrollbars']
+  args: [...flags, '--mute-audio', '--hide-scrollbars'],
 })
 let failed = false
 try {
@@ -57,7 +58,7 @@ async function capture(job, file) {
   const out = resolve(job.out)
   mkdirSync(dirname(out), { recursive: true })
   const problems = []
-  let report = { gpu: await gpuName(job.webgl) }
+  let report = { gpu: await gpuName(job.webgl), ...flags.length && { flags } }
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 })
   page.on('console', message => {
     const text = `${message.type()}: ${message.text()}`

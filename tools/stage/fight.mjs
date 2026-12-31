@@ -24,11 +24,11 @@ if (!inside) {
 }
 
 const { chromium } = await import('playwright-core')
-const { startMatch } = await import('../match/server.mjs')
+const { startMatch } = await import('../match/server.mjs'), { precise } = await import('./precise.mjs')
 const sizes = options.size.split(',').map(size => size.split('x').map(Number)), [[width, height]] = sizes, levels = options.levels.split(',')
 const server = await startMatch({ map: options.map, entry: options.entry })
 
-const flags = webgl => ['--enable-unsafe-webgpu', '--enable-webgpu-developer-features', '--mute-audio', '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', ...webgl ? ['--disable-features=WebGPU'] : []]
+const flags = webgl => ['--mute-audio', '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', ...webgl ? ['--disable-features=WebGPU'] : []]
 async function open(browser, webgl, level, problems) {
   const page = await browser.newPage({ viewport: { width, height } })
   page.setDefaultTimeout(150_000)
@@ -116,7 +116,7 @@ async function worst(webgl) {
 async function measure(webgl) {
   const browser = await chromium.launch({
     channel: 'chrome', headless: true,
-    args: [...flags(webgl), '--disable-frame-rate-limit', '--disable-gpu-vsync'],
+    args: [...flags(webgl), ...precise, '--disable-frame-rate-limit', '--disable-gpu-vsync'],
   })
   const problems = new Set()
   try {
@@ -172,6 +172,7 @@ async function measure(webgl) {
       line('draw calls', levels.map(level => rows[level].drawCalls))
       line('triangles', levels.map(level => rows[level].triangles))
     }
+    console.log(`Measured with ${precise.join(' ')}, which no player has`)
     if (options.crowd) console.log(`${await frame.evaluate(() => window.crowd)} runners in front of the camera`)
   } finally { await browser.close() }
   report(problems)

@@ -24,7 +24,7 @@ mkdirSync(out, { recursive: true })
 const script = join(out, `.show-${process.pid}.js`)
 await build({ entryPoints: [join(root, 'tools/forge/tools/show.ts')], bundle: true, outfile: script, format: 'iife', target: 'es2022', sourcemap: 'inline', logLevel: 'error', define: { 'import.meta.url': '"https://stage.invalid/"' } })
 const server = await startStage({ files: { show: script } })
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-webgpu', '--mute-audio', '--hide-scrollbars'] })
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--hide-scrollbars'] })
 let failed = false
 try {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 }), told = new Set()

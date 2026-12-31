@@ -12,7 +12,7 @@ const changes = Math.max(50, Number(input.find(text => /^\d+$/.test(text)) ?? 60
 const { chromium } = await import('playwright-core')
 const { startStage } = await import('./server.mjs')
 const server = await startStage()
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-webgpu', '--enable-webgpu-developer-features', '--mute-audio', '--hide-scrollbars'] })
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--hide-scrollbars'] })
 let failed = false
 try {
   for (const webgl of [false, true].filter(way => !input.includes(way ? '--webgpu' : '--webgl'))) for (const scene of ['hooks', 'effects']) {

@@ -31,7 +31,7 @@ mkdirSync(options.out, { recursive: true })
 const server = await startMatch({ map: options.map, built: options.built, entry: options.entry, authority: options.authority })
 const browser = options.browser !== 'chrome' ? await playwright[options.browser].launch() : await playwright.chromium.launch({
   channel: 'chrome', headless: true,
-  args: ['--enable-unsafe-webgpu', '--enable-webgpu-developer-features', '--mute-audio', '--hide-scrollbars', '--autoplay-policy=no-user-gesture-required',
+  args: ['--mute-audio', '--hide-scrollbars', '--autoplay-policy=no-user-gesture-required',
     '--disable-background-timer-throttling', '--disable-renderer-backgrounding', ...options.webgl ? ['--disable-features=WebGPU'] : []],
 })
 const problems = []

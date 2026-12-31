@@ -72,7 +72,7 @@ async function measure(webgl) {
   const without = [...webgl ? ['WebGPU'] : [], ...options.profile ? ['IsolateSandboxedIframes'] : []]
   const browser = await chromium.launchPersistentContext(profile, {
     channel: 'chrome', headless: true, viewport: { width, height },
-    args: ['--enable-unsafe-webgpu', '--mute-audio', '--hide-scrollbars', '--autoplay-policy=no-user-gesture-required',
+    args: ['--mute-audio', '--hide-scrollbars', '--autoplay-policy=no-user-gesture-required',
       '--disable-background-timer-throttling', '--disable-renderer-backgrounding', ...without.length ? ['--disable-features=' + without] : []],
   })
   try {

@@ -18,7 +18,7 @@ if (!inside) {
 const { chromium } = await import('playwright-core')
 const { startMatch } = await import('../match/server.mjs')
 const server = await startMatch({ map, entry })
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-webgpu', '--mute-audio'] })
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio'] })
 try {
   const page = await browser.newPage({ viewport: { width: 640, height: 360 } })
   page.setDefaultTimeout(180_000)
