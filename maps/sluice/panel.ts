@@ -102,7 +102,7 @@ export function createPanel({ panel, newsLine, slot, team, level }: Pick<ViewKit
 
   return {
     goal: 'Open pumps with {ram} and flood their chamber to the red line',
-    earns: `A pump turned is ${worth.wheel} points, a kill ${worth.kill}`,
+    earns: `Turn a pump +${worth.wheel} · Take down a rival +${worth.kill}`,
     teamScoreLabel: 'Floods',
     // Where two lie in one direction, the first keeps its words. A pump also has its letter.
     signs: [hint, ...signs, climb],

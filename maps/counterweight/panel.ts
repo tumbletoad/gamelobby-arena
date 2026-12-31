@@ -153,7 +153,7 @@ export function createPanel({ panel, newsLine, team, names, level: { marks } }: 
 
   return {
     get goal() { return goalOf(counts[own], lost) },
-    earns: `A kill is ${worth.kill} points, a turned winch ${worth.winch}`,
+    earns: `Take down a rival +${worth.kill} · Turn the winch +${worth.winch}`,
     teamScoreLabel: 'Rounds won',
     signs: [wheelSign, high, step],
     prompt(_target: number, { state, tick }: ViewFrame) {
