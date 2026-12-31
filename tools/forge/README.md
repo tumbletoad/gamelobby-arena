@@ -63,7 +63,7 @@ The same functions can be imported: `texture`, `textures`, `setJobs`, `cube`, `a
 
 Images become UASTC with rate-distortion optimisation and Zstandard, which three's `KTX2Loader` turns into BC7 or BC6H on desktop. Mipmaps are made here. Normals are averaged as vectors, and the detail they lose raises the roughness of the smaller levels, so distant metal does not sparkle. `--lambda` trades size for error. The default is 1.5 for colour and ORM and 0.75 for normals.
 
-`--etc1s --quality 255` makes images three to five times smaller. The library uses it for nearly all colour, never for normals. It holds only five bits per channel, so a faint noise per block keeps soft pale colours from turning into yellow and blue clouds. `glb --textures none` also turns texture coordinates from metres into repeats of the shared surface, and `--instance` stores repeated meshes once with a list of places.
+`--etc1s --quality 255` makes images three to five times smaller. The library uses it for nearly all colour, never for normals. It holds only five bits per channel, so a faint noise per block keeps soft pale colours from turning into yellow and blue clouds. `glb --textures none` also turns texture coordinates from metres into repeats of the shared surface, and `--instance` stores repeated meshes once with a list of places. A copy of a surface under a name of its own keeps the property `surface` from `lib/surface.py`, which says how many metres one repeat covers. A material built in another way has to set it, or its picture comes out at one metre. `tests/forge/copies.test.ts` measures this in the models of all maps.
 
 ## Surfaces
 

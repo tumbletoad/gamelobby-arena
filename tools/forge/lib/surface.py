@@ -44,7 +44,7 @@ def _macro(t):
 
 
 def material(name):
-    """The surface `name` from surfaces.json. UVs are in metres. The exported GLB only carries the name."""
+    """The surface `name` from surfaces.json. UVs are in metres. The exported GLB only carries the name, and in `surface` where it comes from."""
     m = bpy.data.materials.get(name)
     if m:
         return m
@@ -53,6 +53,7 @@ def material(name):
         raise KeyError(f'No surface named {name}. Known: ' + ', '.join(index()))
     m = bpy.data.materials.new(name)
     m.use_fake_user = True
+    m['surface'] = name                                            # stays with a copy under another name, and pack.mjs asks it how large the picture is
     t = m.node_tree
     p = t.nodes['Principled BSDF']
     if 'plain' in spec:                                            # one colour, no images

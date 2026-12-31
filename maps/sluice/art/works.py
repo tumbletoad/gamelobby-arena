@@ -354,8 +354,7 @@ def grime(low, high, foot=0.72, head=0.5, wet=None):
 def decal(name, cell, m, size, tag='decal'):
     """A picture of a decal sheet on the plane of m: x right, y up, z out of the wall. cell is (left, bottom, right, top)."""
     spec = surface.index().get(name, {})
-    # The shared tools turn metres into a share of the picture, but do not know the paint of this map.
-    w, h = (1, 1) if name in PAINTS else spec.get('size', (spec.get('tile', 2),) * 2)
+    w, h = spec.get('size', (spec.get('tile', 2),) * 2)
     a, b = size[0] / 2, size[1] / 2
     l, d, r, t = cell
     return sheet(tag, [[(-a, -b, SKIN), (a, -b, SKIN), (a, b, SKIN), (-a, b, SKIN)]], name, [[(l * w, d * h), (r * w, d * h), (r * w, t * h), (l * w, t * h)]], m)
@@ -604,7 +603,6 @@ def materials():
         m.use_fake_user = True
         # The picture is white paint. The colour of the team goes over it, as the engine does.
         t = m.node_tree
-        next(n for n in t.nodes if n.type == 'VECT_MATH' and n.operation == 'DIVIDE').inputs[1].default_value = (1, 1, 1)
         p = t.nodes['Principled BSDF']
         old = p.inputs['Base Color'].links[0].from_socket
         mul = t.nodes.new('ShaderNodeVectorMath')

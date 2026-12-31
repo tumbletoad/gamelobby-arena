@@ -455,7 +455,6 @@ def looks(table):
             m = surface.material(look['surface']).copy()
             m.name = name
             m.use_fake_user = True
-            m['surface'] = look['surface']                             # pack.mjs asks how large its picture is
     for name, look in table.items():
         tinted(name, look.get('tint', '#ffffff'), look.get('brightness', 1.0))
 
