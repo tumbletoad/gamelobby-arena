@@ -4,9 +4,10 @@ import { fileURLToPath } from 'node:url'
 import * as TSL from 'three/tsl'
 import * as THREE from 'three/webgpu'
 import type { ArenaAudio } from '../../src/audio/index.ts'
+import { news } from '../../src/hud/news.ts'
 import type { Point } from '../../src/map/contract.ts'
 import type { ViewFrame, ViewKit } from '../../src/map/view.ts'
-import { Button, type Command, type Runner } from '../../src/sim/types.ts'
+import { Button, type Command, type GameEvent, type Runner } from '../../src/sim/types.ts'
 import { aim, ANGLE_STEPS } from '../../src/sim/math.ts'
 import { createRandom } from '../../src/sim/random.ts'
 import { Blocks, createTrace } from '../../src/sim/solids.ts'
@@ -389,7 +390,7 @@ test('a line about a pump goes at once when the pump changes hands, and never co
     // As the client does it: first what happened, then how things stand.
     const look = (events: typeof world.events) => {
       const frame = { state, machine: world.space.machine, phase: 'live', time: world.tick / TICK, tick: world.tick, teamPoints: [0, 0], self: world.runners[me] } as unknown as ViewFrame
-      for (const e of events) panel.event(e)
+      for (const e of events) panel.event(e, frame)
       panel.update(frame)
       return [shown, panel.prompt(0, frame)]
     }
@@ -432,6 +433,108 @@ test('a line about a pump goes at once when the pump changes hands, and never co
     assert.ok(steps > 4 * TICK, `${steps} steps`)
     wait(3 * TICK)
     assert.notEqual(shown, bare, 'the time without a pump begins with the pumps')
+  }
+})
+
+/** A match with the panel of runner `own`, the first of their side. Words whose name fits `lose` do not arrive, and `late` brings the last of them. The pumps run as fast as they ever do. */
+function listen(own: number, settings: Record<string, string | number> = {}) {
+  const w = begin({ flow: 'fast', ...settings }, [0, 1, 0, 1]), { state } = w.rules, page = new Page(), plates: Record<string, { text: string; until: number }> = {}
+  page.querySelectorAll = () => Array.from({ length: 6 }, () => new Page()) as never
+  const panel = createPanel({ panel: page as never, slot: own, team: own, level, newsLine: () => (text, about = -1) => {
+    const plate = plates[news(text, own, ['ember', 'tide'], about).side] = { text, until: w.tick + 2.8 * TICK }
+    return () => { plate.until = 0 }
+  } })
+  const kept: GameEvent[] = [], frame = () => ({ time: w.tick / TICK, tick: w.tick, phase: w.overAt ? 'over' : 'live', state, machine: w.space.machine, teamPoints: w.rules.teamPoints, self: w.runners[own], runners: w.runners }) as unknown as ViewFrame
+  const read = () => { panel.update(frame()); return Object.values(plates).filter(plate => plate.until > w.tick).map(plate => plate.text) }
+  const hear = (lose = /^$/) => { for (const e of w.events) if (e.type === 'map') if (lose.test(e.name)) kept.push(e); else panel.event(e, frame()); w.events = []; return read() }
+  const on = (steps: number, lose?: RegExp) => { for (let i = 0; i < steps; i++) { w.step([]); hear(lose) } return read() }
+  const until = (name: string, lose?: RegExp) => { for (let i = 0; i < 9000; i++) { w.step([]); const there = names(w).includes(name); hear(lose); if (there) return } assert.fail(name) }
+  const late = (name: string, value?: number) => { const e = kept.findLast(e => e.type === 'map' && e.name === name && (value === undefined || e.value === value)); assert.ok(e, name); panel.event(e, frame()); return read() }
+  const clear = () => { for (const plate of Object.values(plates)) plate.until = 0 }
+  const ram = (slot: number, pump: number, lose?: RegExp) => { w.rules.rammed!(pump, w.runners[slot]!, w); return hear(lose) }
+  /** The chamber of `side` is this part of the way to the red line, and all that was to say about it is said. `pumps` tells who holds them. */
+  const water = (side: number, part: number, pumps: number[]) => {
+    Object.assign(state, { begun: w.tick - 250 * TICK, balance: (side ? 1 : -1) * Math.round(part * full), since: w.tick, pump0: pumps[0], pump1: pumps[1], pump2: pumps[2] })
+    on(1); clear()
+  }
+  // Nobody stands at a wheel.
+  w.runners.forEach((_, i) => put(w, i, level.marks['pump/1'].at[0], high, level.marks['pump/1'].at[2] + 2.2 - 12))
+  return { w, state, on, until, late, clear, ram, water, read }
+}
+const delays = [0.3, 1, 3]
+
+test('a warning that comes late is not read when the water has turned, or has come further', () => {
+  for (const own of [0, 1]) for (const drowns of [0, 1]) for (const delay of delays) {
+    const whose = drowns === own ? 'Our' : 'Their', dry = 1 - drowns, one = listen(own)
+    // Two pumps against one fill it. Both are shut right after the warning.
+    one.water(drowns, 0.895, [dry, dry, drowns]); one.until('flood', /flood/)
+    assert.deepEqual(one.late('flood', 90), [`${whose} chamber is about to flood`], 'at once'); one.clear()
+    one.ram(drowns, 0); one.ram(drowns + 2, 1); one.clear(); one.on(delay * TICK); one.clear()
+    assert.ok(!one.state.over)
+    assert.deepEqual(one.late('flood', 90), [], `${delay} s late, and the water falls`)
+
+    // Nothing is said twice about the way that lies behind it.
+    const two = listen(own)
+    two.water(drowns, 0.74, [dry, dry, dry]); two.until('flood', /flood/)
+    two.water(drowns, 0.895, [-1, -1, -1])
+    assert.deepEqual(two.late('flood', 75), [`${whose} chamber is nearly full`]); two.clear()
+    two.water(drowns, 0.895, [dry, -1, -1]); two.until('flood')
+    const said = two.read()
+    assert.deepEqual(said, [`${whose} chamber is about to flood`])
+    assert.deepEqual(two.late('flood', 75), said)
+  }
+})
+
+test('after a flood nothing is read but whose chamber it was, however late a word comes', () => {
+  for (const own of [0, 1]) for (const drowns of [0, 1]) for (const floods of [1, 2]) for (const delay of delays) {
+    const result = `${drowns === own ? 'Our' : 'Their'} chamber is flooded`, dry = 1 - drowns, now = `${delay} s late, ${floods === 1 ? 'the match is over' : 'the water runs back'}`
+    const one = listen(own, { floods }), lose = /flood|surge|valve/
+    one.water(drowns, 0.895, [dry, -1, -1]); one.until('flood', lose)
+    // The pumps get faster and one more is opened, right before the end.
+    one.state.begun = one.w.tick - 240 * TICK + 1; one.on(2, lose)
+    one.w.runners.forEach((_, i) => { if (i % 2 !== dry) put(one.w, i, 0, high, 40) })
+    one.ram(own, own === dry ? 1 : 0, lose)
+    one.state.balance = (drowns ? 1 : -1) * (full - 1); one.state.since = one.w.tick; one.state.pump0 = one.state.pump1 = dry
+    one.until('horn')
+    assert.equal(one.w.overAt > 0, floods === 1)
+    assert.deepEqual(one.read(), [result])
+    one.on(delay * TICK - 1); one.clear()
+    for (const name of ['flood', 'surge', own === dry ? `valve.1.${['ember', 'tide'][own]}` : 'valve.0.idle']) assert.deepEqual(one.late(name), [], `${name}, ${now}`)
+
+    const two = listen(own, { floods })
+    two.water(drowns, 0.999, [dry, dry, dry]); two.until('horn', /horn/); two.on(delay * TICK)
+    assert.deepEqual(two.late('horn'), [result], now)
+  }
+})
+
+test('a word about a pump that has changed hands since leaves alone what stands there', () => {
+  for (const own of [0, 1]) for (const delay of delays) {
+    const { on, ram, late, clear } = listen(own), enemy = 1 - own, opened = `valve.0.${['ember', 'tide'][own]}`, south = ['South now fills their chamber']
+    ram(own, 0, /valve/); on(delay * TICK)
+    assert.deepEqual(late(opened), ['Middle now fills their chamber'], 'still ours')
+    // They shut it. Then we shut one of theirs, which they open again, and strike the third together with them, which they get in the end.
+    ram(enemy, 0); on(tie + 1); clear()
+    ram(own, 0, /valve/); ram(enemy, 0, /tie/); ram(enemy, 0)
+    ram(enemy, 1); on(tie + 1); ram(own, 1, /valve/); ram(enemy, 1)
+    on(delay * TICK); clear()
+    assert.deepEqual(ram(own, 2), south)
+    for (const name of [opened, 'valve.1.idle', 'tie.0']) assert.deepEqual(late(name), south, `${name}, ${delay} s late`)
+  }
+})
+
+test('in overtime a word that comes late speaks of the next pump only while the water stands still', () => {
+  for (const own of [0, 1]) for (const delay of delays) {
+    const one = listen(own)
+    one.state.begun = one.w.tick; one.state.ends = one.w.tick + 1
+    one.on(1, /overtime/); assert.equal(one.state.overtime, 1)
+    assert.deepEqual(one.late('overtime'), ['Overtime. The next pump decides']); one.clear()
+    // Somebody opens one, and the water needs some seconds.
+    one.ram(1 - own, 0); one.on(Math.min(delay, 1) * TICK); one.clear()
+    assert.ok(!one.w.overAt)
+    assert.deepEqual(one.late('overtime'), ['Overtime. The first side to be drier wins'], `${delay} s late`)
+    one.clear()
+    while (!one.w.overAt) one.on(1)
+    assert.deepEqual(one.late('overtime'), [], 'decided')
   }
 })
 

@@ -15,6 +15,7 @@ A tidal lock on a cold coast. Each team has a chamber at its end. The pump hall 
 - Rising water lifts the stair of the losing side to the balcony. A sign shows it from about half way on.
 - The chamber that reaches the red line loses the flood. The horn sounds, the gates open, the Storm Gate falls, the water runs back and everybody starts again after 6 s. Two floods win the match.
 - At the time limit more floods win, then the drier side. Equal in both means overtime: the next change decides, and after 90 s it is a draw.
+- A word that got lost on the way is sent again. Nobody reads it if the water has turned or come further since, if the pump has changed hands, or once the chamber is flooded. Only the horn is always read.
 
 ## What the water does
 

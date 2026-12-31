@@ -2,7 +2,7 @@ import type { Sign, ViewFrame, ViewKit } from '../../src/map/view.ts'
 import type { GameEvent } from '../../src/sim/types.ts'
 import { TICK } from '../../src/sim/tuning.ts'
 import { high, redLine, water } from './plan.ts'
-import { drier, spare, worth } from './sim.ts'
+import { drier, full, spare, warnings, worth } from './sim.ts'
 import { createGuide, overRaft } from './ways.ts'
 
 // Says how the lock stands: two tanks with the red line, and a pipe between them for every pump. The own side is
@@ -36,15 +36,15 @@ const style = `
 .lock .net.back path { transform: scaleX(-1) }
 `
 
-/** What a runner in `slot` of the side `own` reads about an event, and which side it is about. Nothing about a side concerns both. */
-export function lineOf(e: { name: string; value: number; slot: number }, own: number, slot: number, drowns: number): [message: string, about?: number] | null {
+/** What a runner in `slot` of the side `own` reads about an event, and which side it is about. Nothing about a side concerns both. `flows` tells that one side has more pumps. */
+export function lineOf(e: { name: string; value: number; slot: number }, own: number, slot: number, drowns: number, flows = false): [message: string, about?: number] | null {
   const [what, which] = e.name.split('.'), pump = names[Number(which)]
   if (what === 'flood') return e.value >= 75 ? [`${drowns === own ? 'Our' : 'Their'} chamber is ${e.value >= 90 ? 'about to flood' : 'nearly full'}`, drowns] : drowns === own ? ['Our chamber is filling. The stair reaches the balcony', own] : null
   if (what === 'horn') return [`${e.value === own ? 'Their' : 'Our'} chamber is flooded`, 1 - e.value]
   if (what === 'valve') return e.slot !== slot ? null : [e.value === own ? `${pump} now fills their chamber` : `${pump} is shut. Once more opens it for us`, own]
   if (what === 'tie') return e.slot === slot || e.value === slot ? [`Both struck ${pump} at once. Nobody got it`] : null
   if (what === 'surge') return ['All pumps run faster']
-  return what === 'overtime' ? ['Overtime. The next pump decides'] : null
+  return what === 'overtime' ? ['Overtime. The ' + (flows ? 'first side to be drier wins' : 'next pump decides')] : null
 }
 
 /** Seconds before the end of the time from which the drier side is named. */
@@ -85,8 +85,22 @@ export function createPanel({ panel, newsLine, slot, team, level }: Pick<ViewKit
   const key = (i: number) => `pump${i}`
   /** Since when the own side holds no pump, in seconds of the match, and when it was last told so. */
   let bare = 0, told = -Infinity
-  /** The last line about pumps: whether it is still true of those who hold them, and how to take it back. */
-  let claim: { holds(held: number[]): boolean; back(): void } | null = null
+  /** What stands beside the panel until it is no longer true, and how to take it back. */
+  const claims = new Set<{ holds(frame: ViewFrame): boolean; back(): void }>()
+  /** Whether a word is still true. One that got lost on the way is sent again, so it can come when things have gone on. `drowns` is the side whose chamber it is about. */
+  function holds(e: { name: string; value: number }, drowns: number, { state, phase, machine }: ViewFrame) {
+    const [what, which] = e.name.split('.')
+    // The horn is the result, and stands for longer than any word can be late.
+    if (what === 'horn') return true
+    // After a flood no pump can be opened, and the water runs back by itself.
+    if (state.over || phase === 'over') return false
+    // A tie leaves the pump shut. Its value is a runner.
+    if (which) return state[key(Number(which))] === (what === 'tie' ? -1 : e.value)
+    if (what !== 'flood') return true
+    // The water has not fallen since, nor come to the next warning. The picture may be a step behind the word.
+    const part = -spare(machine.water[pools[sides.indexOf(drowns)]]) / full
+    return part > e.value / 100 - 0.005 && !warnings.some(next => next * 100 > e.value && part >= next)
+  }
   /** What the last seconds said about the water, and when. */
   let last = '', named = -Infinity
   /** How many pumps the own side is ahead, and the word for water that stands still. */
@@ -111,7 +125,9 @@ export function createPanel({ panel, newsLine, slot, team, level }: Pick<ViewKit
       // After a flood a Ram does nothing until all pumps are shut again.
       return holder === own || state.over ? null : holder === -1 ? 'Open the pump' : 'Close their pump'
     },
-    update({ state, machine, phase, time, tick, teamPoints, self }: ViewFrame) {
+    update(frame: ViewFrame) {
+      const { state, machine, phase, time, tick, teamPoints, self } = frame
+      for (const claim of claims) if (!claim.holds(frame)) { claim.back(); claims.delete(claim) }
       sides.forEach((_, i) => {
         const part = Math.min(1, Math.max(0.02, (machine.water[pools[i]] - dry) / (redLine - dry)))
         if (Math.abs(part - drawn[i]) < 0.003) return
@@ -132,10 +148,8 @@ export function createPanel({ panel, newsLine, slot, team, level }: Pick<ViewKit
       if (phase !== 'live' || state.over || count(own)) bare = time
       else if (time - bare > 4 && time - told > 20) {
         told = time
-        claim = { holds: held => !held.includes(own), back: say('No pump works for us. Ram a yellow wheel', own) }
+        claims.add({ holds: ({ state, phase }) => phase === 'live' && !state.over && names.every((_, i) => state[key(i)] !== own), back: say('No pump works for us. Ram a yellow wheel', own) })
       }
-      // After a flood no pump can be opened, and the water runs back by itself.
-      if (claim && (state.over || !claim.holds(held))) { claim.back(); claim = null }
       const more = state.over ? 0 : count(own) - count(1 - own)
       drawFlow(more, more || state.over ? '' : count(-1) < 3 ? 'Flow tied' : 'No flow')
       const left = state.ends - tick
@@ -155,13 +169,12 @@ export function createPanel({ panel, newsLine, slot, team, level }: Pick<ViewKit
         if (!first) group.animate({ color: ['#fff', getComputedStyle(group).color] }, { duration: 500, easing: 'ease-out' })
       }
     },
-    event(e: GameEvent) {
+    event(e: GameEvent, frame: ViewFrame) {
       if (e.type !== 'map') return
-      const line = lineOf(e, own, slot, ['ember', 'tide'].findIndex(side => Math.sign(level.marks[side + '/chamber'].at[0]) === Math.sign(e.x)))
-      if (!line) return
-      const back = say(...line), [what, which] = e.name.split('.')
-      // A tie leaves the pump shut. Its value is a runner.
-      if (which) claim = { holds: held => held[Number(which)] === (what === 'tie' ? -1 : e.value), back }
+      const drowns = ['ember', 'tide'].findIndex(side => Math.sign(level.marks[side + '/chamber'].at[0]) === Math.sign(e.x))
+      if (!holds(e, drowns, frame)) return
+      const line = lineOf(e, own, slot, drowns, lead !== 0)
+      if (line) claims.add({ holds: now => holds(e, drowns, now), back: say(...line) })
     },
   }
 }

@@ -47,7 +47,7 @@ const rival = 8
 export const worth = { wheel: 2, kill: 1 }
 
 /** Part of the way to the red line at which everybody is warned. */
-const warnings = [0.5, 0.75, 0.9]
+export const warnings = [0.5, 0.75, 0.9]
 const states = ['idle', 'ember', 'tide'] as const
 const owners = ['pump0', 'pump1', 'pump2'] as const
 const teamNames = ['ember', 'tide'] as const
