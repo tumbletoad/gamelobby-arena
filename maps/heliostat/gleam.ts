@@ -11,10 +11,13 @@ type N = any
 
 /** Metres. The recipe lays its needles by the same numbers. They begin `clear` metres away from the brass sun of a station. `pitch` is for the course of the light. */
 export const needle = { half: 0.34, wide: 0.055, pitch: 1.05, clear: 2.1 }
+/** The arrow over each needle, in metres from its middle, towards the light. The half towards the light is its head, more than twice as wide as the brass, with a dark rim that
+ * pale floors need. The other half becomes a dark shaft with a blunt end, because a needle has a point at both ends and nobody knows which one counts. */
+const arrow = { tip: 0.36, base: -0.05, wide: 0.125, rim: 0.025, shaft: 0.03, end: -0.39 }
 const look = {
-  /** What the bright half adds to its metal, and how much it lifts the light that is there. The other half lies in its own shade.
+  /** What the head adds to its metal, and how much it lifts the light that is there. Beside the metal it is weaker by `beside`. Rim and shaft lie in their own shade.
    * In shade it stays darker than the trail of a shot, also while a gleam passes. */
-  add: 0.065, lift: 0.4, shade: 0.5,
+  add: 0.065, lift: 0.4, beside: 0.6, shade: 0.5,
   /** The gleam: metres from one to the next, metres of its tail and of its front, and how much brighter it is. */
   apart: 26, tail: 2.4, front: 0.5, gleam: 0.6,
   /** Metres from the eye at which it begins to fade and at which it is gone. */
@@ -58,7 +61,7 @@ export function lines(): Line[] {
 
 export function createGleam({ THREE, TSL, engine }: ViewKit, ground: Ground, light: N) {
   const { attribute, cameraPosition, cameraProjectionMatrix, float, Fn, fract, If, int, max, min, mix, property, screenSize, sqrt, uniform, varying, vec2, vec3, vec4 } = TSL as unknown as Record<string, N>
-  const all = lines(), corners = 8, side = needle.wide + 0.12, high = 0.3
+  const all = lines(), corners = 8, side = arrow.wide + 0.08, high = 0.3
   const position = new Float32Array(all.length * corners * 3), place = new Float32Array(all.length * corners * 4), course = new Float32Array(all.length * corners * 4), way = new Float32Array(all.length * corners * 2), index: number[] = []
   all.forEach(({ from, to, pitch }, i) => {
     const dx = to[0] - from[0], dz = to[2] - from[2], flat = Math.hypot(dx, dz), ux = dx / flat, uz = dz / flat
@@ -101,9 +104,14 @@ export function createGleam({ THREE, TSL, engine }: ViewKit, ground: Ground, lig
       const inside = (wide: N): N => min(v.add(across.mul(0.5)), wide).sub(max(v.sub(across.mul(0.5)), wide.negate())).div(across).clamp(0, 1)
       const taper = half.mul(u.abs().div(needle.half).oneMinus().max(0)).toConst(), shape_ = inside(taper).toConst()
       const front = u.div(along).add(0.5).clamp(0, 1).toConst()
-      // Where a pixel covers a whole needle, both halves melt into one even line.
+      // Where a pixel covers a whole arrow, head and shaft melt into one even line.
       const even = along.smoothstep(run.w.mul(0.35), run.w.mul(0.9)).toConst(), mean = inside(half.mul(0.5)).mul(needle.half).div(run.w).toConst()
-      const lit = mix(shape_.mul(front), mean, even).toConst(), dull = mix(shape_.mul(front.oneMinus()), mean, even).toConst()
+      // From `edge` on towards the light, and how wide the head is there when it is larger by `more` on every side.
+      const from = (edge: number): N => u.sub(edge).div(along).add(0.5).clamp(0, 1), slope = arrow.wide / (arrow.tip - arrow.base)
+      const head = (more: number): N => inside(u.negate().add(arrow.tip + more * 2).mul(slope).add(more * 0.4).max(0).mul(half).div(needle.wide)).mul(from(arrow.base - more))
+      const bright = head(0).toConst(), shaft = inside(half.mul(arrow.shaft / needle.wide)).mul(from(arrow.end)).mul(from(arrow.base).oneMinus())
+      const lit = mix(bright.mul(mix(float(look.beside), float(1), shape_.mul(front))), mean, even).toConst()
+      const dull = mix(max(head(arrow.rim).sub(bright), shaft), mean, even).toConst()
 
       const wave = fract(left.div(look.apart).add(time)).mul(look.apart).toConst()
       const gleam = wave.div(-look.tail).exp().add(wave.sub(look.apart).div(look.front).exp()).toConst()

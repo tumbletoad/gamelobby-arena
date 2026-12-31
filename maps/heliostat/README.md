@@ -16,7 +16,7 @@ A free for all for 2 to 8 runners on a desert plateau, 60 x 58 m, with floors at
 
 The light rests 21 to 27 s at a station. The next station is known 7 s before the light leaves: its two shutters turn first. The light then follows the line that is burned into the floor at 6.5 m/s, so you can walk with it. It picks one of the two stations that have waited longest.
 
-Brass needles lie in the floor along that line, on the upper round and on the ways to it. Their bright halves point along the shortest way on foot to the light, and to the next station as soon as it is known. Every start has some in view. The arm on the neck of the tower points at the same station from above. [gleam.ts](gleam.ts) holds the needles, `ways` and `links` in [plan.ts](plan.ts) say where they lie and how one gets on where there are none.
+Brass needles lie in the floor along that line, on the upper round and on the ways to it. Over each of them light and shade draw an arrow with a broad head and a blunt shaft. It points along the shortest way on foot to the light, and to the next station as soon as it is known. Every start has some in view. The arm on the neck of the tower points at the same station from above. [gleam.ts](gleam.ts) holds the needles, `ways` and `links` in [plan.ts](plan.ts) say where they lie and how one gets on where there are none.
 
 A Ram on the wheel of a station calls the light there. The light leaves 3.5 s later, but only after a stay of 14 s. No wheel answers between a call and the departure. The wheel of a station rests for 20 s after the light has left that station.
 
