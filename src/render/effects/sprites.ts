@@ -152,6 +152,8 @@ function sprite(air: Air, map: Texture): NodeMaterial {
       const fade = ease.pow(r6.w).mul(size.div(wide).min(1))
         // Nothing may fill the picture. What is too close for its size fades out, and nothing at all hangs right on the eye.
         .mul(own.div(wide.max(0.05)).smoothstep(1.3, 3.2)).mul(own.smoothstep(0.15, 0.45))
+        // A drop is small and solid. Right before the eye it would be a white egg.
+        .mul(r6.x.greaterThan(0).and(r7.y.greaterThan(0)).select(own.smoothstep(0.6, 1.2), float(1)))
         // Whoever stands beside a large cloud has to see through it.
         .mul(r7.y.greaterThan(1).select(own.smoothstep(1.3, 6), float(1))).toConst()
       // Thin parts go first when it breaks up.
