@@ -5,7 +5,6 @@ import { apart, forgetful, holes, patient, rehearse, stubborn } from './ahead.ts
 import { awake, turn } from './awake.ts'
 import { Course } from './course.ts'
 import { init } from './device.ts'
-import { whenDone } from './done.ts'
 import { Assets, type Load } from './assets.ts'
 import { shareBuffers } from './buffers.ts'
 import type { Contacts } from './frame/contacts.ts'
@@ -13,7 +12,7 @@ import { Frame } from './frame/frame.ts'
 import { FAR, NEAR, type Lens } from './frame/lens.ts'
 import { motion } from './frame/motion.ts'
 import type { Curve } from './frame/output.ts'
-import { guess, Judge } from './guess.ts'
+import { guess } from './guess.ts'
 import { Light } from './light/rig.ts'
 import { Materials, type Looks } from './material/index.ts'
 import { layers } from './material/lit.ts'
@@ -41,7 +40,7 @@ export interface EngineOptions {
   load: Load
   /** Reads a file of the map, which brings the surfaces it uses in `surfaces/`. Without it they come from `load`. */
   map?: Load
-  /** `auto` starts with a guess from the card and the size, and corrects it in calm moments. */
+  /** `auto` is a guess from the card and the size. */
   quality?: Quality
   backend?: 'auto' | 'webgpu' | 'webgl2'
   /** Called when the graphics device is gone for good. The picture stands still from then on. */
@@ -120,8 +119,6 @@ export interface Engine {
   render(view: View | (() => View), dt: number): boolean
   /** Resolves when the new level is on the screen. The picture stands still for the moment that new shadows and reflections take. */
   setQuality(quality: Quality): Promise<void>
-  /** Set to false while somebody fights. Quality `auto` changes only in calm moments. */
-  calm: boolean
   /** Size in CSS pixels. The next frame takes it over, so it may come at any time and any number of times. */
   resize(width: number, height: number, pixelRatio?: number): void
   dispose(): void
@@ -138,7 +135,6 @@ class Renderer implements Engine {
   readonly still = new Group()
   readonly first = new Group()
   firstFov = 68 * Math.PI / 180
-  calm = true
   readonly assets: Assets
   readonly light = new Light()
   readonly materials: Materials
@@ -168,8 +164,6 @@ class Renderer implements Engine {
   /** The canvas takes this size right before the next frame of play, because that empties it. */
   private sheet: { width: number; height: number } | null = null
   private job: Promise<unknown> = Promise.resolve()
-  /** Takes back the question whether the card is done with a picture. There is one at a time. */
-  private question: (() => void) | null = null
   /** Ends whatever still works with the WebGL context of a lost device. */
   private end = () => {}
   /** Counts the devices that were lost, so jobs of an old one end quietly. */
@@ -186,7 +180,6 @@ class Renderer implements Engine {
   /** After a loss `auto` stays on the lowest level, until the player asks for another one. */
   private careful = false
   private asked: Quality = 'auto'
-  private judge: Judge | null = null
   private card: string | null = null
   /** What `warm()` began. */
   private early: Promise<void> = Promise.resolve()
@@ -317,8 +310,6 @@ class Renderer implements Engine {
     // A guess about the card may ask the browser for a context.
     if (this.over) throw new Error(ENDED)
     this.quality = quality
-    // After a loss `auto` stays where it is, and nobody asks the new device for anything that a picture does not need.
-    this.judge = quality === 'auto' && !this.careful ? new Judge() : null
     const { level, scale } = this.plan(quality)
     return this.use(level, scale)
   }
@@ -462,9 +453,7 @@ class Renderer implements Engine {
   render(from: View | (() => View), dt: number): boolean {
     if (this.over || !this.ready || this.jobs && !this.beside) return false
     this.played = true
-    const advice = !this.jobs && this.calm && this.judge?.advise(this.stats.quality, this.scale)
-    if (advice) void this.unless(this.alone(() => this.use(advice.level, advice.scale)))
-    else try { this.draw(from, dt); return true } catch (error) {
+    try { this.draw(from, dt); return true } catch (error) {
       // WebGL answers with nothing between the loss of the device and the word of it.
       if (!((this.renderer.backend as any).gl as WebGL2RenderingContext | undefined)?.isContextLost()) throw error
     }
@@ -487,23 +476,7 @@ class Renderer implements Engine {
 
     stats.drawCalls = renderer.info.render.drawCalls
     stats.triangles = renderer.info.render.triangles
-    const drawn = performance.now()
-    stats.cpu += (drawn - start - stats.cpu) * 0.1
-    // A job beside the picture gives the card work that belongs to no picture.
-    const { judge } = this
-    if (!judge || this.jobs || !judge.picture(dt * 1000) || this.question) return
-    const { round } = judge
-    this.question = whenDone(renderer, done => {
-      this.question = null
-      // A card that is more than a picture behind limits the game, unless the pictures come quickly all the same. Then only the answer took long.
-      // How busy it is otherwise stays unknown, so `auto` never goes up from here.
-      if (done && round === this.judge?.round) judge.add(performance.now() - drawn > dt * 1500 && dt > 0.019 ? dt * 1000 : 5, dt * 1000)
-    })
-  }
-  /** Nobody asks the card any more, and nobody hears an answer that is on its way. */
-  private silence(): void {
-    this.question?.()
-    this.question = this.judge = null
+    stats.cpu += (performance.now() - start - stats.cpu) * 0.1
   }
   /** A smaller picture needs a little more sharpening. */
   private get sharpen(): number { return this.scale < 1 ? 0.85 : 0.6 }
@@ -558,8 +531,6 @@ class Renderer implements Engine {
     this.ready = false
     const { lose } = this
     this.end()
-    // The context may already belong to somebody else, so this comes after the end of the old one.
-    this.silence()
     this.stop(reason)
     this.renderer.dispose().catch(() => {})
     this.light.show()
@@ -620,7 +591,6 @@ class Renderer implements Engine {
     const reason = new Error(ENDED)
     this.over = true
     this.ready = false
-    this.silence()
     this.halt()
     this.stop(reason)
     this.lose(reason)

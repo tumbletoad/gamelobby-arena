@@ -110,7 +110,7 @@ Three rules keep a start short. Nothing waits for a picture tick, because Chrome
 ```sh
 node tools/stage/fight.mjs --crowd --quiet        # every pass on every quality level, eight runners in front of the camera
 node tools/stage/fight.mjs --crowd --quiet --size 1920x1080,2560x1440,3840x1600   # several sizes in one match
-node tools/stage/fight.mjs --watch 45 --players 2 # what quality `auto` does over time
+node tools/stage/fight.mjs --watch 45 --players 2 # what quality `auto` picks, and how even the pictures come
 node tools/stage/fight.mjs --worst 60 --quiet --levels ultra   # the slowest single pictures of a minute, and what was new in them
 ```
 

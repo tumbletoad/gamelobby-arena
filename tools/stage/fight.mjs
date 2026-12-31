@@ -56,22 +56,21 @@ async function watch(webgl) {
     const pages = await Promise.all(Array.from({ length: Number(options.players) }, () => open(browser, webgl, 'auto', problems)))
     const seen = await Promise.all(pages.map(page => page.frames()[1].evaluate(seconds => new Promise(done => {
       const { engine } = window, { stats } = engine, start = performance.now(), changes = [], paces = []
-      let last = '', before = start, calm = 0, pictures = 0
+      let last = '', before = start
       const look = now => {
         const level = `${stats.quality} ${engine.scale.toFixed(2)}`, at = (now - start) / 1000
-        if (level !== last) changes.push({ at, level, calm: engine.calm })
+        if (level !== last) changes.push({ at, level })
         last = level
-        paces.push(now - before); before = now; pictures++
-        if (engine.calm) calm++
+        paces.push(now - before); before = now
         if (at < seconds) return requestAnimationFrame(look)
         const middle = (list, part) => list.toSorted((a, b) => a - b)[Math.floor(list.length * part)] ?? 0
-        done({ changes, calm: calm / pictures, pace: middle(paces, 0.5), slow: middle(paces, 0.99) })
+        done({ changes, pace: middle(paces, 0.5), slow: middle(paces, 0.99) })
       }
       requestAnimationFrame(look)
     }), Number(options.watch))))
-    for (const [i, { changes, calm, pace, slow }] of seen.entries()) {
-      console.log(`${webgl ? 'webgl' : 'webgpu'} ${options.size} player ${i + 1} of ${options.players}: a picture every ${pace.toFixed(1)} ms, 1 % slower than ${slow.toFixed(1)} ms, calm ${(calm * 100).toFixed(0)} % of the time`)
-      for (const { at, level, calm } of changes) console.log(`  ${at.toFixed(1).padStart(5)} s  ${level}${at > 0.2 ? calm ? '  while calm' : '  IN A FIGHT' : ''}`)
+    for (const [i, { changes, pace, slow }] of seen.entries()) {
+      console.log(`${webgl ? 'webgl' : 'webgpu'} ${options.size} player ${i + 1} of ${options.players}: a picture every ${pace.toFixed(1)} ms, 1 % slower than ${slow.toFixed(1)} ms`)
+      for (const { at, level } of changes) console.log(`  ${at.toFixed(1).padStart(5)} s  ${level}`)
     }
   } finally { await browser.close() }
   report(problems)

@@ -9,10 +9,8 @@ const nothing = () => {}
 export const card = {
   /** Lists for times that were made, passes of both kinds that were timed, and readings, each of which starts a shader of the browser. */
   lists: 0, passes: 0, readings: 0,
-  /** How often somebody asked whether the card is done, how many of these wait for the answer, and the most that ever did. */
-  questions: 0, open: 0, most: 0,
-  /** Comes when the card is done. */
-  answer: (): Promise<void> => Promise.resolve(),
+  /** How often somebody asked whether the card is done. */
+  questions: 0,
 }
 const { gpu, context, Pass, Encoder } = createDevice() as any
 const sheet = () => Object.assign(new EventTarget(), {
@@ -23,14 +21,9 @@ const { requestAdapter: ask } = gpu
 gpu.requestAdapter = async () => {
   const adapter = await ask(), { requestDevice } = adapter
   adapter.requestDevice = async () => {
-    const device = await requestDevice(), { createQuerySet, queue } = device
+    const device = await requestDevice(), { createQuerySet, queue } = device, { onSubmittedWorkDone } = queue
     device.createQuerySet = (what: object) => { card.lists++; return createQuerySet(what) }
-    queue.onSubmittedWorkDone = () => {
-      card.questions++
-      const answer = card.answer()
-      card.most = Math.max(card.most, ++card.open)
-      return answer.finally(() => { card.open-- })
-    }
+    queue.onSubmittedWorkDone = () => { card.questions++; return onSubmittedWorkDone.call(queue) }
     return device
   }
   return adapter

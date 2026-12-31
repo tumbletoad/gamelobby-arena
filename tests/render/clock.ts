@@ -41,8 +41,6 @@ export async function pass(ms: number): Promise<void> {
   do await turn(); while (go(to))
   await turn()
 }
-/** Something that takes no time, like the answer of a card. */
-export const spend = (ms: number): void => { now += ms }
 /** Lets the clock go on by itself until the job is done. */
 export async function during<T>(job: Promise<T>): Promise<T> {
   const stop = goes()
