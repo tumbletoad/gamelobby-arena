@@ -190,6 +190,20 @@ test('Letters in the signs stand for places, never for a person', () => {
   assert.deepEqual(lettered(), ['Dish', 'Throat'], 'the letter is back with the place')
 })
 
+test('The signs of the light know the floor of their place, and none that rides on a runner does', () => {
+  const { panel, run, rival } = play(), [here, there, mark] = panel.signs
+  for (const name of stationNames) {
+    run(0, { from: id(name), to: id(name), next: id(name === 'crown' ? 'dish' : 'crown'), go: 45 * TICK, holder: NOBODY, who: NOBODY })
+    assert.deepEqual([here.ground, there.ground], [stations[name].at[1], stations[name === 'crown' ? 'dish' : 'crown'].at[1]])
+  }
+  run(0, { holder: 1, who: 1 })
+  assert.ok(here.above && here.ground === undefined, 'on a runner')
+  rival.alive = false
+  run(0)
+  assert.equal(here.ground, stations.throat.at[1])
+  assert.equal(mark.ground, undefined, 'a wheel is on the own floor')
+})
+
 test('A wheel in front wears the mark, for a moment, once per life', () => {
   const { at, run, mark, self } = play()
   assert.equal(run(1), false)

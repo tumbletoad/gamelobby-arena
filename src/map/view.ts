@@ -44,6 +44,8 @@ export interface Sign {
   icon?: string
   /** It also stays when one is close, for a place that one has to stand on. Otherwise it fades within ten metres. */
   close?: boolean
+  /** Height of the floor at the place. With it the sign says when that is a floor above or below the feet and going straight ahead would be wrong. Leave it out for a sign on somebody, and for one that already leads there. */
+  ground?: number
   /** Its point is the top of somebody. The sign stands above it with its name on top, so it covers nobody at any distance. */
   above?: boolean
   hidden?: boolean

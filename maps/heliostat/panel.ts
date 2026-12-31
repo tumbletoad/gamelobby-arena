@@ -85,6 +85,7 @@ export function createPanel({ panel, newsLine, slot, names: runners, colors }: P
       const rest = Math.hypot(offX, offY, offZ) < 12 ? Math.max(0, 1 - (time - since) / swap) ** 2 : 0
       here.x = x + offX * rest; here.y = y + offY * rest; here.z = z + offZ * rest
       here.above = !!body
+      here.ground = body ? undefined : light.y
       here.text = body ? runners[state.who] : names[at]
       here.icon = body ? target : ''
       // Among several in the light only one is worth five, so their sign stays on also from close by.
@@ -124,7 +125,7 @@ export function createPanel({ panel, newsLine, slot, names: runners, colors }: P
       there.hidden = coming < 0
       if (coming >= 0) {
         lightAt({ ...state, from: coming, to: coming, next: -1, go: 1, left: -clock.rest[1] }, tick, light)
-        there.x = light.x; there.y = light.y + 2.6; there.z = light.z
+        there.x = light.x; there.y = light.y + 2.6; there.z = light.z; there.ground = light.y
         there.text = names[coming]
       }
       const text = coming < 0 ? '' : `${names[coming]}, ${Math.max(1, Math.ceil((falls || state.go - tick) / TICK))} s`

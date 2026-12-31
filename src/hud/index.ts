@@ -142,6 +142,8 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   let preferences = options.preferences
   const killer: Sign = { x: 0, y: 0, z: 0, color: '#fff', full: true, text: '', above: true }
   let killerSlot = -1, told = true
+  /** Height of the floor on which the own feet stood last. */
+  let feet = 0
   let respawnTotal: number = vitals.respawn, goal = ''
   let readoutAt = 0
   let lossSince = 0, cutUntil = 0, wetUntil = 0
@@ -278,9 +280,11 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   function signs(places: readonly Sign[] | undefined, view: View, frame: Frame, scores: boolean) {
     const by = frame.self.alive || killerSlot < 0 || watched >= 0 ? undefined : frame.runners.find(r => r.slot === killerSlot && r.alive)
     if (by) { killer.x = by.x; killer.y = by.y + by.eye + 0.18; killer.z = by.z }
+    // In the air the last floor counts, so no jump changes a sign.
+    if (frame.self.grounded || frame.self.water > 1) feet = frame.self.y
     const free = !scores && frame.phase !== 'over'
     giveWay(free && aside(frame, view, covers, watched))
-    drawSigns(frame.self.alive ? places : by && [killer], view, frame.time, free, !!by, most && free ? friends(frame, view, watched) : undefined)
+    drawSigns(frame.self.alive ? places : by && [killer], view, frame.time, free, !!by, most && free ? friends(frame, view, watched) : undefined, feet)
   }
 
   /** Writes the sentence of the map, with the key of the Ram where it says `{ram}`. */

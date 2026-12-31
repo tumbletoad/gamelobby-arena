@@ -27,6 +27,12 @@ export const style = `
 .hud .sign.full b { color: #10161a }
 .hud .sign span { position: absolute; top: 1.15em; left: 0; transform: translateX(-50%); padding: .05em .4em .1em; font-size: .92em; white-space: nowrap; color: transparent; text-shadow: none; transition: color .15s, background .15s }
 .hud .sign.above span { top: auto; bottom: 1.15em }
+.hud .sign .floor { left: -1em; top: -1.9em; width: 2em; height: 1.7em; opacity: 0 }
+.hud .sign.lower .floor { top: .2em; transform: scaleY(-1) }
+.hud .sign:is(.higher, .lower) .floor { opacity: 1 }
+.hud .sign.lower span { top: 1.87em }
+.hud .floor path { fill: rgba(8,12,14,.6) }
+.hud .floor path + path { fill: currentColor }
 .hud .sign.named span { color: #f6f2ea; background: var(--plate) }
 .hud .sign[data-way] i { rotate: none; background: var(--back); border: 0 solid var(--back) }
 .hud .sign[data-way] i::before { background: none }

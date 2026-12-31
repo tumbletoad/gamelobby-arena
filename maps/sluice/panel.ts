@@ -73,7 +73,7 @@ export function createPanel({ panel, newsLine, slot, team, level }: Pick<ViewKit
   // Clear of the lamps on the pumps.
   const signs: Sign[] = names.map((text, i) => {
     const [x, y, z] = level.marks['pump/' + i].at
-    return { x, y: y + (y >= high ? 4.4 : 2.5), z, color: closed, full: false, text }
+    return { x, y: y + (y >= high ? 4.4 : 2.5), z, ground: y, color: closed, full: false, text }
   })
   // The water that drowns a side also lifts its stair to the balcony. Whoever is losing gets shown the way.
   const side = ['ember', 'tide'][own], rafts = ['ember', 'tide'].map(name => level.movers.findIndex(m => m.id === name + '/stair')), [stairX, , stairZ] = level.marks[side + '/stair'].at

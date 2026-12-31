@@ -451,6 +451,13 @@ test('the paint of a wheel, the offer and the rule agree about what a Ram does, 
   }
 })
 
+test('the signs of the pumps know their floor, and those that lead to a stair do not', () => {
+  const page = new Page()
+  page.querySelectorAll = () => Array.from({ length: 6 }, () => new Page()) as never
+  const { signs } = createPanel({ panel: page as never, newsLine: () => () => () => {}, slot: 0, team: 0, level })
+  assert.deepEqual(signs.map(sign => sign.ground), [undefined, ...[0, 1, 2].map(i => level.marks['pump/' + i].at[1]), undefined])
+})
+
 test('in overtime the last seconds promise no further one', () => {
   for (const team of [0, 1]) for (const overtime of [false, true]) {
     const world = begin(), { state } = world.rules, panel = new Page(), news: string[] = []

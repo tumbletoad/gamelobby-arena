@@ -796,7 +796,8 @@ test('the sign glides to the next corner in a sixth of a second and then stands 
   const look = (x: number, y: number, z: number, dt: number) => {
     put(world, 0, x, y, z, { grounded: true })
     view.update({ state, machine: world.space.machine, tick: world.tick, self: world.runners[0], runners: world.runners, dt } as never)
-    const { x: sx, z: sz } = view.signs!.find(sign => !sign.hidden)!
+    const { x: sx, z: sz, ground } = view.signs!.find(sign => !sign.hidden)!
+    assert.equal(ground, undefined, 'it leads round the corners of the own floor, so it needs no arrow to another one')
     return [sx, sz] as const
   }
   // From the aisle the way to the winch goes through the door beside it, and from that door straight on.
