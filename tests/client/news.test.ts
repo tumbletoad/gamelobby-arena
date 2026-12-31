@@ -72,9 +72,14 @@ test('in Heliostat one reads about oneself on the left and about everybody else 
 })
 
 test('in Counterweight the words, the side and the colour agree about whose deck it is, for both teams', () => {
-  const state = { ember: 3, tide: 3, crew: 3, lift: 0, fall: 0, drop: 26 * TICK } as ViewFrame['state'], sides = new Set<string>()
+  const state = { ember: 3, tide: 3, crew: 3, lift: 0, fall: 0, begun: 1, drop: 26 * TICK } as ViewFrame['state'], sides = new Set<string>()
   for (const own of [0, 1]) {
-    const read = (e: ReturnType<typeof event>, now = state) => { const line = counterweight(e, own, now, 0); return line && news(line[0], own, teams, line[1], line[2]) }
+    // The rules have written down what the word is about when it comes.
+    const read = (e: ReturnType<typeof event>, now = state) => {
+      const [name, side] = e.name.split('.'), after = { ...now, ...side && { [side]: e.value }, ...name === 'brake' && { lift: e.value ? -1 : 1 }, over: name === 'round' ? 9 : 0 }
+      const line = counterweight({ ...e, tick: 9 }, own, after, 0)
+      return line && news(line[0], own, teams, line[1], line[2])
+    }
     for (const lift of [-1, 0, 1]) for (const [i, side] of teams.entries()) for (const left of [1, 2]) {
       const line = read(event('weight.' + side, left), { ...state, lift })!, mine = line.rows[0].startsWith('Our ')
       assert.match(line.rows[0], /^(Our|Their) deck /)

@@ -15,7 +15,7 @@ A hoist in a deep shaft. Two crews of up to four stand on two iron decks with a 
 - Deep water takes a whole runner in exactly 9 s, at every height of the deck, also one who hops at its surface. It takes first what a high deck charged on top of a full shield. Nobody gets a shield back while adrift, and whoever stands again waits 4 s for it.
 - 28 s after the wheel the water reaches the head and stays knee-deep over it. Only the bridge in the middle stays dry, a low hump 0.15 m above the last water, 9 m long and 3.4 m wide. The last stand begins: everybody loses life, 4 every half second and a little more each time, wherever they are and whatever they do. A whole runner has 11 s. Only a crew that has the dry part of the bridge for itself loses nothing. While both stand on it, both lose. The phase line and the sign say "Get on the bridge" from 5 s before.
 - A round needs somebody on both sides. If a crew has left, the next one waits up to 30 s for its return. Then the match belongs to those who stayed.
-- Whoever comes back into the match while a round runs enters on the own deck as it stands. Once the great wheel has let go they wait for the next round.
+- Whoever comes back into the match while a round runs enters on the own deck as it stands. Once the great wheel has let go they wait for the next round, and the panel says so.
 - Draws cannot go on for ever. After twice the rounds plus one the match ends with whoever leads.
 
 ## What the height does
@@ -62,7 +62,8 @@ Both crews are as fast, so a race for the middle is a fight.
 - The rising main of the pump is green as well. It runs along the walls of every room to the next ramp, through a wall where the way goes through one, and climbs beside the ramp to the head. Whoever follows it gets out.
 - `--check` counts from where the way up can be seen, without the screen. From every one of 754 places below the head a mark is in view, and in 91 to 97% of all directions, by area.
 - From the creak on the line at the top begins with "Climb" for everybody below the head. In the flood it says "Swim to a green ramp" to whoever swims and "Follow the green line up" to everybody else down there. The seconds are for those who are up, because the water is at the lower floors long before. In the last stand it says "Swim to the bridge" and "Onto the bridge". The sign beside it points to the next step.
-- Before a round the sentence below the countdown goes by the own crew. Two and more read about the last team standing, somebody alone reads about the bridge. Whoever the water took reads how to do better, once: the ramps, the tower if they fell off it again, or the bridge if they were up until the last stand.
+- Before a round the sentence below the countdown goes by the own crew. Two and more read about the last team standing, somebody alone reads about the bridge. Whoever the water took reads how to do better, once: the ramps, the tower if they fell off it again after the warning, or the bridge if they were up until the last stand.
+- A word that got lost on the way is sent again. Nobody reads it if the round has gone on since: another round, a round that is decided, a winch that was turned back, one more loss. At the end the result stands alone.
 
 ## Tricks
 

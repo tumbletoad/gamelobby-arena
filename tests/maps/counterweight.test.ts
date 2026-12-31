@@ -879,7 +879,7 @@ test('the sign glides to the next corner in a sixth of a second and then stands 
 
 test('before a round a player reads what helps their crew, or what the water did to them in the last one', () => {
   const duel = 'Beat them, or climb to the bridge before the flood', crews = 'Be the last team standing. Every loss lifts your deck'
-  const climb = 'The water took you. Climb the green ramps sooner', hold = 'The water took you. Hold the bridge alone'
+  const climb = 'The water took you. Climb the green ramps sooner', hold = 'The water took you. Hold the bridge with no rival on it'
   /** A match with the panel of some players, who see every step. `read` is what they read now, in the countdown. */
   const play = (teams: number[], away: number[] = []) => {
     const world = new World(sim, { teams, settings: { rounds: 9 }, random: createRandom(3), countdown: 2 * TICK }), { rules } = world, { state } = rules
@@ -940,6 +940,11 @@ test('before a round a player reads what helps their crew, or what the water did
   one.stay(1, 0, crown, () => !one.world.runners[0]!.alive)
   assert.equal(one.state.last, 0); one.next()
   assert.deepEqual([one.read(0), one.read(1)], ['The water took you. Stay up on the tower', duel])
+  // Up during the warning already, and down again before the wheel lets go.
+  one.start(); one.stay(0, 9, head, () => climbing(one.state, one.world.tick) && one.world.tick > one.state.drop - TICK); assert.equal(one.state.fall, 0)
+  one.stay(0, 0, sump, () => one.state.fall > 0); one.stay(1, 0, crown, () => !one.world.runners[0]!.alive)
+  assert.equal(one.state.last, 0); one.next()
+  assert.deepEqual([one.read(0), one.read(1)], ['The water took you. Stay up on the tower', duel])
   // Whoever lives through a round is not told about an older one.
   one.start(); one.shoot(1, 0); one.next()
   assert.deepEqual([one.read(0), one.read(1)], [duel, duel])
@@ -955,8 +960,68 @@ test('before a round a player reads what helps their crew, or what the water did
   assert.deepEqual([late.read(0), late.read(2)], [crews, crews], 'whoever joins in the middle')
 })
 
+test('a word that comes late says nothing that the round has overtaken, and at the end the result stands alone', () => {
+  const plates: Record<string, { text: string; until: number }> = {}, world = begin(four), { rules } = world, { state } = rules, panel = new Page()
+  panel.querySelectorAll = () => [0, 1].map(() => new Page()) as never
+  const view = createPanel({ panel: panel as never, team: 0, names: four.map(String), level, newsLine: () => (text, about = -1, tint = '') => {
+    const plate = plates[place(text, 0, ['a', 'b'], about, tint).side] = { text, until: world.tick + 2.8 * TICK }
+    return () => { plate.until = 0 }
+  } })
+  type Word = { type: 'map'; name: string; tick: number }
+  const kept: Word[] = [], frame = () => ({ state, machine: world.space.machine, tick: world.tick, self: world.runners[0], runners: world.runners }) as never
+  const read = () => Object.values(plates).filter(p => p.until > world.tick).map(p => p.text).sort()
+  /** Plays on. Words whose name is in `lose` do not arrive, and `late` brings one of them. */
+  const on = (steps: number, lose = /^$/) => { for (let i = 0; i < steps; i++) { world.step([]); for (const e of world.events) if (e.type === 'map' && lose.test(e.name)) kept.push(e as Word); else view.event(e, frame()); view.update(frame()) } }
+  const late = (name: string) => { const e = kept.findLast(e => e.name === name)!; assert.ok(e, name); view.event(e as never, frame()); view.update(frame()); return read() }
+  const clear = () => { for (const plate of Object.values(plates)) plate.until = 0 }
+
+  // The others have turned the winch back before the word of the first turn arrives, and have lost two before that of the first loss.
+  on(1); assert.ok(ramWinch(world, 0)); kept.push(...world.events.filter(e => e.type === 'map') as Word[]); kept.push({ type: 'map', name: 'brake', value: 0, tick: world.tick } as never)
+  on(clock.rest + 2); assert.ok(ramWinch(world, 1)); on(1); clear()
+  assert.deepEqual(late('brake'), [], 'the winch is theirs now')
+  drop(world, 1); on(1, /^weight/); drop(world, 3); on(1, /creak/); clear()
+  assert.deepEqual(late('weight.tide'), [], 'one more has fallen')
+  // The warning is lost, and the last fall ends the round.
+  while (!climbing(state, world.tick)) on(1, /creak/)
+  on(2, /creak/); drop(world, 5); drop(world, 7); on(3, /round/); clear()
+  assert.ok(state.over)
+  assert.deepEqual(late('creak'), [], 'nobody has to climb any more')
+  assert.deepEqual(late('round'), ['The round is ours'])
+  // The next one has begun, and nothing of the last one is of use.
+  while (state.over || !state.begun) on(1); clear()
+  for (const name of ['round', 'creak', 'weight.tide', 'brake']) assert.deepEqual(late(name), [], name + ' of the round before')
+  // The warning stands there when the round ends. It goes, whichever side the result stands on.
+  while (!climbing(state, world.tick)) on(1); on(2)
+  assert.deepEqual(read(), ['Flood soon. Climb the tower'])
+  for (const slot of [0, 2, 4, 6]) drop(world, slot); on(3)
+  assert.deepEqual(read(), ['The round is theirs'])
+  // The great wheel has let go, so "soon" is over.
+  while (state.over || !state.begun) on(1); while (!state.fall) on(1, /creak/); clear()
+  assert.deepEqual(late('creak'), [])
+})
+
+test('whoever comes back too late for this round reads why they wait and until when', () => {
+  const world = begin(four), { state } = world.rules, says: string[] = []
+  const join = (slot: number) => {
+    const panel = new Page(); panel.querySelectorAll = () => [0, 1].map(() => new Page()) as never
+    const view = createPanel({ panel: panel as never, team: four[slot]!, names: four.map(String), level, newsLine: () => text => { says.push(text); return () => {} } })
+    return (steps: number) => { for (let i = 0; i < steps; i++) { world.step([]); view.update({ state, machine: world.space.machine, tick: world.tick, self: world.runners[slot], runners: world.runners } as never) } return says.splice(0) }
+  }
+  drop(world, 2); world.leave(2); for (const slot of [1, 3, 5, 7]) drop(world, slot)
+  until(world, 'round'); while (!state.begun) world.step([])
+  until(world, 'drop'); world.join(2)
+  const back = join(2)
+  assert.deepEqual(back(2 * TICK), ['The flood has begun. You return next round'], 'once')
+  // Whoever fell in this round is told so by the screen of their death.
+  const fell = join(0); fell(1); drop(world, 0)
+  assert.deepEqual(fell(TICK), [])
+  for (const slot of [4, 6]) drop(world, slot)
+  back(3); assert.ok(state.over && !world.runners[2]!.alive)
+  while (!world.runners[2]!.alive) assert.deepEqual(back(1), [])
+})
+
 test('nobody is ever asked for two things that exclude each other: first the winch counts, and from the warning on only the way up', () => {
-  const winchOnly = /Turn the wheel back|^Winch$|^Lift our deck$|leads up to the winch/, upOnly = /Climb|Swim|Follow the green|[Bb]ridge$|Get on the bridge|Hold the bridge|Take it back/
+  const winchOnly = /Turn the wheel back|^Winch$|^Lift our deck$|leads up to the winch/, upOnly = /Climb|Swim|Follow the green|[Bb]ridge$|Get on the bridge|Hold the bridge|off the bridge|Take it back/
   const seen = { winch: 0, up: 0, prompt: 0, hint: 0, back: 0, cut: 0, last: 0 }
   for (const seed of [1, 2, 3, 4]) {
     const teams = four.slice(0, seed > 2 ? 4 : 6), world = begin(teams), { rules } = world, { state } = rules, random = createRandom(seed)
