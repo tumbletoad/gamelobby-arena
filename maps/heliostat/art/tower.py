@@ -331,7 +331,7 @@ def stairs():
         cordon('stair_high', s, 'steel_tread', 0.5, 0.02)
         flight(s)
     s = place.find('tower/column')[0]
-    place.skin('tower_column', place.faces(s.name, keep=upright), stone_or_dado('limestone_block', 'ashlar'), (0.6, DADO), grime(0, 4, 0.5, 0.3))
+    place.skin('tower_column', reach(place.faces(s.name, keep=upright), 4.0), stone_or_dado('limestone_block', 'ashlar'), (0.6, DADO), grime(0, 4, 0.5, 0.3))
 
 
 def flight(s, back=0.14):

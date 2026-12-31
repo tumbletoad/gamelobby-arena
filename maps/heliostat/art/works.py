@@ -73,6 +73,11 @@ def hem(faces, deep=0.03):
     return [(s, n, [v - Z * deep if min(abs(v.z - z) for z in lows) < 1e-3 and v.z < max(q.z for q in poly) - 0.05 else v for v in poly] if abs(n.z) < 0.5 and floor(n, poly) else poly) for s, n, poly in faces]
 
 
+def reach(faces, top, by=0.021):
+    """Walls that end at `top` below a deck go on to its drawn underside, which lies two centimetres above the solid one. Nobody sees light through the joint then."""
+    return [(s, n, [v + Z * by if abs(n.z) < 0.5 and abs(v.z - top) < 1e-3 else v for v in poly]) for s, n, poly in faces]
+
+
 DADO = 2.2
 
 

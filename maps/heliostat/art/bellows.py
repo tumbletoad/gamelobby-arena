@@ -14,7 +14,7 @@ def behind(n, at):
 def build():
     faces = place.faces('bellows/', keep=lambda s, n, at: s.name not in ('bellows/landing', 'bellows/span'))
     plain_ = [f for f in faces if not behind(f[1], middle(f[2]))]
-    place.skin('bellows', plain_, stone_or_dado('iron_bone', 'iron_cream'), (DADO, UPPER + DADO), lambda at, n: (0, 0.12 if n.z > 0.5 else 0.5 * max(0, 1 - below(at) / 0.5), 0), texels=6)
+    place.skin('bellows', reach(plain_, 4.1), stone_or_dado('iron_bone', 'iron_cream'), (DADO, UPPER + DADO), lambda at, n: (0, 0.12 if n.z > 0.5 else 0.5 * max(0, 1 - below(at) / 0.5), 0), texels=6)
     cladding(plain_)
     roof(plain_)
     fans()
