@@ -13,7 +13,7 @@ import { LevelBuilder } from '../../src/map/build.ts'
 import type { MapSim } from '../../src/map/contract.ts'
 import { createRandom } from '../../src/sim/random.ts'
 import { eyeHeight } from '../../src/sim/move.ts'
-import { TICK, body } from '../../src/sim/tuning.ts'
+import { TICK, body, tools } from '../../src/sim/tuning.ts'
 import { Button, Tool, type Command, type Projectile, type Runner } from '../../src/sim/types.ts'
 import { World } from '../../src/sim/world.ts'
 import { loadMap, navPath, readNav } from '../../tools/play/maps.ts'
@@ -329,7 +329,91 @@ test('what a bot knows of the place of others comes from its eyes, its ears, a f
   }
   follow(loftMap, nav, 4, 20)
   for (const id of ['heliostat', 'sluice', 'counterweight']) follow(await loadMap(id), readNav(id)!, 6, id === 'counterweight' ? 45 : 15)
+  // Two alone, for a map may send them elsewhere than a full match.
+  for (const id of ['heliostat', 'sluice', 'counterweight']) follow(await loadMap(id), readNav(id)!, 2, id === 'counterweight' ? 45 : 15)
   assert.ok(Math.min(from.eye, from.ear, from.hit, from.friend) > 5, JSON.stringify(from))
+})
+
+test('where a map asks for nothing a bot goes to what it heard, and otherwise past one place after the other', () => {
+  const all: number[] = [], empty: MapSim = { ...loftMap, rules: options => ({ ...loftMap.rules(options), goals: () => [] }) }, { items } = loftMap.level
+  for (const skill of skills) for (let seed = 1; seed <= 3; seed++) {
+    const world = new World(empty, { teams: [-1, -1], settings: {}, random: createRandom(seed), countdown: 1 }), [me] = world.runners
+    const crew = createBots(world, { slots: [0], skill, random: createRandom(seed + 50), nav }), far = (x: number, z: number) => Math.hypot(x - me.x, z - me.z), where = `${skill}, seed ${seed}`
+    // Whoever has everything needs nothing that lies there. The other one stands outside, except for a single shot.
+    const step = (x = 60, z = 60, buttons = 0) => {
+      Object.assign(me, { health: 100, shield: 150 }); for (const k of ['breaker', 'arc', 'piledriver', 'plumbline'] as const) { me.owned |= 1 << Tool[k]; me.ammo[Tool[k]] = tools[k].ammo }
+      put(world, 1, x, 0.01, z, { health: 100, grounded: true }); world.step([crew.command(0), { ...idle(world), buttons }])
+    }
+    // How long each place was out of its sight at most.
+    const last = items.map(() => 0), gaps = items.map(() => 0)
+    for (let i = 0; i < 60 * TICK; i++) {
+      step()
+      items.forEach(({ at: [x, y, z] }, n) => {
+        const ahead = Math.abs(turnTo(crew.bots.get(0)!.hand.yaw, Math.atan2(me.x - x, me.z - z))) < 0.8 || far(x, z) < 2
+        if (ahead && world.space.sees(me.x, me.y + eyeHeight(me), me.z, x, y + 0.6, z)) last[n] = i
+        gaps[n] = Math.max(gaps[n], i - last[n])
+      })
+    }
+    assert.ok(Math.max(...gaps) < 45 * TICK, `${where}: a place out of sight for ${Math.max(...gaps) / TICK} s`)
+    all.push(...gaps)
+    while (me.y > 1) step()
+    const [x, z] = [[-16, -12], [16, 12], [-16, 12], [16, -12]].filter(([x, z]) => far(x, z) < 20).sort((a, b) => far(b[0], b[1]) - far(a[0], a[1]))[0], from = far(x, z)
+    step(x, z); step(x, z, Button.fire); step(x, z)
+    let nearest = Infinity, furthest = 0
+    for (let i = 0; i < 14 * TICK && nearest > 4; i++) { step(); nearest = Math.min(nearest, far(x, z)) }
+    assert.ok(nearest <= 4, `${where}: heard a shot ${from.toFixed(1)} m away and came no nearer than ${nearest.toFixed(1)} m`)
+    for (let i = 0; i < 10 * TICK; i++) { step(); furthest = Math.max(furthest, far(x, z)) }
+    assert.ok(furthest > 8, `${where}: stays where nobody is`)
+  }
+  const mean = all.reduce((a, b) => a + b, 0) / all.length / TICK
+  assert.ok(mean < 12.5, `places are out of sight for up to ${mean.toFixed(1)} s, a walk without a plan takes about 14 s`)
+})
+
+test('what is urgent is tried again soon after it failed, and nobody walks off in the meantime', () => {
+  const goal = { x: 17, y: 4, z: -12, radius: 1.5, value: 9, act: 'hold' as const, urgent: true }
+  const rising: MapSim = { ...loftMap, rules: options => ({ ...loftMap.rules(options), goals: () => [goal] }) }, places = new Nav(nav)
+  for (const skill of skills) for (let seed = 1; seed <= 4; seed++) {
+    const world = new World(rising, { teams: [-1], settings: {}, random: createRandom(seed), countdown: 1 }), [me] = world.runners
+    const crew = createBots(world, { slots: [0], skill, random: createRandom(seed + 50), nav }), bot = () => crew.bots.get(0)! as unknown as { given: Map<number, number> }
+    const step = () => world.step([crew.command(0)]), left = () => Math.hypot(goal.x - me.x, goal.z - me.z) + 2 * Math.abs(goal.y - me.y)
+    for (let i = 0; i < TICK; i++) step()
+    // As after a way that did not work out.
+    bot().given.set(places.nodeAt(goal.x, goal.y + 0.2, goal.z), world.tick + 12 * TICK)
+    let taken = 0
+    while (left() > 2.5 && taken < 12 * TICK) { step(); taken++ }
+    assert.ok(taken < 10 * TICK, `${skill}, seed ${seed}: ${left().toFixed(1)} m away after ${taken / TICK} s`)
+  }
+})
+
+test('whoever looks for a rival decides the same, wherever that one stands unseen and silent', async () => {
+  for (const id of ['heliostat', 'sluice', 'counterweight']) {
+    const map = await loadMap(id), data = readNav(id)!, places = new Nav(data)
+    let compared = 0, moved = 0
+    for (const skill of ['easy', 'expert'] as const) for (let seed = 1; seed <= 4; seed++) {
+      const random = createRandom(seed + 90)
+      const twins = [0, 1].map(() => {
+        const world = new World(map, { teams: map.teams ? [0, 1] : [-1, -1], settings: {}, random: createRandom(seed), countdown: 1 })
+        return { world, crew: createBots(world, { slots: [0], skill, random: createRandom(seed + 50), nav: data }), n: -1 }
+      })
+      const [{ world }] = twins, me = world.runners[0]
+      // Two places far apart, neither beside something that would be taken.
+      for (const [i, twin] of twins.entries()) while (twin.n < 0) {
+        const n = Math.floor(random() * places.size), x = places.x[n], y = places.y[n], z = places.z[n], other = twins[0].n
+        if (places.base[n] !== STATIC || world.items.some(o => Math.hypot(o.x - x, o.z - z) < 2) || Math.hypot(x - me.x, z - me.z) < 14 || world.space.sees(me.x, me.y + 1.6, me.z, x, y + 1.2, z)) continue
+        if (!i || Math.hypot(places.x[other] - x, places.z[other] - z) > 14) twin.n = n
+      }
+      const hold = ({ world: { runners: [, r] }, n }: typeof twins[0]) => Object.assign(r, { x: places.x[n], y: places.y[n], z: places.z[n], vx: 0, vy: 0, vz: 0, health: 100 })
+      // Until the flood is near, for the water takes somebody in the cellar and everybody reads that.
+      for (let i = 0; i < 17 * TICK; i++) {
+        const [a, b] = twins.map(twin => { hold(twin); const command = twin.crew.command(0); return { ...command } })
+        if (twins.some(twin => twin.crew.bots.get(0)!.senses.contacts[1].visible)) break
+        assert.deepEqual(a, b, `${id}, ${skill}, seed ${seed}, step ${i}`)
+        for (const twin of twins) twin.world.step([a, idle(twin.world)])
+        compared++; if (a.forward || a.right) moved++
+      }
+    }
+    assert.ok(compared > 20 * TICK && moved > compared / 2, `${id}: ${compared} steps, ${moved} of them on the way`)
+  }
 })
 
 test('whoever watches a bot sees where it goes, not a wall', () => {

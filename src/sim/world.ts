@@ -195,7 +195,7 @@ export class World implements Outside {
   }
 
   spawn(r: Runner): void {
-    const spot = this.chooseSpawn(r)
+    const spot = this.rules.start?.(r, this) ?? this.chooseSpawn(r)
     this.past[r.slot].length = 0
     equip(r)
     this.pushed[r.slot].by = -1

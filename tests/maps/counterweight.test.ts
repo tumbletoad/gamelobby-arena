@@ -12,7 +12,7 @@ import { World } from '../../src/sim/world.ts'
 import { Prediction } from '../../src/net/predict.ts'
 import { capture, packSnapshot, unpackSnapshot } from '../../src/net/snapshot.ts'
 import { createBots } from '../../src/bots/index.ts'
-import { charge, climbing, clock, drown, heightOf, patience, sim, topOf, travel, waterAt, wheelTime, worth } from '../../maps/counterweight/sim.ts'
+import { charge, climbing, clock, drown, few, heightOf, patience, sim, topOf, travel, waterAt, wheelTime, worth } from '../../maps/counterweight/sim.ts'
 import { build } from '../../maps/counterweight/layout.ts'
 import { createHurry, createPanel, floodLine, news } from '../../maps/counterweight/panel.ts'
 import { news as place } from '../../src/hud/news.ts'
@@ -289,7 +289,7 @@ test('the last crew standing takes the round, everybody returns, and enough roun
       if (i === 2 * rounds - 2) break
       run(world, clock.look + 2)
       assert.equal(world.live, false)
-      for (const r of world.runners) assert.ok(r.alive && level.spawns.some(s => s.team === r.team && Math.hypot(s.at[0] - r.x, s.at[2] - r.z) < 0.1 && Math.abs(r.y) < 0.1))
+      for (const r of world.runners) assert.ok(r.alive && Math.abs((r.team ? 1 : -1) * r.x - deck.u) < deck.long && Math.abs(r.y) < 0.1, 'everybody is back on their deck')
       assert.deepEqual([height(world, 0), height(world, 1)], [0, 0])
       run(world, clock.wait)
       assert.equal(world.live, true)
@@ -682,12 +682,65 @@ test('the sign for the way up is there only for whoever stands a floor too low, 
   assert.equal(ways.length, 10)
 })
 
-test('a duel has less time, and every loss brings the wheel closer, never closer than its notice', () => {
+test('the sign waits at the end of a ramp for whoever hops up it', () => {
+  const at = (x: number, y: number, z: number, more = {}) => ({ x, y, z, alive: true, grounded: true, ...more })
+  for (const k of [-1, 1]) {
+    // Tide's ramp from the sump, half way up and near its side. Then a hop of a metre and a half, five metres long.
+    const guide = createGuide(), half = guide.next(at(15.8 * k, sump / 2, -6.5 * k), 'winch')!
+    assert.deepEqual([half.x, half.z], [14.2 * k, -2 * k])
+    for (let i = 1; i <= 10; i++) {
+      const hop = guide.next(at(15.8 * k, sump / 2 + 0.3 * i, (-6.5 + i / 2) * k, { grounded: false, airborne: 8 * i }), 'winch')
+      assert.deepEqual([hop!.x, hop!.z], [14.2 * k, -2 * k], `${i / 2} m into the hop`)
+    }
+    // Whoever falls off beside it is shown the way back.
+    assert.notEqual(guide.next(at(18.5 * k, sump, -6.5 * k), 'winch')!.z, -2 * k)
+  }
+})
+
+/** Somebody walks straight at the sign, never jumps, and turns to it only every so many steps. Returns the seconds it took, or 0. */
+function followSign(world: World, slot: number, need: 'winch' | 'bridge', every: number, seconds: number, first = (_step: number): number | null => null) {
+  const r = world.runners[slot]!, guide = createGuide()
+  let yaw = r.yaw
+  for (let i = 0; i < seconds * TICK; i++) {
+    if (need === 'winch' ? Math.hypot(r.x, r.z) < 3.4 && Math.abs(r.y) < 1 : r.grounded && r.y > crown - 0.2 && Math.hypot(r.x, r.z) < 5) return i / TICK + 0.01
+    const next = guide.next(r, need), [x, z] = next ? [next.x, next.z] : guide.onto(r, need)
+    if (i % every === 0) yaw = degrees(Math.atan2(r.x - x, r.z - z) * 180 / Math.PI + 360)
+    const own = first(i)
+    world.step(world.runners.map(o => press(o === r ? { yaw: own ?? yaw, forward: 1 } : {})))
+  }
+  return 0
+}
+
+test('whoever walks straight at the sign and steers late still gets there: a quarter of a turn wrong at the start, and from everywhere', () => {
+  for (const every of [12, 24, 36]) {
+    const winch: number[] = [], bridge: number[] = []
+    for (const team of [0, 1]) for (const wrong of [0, -30, 30, -60, 60, -90, 90, 180]) for (const long of [1, 2.5]) {
+      const world = begin([0, 1])
+      winch.push(followSign(world, team, 'winch', every, 18, i => i < long * TICK ? degrees((team ? 90 : 270) + wrong + 360) : null))
+      bridge.push(followSign(world, team, 'bridge', every, 9))
+    }
+    assert.deepEqual([winch.filter(t => !t).length, bridge.filter(t => !t).length], [0, 0], `steering every ${every} steps`)
+  }
+  // On every floor of one half, and half a turn does the other one.
+  const world = begin([0, 1]), lost: string[] = []
+  world.rules.step = () => {}
+  for (const y of [sump, winch, head]) for (let x = -34; x <= 0; x += 3.4) for (let z = -13; z <= 13; z += 3.25) for (const need of ['winch', 'bridge'] as const) {
+    put(world, 1, 33.4, winch + 0.02, 0, { grounded: true }); put(world, 0, x, y + 0.02, z, { grounded: true })
+    const r = world.runners[0]!
+    if (!world.space.sees(x, y + 0.2, z, x, y + 1.8, z)) continue
+    run(world, 2)
+    if (!r.alive || !r.grounded) { r.alive = true; continue }
+    if (!followSign(world, 0, need, 24, 16)) lost.push(`${need} from ${[x, y, z].map(v => v.toFixed(1))} to ${[r.x, r.y, r.z].map(v => v.toFixed(1))}`)
+  }
+  assert.deepEqual(lost, [])
+})
+
+test('a duel has more time, and every loss brings the wheel closer, never closer than its notice', () => {
   for (const crew of [1, 2, 3, 4]) {
     const world = begin(four.slice(0, 2 * crew))
     assert.ok(Math.abs(until(world, 'drop') - wheelTime(crew) / TICK) < 0.05, `${crew} a side`)
   }
-  assert.ok(wheelTime(1) < wheelTime(2) && wheelTime(2) === wheelTime(3) && wheelTime(3) === wheelTime(4))
+  assert.ok(wheelTime(1) > wheelTime(2) && wheelTime(2) === wheelTime(3) && wheelTime(3) === wheelTime(4))
   const world = begin(four.slice(0, 6)), { state } = world.rules, left = () => state.drop - world.tick, before = left()
   run(world, 2 * TICK); drop(world, 0); world.step([])
   assert.ok(Math.abs(left() - (before - 2 * TICK - clock.loss)) <= 1, 'one loss')
@@ -717,6 +770,41 @@ test('the line beside the panel says at once that a loss brought the flood close
   for (const slot of [2, 4]) drop(world, slot)
   assert.equal(watch(clock.look + clock.wait + 2 * TICK), 0)
   assert.ok(state.begun && state.round === 1)
+})
+
+test('from the warning on whoever is below the head reads to climb, and whoever is up there how long it lasts', () => {
+  const world = begin([0, 1]), { rules } = world, { state } = rules, panel = new Page()
+  panel.querySelectorAll = () => [0, 1].map(() => new Page()) as never
+  const view = createPanel({ panel: panel as never, team: 0, names: ['0', '1'], level, newsLine: () => () => () => {} })
+  const read = (y: number) => {
+    put(world, 0, 9, y + 0.02, y === sump ? 0 : 9, { grounded: true }); put(world, 1, 0, crown + 0.02, 0, { grounded: true }); world.step([])
+    view.update({ state, machine: world.space.machine, tick: world.tick, self: world.runners[0], runners: world.runners } as never)
+    return panel.querySelector('b').textContent
+  }
+  assert.match(read(sump), /^Flood in \d+ s$/)
+  run(world, state.drop - clock.notice - world.tick + TICK)
+  assert.match(read(sump), /^Climb. Flood in \d s$/); assert.match(read(winch), /^Climb. Flood in \d s$/); assert.match(read(head), /^Flood in \d s$/)
+  while (!state.fall) world.step([])
+  run(world, TICK)
+  assert.equal(read(winch), 'Follow the green line up'); assert.match(read(head), /^Tower under water in \d+ s$/)
+})
+
+test('the sign glides to the next corner in a sixth of a second and then stands still', () => {
+  const world = begin([0, 1]), { state } = world.rules, page = new Page()
+  page.querySelectorAll = () => [0, 1].map(() => new Page()) as never
+  const view = createPanel({ panel: page as never, team: 0, names: ['0', '1'], level, newsLine: () => () => () => {} })
+  const look = (x: number, y: number, z: number, dt: number) => {
+    put(world, 0, x, y, z, { grounded: true })
+    view.update({ state, machine: world.space.machine, tick: world.tick, self: world.runners[0], runners: world.runners, dt } as never)
+    const { x: sx, z: sz } = view.signs!.find(sign => !sign.hidden)!
+    return [sx, sz] as const
+  }
+  // From the aisle the way to the winch goes through the door beside it, and from that door straight on.
+  const from = look(-9.6, winch, 10, 1), steps = Array.from({ length: 12 }, () => look(-9.6, winch, 1, 1 / 60))
+  assert.ok(Math.hypot(...from) > 6); assert.deepEqual(steps.at(-1), [0, 0])
+  const path = [from, ...steps].map(([x, z]) => Math.hypot(x, z)), leaps = path.slice(1).map((v, i) => path[i]! - v)
+  assert.ok(leaps.every(leap => leap >= 0 && leap < path[0]! / 4), leaps.map(v => v.toFixed(2)).join(' '))
+  assert.ok(path[7]! > 0 && path[10] === 0)
 })
 
 test('before a round a player reads what helps their crew, or what the water did to them in the last one', () => {
@@ -877,6 +965,58 @@ test('a snapshot of the state is enough to predict the machine', () => {
     }
   }
   assert.ok(seen > 5000, 'steps compared: ' + seen)
+})
+
+test('one or two on a side start at the front of their deck, out of sight, and have cover beside them before anybody can come', () => {
+  for (const [ember, tide] of [[1, 1], [2, 1], [2, 2], [3, 2], [4, 4]]) {
+    const world = begin(four.filter((_, i) => i % 2 ? i >> 1 < tide : i >> 1 < ember)), small = ember <= few && tide <= few
+    const starts = world.runners.map(r => [r.x, r.z] as const), at = world.runners.map(r => [r.x, r.y + eyeHeight(r), r.z] as const)
+    for (const [i, r] of world.runners.entries()) {
+      const what = `${ember} against ${tide}, runner ${i} at ${starts[i]}`
+      assert.equal(Math.abs(r.x) < deck.u - deck.long + 1, small, what)
+      assert.ok(r.team ? r.x > 0 : r.x < 0, what)
+      assert.ok(!starts.some(([x, z], n) => n !== i && Math.hypot(x - r.x, z - r.z) < 1.4), `${what} has room`)
+      for (const [n, o] of world.runners.entries()) if (o.team !== r.team) for (const y of [0.3, 1, 1.7]) assert.ok(!world.space.sees(...at[i]!, starts[n]![0], y, starts[n]![1]), `${what} sees ${n}`)
+    }
+    if (!small) continue
+    // Everybody runs and hops straight at the winch, as fast as it goes. For two seconds nobody sees a start of the others.
+    for (let i = 0; i < 2 * TICK; i++) {
+      world.step(world.runners.map(r => press({ yaw: degrees(r.team ? 90 : 270), forward: 1, buttons: i % 40 < 3 ? Button.jump : 0 })))
+      for (const r of world.runners) for (const [n, [x, z]] of starts.entries()) if (world.runners[n]!.team !== r.team) assert.ok(!world.space.sees(r.x, r.y + eyeHeight(r), r.z, x, 1, z), `a start seen after ${i / TICK} s`)
+    }
+    // From wherever on the floor of the winch somebody can be by then and see such a start, two and a half metres to the side are out of sight.
+    for (const [n, [x, z]] of starts.entries()) for (let u = 3; u <= shaft.wall; u++) for (let s = -6; s <= 6; s++) {
+      const eye = [(world.runners[n]!.team ? -1 : 1) * u, 1.62, s] as const, seen = (dz: number) => [0.3, 1, 1.7].some(y => world.space.sees(...eye, x, y, z + dz))
+      if (seen(0)) assert.ok(!seen(2.5) || !seen(-2.5), `the start at ${x}, ${z} has no cover from ${eye}`)
+    }
+  }
+})
+
+test('few on a side meet beside the winch and on the bridge, and no goal tells where a rival is', () => {
+  for (const teams of [four.slice(0, 2), four.slice(0, 4), four]) {
+    // Two worlds, and in the second one the rivals of Ember stand somewhere else.
+    const worlds = [begin(teams), begin(teams)], [world, twin] = worlds as [World, World], { state } = world.rules, small = teams.length <= 2 * few
+    const goals = (w: World) => w.runners.map(r => w.rules.goals(w, r).map(g => ({ ...g })))
+    const compare = () => {
+      for (const r of twin.runners) if (r.team) put(twin, r.slot, 33.4, winch + 0.02, (r.slot - 4) / 2, { grounded: true })
+      assert.ok(twin.runners.every(r => r.alive))
+      assert.deepEqual(goals(world).filter((_, i) => !world.runners[i]!.team), goals(twin).filter((_, i) => !twin.runners[i]!.team))
+    }
+    const on = (steps: number) => { for (const w of worlds) run(w, steps) }
+    on(2 * TICK); compare()
+    const places = goals(world).map(list => list.find(g => g.act === 'hold')!)
+    if (small) for (let i = 0; i < teams.length; i += 2) assert.deepEqual([places[i]!.x, places[i]!.y, places[i]!.z], [places[i + 1]!.x, places[i + 1]!.y, places[i + 1]!.z], 'one place for two rivals')
+    on(4 * TICK); compare()
+    while (!climbing(state, world.tick)) on(1)
+    compare()
+    for (const g of goals(world).flat()) assert.ok(g.act === 'hold' && g.y >= head)
+    // Whoever is still below goes to the nearer end of the bridge, and from there onto it.
+    if (small) for (const { slot, team } of world.runners.filter((_, i) => i < 2)) for (const k of [-1, 1]) {
+      const goal = (x: number, y: number) => { put(world, slot, x * k, y + 0.02, 9 * k, { grounded: true }); return world.rules.goals(world, world.runners[slot]!)[0]! }
+      const near = goal(8, winch), on = goal(8, head)
+      assert.deepEqual([Math.sign(near.x), near.y, Math.sign(on.x), on.y], [k, head, team ? 1 : -1, crown])
+    }
+  }
 })
 
 test('every start looks at the winch or past it, sees no enemy, and leads somewhere', () => {

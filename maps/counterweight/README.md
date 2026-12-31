@@ -11,7 +11,7 @@ A hoist in a deep shaft. Two crews of up to four stand on two iron decks with a 
 - A deck starts 0.4 s after the loss and needs 1.9 s for one step and 2.9 s for two. It stays under 4 m/s.
 - Shields run on the height of the deck. They return half a second after the last hit at the top, 4 s when level and 9 s at the bottom. That wait goes with the deck while it moves, also for whoever was hit before. All the way up they charge to 150.
 - A Ram on the yellow wheel turns the winch. The own deck goes up one step, the other one down one step, on top of the weight. It stays that way until the others turn it back, 3 s later at the earliest. No deck goes past its ends.
-- The great wheel lets go 22 s after the start, in a duel after 18 s. Every loss brings that 8 s closer, but never closer than the 8 s in which it creaks before. Both decks and both counterweights sink, and after 3 s the water rises. Whoever runs at the creak or even at the drop gets to the head dry.
+- The great wheel lets go 22 s after the start, in a duel after 26 s. Every loss brings that 8 s closer, but never closer than the 8 s in which it creaks before. Both decks and both counterweights sink, and after 3 s the water rises. Whoever runs at the creak or even at the drop gets to the head dry.
 - Deep water takes a whole runner in exactly 9 s, at every height of the deck, also one who hops at its surface. It takes first what a high deck charged on top of a full shield. Nobody gets a shield back while adrift, and whoever stands again waits 4 s for it.
 - 28 s after the wheel the water reaches the head and stays knee-deep over it. Only the bridge in the middle stays dry, a low hump 0.15 m above the last water, 9 m long and 3.4 m wide. The last stand begins: everybody loses life, 4 every half second and a little more each time, wherever they are and whatever they do. A whole runner has 11 s. Only a crew that has the dry part of the bridge for itself loses nothing. While both stand on it, both lose. The phase line and the sign say "Get on the bridge" from 5 s before.
 - A round needs somebody on both sides. If a crew has left, the next one waits up to 30 s for its return. Then the match belongs to those who stayed.
@@ -55,11 +55,12 @@ Both crews are as fast, so a race for the middle is a fight.
 ## Finding the way
 
 - The first look falls on the yellow wheel, and its sign hangs over it as long as one stands on its floor or higher.
-- A floor below it the sign moves to the foot of the nearest way up and carries an arrow. The same sign leads to the head once the wheel creaks. [ways.ts](ways.ts) picks the way. A test follows the sign blindly from every start with the deck level, low and at the bottom, and from eight places in the sump, and gets there each time.
+- A floor below it the sign moves to the foot of the nearest way up and carries an arrow. On a ramp it stays at the upper end, also while somebody hops. The same sign leads to the head once the wheel creaks, and from there to the nearer end of the bridge.
+- The sign never hangs behind a wall or a gap for whoever walks straight at it. It waits at the next door or corner first and glides on in 0.15 s. [ways.ts](ways.ts) picks the way and the corners. A test walks blindly at the sign without a jump, from all over every floor with a new look only every 0.2 s, and on 32 routes that begin in a wrong direction with one every 0.1, 0.2 or 0.3 s. It gets to the winch and to the bridge each time.
 - Green is the way up and nothing else on this map. Every ramp and stair that leads up wears it on both edges, with small lamps, and in bars across like the rungs of a ladder. Plates with a stair and an arrow stand at the corners.
 - The rising main of the pump is green as well. It runs along the walls of every room to the next ramp, through a wall where the way goes through one, and climbs beside the ramp to the head. Whoever follows it gets out.
 - `--check` counts from where the way up can be seen, without the screen. From every one of 754 places below the head a mark is in view, and in 91 to 97% of all directions, by area.
-- In the flood the line at the top says "Swim to a green ramp" to whoever swims and "Follow the green line up" to whoever stands in the water. In the last stand it says "Swim to the bridge" and "Onto the bridge". The sign beside it points to the next step.
+- From the creak on the line at the top begins with "Climb" for everybody below the head. In the flood it says "Swim to a green ramp" to whoever swims and "Follow the green line up" to everybody else down there. The seconds are for those who are up, because the water is at the lower floors long before. In the last stand it says "Swim to the bridge" and "Onto the bridge". The sign beside it points to the next step.
 - Before a round the sentence below the countdown goes by the own crew. Two and more read about the last team standing, somebody alone reads about the bridge. Whoever the water took reads how to do better, once: the ramps, or the bridge if they were up already.
 
 ## Tricks
@@ -187,7 +188,7 @@ The wheel once let go after 32 s in every match. Whoever fell first with four a 
 | 4 a side, regular | 37 to **30 s** | 59 to 48 s | 49 to 41 s | 29 to 26% | |
 | 4 a side, hard | 36 to 27 s | 59 to 47 s | 41 to 33 s | 32 to 31% | |
 
-The waits include the 5.5 s between two rounds. The price is fewer comebacks with two a side and about 30% fewer turns of the winch in a round, because a round is shorter. In a duel the two still meet after about 8 to 10 s. Starts at the front edge of the deck would bring that forward by a second only.
+The waits include the 5.5 s between two rounds. The price is fewer comebacks with two a side and about 30% fewer turns of the winch in a round, because a round is shorter. One and two a side have changed since, see below.
 
 Since then the time is 22 s for three and four a side as well, one rule for everybody but a duel. Before and after, with 40 matches a cell for three a side and 140 for four:
 
@@ -201,6 +202,25 @@ Since then the time is 22 s for three and four a side as well, one rule for ever
 The last column comes from 50 matches a cell, give or take 9 s. A warning of 5 s instead of 8 s won nothing clear. Water that rises 30% faster won no more than the 22 s do.
 
 Shorter rounds cost turns of the winch, so whoever lost a round once began the next one with the winch on their side. 960 matches between bots spoke against it. The winch turned 1.3 to 1.6 times in a round instead of 1.9, and with four a side the losers won 60% of the next rounds. The first turn also came later, after 6 to 8 s instead of 3 to 4 s. Today both crews run for the wheel in the first seconds, and that race opens the round. A gift leaves only one of them a reason to run.
+
+## One or two on a side
+
+A tower for eight is large for two. They walked past each other, and somebody new drowned three times without having met anybody. So a round of one or two a side is played a little differently:
+
+- They start 9 m further ahead, at the front of the deck, with the ramp down on the right and the ramp up on the left of the door. Nobody can see such a start for the first 2.2 s, and then from more than 20 m, with cover within three steps.
+- Bots first go beside the winch, both to the same side of it. After 5 s they look for each other on their own, first where they saw or heard somebody last, then at the places they have not seen for longest. Nobody tells a bot where a rival is. After the creak they climb to the nearer end of the bridge and from there onto it.
+- A duel has 26 s before the flood instead of 18.
+
+20 matches a row with the same seeds, at least 140 rounds. Seconds from the start for one in ten, for half and for nine in ten:
+
+| | First rival in view | First damage | Rounds with a hit before the flood |
+|---|---|---|---|
+| Duel, easy | 7.9 / 16.7 / 24.0 to 3.3 / **7.0** / 16.1 | 9.0 / 19.1 / 27.7 to 3.4 / **7.6** / 16.9 | 41 to 98% |
+| Duel, regular | 6.6 / 14.3 / 31.2 to 2.1 / **5.0** / 10.6 | 8.4 / 16.4 / 33.2 to 2.5 / **5.7** / 11.1 | 61 to 99% |
+| 2 a side, easy | 5.3 / 10.9 / 23.3 to 3.4 / **6.1** / 11.3 | 6.7 / 17.5 / 25.3 to 3.7 / **7.3** / 13.5 | 92 to 100% |
+| 2 a side, regular | 4.7 / 8.8 / 20.6 to 2.7 / **5.3** / 9.3 | 5.6 / 11.9 / 24.6 to 3.3 / **6.1** / 10.7 | 99 to 100% |
+
+A duel takes 40 s in the median with easy bots and 30 s with regular ones, before it was 47 and 36 s. The water ends 8% and 6% of 100 matches, before it was 15% and 7% of 20. Both sides win as often: 387 to 393 rounds with easy bots, 361 to 377 with regular ones. Three and four a side keep their starts, their goals and their clock.
 
 ## Tried and dropped
 

@@ -26,8 +26,8 @@ export const clock = {
   lag: steps(0.4),
   /** The winch pulls this long after the hit. The others can turn it back after `rest`. */
   bite: steps(0.25), rest: steps(3),
-  /** The great wheel lets go after this much of a round, earlier in a duel, and says so before. */
-  drop: steps(22), duel: steps(18), notice: steps(8),
+  /** The great wheel lets go after this much of a round, later in a duel, for two need longer to find each other than eight. It says so before. */
+  drop: steps(22), duel: steps(26), notice: steps(8),
   /** Every loss brings that closer by so much, but never closer than the notice. So whoever falls first does not watch for long. */
   loss: steps(8),
   flood: steps(flood),
@@ -40,6 +40,10 @@ export const clock = {
   /** A look at the end of a round, then everybody is back on their deck and waits. */
   look: steps(2.5), wait: steps(3),
 }
+/** With at most this many on a side a round is small. Its starts lie nearer to each other. */
+export const few = 2
+/** Metres from the middle of the tower to a start in a small round, a step behind the front edge of a deck. */
+const front = deck.u - deck.long + 0.7
 /** Steps from the start of a round until the great wheel lets go, with `crew` in the larger team. */
 export const wheelTime = (crew: number) => crew > 1 ? clock.drop : clock.duel
 /** From the warning on everybody climbs. The winch still turns, but nobody is sent there any more, neither a player nor a bot. */
@@ -245,6 +249,14 @@ function rules({ settings, slots }: RulesOptions): Rules {
 
     respawn: () => never,
 
+    // One or two on a side begin at the front of their deck, between both ramps, with the wall beside the door one step away.
+    start(r: Runner, world: World) {
+      const crews = [0, 1].map(team => world.runners.filter(o => o.team === team && world.played(o.slot))), crew = crews[r.team]
+      if (crews.some(all => all.length > few)) return
+      const k = r.team ? -1 : 1, s = crew.length > 1 ? crew.indexOf(r) * 3.2 - 1.6 : 0
+      return { at: [-front * k, winch, s * k], yaw: r.team ? 90 : 270 }
+    },
+
     outcome(): Outcome | null {
       const [a, b] = self.teamPoints
       if (left) return left
@@ -343,6 +355,8 @@ function rules({ settings, slots }: RulesOptions): Rules {
     }
     const mates = world.runners.filter(o => o.alive && o.team === r.team), place = mates.indexOf(r)
     const mine = mates.length, theirs = r.team ? state.ember : state.tide
+    // One or two on a side would walk past each other in a tower for eight. See below.
+    const small = state.crew > 0 && state.crew <= few
     const age = tick - state.begun, turn = place + state.round + Math.floor(age / steps(9))
     /** One of them is meant, the others are worth less. */
     const pick = (list: Goal[], from = turn) => { const chosen = list[from % list.length]; for (const g of list) if (g !== chosen) g.value *= 0.55; return list }
@@ -355,12 +369,21 @@ function rules({ settings, slots }: RulesOptions): Rules {
     }
     // From the warning on it is time to climb, and nothing else counts. Everybody keeps one place, on the side of the head without the
     // hole of a counterweight, so that the way to the bridge is dry and straight.
+    // So few climb to the bridge itself. Whoever is still below goes to the nearer end of it first: from the winch they jumped at the bridge again and again until the water came.
+    if (climbing(state, tick) && small) {
+      if (place) return [at(r.team, 7, head, 6, 5)]
+      return [r.y > head - 0.3 ? at(r.team, bridge.long - bridge.ramp, crown, 0, 5) : at(r.x * (r.team ? 1 : -1) < -1 ? other : r.team, bridge.long + 1.2, head, 0, 5, 2)]
+    }
     if (climbing(state, tick)) return pick([at(r.team, 7, head, 10, 5), at(other, 7, head, 10, 5), at(r.team, 10, head, 4.5, 5), at(other, 10, head, 4.5, 5)], place + state.round)
     const list: Goal[] = []
     const own = heightOf(state, r.team, tick), foe = heightOf(state, other, tick)
     // A step up is good for everybody, unless the own deck is at the top and nobody pulls it down.
     if (state.lift !== (r.team ? -1 : 1) && (state.lift || own < deck.most - 0.1) && tick >= state.rest && r.ramWait < TICK) list.push(at(0, 0, winch, 0, 9, 1.8, 'ram'))
-    if (mine < theirs) {
+    if (small && mine >= theirs) {
+      // First beside the winch, the first of both teams on one side of it and the second on the other, and the sides change with the round.
+      // Whoever has not come by then is somewhere else, and nobody knows where. Bots look for them on their own.
+      if (age < steps(5)) list.push(at((state.round + place) % 2, 0, winch, 4.4, 6))
+    } else if (mine < theirs) {
       // Few against many: behind the counterweight, the own deck, the gate, and the shelf beside the deck. Never long in one place.
       list.push(...pick([at(r.team, weight.u, winch, weight.s + 2, 6), at(r.team, deck.u, own, 0, 6, 4), at(r.team, 10, winch, 3, 6), at(r.team, deck.u - 2, head, -12.3, 6)], place + Math.floor(age / steps(5))))
     } else if (mine > theirs) {

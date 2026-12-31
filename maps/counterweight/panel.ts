@@ -1,9 +1,9 @@
 import type { Sign, ViewFrame, ViewKit } from '../../src/map/view.ts'
 import type { GameEvent } from '../../src/sim/types.ts'
 import { move, TICK } from '../../src/sim/tuning.ts'
-import { berth, bridge, crown, deck, dry, head, sump, water, wheel } from './plan.ts'
+import { berth, bridge, crown, deck, dry, head, sump, water, wheel, winch } from './plan.ts'
 import { climbing, clock, heightOf, worth } from './sim.ts'
-import { createGuide } from './ways.ts'
+import { createGuide, hang } from './ways.ts'
 
 // A small section through the shaft: two decks on one chain, at their real height, with the living on top of them, and the
 // tower with its winch between them. The own side is on the left, like the score above it. The winch
@@ -127,6 +127,18 @@ export function createPanel({ panel, newsLine, team, names, level: { marks } }: 
   const guide = createGuide(), hurry = createHurry()
   /** Whether the own runner got into deep water and has not stood since, as the rules see it, and what this player was told already. */
   let adrift = false, deepAt = 0, toldRamp = 0, toldDeep = 0
+  /** The place that the sign shows, where it came from and how far it is on its way there. A sign that jumped to the next corner would be lost from sight. */
+  const goal = { x: 0, y: 0, z: 0 }, last = { x: 0, y: 0, z: 0 }
+  let part = 1
+  const slide = (sign: Sign, x: number, y: number, z: number, dt: number) => {
+    // A little step is somebody who walks along a ramp, and the first sign of a life has nowhere to come from.
+    if (Math.hypot(x - goal.x, y - goal.y, z - goal.z) > 0.5 && dt) { const at = shown; last.x = at.x; last.y = at.y; last.z = at.z; part = 0 }
+    goal.x = x; goal.y = y; goal.z = z
+    part = Math.min(1, part + dt / 0.15)
+    const k = dt ? part * part * (3 - 2 * part) : 1
+    sign.x = shown.x = last.x + (x - last.x) * k; sign.y = shown.y = last.y + (y - last.y) * k; sign.z = shown.z = last.z + (z - last.z) * k
+  }
+  const shown = { x: 0, y: 0, z: 0 }
   const drawn: Record<string, unknown> = {}
   /** Touches the page only when something changed. */
   const set = (key: string, value: unknown, apply: () => void) => { if (drawn[key] !== value) { drawn[key] = value; apply() } }
@@ -147,7 +159,7 @@ export function createPanel({ panel, newsLine, team, names, level: { marks } }: 
     prompt(_target: number, { state, tick }: ViewFrame) {
       return ready(state, tick) ? 'Lift our deck' : null
     },
-    update({ state, machine, tick, runners, self }: ViewFrame) {
+    update({ state, machine, tick, runners, self, dt = 0 }: ViewFrame) {
       const tops = sides.map(side => heightOf(state, side, tick)).map(h => Math.round(Math.min(floor, up(h)) * 10) / 10)
       counts = [state.ember, state.tide]
       // Before the first round nobody has been weighed. The others are out of sight then, but they have names.
@@ -182,8 +194,11 @@ export function createPanel({ panel, newsLine, team, names, level: { marks } }: 
       if (climb || state.over) { for (const back of calls) back(); calls = [] }
       const need = climb ? 'bridge' : 'winch', next = state.over ? null : guide.next(self, need)
       step.hidden = !next || !!state.away
+      // On the floor itself the sign hangs over the next thing to walk to, and only at the end over the goal.
+      const [toX, toZ] = next || !self.alive ? [0, 0] : guide.onto(self, need), sign = climb ? high : wheelSign
+      if (!next) slide(sign, toX, toX || toZ ? (climb ? head : winch) + hang : climb ? crown + 1.1 : y + wheel.height, toZ, dt)
       if (next) {
-        step.x = next.x; step.y = next.y; step.z = next.z
+        slide(step, next.x, next.y, next.z, dt)
         step.text = climb ? 'Climb' : 'Winch'
         step.color = climb ? yellow : wheelSign.color
         step.full = climb || can
@@ -217,7 +232,7 @@ export function createPanel({ panel, newsLine, team, names, level: { marks } }: 
         : wading ? [state.last || !next ? adrift ? 'Swim to the bridge' : 'Onto the bridge' : adrift ? 'Swim to a green ramp' : 'Follow the green line up', yellow]
         : held >= 0 ? [held === own ? 'We hold the bridge' : 'They hold the bridge.\nTake it back', colors[held]]
         : state.last ? [there ? 'Hold the bridge alone or drown' : 'Onto the bridge', yellow]
-        : [close ? rest > 1 ? `Get on the bridge. ${rest} s` : 'The water comes' : state.fall ? `Tower under water in ${rest} s` : floodLine(rest, sooner), state.fall || sooner || rest <= clock.notice / TICK ? yellow : '']
+        : [close ? rest > 1 ? `Get on the bridge. ${rest} s` : 'The water comes' : state.fall ? next ? 'Follow the green line up' : `Tower under water in ${rest} s` : (climb && next && rest > 1 ? 'Climb. ' : '') + floodLine(rest, sooner), state.fall || sooner || rest <= clock.notice / TICK ? yellow : '']
       set('phase', line, () => { phase.textContent = line })
       set('tint', tint, () => { phase.style.color = tint })
       set('side', held === 1 - own && !wading ? 'them' : '', () => { phase.className = `plate ${drawn.side}` })

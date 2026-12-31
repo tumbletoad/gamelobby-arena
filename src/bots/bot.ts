@@ -48,12 +48,19 @@ interface Lob { /** At whom. */ slot: number; x: number; y: number; z: number; t
 interface ItemMemory { /** Known to be away until about this step. */ back: number; /** Last look at it. */ seen: number }
 
 /** What bots of one team tell each other, and what all share about the map. */
+type Offer = (kind: Plan['kind'], node: number, x: number, y: number, z: number, worth: number, radius: number, act: Plan['act'], index: number) => void
+
+/** `share` is 1 for the one that most people pass, and less for the others. */
+export interface Place { node: number; x: number; y: number; z: number; share: number }
+
 export interface Crew {
   bots: Bot[]
   watch: Watch
   routes: Routes | null
   /** Nodes from which each target can be rammed. */
   grips: number[][]
+  /** Where people come by, for whoever looks for somebody. */
+  places: Place[]
   /** Who goes to a goal before it counts, if anybody, and when somebody last asked. */
   first: Bot | null
   asked: number
@@ -209,6 +216,7 @@ export class Bot {
     this.lived = true
     this.hand.set(r.yaw * ANGLE, 0)
     this.senses.forget()
+    this.missedAt = this.world.runners.map(() => -Infinity); this.looked = this.crew.places.map(() => this.world.tick)
     this.plan.node = -1; this.plan.worth = 0
     this.link = -1; this.coming = -1; this.landing = this.missed = -1
     this.foe = null; this.lastFoe = -1
@@ -242,6 +250,8 @@ export class Bot {
         this.memory[e.item].back = now + itemRules[item.kind].wait + steps(error)
       }
     }
+    const { places } = this.crew, k = now % Math.max(1, places.length)
+    if (places.length && this.watches(places[k])) this.looked[k] = now
     // Look at one item per step.
     const i = now % Math.max(1, world.items.length), item = world.items[i]
     if (!item) return
@@ -315,10 +325,12 @@ export class Bot {
     const here = nav.nodeAt(r.x, r.y, r.z, world.space, r.ride)
     const best: Plan = { kind: 'roam', x: 0, y: 0, z: 0, node: -1, radius: 1.2, act: 'none', index: -1, worth: -1, since: now }
     const goals = this.markers(now), urgent = this.urgent = goals.some(g => g.urgent)
-    const offer = (kind: Plan['kind'], node: number, x: number, y: number, z: number, worth: number, radius: number, act: Plan['act'], index: number) => {
-      if (node < 0 || worth <= 0 || (this.given.get(node) ?? 0) > now || (urgent && kind !== 'goal' && kind !== 'roam')) return
+    // What failed waits for a while, but what is urgent is tried again soon.
+    const late = now + (urgent ? steps(6) : 0)
+    const offer: Offer = (kind, node, x, y, z, worth, radius, act, index) => {
+      if (node < 0 || worth <= 0 || (this.given.get(node) ?? 0) > late || (urgent && kind !== 'goal' && kind !== 'roam')) return
       // Went round here for a while and got nowhere: something else first.
-      if (now < this.awayUntil && flatOf(x - this.awayX, z - this.awayZ) < 7) return
+      if (late < this.awayUntil && flatOf(x - this.awayX, z - this.awayZ) < 7) return
       const same = this.plan.kind === kind && this.plan.index === index && (kind !== 'roam' || this.plan.node === node)
       if (same) worth *= 1.3
       if (worth > best.worth) Object.assign(best, { kind, node, x, y, z, worth, radius, act, index })
@@ -327,6 +339,9 @@ export class Bot {
     const age = foe ? (now - foe.tick) / TICK : Infinity
     const theirs = foe ? senses.left(foe) : 200
     const foeFar = foe ? Math.sqrt((foe.x - r.x) ** 2 + (foe.y - r.y) ** 2 + (foe.z - r.z) ** 2) : Infinity
+    // The map asks for nothing: then it is about the others, and nobody walks off for a tool while one of them is behind the next corner.
+    const seeks = world.live && !goals.length && world.goals(r).every(g => g.act === 'ram')
+    const behind = seeks && foe !== null && foe.tick > this.missedAt[foe.slot] && age < 4 && foeFar < 14
 
     // Items.
     world.items.forEach((item, i) => {
@@ -344,6 +359,7 @@ export class Bot {
       let worth = value * sure / (1 + (time + Math.max(0, wait) * 1.5) / 4.5) * 1.5
       if (foe && foe.visible && item.kind.startsWith('health')) worth *= 1.2
       if (this.comes) worth *= 0.4
+      if (behind && time > 1) worth *= 0.5
       // One friend is enough.
       for (const mate of crew.bots) if (mate !== this && mate.r.team === r.team && r.team !== -1 && mate.plan.kind === 'item' && mate.plan.index === i) worth *= 0.3
       offer('item', node, item.x, item.y, item.z, worth, 0.5, 'reach', i)
@@ -397,8 +413,13 @@ export class Bot {
       offer('retreat', this.plan.node, this.plan.x, this.plan.y, this.plan.z, 0.9, 0.8, 'reach', 0)
     }
 
+    if (seeks && !(foe && foe.visible && foe.noticed)) this.search(here, offer)
+
     // Otherwise walk somewhere that matters.
-    if (best.node < 0 || best.worth < 0.12) {
+    if (urgent && best.node < 0) {
+      const node = this.approach(here, goals, late)
+      if (node >= 0) Object.assign(best, { kind: 'roam', node, x: nav.x[node], y: nav.y[node], z: nav.z[node], worth: 0.1, radius: 1, act: 'reach', index: -2 })
+    } else if (best.node < 0 || best.worth < 0.12) {
       if (this.plan.kind === 'roam' && this.plan.node >= 0 && !this.near(this.plan, 2) && now - this.plan.since < 12 * TICK) return
       const items = world.items, any = items.length ? items[Math.floor(this.random() * items.length)] : world.map.level.spawns.map(s => ({ x: s.at[0], y: s.at[1], z: s.at[2] }))[0]
       const node = nav.nodeAt(any.x, any.y + 0.2, any.z)
@@ -415,6 +436,52 @@ export class Bot {
     } else best.since = plan.since
     this.plan = best
   }
+
+  /** The way to what is urgent just failed. The nearest place from which there is one, a few steps away and on the way there if it can be. */
+  private approach(here: number, goals: Goal[], late: number): number {
+    const { r, plan } = this, { nav } = this.crew.routes!, [goal] = goals.filter(g => g.urgent).sort((a, b) => b.value - a.value)
+    const end = goal ? nav.nodeAt(goal.x, goal.y + 0.2, goal.z) : -1, field = end < 0 ? null : this.crew.routes!.to(end, this.can(false), 0)
+    if (!field) return -1
+    if (plan.kind === 'roam' && plan.index === -2 && plan.node >= 0 && field.dist[plan.node] < Infinity && !this.near(plan, 1) && (this.given.get(plan.node) ?? 0) <= late) return plan.node
+    const left = here < 0 ? Infinity : field.dist[here]
+    let best = -1, least = Infinity
+    for (let n = 0; n < nav.size; n++) {
+      const far = flatOf(nav.x[n] - r.x, nav.z[n] - r.z) + 2 * Math.abs(nav.y[n] - r.y), cost = far / move.run + field.dist[n]
+      if (cost < least && far > 3 && field.dist[n] < left && (this.given.get(n) ?? 0) <= late) { least = cost; best = n }
+    }
+    return best
+  }
+
+  /**
+   * Where a rival could be, by what a player in this place knows. First where somebody was seen or heard last, until the bot was there and
+   * found nobody. Then the places of the map, first the one it has not seen for longest, with the way there counted in.
+   */
+  private search(here: number, offer: Offer) {
+    const { world, crew, senses } = this, routes = crew.routes!, { nav } = routes, now = world.tick
+    const go = (node: number, x: number, y: number, z: number, worth: number, index: number) => {
+      const time = this.seconds(here, routes.to(node, this.can(false), 0), x, z)
+      if (time < 14) offer('roam', node, x, y, z, worth / (1 + time / 9), 2, 'reach', index)
+    }
+    for (const c of senses.contacts) {
+      const age = (now - c.tick) / TICK, node = age < 15 && c.tick > this.missedAt[c.slot] ? nav.nodeAt(c.x, c.y + 0.2, c.z) : -1
+      if (node < 0) continue
+      // What was heard beside a shaft may lead to the floor below.
+      if (this.near(c, 3) || this.near({ x: nav.x[node], y: nav.y[node], z: nav.z[node] }, 1.5)) this.missedAt[c.slot] = now
+      else go(node, c.x, c.y, c.z, 1.3 * (1 - age / 20), 1000 + c.slot)
+    }
+    // Where most people pass, somebody may be again soon.
+    crew.places.forEach(({ node, x, y, z, share }, i) => go(node, x, y, z, 1.1 * share * Math.min(1, (now - this.looked[i]) / steps(8)), i))
+  }
+  /** The place is before the eyes, or right here. */
+  private watches({ x, y, z }: { x: number; y: number; z: number }): boolean {
+    const { r, world, hand } = this, dx = x - r.x, dz = z - r.z, far = flatOf(dx, dz)
+    if (far < 2 && Math.abs(y - r.y) < 1.5) return true
+    return far < 24 && Math.abs(turnTo(hand.yaw, yawTo(dx, dz))) < 0.8 && world.space.sees(r.x, r.y + r.eye, r.z, x, y + 0.6, z)
+  }
+  /** Step at which the bot was where it had seen or heard each of them last, and found nobody. */
+  private missedAt: number[] = []
+  /** Step at which each place of the map was last in view. */
+  private looked: number[] = []
 
   /** What the map is about, as far as somebody of this skill has noticed. */
   private markers(now: number): Goal[] {

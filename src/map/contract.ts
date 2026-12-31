@@ -70,6 +70,8 @@ export interface Rules {
   rammed?(target: number, runner: Runner, world: World): void
   /** Authority only. `killer` is null after a fall or a machine. */
   died?(victim: Runner, killer: Runner | null, world: World): void
+  /** Where a runner begins a life. Without it, or without an answer, the core chooses among the places of the level. */
+  start?(runner: Runner, world: World): Pick<Spawn, 'at' | 'yaw'> | undefined
   /** Steps until a dead runner returns. */
   respawn?(runner: Runner, world: World): number
   /** Null while the round goes on. */

@@ -2,7 +2,7 @@ import type { Target } from '../map/contract.ts'
 import { body, ram } from '../sim/tuning.ts'
 import type { Command } from '../sim/types.ts'
 import type { World } from '../sim/world.ts'
-import { Bot, type Crew } from './bot.ts'
+import { Bot, type Crew, type Place } from './bot.ts'
 import { Nav, type NavData } from './nav.ts'
 import { Routes } from './routes.ts'
 import { Watch } from './senses.ts'
@@ -31,7 +31,7 @@ const EFFORT = 900
 export function createBots(world: World, options: BotOptions): Bots {
   const data = options.nav ?? (world.map as { nav?: NavData }).nav ?? null
   const routes = data ? new Routes(new Nav(data), world.space) : null
-  const crew: Crew = { bots: [], watch: new Watch(world), routes, grips: [], first: null, asked: -Infinity }
+  const crew: Crew = { bots: [], watch: new Watch(world), routes, grips: [], places: [], first: null, asked: -Infinity }
   const bots = new Map<number, Bot>()
   options.slots.forEach((slot, i) => {
     const skill = Array.isArray(options.skill) ? options.skill[i] ?? 'regular' : options.skill
@@ -55,6 +55,7 @@ export function createBots(world: World, options: BotOptions): Bots {
       looked[i] = { x: t.x, y: t.y, z: t.z }
       crew.grips[i] = grips(world, routes.nav, t)
     })
+    if (!crew.places.length) crew.places = places(world, routes.nav, crew.grips)
     routes.work(EFFORT)
   }
   return {
@@ -66,6 +67,14 @@ export function createBots(world: World, options: BotOptions): Bots {
       return bot.command()
     },
   }
+}
+
+/** Where people come by: whatever lies on the map, and its wheels. */
+function places(world: World, nav: Nav, grips: number[][]): Place[] {
+  const nodes = [...world.items.map(o => nav.nodeAt(o.x, o.y + 0.1, o.z)), ...grips.map(g => g[0] ?? -1)].filter(n => n >= 0)
+  // The one in the middle of all starts lies on the way of most people. A floor counts double.
+  const far = nodes.map(n => world.map.level.spawns.reduce((sum, { at: [x, y, z] }) => sum + (nav.x[n] - x) ** 2 + (nav.z[n] - z) ** 2 + 4 * (nav.y[n] - y) ** 2, 0)), least = Math.min(...far)
+  return nodes.map((node, i) => ({ node, x: nav.x[node], y: nav.y[node], z: nav.z[node], share: (least / far[i]) ** 2 }))
 }
 
 /** Places from which a target of the map can be rammed, nearest first. */
