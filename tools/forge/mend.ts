@@ -1,5 +1,5 @@
 // Repairs small dark faults in the baked light of a map, as far as a runner can see them. lib/light.py runs it after every bake.
-// node tools/forge/mend.ts <map> <folder of a bake> [--raw folder] [--clefts rock_cut,...] [--out folder]
+// node tools/forge/mend.ts <map> <folder of a bake> [--raw folder] [--clefts rock_cut,...] [--lost file] [--out folder]
 // A black place in the open takes the light of the nearest lit surface that looks the same way, 60 cm away at most. Where two faces lie in one plane, the darker one
 // takes the light of the brighter one, because nobody knows which of them the picture shows.
 // Where nothing near looks the same way, like at the flat side of a ring, a black place takes the light of what is lit within 30 cm, but never from a surface turned away.
@@ -8,14 +8,16 @@
 // --out writes the light maps there. Without it the tool only says what it would change.
 // The brighter face is not always the right one. The tool says where it is more than twice as bright as what lies around it. Two faces in one plane are a fault of the
 // recipe anyway, so repair them there when it matters which one wins.
+// --lost is a list of texels that lost their light on the way into the map, [page, x, y] each. The tool asks whether anybody can see them.
 // Ends with 1 and writes nothing when it would change more than two texels in a hundred. Then something in the recipe is wrong and has to be repaired there.
-import { copyFileSync, writeFileSync } from 'node:fs'
+// Ends with 1 as well when somebody can see a place that lost its light. The repair is written then, but must not ship.
+import { copyFileSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 // @ts-expect-error The packer is plain JavaScript without types.
 import { texture } from './pack.mjs'
-import { Light, OPEN, dim, look, openBake, search, type Places, type Scene, type Vec } from './sight.ts'
+import { Light, OPEN, dim, look, openBake, search, type Places, type Scene, type Shown, type Vec } from './sight.ts'
 
 /** One texel that takes the light of another one. `area` is its share of the dark places that somebody sees, in square metres. `odd` is the light
  * around it, when the brighter face of two is more than twice as bright as that. */
@@ -85,13 +87,23 @@ export function describe(changes: Change[]): string[] {
   })
 }
 
+/** Which places that lost their light somebody can see, and which nobody can, one for each half metre. Texels that no face shows are `astray`. */
+export async function hidden(scene: Scene, shown: Shown, texels: number): Promise<{ seen: { p: Vec; eye: Vec }[]; unseen: Vec[]; astray: number }> {
+  const { seen: from, eyes } = await look('', scene, shown, true), seen: { p: Vec; eye: Vec }[] = [], unseen: Vec[] = [], apart = (p: Vec) => (o: Vec) => Math.hypot(o[0] - p[0], o[1] - p[1], o[2] - p[2]) > 0.5
+  const each = (visit: (p: Vec, e: number) => void) => from.forEach((e, i) => visit(shown.at.slice(i * 6, i * 6 + 3) as Vec, e * 3 - 3))
+  each((p, e) => { if (e >= 0 && seen.every(o => apart(p)(o.p))) seen.push({ p, eye: [...eyes.subarray(e, e + 3)] as Vec }) })
+  each((p, e) => { if (e < 0 && seen.every(o => apart(p)(o.p)) && unseen.every(apart(p))) unseen.push(p) })
+  return { seen, unseen, astray: texels - new Set(shown.texel).size }
+}
+
 /** What share of all texels changes, and whether that is still a repair. */
 export function judge(changes: number, texels: number): { share: number; fine: boolean } { return { share: changes / texels, fine: changes <= texels * MOST } }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
-  const { positionals: [id, folder], values } = parseArgs({ allowPositionals: true, options: { raw: { type: 'string' }, clefts: { type: 'string' }, out: { type: 'string' }, all: { type: 'boolean' } } })
-  if (!id || !folder) { console.error('node tools/forge/mend.ts <map> <folder of a bake> [--raw folder] [--clefts rock_cut,...] [--out folder]'); process.exit(2) }
-  const scene = await openBake(id, folder, values.raw), { pages, px } = scene.light, clefts = values.clefts?.split(',').filter(Boolean) ?? scene.clefts
+  const { positionals: [id, folder], values } = parseArgs({ allowPositionals: true, options: { raw: { type: 'string' }, clefts: { type: 'string' }, lost: { type: 'string' }, out: { type: 'string' }, all: { type: 'boolean' } } })
+  if (!id || !folder) { console.error('node tools/forge/mend.ts <map> <folder of a bake> [--raw folder] [--clefts rock_cut,...] [--lost file] [--out folder]'); process.exit(2) }
+  const lost: number[][] = values.lost ? JSON.parse(readFileSync(values.lost, 'utf8')) : [], faults: string[] = []
+  const scene = await openBake(id, folder, values.raw, lost), { pages, px } = scene.light, clefts = values.clefts?.split(',').filter(Boolean) ?? scene.clefts
   const places = search(scene, clefts), { seen, open } = await look(id, scene, places), changes = repair(scene, places, seen, open), { share, fine } = judge(changes.length, px.length / 4), lines = describe(changes), odd = changes.filter(c => c.odd)
   const next = mended(scene, changes), after = new Light(pages, next), black = places.texel.reduce((sum, i, k) => sum + (seen[k] && open[k] > OPEN && after.value(i) < places.limit ? places.area[k] : 0), 0)
   console.log(`${id}: ${changes.length} texels ${values.out && fine ? 'take' : 'would take'} the light of others, ${(share * 100).toFixed(2)} % of all, ${changes.reduce((sum, c) => sum + c.area, 0).toFixed(2)} square metres. ${clefts.length ? 'Left alone: ' + clefts.join(', ') : 'No material is named as dark on purpose'}`)
@@ -99,13 +111,21 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   if (odd.length) console.log(`LOOK THERE: ${odd.length} texels, ${odd.reduce((sum, c) => sum + c.area, 0).toFixed(2)} square metres, become more than twice as bright as what lies around them. Two faces lie in one plane, and the brighter one may be wrong`)
   for (const line of lines.slice(0, values.all ? undefined : 20)) console.log(line)
   if (lines.length > 20 && !values.all) console.log(`and ${lines.length - 20} more places, --all lists them`)
-  if (!fine) { console.error(`Too much for a repair, ${MOST * 100} % at most. Something in the recipe of ${id} is wrong, repair it there. Nothing is written`); process.exit(1) }
-  if (values.out) {
+  if (!fine) faults.push(`Too much for a repair, ${MOST * 100} % at most. Something in the recipe of ${id} is wrong, repair it there. Nothing is written`)
+  if (lost.length) {
+    const { seen, unseen, astray } = await hidden(scene, scene.shown, lost.length), list = (all: string[]) => all.slice(0, 8).join(', ') + (all.length > 8 ? ' and more' : ''), say = (p: Vec) => `(${p.map(v => v.toFixed(1)).join(', ')})`
+    if (unseen.length) console.log(`${unseen.length} places lost their light where nobody can see them, at ${list(unseen.map(say))}`)
+    if (seen.length) faults.push(`${seen.length} places in sight lost their light on the way into the map, at ${list(seen.map(({ p, eye }) => `${say(p)} seen from ${say(eye)}`))}`)
+    // A few beside a face are normal, they colour nothing.
+    if (astray * 2 > lost.length) faults.push(`No face shows ${astray} of ${lost.length} texels that lost their light, so the list does not fit the model`)
+  }
+  if (values.out && fine) {
     for (const { file, width, height, start } of pages) {
       const to = join(values.out, file), size = width * height * 4, changed = changes.some(c => c.to >= start && c.to < start + size)
       if (changed || values.raw) writeFileSync(to, await texture(Buffer.from(next.buffer, start * 2, size * 2), { kind: 'hdr', width, height }))
       else if (resolve(folder) !== resolve(values.out)) copyFileSync(join(folder, file), to)
     }
   }
-  process.exit(0)
+  if (faults.length) console.error(faults.join('. '))
+  process.exit(faults.length ? 1 : 0)
 }

@@ -564,7 +564,7 @@ def bake(out, environment, preview=False, density=16, samples=None, bounces=8, s
             lap('sun mask')
 
     # Light maps
-    budget, jobs, lost = {}, [], []
+    budget, jobs, lost, holes = {}, [], [], []
     for i, (px, back, page) in enumerate(zip(raw, buried, pages)):
         covered = px[..., 3] > 0
         good = covered & (back < 0.30)
@@ -578,7 +578,9 @@ def bake(out, environment, preview=False, density=16, samples=None, bounces=8, s
             color = _denoise(color, facing, albedo, scratch)
         color = image.dilate(color, covered, 3)
         color = np.clip(np.nan_to_num(color), 0, 1000)
-        lost += _lost(color, px[..., :3], good, covered & (back < 0.6), hosts[i], page)
+        some, texels = _lost(color, px[..., :3], good, covered & (back < 0.6), hosts[i], page)
+        lost += some
+        holes += [[i, x, y] for x, y in texels]
         color = _calm(color, np.append(np.array(glare, F)[place[:, 0] == i], F(1))[own])
         half = np.dstack([color, np.ones(color.shape[:2], F)]).astype(np.float16)
         path = os.path.join(scratch, f'light_{i}.half')
@@ -667,17 +669,20 @@ def bake(out, environment, preview=False, density=16, samples=None, bounces=8, s
         json.dump(info, f, indent=1)
         f.write('\n')
     faults = []
+    if lost:
+        said = f'{len(lost)} places lost their light on the way into the map, for example at ' + ', '.join(f'({x:.1f}, {y:.1f}, {z:.1f})' for x, y, z in lost[:8]) + ' in game axes'
+        print(f'[light] {said}', flush=True)
     if map_id:
-        faults += _mend(map_id, out, scratch)
+        faults += _mend(map_id, out, scratch, holes)
         lap('repaired')
     else:
         print('[light] No map is named, so dark faults in sight are not repaired', flush=True)
+        if lost:                                                        # nobody can say whether they are in sight
+            faults.append(said)
     for f in sorted(os.listdir(out)):
         budget[f] = os.path.getsize(os.path.join(out, f))
         print(f'[light] {budget[f] / 1e6:8.3f} MB  {f}')
     lap('done')
-    if lost:
-        faults.append(f'{len(lost)} places lost their light on the way into the map, for example at ' + ', '.join(f'({x:.1f}, {y:.1f}, {z:.1f})' for x, y, z in lost[:8]) + ' in game axes')
     if faults:
         if not preview:
             raise RuntimeError('. '.join(faults) + '. All files are written, but do not ship them.')
@@ -730,17 +735,19 @@ def _edges(color, covered, own):
 
 
 def _lost(color, raw, good, free, part, page):
-    """Places that are far darker in the map than the rays found them, in game axes. None of them may ship: they are black holes on a lit face."""
+    """Places that are far darker in the map than the rays found them, in game axes, and x and y of all their texels. Where somebody can see one it may not ship:
+    it is a black hole on a lit face."""
     grey = np.array((0.2126, 0.7152, 0.0722), F)
     made, found = color @ grey, raw @ grey
     if not good.any():
-        return []
+        return [], []
     dark = free & (found > 0.02 * np.median(found[good])) & (made < 0.1 * found)
     # A single texel is noise. Nine in a square are a hole.
     whole = np.logical_and.reduce([np.roll(dark, (dy, dx), (0, 1)) for dy in (-1, 0, 1) for dx in (-1, 0, 1)])
     ys, xs = np.nonzero(whole)
     if not len(xs):
-        return []
+        return [], []
+    texels = np.argwhere(np.logical_or.reduce([np.roll(whole, (dy, dx), (0, 1)) for dy in (-1, 0, 1) for dx in (-1, 0, 1)]))[:, ::-1].tolist()
     px = part[5].reshape(-1, 3, 2) * (page[0], -page[1]) + (0, page[1])
     low, high, corners = px.min(1), px.max(1), part[0].reshape(-1, 3, 3)
     places = {}
@@ -759,14 +766,18 @@ def _lost(color, raw, good, free, part, page):
             best = share.min(1).argmax()
             at = np.clip(share[best], 0, 1) @ corners[hit[best]]
             places[x, y] = (float(at[0]), float(at[2]), float(-at[1]))
-    return list(places.values())
+    return list(places.values()), texels
 
 
-def _mend(map_id, out, scratch):
+def _mend(map_id, out, scratch, holes):
     """Lets mend.ts give small dark faults in sight the light beside them. It reads the finished folder and the light from before it was packed, and packs
-    it again. Returns what is wrong when there is too much to repair. The light then stays as it was baked, so that one can see the fault."""
-    done = subprocess.run(['node', MEND, map_id, os.path.abspath(out), '--raw', os.path.abspath(scratch), '--out', os.path.abspath(out)], capture_output=True, text=True,
-                          encoding='utf8', creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    it again. Returns what is wrong: too much to repair, and then the light stays as it was baked, so that one can see the fault, or a texel of `holes`,
+    which lost its light, in a place that somebody can see."""
+    lost = os.path.join(os.path.abspath(scratch), 'lost.json')
+    with open(lost, 'w', encoding='utf8') as f:
+        json.dump(holes, f)
+    done = subprocess.run(['node', MEND, map_id, os.path.abspath(out), '--raw', os.path.abspath(scratch), '--lost', lost, '--out', os.path.abspath(out)],
+                          capture_output=True, text=True, encoding='utf8', creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
     print(done.stdout.strip(), flush=True)
     return [done.stderr.strip()] if done.returncode else []
 

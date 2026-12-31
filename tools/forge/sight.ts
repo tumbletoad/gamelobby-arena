@@ -1,5 +1,5 @@
 // The baked light of a map as a runner meets it: every face with its place in the light map, and which places somebody sees from where a runner walks.
-// dark.ts lists what is black there, mend.ts repairs it.
+// dark.ts lists what is black there. mend.ts repairs it, and asks whether anybody can see the places that lost their light in the bake.
 import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
@@ -21,10 +21,14 @@ export interface Scene { walls: Wall[]; corners: number[]; low: Vec; high: Vec; 
 export interface Page { file: string; width: number; height: number; start: number }
 /** Places on faces that are darker than they should be, six numbers each in `at`: the place and where it looks. `twin` marks those with a brighter face in the same plane. */
 export interface Places { usual: number; limit: number; all: number; at: number[]; texel: number[]; light: number[]; area: number[]; wall: number[]; twin: boolean[]; lit: Lit }
+/** The places where a face shows texels of a list, six numbers each in `at` like those of `Places`, and the texel that each of them belongs to. */
+export interface Shown { at: number[]; texel: number[] }
 /** A regular grid over the arena. `first` says where the list of a cell starts in `items`. */
 interface Grid { low: Vec; size: Vec; first: Int32Array; items: Int32Array }
-interface Task { sight: true; id: string; from: number; every: number; spots: Float32Array; eyes: Float32Array; corners: Float32Array; grid: Grid; seen: Int32Array; open: Float32Array }
+interface Task { sight: true; id: string; from: number; every: number; spots: Float32Array; eyes: Float32Array; corners: Float32Array; grid: Grid; seen: Int32Array; open: Float32Array; strict: boolean }
 const STEP = 0.25, CELL = 0.3, FAR = 32, EYE = 1.62, THREADS = 8, ROOM = 12, REACH = 2
+/** Where else the eyes of a runner can be, in metres from their usual height: crouched, in a jump, and lifted or thrown by something. */
+const HEIGHTS = [-0.8, 1.2, 2.5, 5, 10], HALF_SLIT = 0.01
 /** Shares of the usual light: what counts as black, what is dark enough to look for light beside it, and what is lit enough to lend some. */
 const BLACK = 0.02, DIM = 0.12, LIT = 0.16
 /** A dark place counts as a fault when the same kind of face is lit this near, in metres. */
@@ -82,8 +86,8 @@ async function unpack(paths: string[]): Promise<{ width: number; height: number;
   })
 }
 
-/** Reads a baked folder of a map. `clefts` are the materials that its recipe calls dark on purpose. */
-export async function openBake(id: string, folder: string, raw?: string): Promise<Scene & { clefts: string[] }> {
+/** Reads a baked folder of a map. `clefts` are the materials that its recipe calls dark on purpose, `shown` says where faces show the texels of `lost`: page, x and y of each. */
+export async function openBake(id: string, folder: string, raw?: string, lost: number[][] = []): Promise<Scene & { clefts: string[]; shown: Shown }> {
   const nav = readNav(id)
   if (!nav) throw new Error(`No walkable places for ${id}. Run node tools/play/nav.ts ${id} first`)
   const ways = new Nav(nav), eyes = shared(Float32Array, ways.x.length * 3), low: Vec = [1e9, 1e9, 1e9], high: Vec = [-1e9, -1e9, -1e9]
@@ -93,19 +97,49 @@ export async function openBake(id: string, folder: string, raw?: string): Promis
   // Every triangle of the still things can hide a place. Only those with a light map have light to look at. Decals and glass hide nothing.
   await MeshoptDecoder.ready
   const info = JSON.parse(readFileSync(join(folder, 'light.json'), 'utf8')) as { maps: { file: string; node: string; size: number[] }[]; clefts?: string[] }
-  const light = await readLight(folder, info.maps, raw), corners: number[] = [], walls: Wall[] = []
+  const light = await readLight(folder, info.maps, raw), corners: number[] = [], walls: Wall[] = [], wanted = new Set(lost.map(([page, x, y]) => light.texel(page, x, y))), shown: Shown = { at: [], texel: [] }
   for (const name of ['world.glb', 'props.glb']) if (existsSync(join(folder, name))) for (const { q, uv, mat, clear, page } of triangles(join(folder, name), info.maps.map(m => m.node))) {
+    // Far things count here as well, and small ones. One sees a sheet of grating from both sides.
+    if (uv && wanted.size) show(shown, face(q, uv, mat, page), light, wanted, clear)
     if ([0, 1, 2].some(c => Math.max(q[0][c], q[1][c], q[2][c]) < low[c] || Math.min(q[0][c], q[1][c], q[2][c]) > high[c])) continue
     const wall = uv && face(q, uv, mat, page)
     if (!clear && twiceOf(q) >= 1e-7) corners.push(...q[0], ...q[1], ...q[2])
     if (wall && wall.twice >= 0.0005) walls.push(wall)
   }
-  return { walls, corners, low, high, light, eyes, clefts: info.clefts ?? [] }
+  return { walls, corners, low, high, light, eyes, clefts: info.clefts ?? [], shown }
 }
 
 const cross = (q: Vec[]): Vec => { const a = q[1].map((x, c) => x - q[0][c]), b = q[2].map((x, c) => x - q[0][c]); return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]] }
 const twiceOf = (q: Vec[]): number => Math.hypot(...cross(q))
 export function face(q: Vec[], uv: number[][], mat: string, page = 0): Wall { const n = cross(q), twice = Math.hypot(...n); return { q, uv, mat, page, n: n.map(x => x / twice) as Vec, twice } }
+
+/** Adds the places where a face shows texels of a list. A texel colours what lies less than a texel from its middle, so its corners on the face count too. */
+export function show(to: Shown, { q, uv, n, page, twice }: Wall, light: Light, texels: Set<number>, both = false): void {
+  if (!twice) return
+  const { width, height } = light.pages[page], x = uv.map(o => o[0] * width - 0.5), y = uv.map(o => o[1] * height - 0.5), det = (x[1] - x[0]) * (y[2] - y[0]) - (x[2] - x[0]) * (y[1] - y[0])
+  const add = (texel: number, a: number, b: number, c: number) => {
+    const p = [0, 1, 2].map(k => q[0][k] * a + q[1][k] * b + q[2][k] * c)
+    to.at.push(...p, ...n); to.texel.push(texel)
+    if (both) { to.at.push(...p, ...n.map(v => -v)); to.texel.push(texel) }
+  }
+  for (let v = Math.floor(Math.min(...y)); v <= Math.ceil(Math.max(...y)); v++) for (let u = Math.floor(Math.min(...x)); u <= Math.ceil(Math.max(...x)); u++) {
+    const texel = light.texel(page, u, v)
+    if (!texels.has(texel)) continue
+    let middle = false
+    for (const [i, j] of [[0, 0], [-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]) {
+      const s = ((u + i - x[0]) * (y[2] - y[0]) - (x[2] - x[0]) * (v + j - y[0])) / det, t = ((x[1] - x[0]) * (v + j - y[0]) - (u + i - x[0]) * (y[1] - y[0])) / det
+      if (s >= 0 && t >= 0 && s + t <= 1) { add(texel, 1 - s - t, s, t); middle ||= !i }
+    }
+    if (middle) continue
+    // Beside the face, or a face that is only a line on the map: the nearest place on its border.
+    let least = 1, best: number[] | null = null
+    for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) {
+      const dx = x[b] - x[a], dy = y[b] - y[a], k = Math.min(1, Math.max(0, ((u - x[a]) * dx + (v - y[a]) * dy) / (dx * dx + dy * dy || 1))), away = Math.max(Math.abs(x[a] + dx * k - u), Math.abs(y[a] + dy * k - v))
+      if (away < least) { least = away; best = [0, 0, 0]; best[a] = 1 - k; best[b] = k }
+    }
+    if (best) add(texel, best[0], best[1], best[2])
+  }
+}
 
 /** Goes over a face in steps of STEP. `visit` hears the place, its texel and the area that it stands for. */
 function over({ light, low, high }: Scene, { q, uv, page, twice }: Wall, visit: (p: Vec, texel: number, area: number) => void): void {
@@ -223,31 +257,37 @@ export function search(scene: Scene, clefts: string[] = []): Places {
 /** Whether a texel is dark enough to need light from elsewhere. */
 export const dim = (v: number, usual: number): boolean => v < usual * DIM
 
-/** For every found place, from where a runner sees it, counted from 1, and how much of the open it sees. */
-export async function look(id: string, { corners, low, high, eyes }: Scene, { at }: Places): Promise<{ seen: Int32Array; open: Float32Array }> {
+/** For every found place, from which of the `eyes` a runner sees it, counted from 1, and how much of the open it sees.
+ * `strict` is for places that nobody may see at all. It tries every walkable place, near and far, also crouched and high above it, and only the picture of still
+ * things can hide them, because a gate may open. A slit narrower than two centimetres shows nothing. It leaves `open` at 0. */
+export async function look(id: string, { corners, low, high, eyes: usual }: Scene, { at }: { at: number[] }, strict = false): Promise<{ seen: Int32Array; open: Float32Array; eyes: Float32Array }> {
+  const eyes = strict ? shared(Float32Array, usual.length * (1 + HEIGHTS.length)) : usual
+  if (strict) [0, ...HEIGHTS].forEach((up, k) => eyes.set(usual.map((v, i) => i % 3 === 1 ? v + up : v), usual.length * k))
   const spots = shared(Float32Array, at.length), seen = shared(Int32Array, at.length / 6), open = shared(Float32Array, at.length / 6), solid = shared(Float32Array, corners.length), grid = sort(corners, low, high)
   spots.set(at); solid.set(corners)
   await Promise.all(Array.from({ length: THREADS }, (_, from) => new Promise<void>((done, fail) => {
-    const w = new Worker(new URL(import.meta.url), { workerData: { sight: true, id, from, every: THREADS, spots, eyes, corners: solid, grid, seen, open } satisfies Task })
+    const w = new Worker(new URL(import.meta.url), { workerData: { sight: true, id, from, every: THREADS, spots, eyes, corners: solid, grid, seen, open, strict } satisfies Task })
     w.once('message', () => done()); w.once('error', fail)
   })))
-  return { seen, open }
+  return { seen, open, eyes }
 }
 if (!isMainThread && (workerData as Task | null)?.sight) await watch(workerData as Task)
 
 /** One thread of the sight test. */
-async function watch({ id, from, every, spots, eyes, corners, grid, seen, open }: Task): Promise<void> {
-  const map = await loadMap(id), world = new World(map, { teams: map.teams ? [0, 1] : [-1, -1], settings: {}, random: createRandom(1), countdown: 0 }), trace = createTrace()
-  world.step([]); world.step([])
-  const tried = new Int32Array(corners.length / 9).fill(-1)
+async function watch({ id, from, every, spots, eyes, corners, grid, seen, open, strict }: Task): Promise<void> {
+  const map = strict ? null : await loadMap(id), world = map && new World(map, { teams: map.teams ? [0, 1] : [-1, -1], settings: {}, random: createRandom(1), countdown: 0 }), trace = createTrace()
+  world?.step([]); world?.step([])
+  const tried = new Int32Array(corners.length / 9).fill(-1), at = [0, 0, 0], next = [0, 0, 0]
   let turn = 0
   /** Whether something of the picture itself, like a panel before a wall, stands within `far` metres. */
   const covered = (p: Vec, d: Vec, far: number): boolean => {
     turn++
-    for (let t = 0; t <= far; t += 0.25) {
-      const cell = cellOf(grid, p[0] + d[0] * t, p[1] + d[1] * t, p[2] + d[2] * t)
-      if (cell < 0) continue
-      for (let k = grid.first[cell]; k < grid.first[cell + 1]; k++) {
+    // Through every cell that the ray crosses, also those that it only cuts at a corner. `next` says how far away the next one is along each axis.
+    for (let c = 0; c < 3; c++) { at[c] = Math.floor(p[c]); next[c] = d[c] ? (at[c] + (d[c] > 0 ? 1 : 0) - p[c]) / d[c] : Infinity }
+    for (let t = 0; t <= far;) {
+      const cell = cellOf(grid, at[0], at[1], at[2]), c = next[0] < next[1] ? next[0] < next[2] ? 0 : 2 : next[1] < next[2] ? 1 : 2
+      t = next[c]; at[c] += Math.sign(d[c]); next[c] += 1 / Math.abs(d[c])
+      if (cell >= 0) for (let k = grid.first[cell]; k < grid.first[cell + 1]; k++) {
         const one = grid.items[k], o = one * 9
         if (tried[one] === turn) continue
         tried[one] = turn
@@ -258,27 +298,35 @@ async function watch({ id, from, every, spots, eyes, corners, grid, seen, open }
         if (u < 0 || u > 1) continue
         const qx = sy * az - sz * ay, qy = sz * ax - sx * az, qz = sx * ay - sy * ax, v = (d[0] * qx + d[1] * qy + d[2] * qz) / det
         if (v < 0 || u + v > 1) continue
-        const at = (bx * qx + by * qy + bz * qz) / det
-        if (at > 0 && at < far) return true
+        const away = (bx * qx + by * qy + bz * qz) / det
+        if (away > 0 && away < far) return true
       }
     }
     return false
   }
-  const before = new Int32Array(eyes.length / 3)
+  const before = new Int32Array(eyes.length / 3), usual = eyes.length / (1 + HEIGHTS.length)
+  /** Whether the way from a place is wide enough to see something. A joint between two blocks lets a single line through. */
+  const wide = (p: Vec, d: Vec, far: number): boolean => {
+    const flat = Math.hypot(d[0], d[2]), a: Vec = flat < 0.01 ? [1, 0, 0] : [-d[2] / flat, 0, d[0] / flat], b: Vec = [a[1] * d[2] - a[2] * d[1], a[2] * d[0] - a[0] * d[2], a[0] * d[1] - a[1] * d[0]]
+    return [a, b].every(side => [HALF_SLIT, -HALF_SLIT].some(k => !covered([p[0] + side[0] * k, p[1] + side[1] * k, p[2] + side[2] * k], d, far)))
+  }
+  // Nobody has eyes above the ceiling of the room.
+  const real = Array.from(before, (_, i) => { const e = i * 3, foot = e % usual, up = eyes[e + 1] - eyes[foot + 1]; return !strict || !up || !covered([eyes[foot], eyes[foot + 1], eyes[foot + 2]], [0, Math.sign(up), 0], Math.abs(up)) })
   for (let i = from; i < seen.length; i += every) {
     const [x, y, z, a, b, c] = spots.subarray(i * 6, i * 6 + 6)
     let count = 0
     for (let e = 0; e < eyes.length; e += 3) {
       const dx = eyes[e] - x, dy = eyes[e + 1] - y, dz = eyes[e + 2] - z, up = dx * a + dy * b + dz * c, far = dx * dx + dy * dy + dz * dz
-      if (up > 0 && far < FAR * FAR && up * up > far * 0.0064) before[count++] = e
+      if (up > 0 && (strict ? real[e / 3] : far < FAR * FAR && up * up > far * 0.0064)) before[count++] = e
     }
     // Up to 60 places, near and far ones mixed.
-    for (let k = 0, step = Math.max(1, count / 60); k < count; k += step) {
+    for (let k = 0, step = strict ? 1 : Math.max(1, count / 60); k < count; k += step) {
       const e = before[Math.floor(k)], dx = eyes[e] - x, dy = eyes[e + 1] - y, dz = eyes[e + 2] - z, far = Math.hypot(dx, dy, dz)
-      world.space.ray(trace, eyes[e], eyes[e + 1], eyes[e + 2], x + a * 0.05, y + b * 0.05, z + c * 0.05, 1)
-      if (trace.t === 1 && !covered([x + a * SKIN, y + b * SKIN, z + c * SKIN], [dx / far, dy / far, dz / far], far - 0.3)) { seen[i] = e / 3 + 1; break }
+      if (world) { world.space.ray(trace, eyes[e], eyes[e + 1], eyes[e + 2], x + a * 0.05, y + b * 0.05, z + c * 0.05, 1); if (trace.t !== 1) continue }
+      const p: Vec = [x + a * SKIN, y + b * SKIN, z + c * SKIN], d: Vec = [dx / far, dy / far, dz / far]
+      if (!covered(p, d, far - 0.3) && (!strict || wide(p, d, far - 0.3))) { seen[i] = e / 3 + 1; break }
     }
-    if (seen[i]) for (const [u, v, w] of WAYS) {
+    if (seen[i] && !strict) for (const [u, v, w] of WAYS) {
       const [p, q] = Math.abs(b) > 0.9 ? [[1, 0, 0], [0, 0, 1]] : [[-c, 0, a].map(k => k / Math.hypot(a, c)), [0, 1, 0]]
       const d = [0, 1, 2].map(k => p[k] * u + q[k] * v + [a, b, c][k] * w), long = Math.hypot(...d)
       if (!covered([x + a * SKIN, y + b * SKIN, z + c * SKIN], d.map(k => k / long) as Vec, REACH)) open[i] += 1 / WAYS.length

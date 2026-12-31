@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { DataUtils } from 'three'
 import { lines } from '../../tools/forge/dark.ts'
-import { describe, judge, mended, repair } from '../../tools/forge/mend.ts'
-import { Light, face, search, type Scene, type Vec } from '../../tools/forge/sight.ts'
+import { describe, hidden, judge, mended, repair } from '../../tools/forge/mend.ts'
+import { Light, face, search, show, type Scene, type Shown, type Vec, type Wall } from '../../tools/forge/sight.ts'
 
 // Upright faces that look along z, each with a patch of 16 x 16 texels of its own and one brightness.
 const PATCH = 16, SIZE = 128, LIT = 0.5
@@ -97,4 +97,63 @@ test('A thin dark line is listed by its length, and gone after the repair', () =
 test('More than two texels in a hundred are no repair', () => {
   assert.ok(judge(200, 10_000).fine)
   assert.ok(!judge(201, 10_000).fine)
+})
+
+// A plate of 4 x 4 m on 32 x 32 texels of a page of its own size, with its middle at `at`. `up` is 1 when it looks up and -1 when it looks down.
+const plate = ([x, y, z]: Vec, up: number, size = 2, mat = 'iron_green'): Wall[] => {
+  const q: Vec[] = [[x - size, y, z + size], [x + size, y, z + size], [x + size, y, z - size], [x - size, y, z - size]], uv = [[0, 1], [1, 1], [1, 0], [0, 0]]
+  return [[0, 1, 2], [0, 2, 3]].map(k => { const t = up > 0 ? k : [k[0], k[2], k[1]]; return face(t.map(i => q[i]), t.map(i => uv[i]), mat) })
+}
+const sides = ([x, y, z]: Vec, high: number, size: number): Wall[] => [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]].flatMap(([a, b, c, d]) => {
+  const q: Vec[] = [[x + a * size, y, z + b * size], [x + c * size, y, z + d * size], [x + c * size, y + high, z + d * size], [x + a * size, y + high, z + b * size]]
+  return [[0, 1, 2], [0, 2, 3]].map(k => face(k.map(i => q[i]), k.map(() => [0, 0]), 'iron_green'))
+})
+/** Asks who sees the texels of `plates` around column and row `spot`, from one walkable place at 5, 0, 0. Everything in `around` can hide them. */
+async function ask(plates: Wall[], around: Wall[], spot: [number, number] = [16, 16], both = false) {
+  const light = new Light([{ file: 'light_0.ktx2', width: 32, height: 32, start: 0 }], new Uint16Array(32 * 32 * 4)), texels = new Set([-1, 0, 1].flatMap(v => [-1, 0, 1].map(u => light.texel(0, spot[0] + u, spot[1] + v)))), shown: Shown = { at: [], texel: [] }
+  for (const w of plates) show(shown, w, light, texels, both)
+  const walls = [...plates, ...around], scene: Scene = { walls, corners: walls.flatMap(w => w.q.flat()), low: [-12, -5, -12], high: [17, 14, 12], light, eyes: Float32Array.of(5, 1.62, 0) }
+  return { ...await hidden(scene, shown, texels.size), shown }
+}
+
+test('A place that lost its light counts where somebody can see it, and not inside a closed shelf', async () => {
+  const floor = plate([0, 0, 0], 1), open = await ask(floor, []), shut = await ask(floor, [...sides([0, 0, 0], 1, 1), ...plate([0, 1, 0], 1, 1)])
+  assert.equal(open.unseen.length, 0); assert.equal(open.astray, 0)
+  assert.ok(open.seen.length > 0 && Math.hypot(...open.seen[0].p) < 0.4 && open.seen[0].eye[0] === 5)
+  assert.equal(shut.seen.length, 0); assert.equal(shut.astray, 0)
+  assert.ok(shut.unseen.length > 0)
+  // Half of the texels stick out below the side of the shelf.
+  assert.ok((await ask(floor, [...sides([0, 0, 0], 1, 1), ...plate([0, 1, 0], 1, 1)], [24, 16])).seen.length > 0)
+})
+
+test('A runner also looks from below and from a jump, but not through the ceiling', async () => {
+  assert.ok((await ask(plate([0, 1, 0], -1), [])).seen.length > 0)
+  assert.ok((await ask(plate([0, 2.4, 0], 1), [])).seen.length > 0)
+  const roof = plate([0, 4, 0], 1, 10)
+  assert.ok((await ask(roof, [])).unseen.length > 0)
+  assert.ok((await ask(plate([0, 4, 0], 1), [])).seen.length > 0)
+})
+
+test('A joint between two plates of a shelf shows nothing, a wide gap does', async () => {
+  // The eye looks at the middle of the dark place through the lid, 0.2 m above it and 0.62 m nearer to the eye. It looks down at 18 degrees, so a gap looks a third as wide.
+  const lid = (gap: number) => [...sides([0, 0, 0], 0.2, 1), ...[-1, 1].flatMap(s => plate([0.617 + s * (1 + gap / 2), 0.2, 0], 1, 1))]
+  for (const gap of [0.001, 0.03]) { const { seen, unseen } = await ask(plate([0, 0, 0], 1), lid(gap)); assert.equal(seen.length, 0, String(gap)); assert.ok(unseen.length > 0) }
+  assert.ok((await ask(plate([0, 0, 0], 1), lid(0.1))).seen.length > 0)
+})
+
+test('A texel that two faces share counts when one of them is in sight, and a sheet of grating shows both sides', async () => {
+  const box = [...sides([0, 0, 0], 1, 1), ...plate([0, 1, 0], 1, 1)], floor = plate([0, 0, 0], 1), [{ p }] = (await ask([...floor, ...plate([0, 0, 6], 1)], box)).seen
+  assert.ok(Math.abs(p[2] - 6) < 0.4)
+  assert.equal((await ask(plate([0, 1.2, 0], 1, 2, 'grating'), plate([0, 1.21, 0], 1))).seen.length, 0)
+  assert.ok((await ask(plate([0, 1.2, 0], 1, 2, 'grating'), plate([0, 1.21, 0], 1), [16, 16], true)).seen.length > 0)
+})
+
+test('A face narrower than a texel shows the row that it lies in, and texels that no face shows are named', async () => {
+  const thin = plate([0, 0, 0], 1), away = plate([0, 0, 0], 1)
+  for (const w of thin) w.uv = w.uv.map(([u]) => [u, 16.5 / 32])
+  for (const w of away) w.uv = w.uv.map(([u, v]) => [u * 0.1, v * 0.1])
+  const row = await ask(thin, [])
+  assert.ok(row.seen.length > 0); assert.equal(new Set(row.shown.texel).size, 3); assert.equal(row.astray, 6)
+  const lost = await ask(away, [])
+  assert.equal(lost.astray, 9); assert.equal(lost.seen.length + lost.unseen.length, 0)
 })
