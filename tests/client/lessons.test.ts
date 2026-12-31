@@ -31,7 +31,7 @@ function play(alt = 'Mouse2') {
       clock += 1 / 60
       const frame = { practice: false, self, authorityAlive: true, runners: [self, rival], dt: 1 / 60, time: clock, tick: clock * 120, liveFrom: 0, overAt: 0, outcome: null, phase: 'live', projectiles: [], items: [], space, state: {}, targets: [], points: [0, 0], teamPoints: [], tally: [0, 1].map(() => ({ kills: 0, deaths: 0, damage: 0, shots: 0, hits: 0, streak: 0, best: 0 })), events: [], cues: [], net: { rttMs: 60, pending: 0, loss: 0 } } as unknown as Frame
       if (!i) for (const e of events) hud.event({ tick: 0, ...e }, frame)
-      hud.update(frame, 0, false, { fps: 60, gpu: 0, backend: '', picture: true })
+      hud.update(frame, 0, false, { fps: 60, backend: '', picture: true })
     }
     return shown.size ? [...box.children.map(node => node.textContent), box.own].join(' ') : ''
   }

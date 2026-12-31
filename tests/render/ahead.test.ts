@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { test } from './clock.ts'
 import { SphereGeometry } from 'three/webgpu'
 import { createCard } from './card.ts'
 import { blink, counted, pause, soon, start, thing, THINGS } from './start.ts'
@@ -237,10 +237,9 @@ test('a device lost after the start, while the sounds still load, holds everythi
   assert.equal(engine.stats.quality, 'medium')
 })
 
-test('nobody asks for ever how long a picture takes that a loss has ended', async t => {
+test('nobody asks for ever whether a picture is done that a loss has ended', async t => {
   const { card, engine, compiled } = await start(t, createCard(), 0, 'auto')
   assert.equal(await compiled, 'ready')
-  // Every fourth picture is measured.
   for (let i = 0; i < 4; i++) engine.render({ x: 0, y: 2, z: 0, yaw: 0, pitch: 0, roll: 0, fov: 1.75, zoom: 1 }, 1 / 60)
   await blink(card)
   await engine.settled()

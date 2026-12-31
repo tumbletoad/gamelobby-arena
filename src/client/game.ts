@@ -150,8 +150,7 @@ export async function play(session: GameSession, map: MapPackage, fail: Failure)
     hearing.frame(ears, dt)
     hud.goal = place.goal ?? ''
     hud.signs(place.signs, view, seen, input.scores)
-    hud.update(shown, input.aim().yaw, input.scores, { fps, gpu: engine.stats.gpu ?? 0, backend: engine.stats.backend, picture: engine.ready })
-    engine.watched = preferences.frameRate
+    hud.update(shown, input.aim().yaw, input.scores, { fps, backend: engine.stats.backend, picture: engine.ready })
     engine.calm = frame.phase !== 'live' || !self.alive
     draw(view, dt)
   }

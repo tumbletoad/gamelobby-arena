@@ -24,7 +24,7 @@ if (!inside) {
 }
 
 const { chromium } = await import('playwright-core')
-const { startMatch } = await import('../match/server.mjs'), { precise } = await import('./precise.mjs')
+const { startMatch } = await import('../match/server.mjs'), { precise } = await import('./precise.mjs'), { clock } = await import('./clock.ts')
 const sizes = options.size.split(',').map(size => size.split('x').map(Number)), [[width, height]] = sizes, levels = options.levels.split(',')
 const server = await startMatch({ map: options.map, entry: options.entry })
 
@@ -55,24 +55,23 @@ async function watch(webgl) {
   try {
     const pages = await Promise.all(Array.from({ length: Number(options.players) }, () => open(browser, webgl, 'auto', problems)))
     const seen = await Promise.all(pages.map(page => page.frames()[1].evaluate(seconds => new Promise(done => {
-      const { engine } = window, { stats } = engine, start = performance.now(), changes = [], paces = [], card = []
+      const { engine } = window, { stats } = engine, start = performance.now(), changes = [], paces = []
       let last = '', before = start, calm = 0, pictures = 0
       const look = now => {
         const level = `${stats.quality} ${engine.scale.toFixed(2)}`, at = (now - start) / 1000
-        if (level !== last) changes.push({ at, level, calm: engine.calm, gpu: stats.gpu })
+        if (level !== last) changes.push({ at, level, calm: engine.calm })
         last = level
         paces.push(now - before); before = now; pictures++
         if (engine.calm) calm++
-        if (stats.gpu) card.push(stats.gpu)
         if (at < seconds) return requestAnimationFrame(look)
         const middle = (list, part) => list.toSorted((a, b) => a - b)[Math.floor(list.length * part)] ?? 0
-        done({ changes, calm: calm / pictures, pace: middle(paces, 0.5), slow: middle(paces, 0.99), card: middle(card, 0.5) })
+        done({ changes, calm: calm / pictures, pace: middle(paces, 0.5), slow: middle(paces, 0.99) })
       }
       requestAnimationFrame(look)
     }), Number(options.watch))))
-    for (const [i, { changes, calm, pace, slow, card }] of seen.entries()) {
-      console.log(`${webgl ? 'webgl' : 'webgpu'} ${options.size} player ${i + 1} of ${options.players}: ${card ? `card ${card.toFixed(1)} ms` : 'card not asked'}, a picture every ${pace.toFixed(1)} ms, 1 % slower than ${slow.toFixed(1)} ms, calm ${(calm * 100).toFixed(0)} % of the time`)
-      for (const { at, level, calm, gpu } of changes) console.log(`  ${at.toFixed(1).padStart(5)} s  ${level}${at > 0.2 ? calm ? '  while calm' : '  IN A FIGHT' : ''}  card ${gpu?.toFixed(1) ?? '-'} ms`)
+    for (const [i, { changes, calm, pace, slow }] of seen.entries()) {
+      console.log(`${webgl ? 'webgl' : 'webgpu'} ${options.size} player ${i + 1} of ${options.players}: a picture every ${pace.toFixed(1)} ms, 1 % slower than ${slow.toFixed(1)} ms, calm ${(calm * 100).toFixed(0)} % of the time`)
+      for (const { at, level, calm } of changes) console.log(`  ${at.toFixed(1).padStart(5)} s  ${level}${at > 0.2 ? calm ? '  while calm' : '  IN A FIGHT' : ''}`)
     }
   } finally { await browser.close() }
   report(problems)
@@ -121,7 +120,7 @@ async function measure(webgl) {
   const problems = new Set()
   try {
     const page = await open(browser, webgl, levels[0], problems), frame = page.frames()[1]
-    await frame.evaluate(() => { window.engine.timing = true })
+    await frame.evaluate(clock => { window.clock = (0, eval)(`(${clock})`)(window.engine); window.clock.whole = true }, String(clock))
     if (options.crowd) await frame.evaluate(() => {
       const { engine } = window, render = engine.render
       // The game places the runners right before each picture, so they stand here only while it is drawn.
@@ -142,22 +141,22 @@ async function measure(webgl) {
       await page.setViewportSize({ width, height })
       for (const level of levels) {
         rows[level] = await frame.evaluate(async ({ level, seconds }) => {
-          const { engine } = window, wait = s => new Promise(done => setTimeout(done, s * 1000))
+          const { engine, clock } = window, wait = s => new Promise(done => setTimeout(done, s * 1000))
           await engine.setQuality(level)
-          engine.profile = false
+          clock.apart = false
           await wait(seconds / 2)
-          const { gpu, cpu, drawCalls, triangles } = engine.stats
+          const { gpu } = clock, { cpu, drawCalls, triangles } = engine.stats
           // A mean over the fight, since each pass changes with the view.
           const sums = {}
           let rounds = 0
-          engine.stats.parts = {}
-          engine.profile = true
+          clock.parts = {}
+          clock.apart = true
           await wait(0.5)
           for (const until = performance.now() + seconds * 1000; performance.now() < until; rounds++) {
             await wait(0.05)
-            for (const [name, ms] of Object.entries(engine.stats.parts)) sums[name] = (sums[name] ?? 0) + ms
+            for (const [name, ms] of Object.entries(clock.parts)) sums[name] = (sums[name] ?? 0) + ms
           }
-          engine.profile = false
+          clock.apart = false
           return { gpu, cpu, drawCalls, triangles, parts: Object.fromEntries(Object.entries(sums).map(([name, sum]) => [name, sum / rounds])) }
         }, { level, seconds: Number(options.seconds) })
       }

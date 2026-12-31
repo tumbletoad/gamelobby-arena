@@ -16,7 +16,7 @@ function display() {
   /** Whether the crosshair is whole in the picture of this step. */
   const whole = (fields: Partial<Runner> = {}, tick = 1000, liveFrom = 0) => {
     Object.assign(self, fields)
-    hud.update({ practice: false, self, authorityAlive: true, runners: [self], dt: 1 / 60, time: tick / 120, tick, liveFrom, overAt: 0, outcome: null, phase: tick > liveFrom ? 'live' : 'countdown', projectiles: [], items: [], space: { sees: () => true }, state: {}, targets: [], points: [0], teamPoints: [], tally: [{ kills: 0, deaths: 0, damage: 0, shots: 0, hits: 0, streak: 0, best: 0 }], events: [], cues: [], net: { rttMs: 60, pending: 0, loss: 0 } } as unknown as Frame, 0, false, { fps: 60, gpu: 0, backend: '', picture: true })
+    hud.update({ practice: false, self, authorityAlive: true, runners: [self], dt: 1 / 60, time: tick / 120, tick, liveFrom, overAt: 0, outcome: null, phase: tick > liveFrom ? 'live' : 'countdown', projectiles: [], items: [], space: { sees: () => true }, state: {}, targets: [], points: [0], teamPoints: [], tally: [{ kills: 0, deaths: 0, damage: 0, shots: 0, hits: 0, streak: 0, best: 0 }], events: [], cues: [], net: { rttMs: 60, pending: 0, loss: 0 } } as unknown as Frame, 0, false, { fps: 60, backend: '', picture: true })
     return !aim.is('waits')
   }
   return Object.assign(whole, { rams: () => !aim.querySelector('.ramming').is('wait') })

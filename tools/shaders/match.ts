@@ -57,14 +57,14 @@ export async function play(pack: MapPackage, { canvas, nav, read, playing }: Sta
     take(ms) {
       const t = ms / 1000, part = t % 2.4
       return {
-        yaw: Math.round(t * 0.13 * ANGLE_STEPS) % ANGLE_STEPS, pitch: Math.round(Math.sin(t) * ANGLE_STEPS / 24), forward: Math.sin(t * 0.7) > -0.3 ? 1 : -1, right: Math.sin(t * 1.3), tool: Math.floor(t / 2.4) % 5,
+        yaw: Math.round(t * 0.13 * ANGLE_STEPS) % ANGLE_STEPS, pitch: Math.round(Math.sin(t) * ANGLE_STEPS / 24), forward: Math.sin(t * 0.7) > -0.3 ? 1 : -1, right: Math.round(Math.sin(t * 1.3)), tool: Math.floor(t / 2.4) % 5,
         buttons: (part > 0.8 && part < 1.7 ? Button.fire : 0) | (part > 1.7 && part < 2.1 ? Button.alt : 0) | (part > 2.2 ? Button.ram : 0) | (part < 0.1 ? Button.charge | Button.jump : 0),
       }
     },
   }
   const eyes = (engine.light as unknown as { places: { at: [number, number, number] }[] }).places ?? []
   const calls: Record<string, number[]> = {}
-  let drawn = 0
+  let drawn = 0, heard = 0
   const picture = async (show: boolean) => {
     now += 1000 / FPS
     while ((steps + 1) * 1000 / TICK <= now) authority.tick(++steps)
@@ -73,6 +73,7 @@ export async function play(pack: MapPackage, { canvas, nav, read, playing }: Sta
     if (steps % (2 * TICK) < TICK / FPS) for (const r of authority.world.runners) if (r.alive) Object.assign(r, { owned: 31, ammo: [0, 99, 400, 99, 99], charges: 4 })
     const frame = client.frame(now, hands)
     if (!frame) { engine.render(camera.view, 1 / FPS); return }
+    heard = frame.net.ack
     for (const event of frame.events) { camera.event(event, true); cast.event(event, frame); place.event?.(event, frame) }
     const view = camera.update(frame, frame.self, preferences)
     place.update(frame)
@@ -104,11 +105,11 @@ export async function play(pack: MapPackage, { canvas, nav, read, playing }: Sta
     // The machine goes on, so the next level sees another part of the round.
     await act(8, false)
   }
-  engine.timing = engine.profile = true
   engine.resize(1000, 700, 1.25)
   await act(1, true)
   engine.resize(1280, 720, 1)
-  engine.timing = engine.profile = false
   await act(0.5, true)
+  // The host drops input that it cannot read without a word, and then nobody plays.
+  if (heard < steps / 2) throw new Error(`The host took ${heard} of ${steps} steps of the player.`)
   return calls
 }

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { test, type TestContext } from 'node:test'
+import type { TestContext } from 'node:test'
+import { test } from './clock.ts'
 import { BoxGeometry, Color, DataTexture, InstancedMesh, Matrix4, Mesh, RenderObjectRefreshType, RenderTarget, type BufferAttribute, type Object3D } from 'three/webgpu'
 import { float, texture, uv } from 'three/tsl'
 import { open } from './device.ts'
@@ -12,8 +13,7 @@ const ALL = RenderObjectRefreshType.FULL
  * That also notes where each thing stood, so `judge` is off where this is what counts.
  */
 async function stage(t: TestContext, judge = true) {
-  const engine = await open('medium')
-  t.after(() => engine.dispose())
+  const engine = await open(t, 'medium')
   const { renderer } = engine as any, nodes = renderer._nodes, own = nodes.needsRefresh as (part: any) => number
   const told = new Map<Object3D, number[]>(), before = new Map<Object3D, number[]>(), parts = new Map<Object3D, any>()
   let spared: any[] = []

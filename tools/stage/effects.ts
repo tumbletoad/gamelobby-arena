@@ -16,6 +16,7 @@ import { createRandom } from '../../src/sim/random.ts'
 import type { Surface } from '../../src/sim/solids.ts'
 import { Button, Tool, type Command, type Runner } from '../../src/sim/types.ts'
 import { World } from '../../src/sim/world.ts'
+import { clock as stopwatch } from './clock.ts'
 import { lights } from './lights.ts'
 import type { StageScene } from './scenes.ts'
 
@@ -402,10 +403,9 @@ export async function effects(engine: Engine): Promise<StageScene> {
       const { show, orders } = fight()
       const wait = () => new Promise(done => { const { port1, port2 } = new MessageChannel(); port1.onmessage = done; port2.postMessage(0) })
       const middle = (list: number[]) => { const sorted = [...list].sort((a, b) => a - b); return Math.round(sorted[sorted.length >> 1]! * 1000) / 1000 }
-      const run = async (fresh: boolean) => {
+      const times = stopwatch(engine), run = async (fresh: boolean) => {
         const cpu: number[] = [], late: number[] = [], marks: number[] = []
-        engine.profile = true
-        engine.stats.parts.late = 0
+        times.apart = true
         const end = performance.now() + seconds * 1000
         for (let step = 0; performance.now() < end; step += 1) {
           const { frame, happened } = show(1, orders, step)
@@ -416,12 +416,12 @@ export async function effects(engine: Engine): Promise<StageScene> {
           cast.update(frame, view, preferences)
           cpu.push(performance.now() - before)
           engine.render(view, 1 / 120)
-          late.push(engine.stats.parts.late ?? 0); marks.push(engine.stats.parts.world ?? 0)
+          late.push(times.parts.late ?? 0); marks.push(times.parts.world ?? 0)
           await wait()
         }
-        engine.profile = false
+        times.apart = false
         const half = (list: number[]) => list.slice(list.length >> 1)
-        return { frames: cpu.length, cpu: middle(half(cpu)), cpuWorst: Math.round(Math.max(...half(cpu)) * 1000) / 1000, late: middle(half(late)), world: middle(half(marks)), parts: { ...engine.stats.parts }, drawCalls: engine.stats.drawCalls }
+        return { frames: cpu.length, cpu: middle(half(cpu)), cpuWorst: Math.round(Math.max(...half(cpu)) * 1000) / 1000, late: middle(half(late)), world: middle(half(marks)), parts: { ...times.parts }, drawCalls: engine.stats.drawCalls }
       }
       return { ...await run(true), size: [engine.stats.width, engine.stats.height], backend: engine.stats.backend }
     },

@@ -1,7 +1,8 @@
 // What a lost device leads to: one attempt per match, and none after a hang. All signals are made up, and no card is asked.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { test, type TestContext } from 'node:test'
+import type { TestContext } from 'node:test'
+import { test } from './clock.ts'
 import { Input } from '../../src/client/input.ts'
 import { readPreferences } from '../../src/client/preferences.ts'
 import { round } from '../../src/client/round.ts'

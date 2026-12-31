@@ -40,7 +40,7 @@ function fall(at: { x: number; z: number }) {
     for (const event of events) hud.event(event, seen)
     hud.watch(camera.watching, camera.watching >= 0 && camera.choices(frame).length > 1)
     hud.signs([{ x: 0, y: 2, z: -30, color: '#fff', text: 'Pump', full: false }], view, seen, false)
-    hud.update(shown, 0, false, { fps: 60, gpu: 0, backend: '', picture: true })
+    hud.update(shown, 0, false, { fps: 60, backend: '', picture: true })
     const sign = root.all('sign').find(node => Number(node.style.opacity ?? 1) > 0.2 && node.textContent.includes('Rival')), spot = project({ x: rival.x, y: rival.eye + 0.18, z: rival.z }, view, 9, 9, { x: 0, y: 0, far: 0, out: false, side: 0 })
     // It stands on their head.
     spot.y += lift * 0.031 + air / (Math.tan(view.fov / 2) * 9 / 16 / view.zoom * spot.far)

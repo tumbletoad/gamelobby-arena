@@ -15,6 +15,8 @@ export function createCard({ broken = (_text: string, _again: boolean): boolean 
     most: 0, stops: 0,
     /** How often the page looked whether the card is done. */
     looks: 0,
+    /** Calls about times. The card offers its timer to everybody. */
+    timed: 0,
     /** Fences without any work for the card before them. The driver of a real one lets the page wait a second for each. */
     idle: 0,
     canvas: null as unknown as HTMLCanvasElement,
@@ -41,7 +43,7 @@ export function createCard({ broken = (_text: string, _again: boolean): boolean 
     else if (unanswered > 70) { if (card.sent > card.done) card.stops++; card.done = card.sent; again() }
   }
   const known: Record<string, (...what: any[]) => unknown> = {
-    getExtension: name => name === 'KHR_parallel_shader_compile' ? parallel ? { COMPLETION_STATUS_KHR: DONE } : null : /color_buffer|float_linear|clip_control/.test(name) ? new Proxy({}, { get: (_, key) => /^[A-Z0-9_]+$/.test(String(key)) ? number(String(key)) : () => null }) : null,
+    getExtension: name => /timer_query/.test(name) ? { queryCounterEXT: () => { card.timed++ }, TIMESTAMP_EXT: number('TIMESTAMP_EXT'), TIME_ELAPSED_EXT: number('TIME_ELAPSED_EXT'), GPU_DISJOINT_EXT: number('GPU_DISJOINT_EXT') } : name === 'KHR_parallel_shader_compile' ? parallel ? { COMPLETION_STATUS_KHR: DONE } : null : /color_buffer|float_linear|clip_control/.test(name) ? new Proxy({}, { get: (_, key) => /^[A-Z0-9_]+$/.test(String(key)) ? number(String(key)) : () => null }) : null,
     getParameter: which => { const what = name(which); return limits[what] ?? (/BOX|VIEWPORT|VALUE|RANGE/.test(what) ? [0, 0, 64, 64] : /VENDOR|RENDERER|VERSION/.test(what) || !what ? 'stand-in' : 16) },
     createShader: type => ({ type }), shaderSource: (shader, text) => { shader.text = text }, createProgram: () => ({ text: '', sent: 0 }),
     attachShader: (program, shader) => { program.text += shader.text },
@@ -61,6 +63,7 @@ export function createCard({ broken = (_text: string, _again: boolean): boolean 
   const born = new WeakMap<object, number>()
   const call = (key: string, since: number) => (...what: any[]) => {
     card.calls++
+    if (/Query/.test(key)) card.timed++
     if (!card.lost && since < card.losses) card.late.push(key)
     if (!card.lost && !key.startsWith('delete') && what.some(one => one && born.has(one) && born.get(one)! < card.losses)) card.dead.push(key)
     const made = known[key] ? known[key](...what) : /^create/.test(key) ? {} : undefined

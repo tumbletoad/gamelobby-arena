@@ -1,10 +1,11 @@
 // The renderer of the game. It draws one world and the tool in the player's hands, on WebGPU or WebGL 2.
-import { Color, ColorManagement, GPUTimer, Group, LOD, NoToneMapping, PerspectiveCamera, WebGPURenderer, type Object3D, type Scene } from 'three/webgpu'
+import { Color, ColorManagement, Group, LOD, NoToneMapping, PerspectiveCamera, WebGPURenderer, type Object3D, type Scene } from 'three/webgpu'
 import { context } from 'three/tsl'
 import { apart, forgetful, holes, patient, rehearse, stubborn } from './ahead.ts'
 import { awake, turn } from './awake.ts'
 import { Course } from './course.ts'
 import { init } from './device.ts'
+import { whenDone } from './done.ts'
 import { Assets, type Load } from './assets.ts'
 import { shareBuffers } from './buffers.ts'
 import type { Contacts } from './frame/contacts.ts'
@@ -66,16 +67,13 @@ export interface View {
 export interface Stats {
   backend: 'webgpu' | 'webgl2'
   quality: QualityLevel
-  /** Milliseconds per frame, smoothed. `gpu` is null where the browser hides it. */
-  gpu: number | null
+  /** Milliseconds of the page for a picture, smoothed. Nobody asks the card how long it takes. */
   cpu: number
   drawCalls: number
   triangles: number
   /** Size of the picture before it is scaled to the screen. */
   width: number
   height: number
-  /** GPU milliseconds of each part of a frame, while `profile` is on. */
-  parts: Record<string, number>
 }
 
 export interface Engine {
@@ -122,16 +120,6 @@ export interface Engine {
   render(view: View | (() => View), dt: number): boolean
   /** Resolves when the new level is on the screen. The picture stands still for the moment that new shadows and reflections take. */
   setQuality(quality: Quality): Promise<void>
-  /**
-   * Asks the card how long each frame takes, for `stats.gpu`. Otherwise that happens only on WebGPU, while `auto` has a question or somebody watches the
-   * number. WebGL 2 needs a query for it that some drivers handle badly.
-   * Only for our own measurements. After a lost device its queries may still use the old context of WebGL, which `mortal` does not end.
-   */
-  timing: boolean
-  /** Somebody reads `stats.gpu`, so it has to be fresh. Does nothing on WebGL 2. */
-  watched: boolean
-  /** Measures every part of the frame apart, for development. */
-  profile: boolean
   /** Set to false while somebody fights. Quality `auto` changes only in calm moments. */
   calm: boolean
   /** Size in CSS pixels. The next frame takes it over, so it may come at any time and any number of times. */
@@ -150,19 +138,15 @@ class Renderer implements Engine {
   readonly still = new Group()
   readonly first = new Group()
   firstFov = 68 * Math.PI / 180
-  timing = false
-  watched = false
-  profile = false
   calm = true
   readonly assets: Assets
   readonly light = new Light()
   readonly materials: Materials
-  readonly stats: Stats = { backend: 'webgpu', quality: 'high', gpu: null, cpu: 0, drawCalls: 0, triangles: 0, width: 0, height: 0, parts: {} }
+  readonly stats: Stats = { backend: 'webgpu', quality: 'high', cpu: 0, drawCalls: 0, triangles: 0, width: 0, height: 0 }
 
   private readonly canvas: HTMLCanvasElement
   private readonly options: EngineOptions
   private renderer!: WebGPURenderer
-  private timer!: GPUTimer
   private quality: Quality = 'auto'
   private settings: QualitySettings = qualityLevels.high
   private readonly camera = new PerspectiveCamera(60, 1, NEAR, FAR)
@@ -184,7 +168,8 @@ class Renderer implements Engine {
   /** The canvas takes this size right before the next frame of play, because that empties it. */
   private sheet: { width: number; height: number } | null = null
   private job: Promise<unknown> = Promise.resolve()
-  private measuring = false
+  /** Takes back the question whether the card is done with a picture. There is one at a time. */
+  private question: (() => void) | null = null
   /** Ends whatever still works with the WebGL context of a lost device. */
   private end = () => {}
   /** Counts the devices that were lost, so jobs of an old one end quietly. */
@@ -266,7 +251,6 @@ class Renderer implements Engine {
     // All work for the light waits here, and may not go on once the device is lost.
     const read = renderer.readRenderTargetPixelsAsync.bind(renderer)
     renderer.readRenderTargetPixelsAsync = (...what) => Promise.race([read(...what), gone])
-    this.timer = new GPUTimer(renderer)
     this.end = mortal(renderer)
     apart(renderer)
     patient(renderer)
@@ -333,7 +317,8 @@ class Renderer implements Engine {
     // A guess about the card may ask the browser for a context.
     if (this.over) throw new Error(ENDED)
     this.quality = quality
-    this.judge = quality === 'auto' ? new Judge() : null
+    // After a loss `auto` stays where it is, and nobody asks the new device for anything that a picture does not need.
+    this.judge = quality === 'auto' && !this.careful ? new Judge() : null
     const { level, scale } = this.plan(quality)
     return this.use(level, scale)
   }
@@ -487,49 +472,41 @@ class Renderer implements Engine {
   }
   private draw(from: View | (() => View), dt: number): void {
     this.fit()
-    const start = performance.now(), { renderer, light, scene, stats, sheet } = this
+    const start = performance.now(), { renderer, light, scene, stats, sheet, graph } = this
     if (sheet) { renderer.setPixelRatio(1); renderer.setSize(sheet.width, sheet.height, false); this.sheet = null }
-    // Without `timing` WebGL 2 only shows how long it takes until the card is done.
-    const { guarded: gl } = renderer.backend as unknown as { guarded?: WebGL2RenderingContext }, waits = gl && !this.timing, { judge, lost } = this
-    const asks = waits ? judge !== null && motion.frame % 4 === 0 : judge?.picture(dt * 1000) ?? false, round = judge?.round
-    // Whoever reads the number needs only some of the pictures.
-    const timed = (asks || !waits && (this.timing || this.watched && motion.frame % 8 === 0)) && !this.measuring && !this.profile
-    if (timed) { this.measuring = true; if (!waits) this.timer.begin() }
     renderer.info.reset()
     // Work that does not depend on the view comes first, so the view is as fresh as possible.
-    this.graph.measure = this.profile ? this.part : (_, draw) => draw()
     scene.updateMatrixWorld()
     this.marks.updateMatrixWorld()
     this.late.updateMatrixWorld()
-    this.graph.measure('shadow', () => light.shadow.draw(renderer, scene, this.still, 'moving'))
+    graph.measure('shadow', () => light.shadow.draw(renderer, scene, this.still, 'moving'))
     this.aim(typeof from === 'function' ? from() : from)
     light.flashes.update(dt, this.camera.position)
-    this.graph.contacts.update(this.camera.position)
-    this.graph.draw(renderer, this.settings, motion.frame, this.sharpen)
+    graph.contacts.update(this.camera.position)
+    graph.draw(renderer, this.settings, motion.frame, this.sharpen)
 
     stats.drawCalls = renderer.info.render.drawCalls
     stats.triangles = renderer.info.render.triangles
-    if (timed) void (waits ? finished(gl).then(wait => {
-      // A card that is more than a picture behind limits the game. How busy it is otherwise stays unknown, so `auto` never goes up from here.
-      return wait === null ? null : { delta: wait > dt * 1500 ? dt * 1000 : 5 }
-    }) : this.timer.end()).then(result => {
-      // An answer of the device before says nothing about this one.
-      if (lost !== this.lost) return
-      this.measuring = false
-      // Without a timer only the pace of the pictures tells that the card is too slow.
-      if (asks && round === this.judge?.round) judge!.add(result ? result.delta : dt > 0.019 ? dt * 1000 : 5, dt * 1000)
-      if (result && !waits) stats.gpu = stats.gpu === null ? result.delta : stats.gpu + (result.delta - stats.gpu) * 0.1
+    const drawn = performance.now()
+    stats.cpu += (drawn - start - stats.cpu) * 0.1
+    // A job beside the picture gives the card work that belongs to no picture.
+    const { judge } = this
+    if (!judge || this.jobs || !judge.picture(dt * 1000) || this.question) return
+    const { round } = judge
+    this.question = whenDone(renderer, done => {
+      this.question = null
+      // A card that is more than a picture behind limits the game, unless the pictures come quickly all the same. Then only the answer took long.
+      // How busy it is otherwise stays unknown, so `auto` never goes up from here.
+      if (done && round === this.judge?.round) judge.add(performance.now() - drawn > dt * 1500 && dt > 0.019 ? dt * 1000 : 5, dt * 1000)
     })
-    stats.cpu += (performance.now() - start - stats.cpu) * 0.1
+  }
+  /** Nobody asks the card any more, and nobody hears an answer that is on its way. */
+  private silence(): void {
+    this.question?.()
+    this.question = this.judge = null
   }
   /** A smaller picture needs a little more sharpening. */
   private get sharpen(): number { return this.scale < 1 ? 0.85 : 0.6 }
-
-  private readonly part = (name: string, draw: () => void) => {
-    this.timer.begin()
-    draw()
-    void this.timer.end().then(result => { if (result) this.stats.parts[name] = (this.stats.parts[name] ?? result.delta) * 0.9 + result.delta * 0.1 })
-  }
 
   private aim(view: View): void {
     const { camera, firstCamera, first } = this, before = this.view
@@ -579,9 +556,10 @@ class Renderer implements Engine {
     this.lost++
     this.course.stop()
     this.ready = false
-    this.measuring = false
     const { lose } = this
     this.end()
+    // The context may already belong to somebody else, so this comes after the end of the old one.
+    this.silence()
     this.stop(reason)
     this.renderer.dispose().catch(() => {})
     this.light.show()
@@ -642,6 +620,7 @@ class Renderer implements Engine {
     const reason = new Error(ENDED)
     this.over = true
     this.ready = false
+    this.silence()
     this.halt()
     this.stop(reason)
     this.lose(reason)
@@ -678,21 +657,6 @@ const restored = (canvas: HTMLCanvasElement): Promise<unknown> => new Promise(do
 /** Resolves when the browser has a WebGPU device again. After a crash that takes a moment. */
 async function offered(wanted: () => boolean): Promise<void> {
   while (wanted() && !await (navigator as any).gpu?.requestAdapter().catch(() => null)) await new Promise(done => setTimeout(done, 500))
-}
-
-/** Milliseconds until the card has done what it was asked so far, within a few. A busy screen adds some. The driver is not asked for any time. */
-function finished(gl: WebGL2RenderingContext): Promise<number | null> {
-  const start = performance.now(), sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
-  gl.flush()
-  return new Promise(done => {
-    const look = () => {
-      if (!sync || gl.isContextLost()) return done(null)
-      if (gl.getSyncParameter(sync, gl.SYNC_STATUS) !== gl.SIGNALED) return void setTimeout(look, 1)
-      gl.deleteSync(sync)
-      done(performance.now() - start)
-    }
-    setTimeout(look, 1)
-  })
 }
 
 /** Every card and browser takes textures of this size. */

@@ -85,7 +85,7 @@ test('a large mesh is cut into blocks that hold every triangle once', () => {
   assert.equal(seen.size, 40_000)
 })
 
-test('joining in turns gives the same meshes and leaves the page its turns', async () => {
+test('joining in turns gives the same meshes and leaves the page its turns', async t => {
   const place = () => {
     const root = new Group(), material = new MeshBasicMaterial({ name: 'stone' })
     for (let i = 0; i < 40; i++) {
@@ -101,10 +101,12 @@ test('joining in turns gives the same meshes and leaves the page its turns', asy
   let turns = 0, going = true
   const page = () => { turns++; if (going) setImmediate(page) }
   setImmediate(page)
-  // Every step takes a while, as on a slow computer.
-  await inTurns(function* () { for (const step of merging(slowly)) { const from = performance.now(); while (performance.now() - from < 5); yield step } }())
-  going = false
-  assert.ok(turns > 5, `the page had ${turns} turns`)
+  // Every step takes five milliseconds, on a clock that knows nothing of this computer.
+  let now = 0, steps = 0
+  t.mock.method(performance, 'now', () => now)
+  try { await inTurns(function* () { for (const step of merging(slowly)) { now += 5; steps++; yield step } }()) } finally { going = false }
+  // It works for 30 ms at a time.
+  assert.ok(steps > 40 && turns > steps / 10, `the page had ${turns} turns in ${steps} steps`)
   assert.ok(once.children.length > 2)
   assert.deepEqual(numbers(slowly), numbers(once))
 })

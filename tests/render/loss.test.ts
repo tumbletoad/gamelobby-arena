@@ -1,6 +1,6 @@
 // The context of WebGL goes away and comes back at every point of a start. It takes a while, so it has a file of its own.
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { test } from './clock.ts'
 import { setFlagsFromString } from 'node:v8'
 import { runInNewContext } from 'node:vm'
 import { createCard } from './card.ts'
@@ -25,7 +25,7 @@ for (const parallel of [false, true]) test(`wherever a start loses its context a
   const run = async (at: number) => {
     const card = createCard({ parallel }), steps = new Set<number>(), before = built, there = () => card.calls + built - before
     let done = false
-    const watch = (async () => { for (; !done; await turn()) {
+    const watch = (async () => { for (; !done && !t.signal.aborted; await turn()) {
       steps.add(there())
       // One program is done with every turn.
       if (card.done < card.sent) card.done++

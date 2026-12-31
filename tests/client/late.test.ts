@@ -26,7 +26,7 @@ function page() {
     for (const event of frame.events) { camera.event(event, true); hud.event(event, camera.seen(shown)) }
     camera.update(frame, input.aim(), preferences)
     hud.watch(camera.watching, camera.watching >= 0 && camera.choices(frame).length > 1)
-    hud.update(shown, 0, false, { fps: 60, gpu: 0, backend: '', picture: true })
+    hud.update(shown, 0, false, { fps: 60, backend: '', picture: true })
     const box = root.all('death')[0]!
     return { alive: shown.self.alive, notice: box.is('hidden') ? '' : box.textContent.trim() }
   }

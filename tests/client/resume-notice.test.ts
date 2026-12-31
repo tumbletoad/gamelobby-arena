@@ -24,7 +24,7 @@ function display() {
       tally: [{ kills: 0, deaths: 0, damage: 0, shots: 0, hits: 0, streak: 0, best: 0 }], events: [], cues: [],
       net: net ?? { rttMs: 60, pending: 0, loss: 0, recovering, silentMs: problem === 'connection' ? 510 : 0 },
     }
-    hud.update(frame as unknown as Frame, 0, false, { fps: 60, gpu: 0, backend: '', picture: problem !== 'graphics' })
+    hud.update(frame as unknown as Frame, 0, false, { fps: 60, backend: '', picture: problem !== 'graphics' })
     if (!problem && !net) assert.ok(!aim.is('waits'))
     return sign.is('hidden') ? '' : sign.textContent
   }

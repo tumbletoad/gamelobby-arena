@@ -50,7 +50,7 @@ const ENOUGH = 60
 
 /**
  * Watches what the card needs for a frame of play. Other programs can only make a frame slower, so the fast quarter tells what the game itself costs.
- * For every question to the card the browser runs a shader of its own there, so `picture()` lets the engine ask only at the beginning of each round.
+ * `picture()` lets the engine ask only at the beginning of each round.
  */
 export class Judge {
   /** Milliseconds of the card for each picture of this round, and since the picture before. An answer that was asked for in another round tells of another picture. */
@@ -61,7 +61,7 @@ export class Judge {
   /** Milliseconds of play in this round. */
   private now = 0
 
-  /** Call it once for every picture, with the milliseconds since the one before. Answers whether to ask the card how long this one takes. */
+  /** Call it once for every picture, with the milliseconds since the one before. Answers whether to ask the card when it is done with this one. */
   picture(pace: number): boolean {
     // Nobody draws while the tab is hidden.
     this.now += Math.min(pace, 1000)

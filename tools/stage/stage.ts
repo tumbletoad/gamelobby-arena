@@ -1,6 +1,7 @@
 // The page behind tools/capture.mjs. It shows a model or a scene in the real engine and answers `window.stage`.
 import { AnimationMixer, Box3, Mesh, PlaneGeometry, Vector3, type Object3D } from 'three/webgpu'
 import { createEngine, type Engine, type Quality, type View } from '../../src/render/engine.ts'
+import { clock, type Clock } from './clock.ts'
 import { lights } from './lights.ts'
 import { scenes } from './scenes.ts'
 
@@ -21,7 +22,7 @@ export interface StageRequest {
 export interface Shot { azimuth: number; elevation: number; distance: number; fov: number; target?: [number, number, number]; camera?: string }
 
 const canvas = document.querySelector('canvas')!
-let engine: Engine, subject: Object3D | undefined, mixer: AnimationMixer | undefined
+let engine: Engine, watch: Clock | undefined, subject: Object3D | undefined, mixer: AnimationMixer | undefined
 let cameras: Record<string, View> = {}
 let animate: ((time: number, dt: number) => void) | undefined
 let bounds = new Box3()
@@ -102,23 +103,23 @@ async function shoot(shot: Shot, { type = 'image/png', time, dt = 1 / 60, frames
 
 /** Draws one view for a while, so the card runs at full clock, and returns milliseconds. */
 async function measure(shot: Shot, seconds: number) {
-  const view = viewOf(shot), gpu: number[] = [], cpu: number[] = []
-  engine.timing = true
+  const view = viewOf(shot), gpu: number[] = [], cpu: number[] = [], times = watch ??= clock(engine)
+  times.whole = true
   const start = performance.now(), end = start + seconds * 1000
   for (let time = 0; performance.now() < end; time += 1 / 120) {
     // The last third times every part apart.
-    engine.profile = performance.now() > start + seconds * 667
+    times.apart = performance.now() > start + seconds * 667
     animate?.(time, 1 / 120)
     engine.render({ ...view, yaw: view.yaw + Math.sin(time * 2) * 0.1 }, 1 / 120)
     // A whole picture at a time, as in play.
     await new Promise(done => { const { port1, port2 } = new MessageChannel(); port1.onmessage = done; port2.postMessage(0) })
-    if (engine.stats.gpu !== null && !engine.profile) gpu.push(engine.stats.gpu)
-    if (!engine.profile) cpu.push(engine.stats.cpu)
+    if (times.gpu !== null && !times.apart) gpu.push(times.gpu)
+    if (!times.apart) cpu.push(engine.stats.cpu)
   }
   const middle = (list: number[]) => { const late = list.slice(list.length >> 1).sort((a, b) => a - b); return late.length ? Math.round(late[late.length >> 1]! * 1000) / 1000 : null }
-  engine.profile = false
+  times.whole = times.apart = false
   const { drawCalls, triangles, width, height, quality } = engine.stats
-  const parts = Object.fromEntries(Object.entries(engine.stats.parts).map(([name, value]) => [name, Math.round(value * 1000) / 1000]))
+  const parts = Object.fromEntries(Object.entries(times.parts).map(([name, value]) => [name, Math.round(value * 1000) / 1000]))
   return { frames: cpu.length, gpu: middle(gpu), cpu: middle(cpu), drawCalls, triangles, width, height, quality, parts }
 }
 

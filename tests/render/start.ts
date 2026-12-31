@@ -3,13 +3,11 @@ import assert from 'node:assert/strict'
 import type { TestContext } from 'node:test'
 import type { BufferGeometry } from 'three/webgpu'
 import { createCard } from './card.ts'
+import { goes } from './clock.ts'
 
 const nothing = () => {}
 Object.assign(globalThis, {
   self: globalThis, window: globalThis, innerWidth: 64, innerHeight: 64, devicePixelRatio: 1, addEventListener: nothing, removeEventListener: nothing,
-  // three.js asks for ticks forever, which must not keep the test alive.
-  requestAnimationFrame: (then: FrameRequestCallback) => setTimeout(() => then(performance.now()), 1).unref(),
-  cancelAnimationFrame: nothing,
   document: { createElementNS: () => createCard().canvas, addEventListener: nothing, removeEventListener: nothing },
   ProgressEvent: class { constructor(_: string, what: object) { Object.assign(this, what) } },
 })
@@ -28,6 +26,7 @@ export async function blink(card: ReturnType<typeof createCard>) {
 export const soon = async (there: () => boolean) => { for (let i = 0; i < 2000 && !there(); i++) await pause(1) }
 /** The real engine with a world of thirty things, each with a program of its own, on a card that does nothing by itself. */
 export async function start(t: TestContext, card = createCard(), early = 0, quality: 'low' | 'auto' = 'low', things = THINGS, shapes = (): BufferGeometry[] => [new BoxGeometry()], onlost = () => {}) {
+  t.after(goes())
   // three.js and the engine tell their troubles to the console.
   const told: string[] = []
   for (const kind of ['error', 'warn'] as const) t.mock.method(console, kind, (...what: unknown[]) => { if (kind === 'error') told.push(what.join(' ')) })

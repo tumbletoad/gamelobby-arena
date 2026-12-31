@@ -37,7 +37,7 @@ function gap() {
     const view = camera.update(frame, input.aim(), preferences), seen = camera.seen(frame)
     for (const e of frame.events) hud.event(e, seen)
     hud.watch(camera.watching, false)
-    hud.update(frame, 0, false, { fps: 60, gpu: 0, backend: '', picture: true })
+    hud.update(frame, 0, false, { fps: 60, backend: '', picture: true })
     return { frame, x: view.x, y: view.y, label: root.all('death')[0]!.textContent, watching: camera.watching }
   }
   receive(100, 1)

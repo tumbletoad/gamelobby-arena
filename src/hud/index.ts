@@ -74,7 +74,7 @@ export interface HudOptions {
   sound: boolean
 }
 
-export interface Readout { fps: number; gpu: number; backend: string; /** False while the graphics card is gone for a moment. */ picture: boolean }
+export interface Readout { fps: number; backend: string; /** False while the graphics card is gone for a moment. */ picture: boolean }
 
 export function createHud(root: HTMLElement, options: HudOptions) {
   const { slots, self, colors } = options
@@ -383,7 +383,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
     showNet(!preferences.frameRate)
     if (preferences.frameRate && frame.time - readoutAt > 0.4) {
       readoutAt = frame.time
-      netText(`${Math.round(readout.fps)} fps   ${readout.gpu ? readout.gpu.toFixed(1) + ' ms gpu   ' : ''}${Math.round(frame.net.rttMs)} ms   ${readout.backend}`)
+      netText(`${Math.round(readout.fps)} fps   ${Math.round(frame.net.rttMs)} ms   ${readout.backend}`)
     }
     if (frame.net.loss < 0.15) lossSince = frame.time
     // Long enough to be read, and one sign instead of two when the line comes back in jerks.

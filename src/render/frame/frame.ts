@@ -73,7 +73,7 @@ export class Frame {
   private readonly steps: Record<'world' | 'decals' | 'first' | 'marks' | 'glass' | 'firstGlass' | 'late', Step>
   private readonly light: Light
   private readonly camera: PerspectiveCamera
-  /** Counts milliseconds of one part when the stage measures. */
+  /** Draws one part of the picture. `tools/stage/clock.ts` puts itself here to time each. */
   measure: (part: string, draw: () => void) => void = (_, draw) => draw()
 
   constructor(light: Light, camera: PerspectiveCamera, firstCamera: PerspectiveCamera, first: Object3D, curve?: Curve) {

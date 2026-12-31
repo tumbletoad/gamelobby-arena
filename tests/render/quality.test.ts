@@ -1,6 +1,7 @@
 // Somebody changes the quality while the start waits for the sounds, or in a match, and the tab is hidden.
 import assert from 'node:assert/strict'
-import { test, type TestContext } from 'node:test'
+import type { TestContext } from 'node:test'
+import { test } from './clock.ts'
 import { createCard } from './card.ts'
 import { blink, pause, soon, start } from './start.ts'
 
