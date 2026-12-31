@@ -208,7 +208,9 @@ export function createPanel({ panel, newsLine, team, names, level: { marks } }: 
       step.hidden = !next || !!state.away
       // On the floor itself the sign hangs over the next thing to walk to, and only at the end over the goal.
       const [toX, toZ] = next || !self.alive ? [0, 0] : guide.onto(self, need), sign = climb ? high : wheelSign
-      if (!next) slide(sign, toX, toX || toZ ? (climb ? head : winch) + hang : climb ? crown + 1.1 : y + wheel.height, toZ, dt)
+      // Nothing stands at a corner on the way, so there the sign also stays for whoever is close. The goal says enough itself.
+      const corner = !!(toX || toZ)
+      if (!next) slide(sign, toX, corner ? (climb ? head : winch) + hang : climb ? crown + 1.1 : y + wheel.height, toZ, dt)
       if (next) {
         slide(step, next.x, next.y, next.z, dt)
         step.text = climb ? 'Climb' : 'Winch'
@@ -224,8 +226,9 @@ export function createPanel({ panel, newsLine, team, names, level: { marks } }: 
       const held = state.last && state.hold ? holder : -1
       high.color = held < 0 ? yellow : colors[held]
       high.theirs = held === 1 - own
-      // Somebody beside the bridge needs the sign as well. Whoever stands on the dry part has what it points to.
-      high.close = close
+      // At the end somebody beside the bridge needs the sign as well. Whoever stands on the dry part has what it points to.
+      high.close = close || corner
+      wheelSign.close = corner
       const there = Math.abs(self.x) <= dry && Math.abs(self.z) <= bridge.wide + 0.3 && self.y > crown - 0.2
       high.hidden = !climb || !!state.over || !!next || close && there
       // As in the rules, whoever hops at the surface is still in the water, until they touch a floor. A picture can miss that step, so a moment longer counts.

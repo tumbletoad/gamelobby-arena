@@ -921,6 +921,32 @@ test('the sign glides to the next corner in a sixth of a second and then stands 
   assert.ok(path[7]! > 0 && path[10] === 0)
 })
 
+test('the sign stays over a corner on the way also for somebody close by, because nothing else shows it', () => {
+  const world = begin([0, 1]), { state } = world.rules, page = new Page()
+  page.querySelectorAll = () => [0, 1].map(() => new Page()) as never
+  const view = createPanel({ panel: page as never, team: 0, names: ['0', '1'], level, newsLine: () => () => () => {} })
+  const look = (x: number, y: number, z: number) => {
+    put(world, 0, x, y, z, { grounded: true })
+    view.update({ state, machine: world.space.machine, tick: world.tick, self: world.runners[0], runners: world.runners, dt: 1 } as never)
+    const sign = view.signs!.find(sign => !sign.hidden)!
+    return { ...sign, far: Math.hypot(sign.x - x, sign.z - z) }
+  }
+  const door = look(-9.6, winch, 5.5), wheel = look(-4, winch, 0)
+  assert.ok(door.far < 7 && door.close, `the door to the winch, ${door.far.toFixed(1)} m away`)
+  assert.ok(!wheel.close && Math.hypot(wheel.x, wheel.z) < 0.1, 'the wheel itself says enough')
+  Object.assign(state, { fall: world.tick, ends: world.tick + 20 * TICK })
+  for (const side of [-1, 1]) {
+    // At the top of the ramp with the wall ahead, at the drum, and beside the end of the bridge.
+    for (const [x, z] of [[12.4, 11.2], [9, 11.4], [7.2, 4.4]] as const) {
+      const sign = look(side * x, head, side * z)
+      assert.equal(sign.text, 'Bridge')
+      assert.ok(sign.far < 8 && sign.close, `from ${[x, z]} the next corner is ${sign.far.toFixed(1)} m away`)
+    }
+    const goal = look(side * 4, crown, 0)
+    assert.ok(goal.text === 'Bridge' && !goal.close && Math.hypot(goal.x, goal.z) < 0.1, 'whoever is on the bridge needs no sign over it')
+  }
+})
+
 test('before a round a player reads what helps their crew, or what the water did to them in the last one', () => {
   const duel = 'Beat them, or climb to the bridge before the flood', crews = 'Be the last team standing. Every loss lifts your deck'
   const climb = 'The water took you. Climb the green ramps sooner', hold = 'The water took you. Hold the bridge with no rival on it'
