@@ -54,6 +54,8 @@ export class World implements Outside {
   private readonly active: boolean[]
   private readonly left: boolean[]
   private readonly lastSpawn: number[]
+  /** Only a real command can release a trigger before a spawn. */
+  private readonly lastButtons: number[] = []
   private nextId = 1
   private seq: number | undefined
   /** While hands act, damage and launches wait here, so nobody is faster because of a slot number. */
@@ -109,10 +111,25 @@ export class World implements Outside {
     const orders = this.runners.map(r => commands[r.slot] ?? idle(-1, r.yaw, r.pitch, this.tick))
     const held = this.runners.map(r => r.held)
     const acting = order.filter(r => {
-      this.follow(orders[r.slot])
-      if (r.alive) return this.move(r, orders[r.slot])
-      this.wait(r, orders[r.slot])
-      return false
+      let cmd = orders[r.slot]
+      this.follow(cmd)
+      if (cmd.seq >= 0) this.lastButtons[r.slot] = cmd.buttons
+      if (!r.alive) { this.wait(r, cmd); return false }
+      const pulling = r.tether && r.tool === Tool.arc && (r.held & Button.alt)
+      // Only a short movement guess can keep an existing pull. It still costs ammunition.
+      if (cmd.seq < 0 && commands[r.slot] && pulling) {
+        cmd = { ...cmd, buttons: cmd.buttons | Button.alt }
+        orders[r.slot] = cmd
+      }
+      const moved = this.move(r, cmd)
+      if (cmd.seq < 0) {
+        // Carry presses over gaps. Only the Arc can wait for the next real aim,
+        // when its draw ends or the movement guesses run out during a pull.
+        const arc = r.tool === Tool.arc && r.toolNext === Tool.arc && !this.left[r.slot]
+        const resume = arc && (r.toolWait === 1 || (pulling && !commands[r.slot]))
+        r.held |= held[r.slot] & (Button.jump | Button.ram | Button.charge | (resume ? 0 : Button.alt))
+      }
+      return moved
     })
     // Both sides see the same protection for the whole exchange, even
     // if one player drops it by attacking during this very step.
@@ -151,8 +168,6 @@ export class World implements Outside {
   private move(r: Runner, cmd: Command): boolean {
     // A missing packet carries no information about a physical release.
     if (cmd.seq >= 0) r.blocked &= cmd.buttons
-    // Losing the packet in front of a held Ram must not turn it into a fresh press.
-    else if (r.held & Button.ram) cmd = { ...cmd, buttons: cmd.buttons | Button.ram }
     if (!this.live) {
       // Everybody may look around before the start and after the end.
       r.yaw = cmd.yaw; r.pitch = cmd.pitch; r.held = cmd.buttons
@@ -197,6 +212,7 @@ export class World implements Outside {
   spawn(r: Runner): void {
     const spot = this.rules.start?.(r, this) ?? this.chooseSpawn(r)
     this.past[r.slot].length = 0
+    r.held = this.lastButtons[r.slot] ?? r.held
     equip(r)
     this.pushed[r.slot].by = -1
     r.x = spot.at[0]; r.y = spot.at[1] + 0.02; r.z = spot.at[2]
