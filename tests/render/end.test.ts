@@ -293,22 +293,22 @@ test('the lobby hears exactly once that a start has failed, whatever ends it', a
     'a hang that comes twice': async ({ engine }) => { const { renderer } = engine as any, tell = renderer.onDeviceLost; hang(engine); tell({ message: 'hung' }) },
   }
   for (const [name, end] of Object.entries(ways)) {
-    let failed = 0
-    await round({ failed() { failed++ } }, async fail => {
-      const all = await start(t, createCard({ parallel }), 0, 'low', 3, undefined, fail)
+    const told: unknown[] = []
+    await round({ failed: (...why: unknown[]) => { told.push(why) } }, async fail => {
+      const all = await start(t, createCard({ parallel }), 0, 'low', 3, undefined, () => fail('graphics'))
       void end(all)
       const answer = await all.compiled
       if (answer !== 'ready') throw new Error(answer)
       await all.engine.settled()
     })
     await pause(60)
-    assert.equal(failed, 1, name)
+    assert.deepEqual(told, [['graphics']], name)
   }
   // Without a loss, and without an engine.
   for (const play of [() => Promise.reject(new Error('no map')), async (fail: () => void) => { fail(); fail(); throw new Error('no picture') }]) {
-    let failed = 0
-    await round({ failed() { failed++ } }, play)
-    assert.equal(failed, 1)
+    const told: unknown[] = []
+    await round({ failed: (...why: unknown[]) => { told.push(why) } }, play)
+    assert.deepEqual(told, [[]])
   }
   let failed = 0
   await round({ failed() { failed++ } }, async () => {})

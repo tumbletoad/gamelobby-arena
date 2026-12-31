@@ -25,6 +25,7 @@ function entry(id) {
     minPlayers: about.players[0], maxPlayers: about.players[1], teams: teams.slice(0, about.teams), settings: about.settings,
     // The lobby says how many bots join. On team maps they also even out the teams, so it does not warn of those.
     ...about.teams ? { teamBalance: { target: 'equal', fill: 'bots' } } : { fill: 'bots' },
+    ...about.teamScoreLabel && { teamScoreLabel: about.teamScoreLabel },
     ...about.work && { stats: [{ id: 'machine', label: about.work }] },
   }
 }

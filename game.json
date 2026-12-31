@@ -440,6 +440,7 @@
         "target": "equal",
         "fill": "bots"
       },
+      "teamScoreLabel": "Floods",
       "stats": [
         {
           "id": "machine",
@@ -521,6 +522,7 @@
         "target": "equal",
         "fill": "bots"
       },
+      "teamScoreLabel": "Rounds won",
       "stats": [
         {
           "id": "machine",

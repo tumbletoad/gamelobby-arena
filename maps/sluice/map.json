@@ -3,6 +3,7 @@
   "description": "A tidal lock with a pump hall between two chambers. Ram the pumps open for your side and flood the other one to score. The rising water changes the routes.",
   "teams": 2,
   "players": [1, 8],
+  "teamScoreLabel": "Floods",
   "work": "Pumps turned",
   "settings": [
     {

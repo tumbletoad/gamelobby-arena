@@ -48,7 +48,7 @@ export async function play(session: GameSession, map: MapPackage, fail: Failure)
   const sounds = timed('sound', audio.ready)
   sounds.catch(() => {})
   const engine = await timed('engine', createEngine(canvas, {
-    load: path => session.asset('core', path), map: path => session.asset('map', path), quality: preferences.quality, onlost: fail,
+    load: path => session.asset('core', path), map: path => session.asset('map', path), quality: preferences.quality, onlost: () => fail('graphics'),
     // The match goes on while the graphics start again, and nobody runs or fires blind meanwhile.
     ongone: () => { input.blind = true },
     onprogress: fraction => session.progress(fraction),

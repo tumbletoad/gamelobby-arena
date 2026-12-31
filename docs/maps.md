@@ -15,7 +15,7 @@ An id has small letters, digits and hyphens. While `play` runs, change any file 
 
 The new map has a column that rises when somebody rams a wheel. Whoever is on it at the top gets a point. Change it step by step into your own map, or empty the files and keep their frame.
 
-Its `README.md` says what each file holds. `map.json` is for the lobby: name, goal in one line, players, teams (0 or 2) and settings, for example a choice as in [Sluice](../maps/sluice/map.json). `work` names the column of the results that counts what a runner did for the machine.
+Its `README.md` says what each file holds. `map.json` is for the lobby: name, goal in one line, players, teams (0 or 2) and settings, for example a choice as in [Sluice](../maps/sluice/map.json). `work` names the column of the results that counts what a runner did for the machine. `teamScoreLabel` names what the number of a team counts, in the same words as the panel.
 
 The tools write `generated/`, and the map into `game.json`, `src/maps.ts` and the table of the [README](../README.md). Commit all of it and edit none. To remove a map, delete its folder and run `make` on another one.
 

@@ -1,5 +1,6 @@
 // The score table: what gives points and what the number of a team counts, in the words of the map.
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { readPreferences } from '../../src/client/preferences.ts'
 import { createHud } from '../../src/hud/index.ts'
@@ -74,6 +75,9 @@ test('The row of a team names what its number counts, and that number stands in 
   }
   const said = Object.fromEntries(maps.map(([name, createPanel, { level }]) => [name, words(createPanel, level).teamScoreLabel]))
   assert.deepEqual(said, { Sluice: 'Floods', Heliostat: undefined, Counterweight: 'Rounds won' })
+  // The lobby shows the same word beside the result.
+  const { maps: listed } = JSON.parse(readFileSync(new URL('../../game.json', import.meta.url), 'utf8')) as { maps: { name: string; teamScoreLabel?: string }[] }
+  assert.deepEqual(Object.fromEntries(listed.map(map => [map.name, map.teamScoreLabel])), said)
   for (const phase of ['live', 'over'] as const) {
     const rest = phase === 'over' ? ['', '', '', ''] : ['', '', '']
     for (const label of [said.Sluice!, said.Counterweight!]) assert.deepEqual(cells(label, phase), [[`Ember ${label} 0`, ...rest], [`Tide ${label} 102`, ...rest]])
