@@ -101,9 +101,10 @@ export function createHurry() {
   }
 }
 
-/** What a player of a crew of `crew` reads before a round. `lost` is how the water took them in the last one: before they were up, or up there. */
-export const goalOf = (crew: number, lost: '' | 'below' | 'above') =>
+/** What a player of a crew of `crew` reads before a round. `lost` is how the water took them in the last one: before they were up, after they fell off again, or up there. */
+export const goalOf = (crew: number, lost: '' | 'below' | 'off' | 'above') =>
   lost === 'below' ? 'The water took you. Climb the green ramps sooner'
+  : lost === 'off' ? 'The water took you. Stay up on the tower'
   : lost === 'above' ? 'The water took you. Hold the bridge alone'
   : crew > 1 ? 'Be the last team standing. Every loss lifts your deck' : 'Beat them, or climb to the bridge before the flood'
 
@@ -238,7 +239,7 @@ export function createPanel({ panel, newsLine, team, names, level: { marks } }: 
       set('side', held === 1 - own && !wading ? 'them' : '', () => { phase.className = `plate ${drawn.side}` })
     },
     event(e: GameEvent, { state, tick, self }: ViewFrame) {
-      if (e.type === 'death' && e.slot === self.slot) lost = e.cause !== 'water' ? '' : state.last && aloft ? 'above' : 'below'
+      if (e.type === 'death' && e.slot === self.slot) lost = e.cause !== 'water' ? '' : !aloft ? 'below' : state.last ? 'above' : 'off'
       const line = e.type === 'map' && lineOf(e, own, state, tick)
       if (!line) return
       const back = say(...line)

@@ -149,7 +149,7 @@ export interface Guide {
 
 export function createGuide(): Guide {
   const out = { way: ways[0]!, x: 0, y: 0, z: 0 }
-  let way: Way | null = null, stood = 0, on = false, side = 0
+  let way: Way | null = null, stood = 0, on = false, side = 0, over = false
 
   return {
     next(self, need) {
@@ -193,8 +193,10 @@ export function createGuide(): Guide {
       if (Math.abs(x) > 2.5 || !side) side = x < 0 ? -1 : 1
       // Whoever stands above the winch can fall down the well.
       if (need === 'winch') return y < winch + 1 || Math.abs(x) > wall && y < head - 0.5 ? wheel.look(x, z).to : falls[+((z || side) > 0)]!.look(x, z).to
-      // At its end and on it the bridge itself is the goal.
-      return Math.abs(z) < 1.2 && Math.abs(x) < bridge.long + 2.4 ? middle : ends[+(side > 0)]!.look(x, z).to
+      // Before its end and on it the bridge itself is the goal, and it stays that as long as the straight way there leads onto it. Whoever turns late has run a little past.
+      const beside = Math.abs(z) * Math.min(1, bridge.long / Math.abs(x))
+      over = Math.abs(x) < bridge.long + (over ? 3.4 : 2.4) && beside < (over ? bridge.wide : 1.2)
+      return over ? middle : ends[+(side > 0)]!.look(x, z).to
     },
   }
 }

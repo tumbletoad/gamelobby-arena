@@ -711,6 +711,17 @@ function followSign(world: World, slot: number, need: 'winch' | 'bridge', every:
   return 0
 }
 
+test('the sign stays on the bridge for whoever turns late and runs a little past its end', () => {
+  for (const k of [1, -1]) {
+    const guide = createGuide(), at = (x: number, z: number) => guide.onto({ x: x * k, y: head, z: z * k }, 'bridge')
+    assert.notDeepEqual(at(6.8, 5), [0, 0], 'first the end of the bridge')
+    assert.deepEqual(at(6.8, 1), [0, 0], 'then its middle')
+    assert.deepEqual(at(6.2, -1.6), [0, 0], 'the straight way there still leads onto it')
+    assert.notDeepEqual(at(6.2, -2.4), [0, 0], 'from here it would lead down the well')
+    assert.notDeepEqual(at(6.8, -1.6), [0, 0], 'nobody is sent to the middle and back in turns')
+  }
+})
+
 test('whoever walks straight at the sign and steers late still gets there: a quarter of a turn wrong at the start, and from everywhere', () => {
   for (const every of [12, 24, 36]) {
     const winch: number[] = [], bridge: number[] = []
@@ -866,6 +877,11 @@ test('before a round a player reads what helps their crew, or what the water did
     one.next()
     assert.deepEqual([one.read(0), one.read(1)], [sentence, duel])
   }
+  // Up in time, but off again before the last stand. The ramps were not what went wrong.
+  one.start(); one.stay(0, 9, head, () => one.state.fall > 0 && one.world.tick > one.state.fall + TICK); put(one.world, 0, 0, sump + 0.02, 9, { grounded: true })
+  one.stay(1, 0, crown, () => !one.world.runners[0]!.alive)
+  assert.equal(one.state.last, 0); one.next()
+  assert.deepEqual([one.read(0), one.read(1)], ['The water took you. Stay up on the tower', duel])
   // Whoever lives through a round is not told about an older one.
   one.start(); one.shoot(1, 0); one.next()
   assert.deepEqual([one.read(0), one.read(1)], [duel, duel])
