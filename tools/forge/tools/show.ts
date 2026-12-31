@@ -2,7 +2,7 @@
 import { Box3, Color, Group, Vector3 } from 'three/webgpu'
 import { createFirstPerson, type FirstPerson } from '../../../src/client/firstperson/index.ts'
 import { dress, eyeLight } from '../../../src/client/firstperson/models.ts'
-import { createThings, type Thing, type Things } from '../../../src/client/firstperson/things.ts'
+import { createThings, type Lying, type Things } from '../../../src/client/firstperson/things.ts'
 import { ANGLE } from '../../../src/sim/math.ts'
 import { createRunner, equip } from '../../../src/sim/runner.ts'
 import { TICK } from '../../../src/sim/tuning.ts'
@@ -63,18 +63,17 @@ async function open({ width, height, scene, light, webgl, items }: { width: numb
   return { cameras, backend: engine.stats.backend }
 }
 
-const placed: { thing?: Thing; root: any; left: number }[] = []
+const placed: { thing?: Lying; root: any; left: number }[] = []
 async function shoot(shot: Shot, type = 'image/png'): Promise<string[]> {
   for (const { root } of placed.splice(0)) root.removeFromParent()
   const view: View = { ...cameras[shot.camera ?? Object.keys(cameras)[0]!]!, ...shot.view }
   // The things turn to the eye of the last picture.
   engine.light.air.eye.value.set(view.x, view.y, view.z)
   for (const { kind, name, at, turn = 0, left = 0 } of shot.things ?? []) {
-    const thing = kind === 'tool' || kind === 'charge' ? undefined : things.item(kind, turn), root = thing?.root ?? (kind === 'tool' ? things.tool(name as any) : things.charge())
-    root.position.set(...at)
-    if (!thing) root.rotation.y = turn
+    const thing = kind === 'tool' || kind === 'charge' ? undefined : things.lay([{ kind, at, seed: turn }]), root = thing?.root ?? (kind === 'tool' ? things.tool(name as any) : things.charge())
+    if (!thing) { root.position.set(...at); root.rotation.y = turn }
     engine.scene.add(root)
-    thing?.update(0, left); thing?.update(1, left)
+    thing?.update(0, [{ wait: left * TICK }]); thing?.update(1, [{ wait: left * TICK }])
     placed.push({ thing, root, left })
   }
   for (const { tool, at: [x, y, z], yaw, pitch = 0, color = '#ff5a36', moves } of shot.runners ?? []) {
@@ -124,7 +123,7 @@ async function shoot(shot: Shot, type = 'image/png'): Promise<string[]> {
       const due = time >= taken * step - 1e-6
       // The renderer moves the bones of a skinned mesh once per frame of the browser.
       await new Promise(requestAnimationFrame)
-      if (frames > 1) for (const { thing, left } of placed) thing?.update(2 + time, left)
+      if (frames > 1) for (const { thing, left } of placed) thing?.update(2 + time, [{ wait: left * TICK }])
       engine.render(view, dt)
       if (due) { taken++; if (frames === 1 && !shot.turn && !shot.events) for (let i = 0; i < 30; i++) engine.render(view, 0); pictures.push(canvas.toDataURL(type, 0.95)) }
     }
