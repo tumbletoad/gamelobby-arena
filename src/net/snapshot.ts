@@ -208,7 +208,8 @@ function earlier(base: Snapshot | undefined, index: number, id: number) {
 const writer = new Bits()
 
 /** A baseline contains exactly the entities sent to this recipient. Leave room for fresh events. */
-export function packSnapshot(s: Snapshot, self: number, fields: Record<string, number>, base?: Snapshot): Uint8Array {
+export function packSnapshot(s: Snapshot, self: number, fields: Record<string, number>, base?: Snapshot,
+  extra?: Notice): Uint8Array {
   const b = writer
   b.pos = 0
   b.uint(8, 0xb5)
@@ -230,6 +231,8 @@ export function packSnapshot(s: Snapshot, self: number, fields: Record<string, n
   s.projectiles.length = count
   b.flag(false)
   prev = count = 0
+  // An early copy gets only the space left by visible projectiles and due events.
+  if (extra) s.notices.push(extra)
   for (const n of s.notices) {
     if (n.event.type === 'map' && !s.announcements?.includes(n.event.name)) continue
     const mark = b.pos

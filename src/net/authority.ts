@@ -24,8 +24,10 @@ class Peer {
   baseline?: Snapshot
   pending = new Map<number, Notice>()
   serial = 0
+  private facing = 0
   private interest = new Interest(event => {
     const id = ++this.serial
+    if (event.type === 'spawn' && event.slot === this.slot.slot) this.facing = id
     this.pending.set(id, { id, event, retry: 0 })
   })
   slot: Slot
@@ -38,6 +40,7 @@ class Peer {
     this.history.length = 0
     this.pending.clear()
     this.serial = 0
+    this.facing = 0
     // Even the first input in a new epoch can get lost. A full client
     // command buffer waits for a new epoch if no acknowledgements arrive.
     this.queue = new InputQueue(tick)
@@ -95,15 +98,21 @@ class Peer {
     s.rate = q.rate
     s.notices.length = s.projectiles.length = 0
     this.interest.filter(w, r, s, events, common.projectiles)
-    for (const n of this.pending.values()) if (n.retry <= tick) s.notices.push(n)
+    // An old command can turn the new body before the first picture reaches its owner.
+    // Carry the facing until that picture gets through, while the input stream is live.
+    let extra: Notice | undefined
+    for (const n of this.pending.values()) {
+      if (n.retry <= tick) s.notices.push(n)
+      else if (n.id === this.facing && r.alive && q.ack && tick - n.event.tick < retention) extra = n
+    }
     // Command numbers restart at one after resync. Keep earlier launches on
     // their authority IDs so they cannot claim a new prediction's handle.
     if (this.epochStart) for (let i = 0; i < s.projectiles.length; i++) {
       const p = s.projectiles[i]
       if (p.owner === self && p.seq >= 0 && tick - p.age < this.epochStart) s.projectiles[i] = { ...p, seq: -1 }
     }
-    const bytes = packSnapshot(s, self, w.rules.fields, this.baseline)
-    for (const n of s.notices) n.retry = tick + 4 + Math.ceil(q.rtt * TICK / 1000)
+    const bytes = packSnapshot(s, self, w.rules.fields, this.baseline, extra)
+    for (const n of s.notices) if (n !== extra) n.retry = tick + 4 + Math.ceil(q.rtt * TICK / 1000)
     return bytes
   }
 }
