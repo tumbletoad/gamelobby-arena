@@ -2,7 +2,7 @@
 
 A fast arena shooter for 1 to 8 friends in [GameLobby](https://github.com/tumbletoad/gamelobby/tree/playtest/second-edition), played inside enormous abandoned machines. Everybody starts equal. Bots take the places your friends leave empty.
 
-> The second edition is being built on this branch. Three maps, the runners, the tools and the sound have their finished form. Testing and polish go on.
+> **Windows playtest** — One Windows PC logged repeated graphics driver timeouts during Arena matches. We’re investigating the cause. If your display freezes or the driver resets, stop playing on that PC. Please don’t retry to reproduce the problem.
 
 ## Maps
 
