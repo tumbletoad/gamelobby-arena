@@ -1,9 +1,9 @@
 // Reflections of what is on the screen, for wet floors, glazed tile and polished metal. Half size.
 // The material has already added the reflection of its nearest spot. This finds the difference to what really stands there.
 import { HalfFloatType, NearestFilter, RenderTarget, type Texture, type WebGPURenderer } from 'three/webgpu'
-import { abs, Break, float, Fn, If, int, ivec2, Loop, max, mix, screenCoordinate, texture, uniform, vec2, vec3, vec4 } from 'three/tsl'
+import { abs, Break, float, Fn, If, int, ivec2, Loop, mix, screenCoordinate, texture, uniform, vec2, vec3, vec4 } from 'three/tsl'
 import type { Light } from '../light/rig.ts'
-import { luminance, type Scalar, type Vec2, type Vec3, type Vec4 } from '../tsl.ts'
+import { luminance, within, type Scalar, type Vec2, type Vec3, type Vec4 } from '../tsl.ts'
 import { FAR, FIRST, type Lens } from './lens.ts'
 import { Pass } from './pass.ts'
 
@@ -25,7 +25,7 @@ export class Mirror {
 
   constructor(lens: Lens, direct: Texture, ambient: Texture, normals: Texture, light: Light) {
     this.find = new Pass('Mirror', this.search(lens, texture(direct), texture(ambient), texture(normals), light))
-    this.blur = new Pass('Mirror blur', this.average(texture(this.raw.texture), texture(ambient)))
+    this.blur = new Pass('Mirror blur', this.average(texture(this.raw.texture), texture(ambient), lens))
   }
   get texture(): Texture { return this.smooth.texture }
   resize(width: number, height: number): void {
@@ -73,7 +73,9 @@ export class Mirror {
             const middle = low.add(high).mul(0.5).toConst()
             If(rayAt(middle).greaterThan(depthAt(middle)), () => { high.assign(middle) }).Else(() => { low.assign(middle) })
           }
-          const spot = from.add(way.mul(high)).toConst(), pixel = ivec2(spot.mul(lens.size.xy)).toConst()
+          const spot = from.add(way.mul(high)).toConst()
+          // A hit exactly on the right or lower edge would lie one pixel further.
+          const pixel = within(ivec2(spot.mul(lens.size.xy)), lens.size.xy).toConst()
           const edge = spot.min(spot.oneMinus()).toConst()
           const sure = edge.x.min(edge.y).div(0.08).clamp(0, 1).mul(high.mul(-3).add(3).clamp(0, 1)).mul(rough.smoothstep(0.42, 0.2)).mul(ray.z.mul(-3).add(1.6).clamp(0, 1)).toConst()
           const seen = direct.load(pixel).rgb.add(ambient.load(pixel).rgb).min(vec3(60)).toConst()
@@ -87,14 +89,16 @@ export class Mirror {
   }
 
   // Rough surfaces blur what they show. Smooth ones keep it sharp and leave the rest to the smoothing over time.
-  private average(source: any, ambient: any): Vec4 {
+  private average(source: any, ambient: any, lens: Lens): Vec4 {
     return Fn(() => {
+      // As large as `resize` makes it. The last pixel times two still lies in the whole picture, for a size is only rounded up when it is odd.
+      const size = lens.size.xy.mul(0.5).ceil().toConst() as unknown as Vec2
       const spot = ivec2(screenCoordinate.xy).toConst(), centre = source.load(spot).toConst(), gloss = ambient.load(spot.mul(int(2))).a.toConst()
       const sum = vec3(0).toVar(), total = float(0).toVar()
       If(gloss.greaterThanEqual(WEAK), () => {
         const narrow = glossRoughness(gloss).mul(9).add(0.35).pow(2).reciprocal().toConst()
         for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) {
-          const other = source.load(max(spot.add(ivec2(x, y)) as any, ivec2(0) as any)).toConst()
+          const other = source.load(within(spot.add(ivec2(x, y)), size)).toConst()
           const weight = narrow.mul(-(x * x + y * y)).sub(abs(other.w.sub(centre.w)).div(centre.w.mul(0.03))).exp().toConst()
           sum.addAssign(other.xyz.mul(weight))
           total.addAssign(weight)

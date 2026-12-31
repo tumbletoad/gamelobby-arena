@@ -3,7 +3,7 @@
 import { HalfFloatType, NearestFilter, RenderTarget, type Texture, type WebGPURenderer } from 'three/webgpu'
 import { abs, float, Fn, If, int, ivec2, Loop, max, mix, screenCoordinate, texture, uniform, vec2, vec3, vec4 } from 'three/tsl'
 import type { SunShadow } from '../light/shadow.ts'
-import type { Scalar, Vec2, Vec3, Vec4 } from '../tsl.ts'
+import { within, type Scalar, type Vec2, type Vec3, type Vec4 } from '../tsl.ts'
 import { FAR, FIRST, type Lens } from './lens.ts'
 import { Pass } from './pass.ts'
 
@@ -23,7 +23,7 @@ export class Corners {
 
   constructor(lens: Lens, normals: Texture, shadow: SunShadow) {
     this.find = new Pass('Corners', this.search(lens, texture(normals), shadow))
-    this.blur = new Pass('Corners blur', this.average(texture(this.raw.texture)))
+    this.blur = new Pass('Corners blur', this.average(texture(this.raw.texture), lens))
   }
   get texture(): Texture { return this.smooth.texture }
 
@@ -105,13 +105,15 @@ export class Corners {
   }
 
   // Four by four, so every pattern counts once. Neighbours on another surface do not count.
-  private average(source: any): Vec4 {
+  private average(source: any, lens: Lens): Vec4 {
     return Fn(() => {
+      // As large as `resize` makes it.
+      const size = lens.size.xy.mul(0.5).ceil().toConst() as unknown as Vec2
       const spot = ivec2(screenCoordinate.xy).toConst()
       const centre = source.load(spot).toConst()
       const sum = vec2(0).toVar(), total = float(0).toVar()
       for (let y = -2; y < 2; y++) for (let x = -2; x < 2; x++) {
-        const other = source.load(max(spot.add(ivec2(x, y)) as any, ivec2(0) as any)).toConst()
+        const other = source.load(within(spot.add(ivec2(x, y)), size)).toConst()
         const weight = abs(other.z.sub(centre.z)).div(centre.z.mul(0.035)).negate().exp().mul(other.w).toConst()
         sum.addAssign(other.xy.mul(weight))
         total.addAssign(weight)
