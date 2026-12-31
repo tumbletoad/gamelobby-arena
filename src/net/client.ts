@@ -57,7 +57,7 @@ export interface NetStats {
   unconfirmed: boolean
   /** Waiting for the first new command after an interruption. */
   recovering?: boolean
-  /** Local prediction limit, in commands. The host checks a separate 60-step window. */
+  /** Normal queue size and warning threshold. The host checks a separate 60-step window. */
   capacity: number
   serverTick: number
 }
@@ -108,7 +108,7 @@ export interface Client {
   dispose(): void
 }
 
-/** Normal links keep the half-second bound. Leave room for two batches of jitter on longer links. */
+/** So many commands on their way are usual, half a second of them. More means the warning. Longer links have room for two batches of jitter. */
 const PENDING = 60
 export const cutOff = ({ silentMs, pending, capacity = PENDING, unconfirmed }: NetStats) =>
   silentMs > 500 || pending >= capacity || unconfirmed === true
@@ -309,12 +309,16 @@ export function createClient(options: ClientOptions): Client {
     previous = s
     while (sends.length && now - sends[0] >= 1000 - 1e-6) sends.shift()
     const dueToSend = sends.length < 60 && now >= nextSend - 1e-6
+    // A longer route can fill the queue before the next ping. While playing
+    // with recent acknowledgements, use the same reserve as a long round trip.
+    // Keep taking each step at its own aim. The warning still uses the usual size.
+    const limit = s.ack && me.alive && !confirm ? retention : net.capacity
     const count = Math.floor(fraction + 1e-8)
     fraction = clamp(fraction - count, 0, 1)
     for (let i = 0; i < count; i++) {
       const until = now - (count - 1 - i + fraction) * interval
       let wish = input.take(until)
-      const quiet = (interrupted && until < now) || net.unconfirmed || pending.length >= net.capacity
+      const quiet = (interrupted && until < now) || net.unconfirmed || pending.length >= limit
       const held = wish.buttons & ~(input.pressed ?? 0)
       muted &= held
       // The host may not have heard a real release since its last confirmation.
@@ -328,7 +332,7 @@ export function createClient(options: ClientOptions): Client {
         wish = { ...wish, buttons: wish.buttons & (Button.jump | Button.slide | scope() | latch), tool: -1 }
       }
       if (muted) wish = { ...wish, buttons: wish.buttons & ~muted }
-      if (pending.length >= net.capacity) continue
+      if (pending.length >= limit) continue
       // A repeated, identical echo looks like silence to the host. One new idle
       // command per packet keeps the path open without using up the host window.
       if (net.unconfirmed && (!dueToSend || i + 1 < count || pending.length >= PENDING)) continue

@@ -15,9 +15,10 @@ const start = 660
 
 // A page can stop drawing while acknowledgements still arrive. The first
 // picture back may even belong to an input stream that has just expired.
-function trial(pause: 'page' | 'picture' | 'download' | 'upload' | 'lost' | 'away', back: number, delay: number,
+function trial(pause: 'page' | 'picture' | 'download' | 'upload' | 'lost' | 'away' | 'none', back: number, delay: number,
                keys: (t: number, input: Input) => void, tool?: number,
-               seat: 'first' | 'hidden' | 'spectator' | 'fall' | 'restart' | { respawnAt: number; deathAt?: number } = 'first') {
+               seat: 'first' | 'hidden' | 'spectator' | 'fall' | 'restart' | { respawnAt: number; deathAt?: number } = 'first',
+               { from = start, fps = 60, change = { at: Infinity, delay } } = {}) {
   const slot = seat === 'hidden' || seat === 'spectator' ? 1 : 0
   const selfId = 'p' + slot
   const m = match(slot + 1), input = new Input(readPreferences({ tool5: 'Digit5', fire: 'Mouse0', alt: 'Mouse2', nextTool: 'WheelDown', ram: 'KeyE', charge: 'KeyG', jump: 'Space', sensitivity: 2, zoomSensitivity: 100, fov: 100 }))
@@ -25,10 +26,12 @@ function trial(pause: 'page' | 'picture' | 'download' | 'upload' | 'lost' | 'awa
   const throws: number[] = [], shots: number[] = [], shown: number[] = [], sent = new Set<number>(), waits = new Set<number>()
   const signs = new Set<number>(), guessed: number[] = [], jumped: number[] = [], aim: number[] = []
   let spawned = false, t = 0, unscoped = 0, held = 0, clicks = 0, hidden = false
-  const gap = (at: number) => at >= start && at < back
+  // The next ping may not have measured the change of route yet.
+  const travel = () => t < change.at ? delay : change.delay
+  const gap = (at: number) => at >= from && at < back
   const game = new ArenaAuthority(course, m, { update() {}, finish() {}, send(data, to) {
     if (to !== selfId) return
-    const at = t + delay
+    const at = t + travel()
     if ((pause === 'away' || pause === 'lost') && gap(at)) return
     const queue = down[(pause === 'page' || pause === 'download') && gap(at) ? back : at] ??= []
     queue.push(data)
@@ -40,7 +43,7 @@ function trial(pause: 'page' | 'picture' | 'download' | 'upload' | 'lost' | 'awa
       if (!sent.has(c.seq)) aim.push(c.yaw)
       sent.add(c.seq)
     }
-    if (delay) (up[t + delay] ??= []).push(data)
+    if (travel()) (up[t + travel()] ??= []).push(data)
     else game.input(selfId, data, 0)
   } })
   for (t = 1; t <= back + 240; t++) {
@@ -65,7 +68,7 @@ function trial(pause: 'page' | 'picture' | 'download' | 'upload' | 'lost' | 'awa
     for (const data of down[t] ?? []) client.receive(data, ms(t))
     if (t === back) input.turn(ms(t), 376, 125)
     keys(t, input)
-    if (seat !== 'spectator' && t % 2 || (pause === 'page' || pause === 'picture' || pause === 'away') && gap(t)) continue
+    if (seat !== 'spectator' && t % (TICK / fps) || (pause === 'page' || pause === 'picture' || pause === 'away') && gap(t)) continue
     // At 240 Hz every other picture has no simulation step.
     for (let i = 0; i < (seat === 'spectator' ? 2 : 1); i++) {
       const f = client.frame(ms(t + i / 2), input)
@@ -260,6 +263,79 @@ test('a short loss near the input limit leaves ordinary shot spacing alone', () 
   })
   assert.equal(r.waits.size, 0)
   assert.deepEqual(r.shown.slice(0, 4), [682, 698, 714, 730])
+})
+
+// At a 300 ms round trip, the last place in the queue can go to the
+// first of two steps in one frame. The next picture has room again.
+test('a brief full queue keeps a click and the aim it was made with', () => {
+  const r = trial('download', 682, 18, (t, input) => {
+    if (t === 679) tap(input, t)
+  })
+  assert.ok(r.signs.has(680) && !r.waits.size)
+  assert.deepEqual(r.aim, [0]) // The mouse turned as the line cleared.
+  assert.equal(r.shots.length, 1)
+  assert.equal(r.shown.length, 1)
+})
+
+test('a brief full queue keeps the selected tool', () => {
+  const r = trial('download', 682, 18, (t, input) => {
+    if (t === 679) tap(input, t, 'Digit5')
+  }, Tool.riveter)
+  assert.equal(r.selected, Tool.plumbline)
+})
+
+test('a brief full queue does not end a held second trigger', () => {
+  const hold = (t: number, input: Input) => {
+    if (t === 580) input.press(ms(t), 'Mouse2', true)
+  }
+  const ordinary = trial('none', 682, 18, hold)
+  const r = trial('download', 682, 18, hold)
+  assert.ok(r.shots.some(at => at > 682))
+  assert.deepEqual(r.shots, ordinary.shots)
+})
+
+test('a longer route keeps two presses on separate steps at their own aim', () => {
+  for (const fps of [30, 60, 120]) for (const key of ['Mouse0', 'KeyE']) {
+    const r = trial('download', 682, 18, (t, input) => {
+      if (t === 665) tap(input, t)
+      if (t === 670) input.turn(ms(t), 329, 0)
+      if (t === 674) tap(input, t, key)
+    }, undefined, 'first', { fps, change: { at: 570, delay: 27 } })
+    assert.ok(r.signs.size, `${fps} Hz never filled the ordinary queue`)
+    assert.equal(r.sent.size, 2)
+    assert.notEqual(r.aim[0], r.aim[1])
+    assert.ok(r.shown[0] >= 665 && r.shown[0] <= 665 + TICK / fps, 'first click in the next picture')
+    // The second primary press is still on cooldown. A Ram should go through.
+    assert.equal(r.shots.length, key === 'KeyE' ? 2 : 1)
+  }
+})
+
+test('a tap on a stalled full queue cannot fire when the line returns', () => {
+  const r = trial('download', 820, 18, (t, input) => {
+    if (t === 710) tap(input, t)
+  })
+  assert.ok(r.waits.has(710))
+  assert.deepEqual(r.shots, [])
+  assert.deepEqual(r.shown, [])
+})
+
+test('a full queue before the first acknowledgement cannot keep a tap for the next stream', () => {
+  const r = trial('download', 682, 18, (t, input) => {
+    if (t === 520) tap(input, t)
+  }, undefined, 'first', { from: 26 })
+  assert.ok(r.signs.has(520) && r.waits.size)
+  assert.deepEqual(r.shots, [])
+  assert.deepEqual(r.shown, [])
+})
+
+test('a full queue cannot carry a spectator click into the next life', () => {
+  // The guest still sees the fall at 696. The host has already respawned at 937.
+  const r = trial('download', 966, 18, (t, input) => {
+    if (t === 963) tap(input, t)
+  }, undefined, 'fall', { from: 944 })
+  assert.ok(r.signs.has(964) && r.spawned)
+  assert.deepEqual(r.shots, [])
+  assert.deepEqual(r.shown, [])
 })
 
 test('one charge stays one through a lost upload or a stream reset until a fresh press', () => {
