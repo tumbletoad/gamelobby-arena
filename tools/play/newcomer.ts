@@ -16,17 +16,38 @@ import { worldFor } from './round.ts'
 // Somebody in their first evening, alone among bots: how often do they win, and what is their share?
 //
 //   node tools/play/newcomer.ts --map sluice --skill easy --rounds 30 [--hands middle] [--bots 6] [--threads 6] [--seed 1]
+//   node tools/play/newcomer.ts --map counterweight --hands first --bots 2        alone against one bot, in their first match
 //
+// `--bots` counts everybody, the newcomer as well.
 // They see 100 degrees, notice late, follow late, wobble, and use no charges, second functions or tricks. They look at the signs every
 // few seconds and overlook some, take a wrong turn now and then, stop to look around, and fight whoever is near before anything else.
 // They find stairs and doors, and walk, drop and jump plainly. The bots know nothing of them.
+//
+// `first` is somebody in their first minutes: goes straight to the largest sign, whatever it is, stops often to look around, and takes a
+// moment before the first shot. How often and how long is a guess. `steps` is measured: a player who looked at a picture, held keys for
+// 1.6 s and looked again, every 6.3 s (22 pictures of one match, 30 December 2026). Read it as the slowest case.
 
 /** Steps to notice somebody, looks by which they follow late, how much of that they foresee, and the wobble of the aim. */
+interface Hand {
+  notice: number; back: number; lead: number; wobble: number
+  /** Steps on the target before the first shot. */
+  late?: number
+  /** Seconds from one stop to look around to the next, and how long it lasts, each with as much again by chance. */
+  stops?: [number, number]
+  /** Chance per look at the signs to walk off somewhere else. */
+  astray?: number
+  /** Follows the largest sign, also when it hangs over a wheel. */
+  plain?: boolean
+  /** Holds keys only for the first of so many steps out of so many. */
+  pace?: [number, number]
+}
 const hands = {
   steady: { notice: 30, back: 3, lead: 0.72, wobble: 1 },
   middle: { notice: 36, back: 3, lead: 0.6, wobble: 1.7 },
   shaky: { notice: 42, back: 4, lead: 0.5, wobble: 2.5 },
-}
+  first: { notice: 60, back: 5, lead: 0.4, wobble: 3, late: 48, stops: [2.5, 0.9], astray: 0.2, plain: true },
+  steps: { notice: 60, back: 5, lead: 0.4, wobble: 3, late: 48, astray: 0.2, plain: true, pace: [192, 756] },
+} satisfies Record<string, Hand>
 export type Hands = keyof typeof hands
 
 type Place = { x: number; y: number; z: number }
@@ -37,14 +58,14 @@ const around = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)), limit = (v: 
 const wish = [0, 2, 3, 4, 1]
 
 export function createNewcomer(world: World, slot: number, data: NavData, random: () => number, kind: Hands = 'middle'): () => Command {
-  const hand = hands[kind], r = world.runners[slot], nav = new Nav(data), routes = new Routes(nav, world.space)
+  const hand: Hand = hands[kind], r = world.runners[slot], nav = new Nav(data), routes = new Routes(nav, world.space)
   // Wheels are the whole game where each team has several. Elsewhere it takes two minutes to understand them.
   const wheels = r.team >= 0 && world.rules.targets.length > 1
   const seen = new Map<number, number>()
   let history: Seen[][] = [], target = -1, yaw = 0, pitch = 0, forward = 0, right = 0, buttons = 0, tool = -1
   let goal: Place & { act: Goal['act']; urgent?: boolean } | null = null, wheel: Target | null = null, item = -1, glance = 0
   let chase: Seen | null = null, chaseUntil = 0, stopAt = 0, stopUntil = 0, astrayUntil = 0, astray = 0
-  let shore = -1, shoreAt = 0
+  let shore = -1, shoreAt = 0, ready = 0
   let link = -1, linkUntil = 0, idle = 0, idleX = 0, idleZ = 0, freeUntil = 0, side = 1
 
   const to = (p: Place) => { const x = p.x - r.x, z = p.z - r.z, far = Math.hypot(x, z); return { yaw: Math.atan2(-x, -z), pitch: Math.atan2(p.y - r.y - r.eye, far), far } }
@@ -57,7 +78,7 @@ export function createNewcomer(world: World, slot: number, data: NavData, random
   /** What the signs say, and what lies about. */
   function choose(now: number) {
     glance = now + steps(2 + random() * 4)
-    if (random() < 0.12) { astrayUntil = now + steps(1.5 + random() * 1.5); astray = random() * Math.PI * 2 }
+    if (random() < (hand.astray ?? 0.12)) { astrayUntil = now + steps(1.5 + random() * 1.5); astray = random() * Math.PI * 2 }
     const goals = world.goals(r), { targets } = world.rules
     wheel = null; goal = null
     if (wheels) {
@@ -69,8 +90,10 @@ export function createNewcomer(world: World, slot: number, data: NavData, random
       }
     } else {
       // The largest sign.
-      const [best] = goals.filter(g => g.act === 'hold' || g.urgent || (g.act === 'ram' ? r.team >= 0 && now > steps(120) : g.value === 9)).sort((a, b) => b.value - a.value)
-      if (best?.act === 'ram') wheel = targets[0]
+      // One wheel has its sign on the screen all the time, until everything worth going to lies a floor above it. Other places to be are known to bots only.
+      const [wheelAt] = targets, up = wheelAt && goals.length > 0 && goals.every(g => g.y > wheelAt.y + 2)
+      const [best] = hand.plain && wheelAt && !up ? [] : goals.filter(g => hand.plain || g.act === 'hold' || g.urgent || (g.act === 'ram' ? r.team >= 0 && now > steps(120) : g.value === 9)).sort((a, b) => b.value - a.value)
+      if (best?.act === 'ram' || (hand.plain && wheelAt && !up)) wheel = targets[0]
       else goal = best ?? null
     }
     if (wheel) goal = { ...before(wheel), act: 'ram' }
@@ -157,6 +180,7 @@ export function createNewcomer(world: World, slot: number, data: NavData, random
     }
     history.push(list)
     const old = history.length > hand.back ? history.shift()! : [], foe = [...list].sort((a, b) => a.cost - b.cost)[0]
+    if (foe?.slot !== target) ready = 0
     target = foe?.slot ?? -1
     buttons = 0
 
@@ -171,8 +195,8 @@ export function createNewcomer(world: World, slot: number, data: NavData, random
     const hunts = !holds && !flees && !foe && chase !== null && now < chaseUntil && chase.far < 18 && Math.hypot(chase.x - r.x, chase.z - r.z) > 1.5
     if (place && !holds) walk = hunts ? way({ x: chase!.x, y: chase!.y - 1.1, z: chase!.z }, now) : now < astrayUntil ? astray : way(place, now)
     if (now >= stopAt) {
-      stopUntil = stopAt && !foe && !hunts && !flees && r.grounded && link < 0 ? now + steps(0.5 + random() * 0.75) : 0
-      stopAt = now + steps(5 + random() * 4)
+      stopUntil = stopAt && !foe && !hunts && !flees && r.grounded && link < 0 ? now + steps(hand.stops ? hand.stops[1] * (1 + random()) : 0.5 + random() * 0.75) : 0
+      stopAt = now + steps(hand.stops ? hand.stops[0] * (1 + random()) : 5 + random() * 4)
     }
     if (now < stopUntil && !foe && !r.water) stands = true
     if (r.water) buttons |= Button.jump
@@ -192,7 +216,9 @@ export function createNewcomer(world: World, slot: number, data: NavData, random
       const was = old.find(o => o.slot === foe.slot) ?? foe, k = hand.lead
       const at = to({ x: was.x + k * (foe.x - was.x), y: was.y + k * (foe.y - was.y), z: was.z + k * (foe.z - was.z) })
       yaw = at.yaw + 0.018 * hand.wobble * Math.sin(now * 0.036); pitch = at.pitch + 0.014 * hand.wobble * Math.sin(now * 0.055)
-      if (Math.abs(around(yaw - facing)) < 0.14 && Math.abs(pitch - r.pitch * ANGLE) < 0.15) buttons |= Button.fire
+      const on = Math.abs(around(yaw - facing)) < 0.14 && Math.abs(pitch - r.pitch * ANGLE) < 0.15
+      if (on && ready >= (hand.late ?? 0)) buttons |= Button.fire
+      if (on) ready += 6
       // First the fight: nearer when it is far, to the sides when it is near.
       if (foe.far < 10 && (holds || (foe.far <= 9 && !flees))) { forward = 0; right = sway; return }
       if (foe.far < 18 && !holds && !flees) { stands = false; walk = foe.yaw + (foe.far < 10 ? 0.95 * sway : 0) }
@@ -216,6 +242,11 @@ export function createNewcomer(world: World, slot: number, data: NavData, random
       }
       if (r.tool && !r.ammo[r.tool] && tool < 0) tool = 0
     }
+    // Between two short moves they only look at the picture.
+    if (hand.pace && now % hand.pace[1] >= hand.pace[0]) {
+      const still: Command = { yaw: r.yaw, pitch: r.pitch, seq: now, view: now, forward: 0, right: 0, buttons: 0, tool: -1 }
+      return still
+    }
     // A turn of the view takes its time.
     const turn = (from: number, by: number, most: number) => from + limit(by * 0.23, most) / ANGLE
     const command: Command = {
@@ -226,23 +257,42 @@ export function createNewcomer(world: World, slot: number, data: NavData, random
   }
 }
 
-interface Round { won: number; seconds: number; alive: number; kills: number; deaths: number; damage: number; others: number; work: number; friends: number; foes: number; early: number }
+/** One round of a match, for the newcomer. Seconds from its start to the first time a rival stood free in their view, and to the first hit between them and a rival. */
+interface Part { dealt: number; took: number; seen: number | null; met: number | null; wheel: number | null; water: number; fell: number; shot: number }
+interface Round { parts: Part[]; won: number; seconds: number; alive: number; kills: number; deaths: number; damage: number; others: number; work: number; friends: number; foes: number; early: number }
+
+const inView = (world: World, r: Runner, o: Runner) => {
+  const x = o.x - r.x, y = o.y + (o.low ? 0.62 : 1.13), z = o.z - r.z
+  return Math.abs(around(Math.atan2(-x, -z) - r.yaw * ANGLE)) < 0.87 && Math.abs(Math.atan2(y - r.y - r.eye, Math.hypot(x, z)) - r.pitch * ANGLE) < 0.58 && world.space.sees(r.x, r.y + r.eye, r.z, o.x, y, o.z)
+}
 
 function play(world: World, skill: Skill, seed: number, data: NavData, kind: Hands): Round {
   const teams = world.runners.map(r => r.team), me = world.runners[0], step = createNewcomer(world, 0, data, createRandom(seed + 5), kind)
   const crew = createBots(world, { slots: teams.map((_, i) => i).slice(1), skill, random: createRandom(seed + 77), nav: data })
-  let live = 0, alive = 0, early = 0
+  const parts: Part[] = []
+  let worked = 0
+  let live = 0, alive = 0, early = 0, from = -2, was = 0
   while (!world.overAt && world.tick < steps(1800)) {
     world.step(teams.map((_, i) => i ? crew.command(i) : step()))
     if (!world.live) continue
     live++; alive += +me.alive
+    if (world.tick !== was + 1) { from = world.tick; parts.push({ dealt: 0, took: 0, seen: null, met: null, wheel: null, water: 0, fell: 0, shot: 0 }) }
+    was = world.tick
+    const part = parts[parts.length - 1], since = (world.tick - from) / TICK
+    if (part.seen === null && me.alive && world.tick % 6 === 0 && world.runners.some(o => o.alive && world.enemies(me, o) && inView(world, me, o))) part.seen = since
+    if (part.wheel === null && world.rules.work && world.rules.targets.length && world.rules.work[0] > worked) part.wheel = since
+    worked = world.rules.work?.[0] ?? 0
+    for (const e of world.events) {
+      if (e.type === 'hit' && e.attacker >= 0 && e.attacker !== e.slot && (e.slot === 0 || e.attacker === 0)) { part[e.slot ? 'dealt' : 'took'] += e.amount; part.met ??= since }
+      if (e.type === 'death' && e.slot === 0) { if (e.cause === 'water') part.water++; else if (e.cause === 'fall' && e.attacker < 0) part.fell++; else if (e.attacker > 0) part.shot++ }
+    }
     if (live < steps(10) && world.events.some(e => e.type === 'death' && e.slot === 0)) early = 1
   }
   const { winner } = world.outcome ?? { winner: null }, mine = me.team < 0 ? 0 : me.team, work = world.rules.work ?? world.rules.points
   const mean = (of: (r: Runner) => boolean, value: (slot: number) => number) => { const list = world.runners.filter(r => r !== me && of(r)); return list.reduce((s, r) => s + value(r.slot), 0) / Math.max(1, list.length) }
   const own = world.tally[0]
   return {
-    won: winner === null ? 0.5 : +(winner === mine), seconds: live / TICK, alive: alive / TICK, kills: own.kills, deaths: own.deaths, damage: own.damage, others: mean(() => true, i => world.tally[i].damage),
+    parts, won: winner === null ? 0.5 : +(winner === mine), seconds: live / TICK, alive: alive / TICK, kills: own.kills, deaths: own.deaths, damage: own.damage, others: mean(() => true, i => world.tally[i].damage),
     work: work[0], friends: mean(r => !world.enemies(me, r), i => work[i]), foes: mean(r => world.enemies(me, r), i => work[i]), early,
   }
 }
@@ -262,7 +312,7 @@ async function run() {
     bots: { type: 'string', default: '6' }, threads: { type: 'string', default: '6' }, seed: { type: 'string', default: '1' },
   } })
   const total = Number(values.rounds), rounds: Round[] = []
-  if (!values.map || !(values.hands! in hands)) { console.log('node tools/play/newcomer.ts --map <id> [--skill easy] [--rounds 30] [--hands steady|middle|shaky] [--bots 6] [--threads 6] [--seed 1]'); process.exitCode = 2; return }
+  if (!values.map || !(values.hands! in hands)) { console.log('node tools/play/newcomer.ts --map <id> [--skill easy] [--rounds 30] [--hands steady|middle|shaky|first|steps] [--bots 6] [--threads 6] [--seed 1]'); process.exitCode = 2; return }
   let next = 0
   await Promise.all(Array.from({ length: Math.min(total, Number(values.threads)) }, () => new Promise<void>((done, fail) => {
     const worker = new Worker(fileURLToPath(import.meta.url), { workerData: { newcomer: true, id: values.map, skill: values.skill, bots: Number(values.bots), kind: values.hands } })
@@ -277,4 +327,8 @@ async function run() {
   console.log(`${values.map}, ${values.skill}, ${values.hands} hands, ${total} rounds: wins ${(won * 100).toFixed(0)}% ± ${(Math.sqrt(won * (1 - won) / total) * 100).toFixed(0)}, ${mean(r => r.seconds).toFixed(0)} s, ` +
     `${(sum(r => r.kills) / Math.max(1, sum(r => r.deaths))).toFixed(2)} kills per death, damage a minute ${(sum(r => r.damage) / sum(r => r.alive) * 60).toFixed(0)} (a bot ${(sum(r => r.others) / sum(r => r.seconds) * 60).toFixed(0)}), ` +
     `work ${mean(r => r.work).toFixed(1)} (a friend ${mean(r => r.friends).toFixed(1)}, a foe ${mean(r => r.foes).toFixed(1)}), dead within 10 s of Go ${(mean(r => r.early) * 100).toFixed(0)}%`)
+  const parts = rounds.flatMap(r => r.parts), share = (of: (p: Part) => boolean) => `${(parts.filter(of).length / parts.length * 100).toFixed(0)}%`
+  const middle = (of: (p: Part) => number | null) => { const list = parts.map(of).filter(v => v !== null).sort((a, b) => a - b); return list.length ? `${list[list.length >> 1].toFixed(1)} s in ${(list.length / parts.length * 100).toFixed(0)}%` : 'never' }
+  console.log(`  ${parts.length} parts of matches: dealt nothing ${share(p => !p.dealt)}, took nothing ${share(p => !p.took)}, neither ${share(p => !p.dealt && !p.took)}; a rival in view after ${middle(p => p.seen)}, first hit after ${middle(p => p.met)}` +
+    `${parts.some(p => p.wheel !== null) ? `, first work after ${middle(p => p.wheel)}` : ''}; deaths per part by a rival ${(parts.reduce((s, p) => s + p.shot, 0) / parts.length).toFixed(2)}, water ${(parts.reduce((s, p) => s + p.water, 0) / parts.length).toFixed(2)}, a fall ${(parts.reduce((s, p) => s + p.fell, 0) / parts.length).toFixed(2)}`)
 }
