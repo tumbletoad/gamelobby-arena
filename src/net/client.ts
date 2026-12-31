@@ -108,7 +108,7 @@ export const cutOff = ({ silentMs, pending, capacity = PENDING, unconfirmed }: N
 
 export function createClient(options: ClientOptions): Client {
   const { map, match, selfId, send } = options
-  const slots = slotsFor(match, map.teams)
+  const slots = slotsFor(match, map)
   const practice = isPractice(slots)
   const slot = slots.findIndex(s => s.id === selfId && !s.bot)
   if (slot < 0) throw new RangeError('Local player missing from match')

@@ -124,7 +124,7 @@ export class ArenaAuthority implements Authority {
 
   constructor(map: MapSim, match: Match, output: AuthorityOutput, makeBots?: BotFactory) {
     this.output = output
-    this.slots = slotsFor(match, map.teams)
+    this.slots = slotsFor(match, map)
     this.computerPlayers = this.slots.filter(s => s.bot).map(({ id, name, team }) => ({ id, name, team: teamIds[team] ?? null }))
     this.practice = isPractice(this.slots)
     const random = createRandom(seedFrom(match.id))

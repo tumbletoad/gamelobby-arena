@@ -1,4 +1,5 @@
 import type { Match } from 'gamelobby-sdk'
+import type { MapSim } from '../map/contract.ts'
 
 export const teamIds = ['ember', 'tide']
 
@@ -27,8 +28,8 @@ export function isPractice(slots: Slot[]) {
   return slots.length < 2 || (slots[0].team >= 0 && slots.every(s => s.team === slots[0].team))
 }
 
-/** Bots fill the match up to the number in the settings, players included. Zero means none. Teams come out even, so each has somebody in it. */
-export function slotsFor(match: Match, teams: number): Slot[] {
+/** Bots fill the match up to the number in the settings, players included, but never above what the map holds. Zero means none. Teams come out even, so each has somebody in it. */
+export function slotsFor(match: Match, { teams, seats = 8 }: Pick<MapSim, 'teams' | 'seats'>): Slot[] {
   const fill = Number(match.gameSettings.bots ?? 6)
   const counts = Array<number>(teams).fill(0)
   const reserved = new Set([...teamIds, ...match.players.map(p => p.id)])
@@ -39,7 +40,7 @@ export function slotsFor(match: Match, teams: number): Slot[] {
     size = Math.max(size, fill)
     if (teams) size = teams * Math.max(Math.ceil(size / teams), ...counts)
   }
-  size = Math.min(8, size)
+  size = Math.min(seats, size)
   const names = crew(match)
   return Array.from({ length: size }, (_, slot) => {
     const player = match.players[slot]

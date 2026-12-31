@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { AuthorityOutput } from 'gamelobby-sdk'
@@ -15,6 +16,7 @@ import { PITCH_LIMIT } from '../../src/sim/math.ts'
 import { countdown, outro } from '../../src/sim/tuning.ts'
 import { course, put, start } from '../sim/yard.ts'
 import { match } from './match.ts'
+import { maps } from '../../src/maps.ts'
 import type { MapSim } from '../../src/map/contract.ts'
 
 function speaking(announcements: string[]): MapSim {
@@ -49,17 +51,17 @@ test('map limits fail at load, long declared announcements cost one index and un
 test('human team choices stand, open slots and bots favour the smaller team', () => {
   const m = match(3, 'sluice')
   for (const p of m.players) p.team = 'ember'
-  assert.deepEqual(slotsFor(m, 2).map(s => s.team), [0, 0, 0])
+  assert.deepEqual(slotsFor(m, { teams: 2 }).map(s => s.team), [0, 0, 0])
   m.gameSettings.bots = 6
-  assert.deepEqual(slotsFor(m, 2).map(s => s.team), [0, 0, 0, 1, 1, 1])
+  assert.deepEqual(slotsFor(m, { teams: 2 }).map(s => s.team), [0, 0, 0, 1, 1, 1])
   m.players[0].team = null
-  assert.deepEqual(slotsFor(m, 2).map(s => s.team), [1, 0, 0, 1, 0, 1])
+  assert.deepEqual(slotsFor(m, { teams: 2 }).map(s => s.team), [1, 0, 0, 1, 0, 1])
   m.gameSettings.bots = 10
   m.players[0].id = 'bot-3'
   m.players[1].id = 'bot-3-1'
-  assert.equal(new Set(slotsFor(m, 2).map(s => s.id)).size, 8)
-  assert.equal(slotsFor(m, 0).length, 8)
-  assert.ok(slotsFor(m, 0).every(s => s.team === -1))
+  assert.equal(new Set(slotsFor(m, { teams: 2 }).map(s => s.id)).size, 8)
+  assert.equal(slotsFor(m, { teams: 0 }).length, 8)
+  assert.ok(slotsFor(m, { teams: 0 }).every(s => s.team === -1))
 })
 
 test('every bot has its own callsign, with a first letter nobody else in the match has', () => {
@@ -70,8 +72,8 @@ test('every bot has its own callsign, with a first letter nobody else in the mat
     m.gameSettings.bots = 8
     m.players[0].name = 'kettle'
     m.players[1].name = ' Quinn'
-    const names = slotsFor(m, 0).map(s => s.name)
-    assert.deepEqual(names, slotsFor(structuredClone(m), 0).map(s => s.name))
+    const names = slotsFor(m, { teams: 0 }).map(s => s.name)
+    assert.deepEqual(names, slotsFor(structuredClone(m), { teams: 0 }).map(s => s.name))
     assert.equal(new Set(names.map(name => name.trim()[0].toUpperCase())).size, 8)
     crews.add(names.slice(2).join())
   }
@@ -84,7 +86,7 @@ test('bots fill up to the number asked for, players included, and teams come out
       const m = match(1, 'sluice')
       m.players[0].team = team
       m.gameSettings.bots = fill
-      const seats = slotsFor(m, 2)
+      const seats = slotsFor(m, { teams: 2 })
       assert.equal(seats.length, fill ? Math.max(fill, 2) : 1)
       assert.equal(isPractice(seats), !fill)
       if (fill) assert.equal(seats.filter(s => s.team === 0).length, seats.length / 2)
@@ -93,7 +95,7 @@ test('bots fill up to the number asked for, players included, and teams come out
   for (const players of [1, 2, 5, 8]) for (const fill of [0, 1, 2, 6, 8]) {
     const m = match(players, 'heliostat')
     m.gameSettings.bots = fill
-    const seats = slotsFor(m, 0)
+    const seats = slotsFor(m, { teams: 0 })
     assert.equal(seats.length, Math.max(players, fill))
     assert.equal(isPractice(seats), seats.length === 1)
   }
@@ -102,11 +104,30 @@ test('bots fill up to the number asked for, players included, and teams come out
     m.gameSettings.bots = fill
     for (const p of m.players) p.team = 'ember'
     if (!fill) m.players[4].team = 'tide'
-    const slots = slotsFor(m, 2)
+    const slots = slotsFor(m, { teams: 2 })
     assert.equal(slots.length, size)
     assert.equal(slots.filter(s => s.team === 0).length, fill ? players : 4)
     assert.equal(isPractice(slots), players === 8)
   }
+})
+
+test('bots never fill a match above what the map holds, and host and guest agree on who plays', () => {
+  const output = { send() {}, update() {}, finish() {} }
+  for (const teams of [0, 2]) for (const seats of [2, 4, 6, 8]) for (let players = 1; players <= seats; players++) for (let fill = 0; fill <= 8; fill++) {
+    const map: MapSim = { ...course, teams, seats }, m = match(players), what = `${players} players, up to ${fill} on ${seats} seats and ${teams} teams`
+    m.gameSettings.bots = fill
+    // Friends who all choose the same side, as far as it has room.
+    if (teams) m.players.forEach((p, i) => { p.team = i < seats / 2 ? 'ember' : 'tide' })
+    const game = new ArenaAuthority(map, m, output), roster = game.slots.map(s => [s.id, s.name, s.team])
+    assert.ok(players + game.computerPlayers.length <= seats, what)
+    assert.equal(game.slots.length, players + game.computerPlayers.length, what)
+    assert.ok(game.slots.length >= Math.min(seats, Math.max(players, fill)), what)
+    if (teams && fill) assert.equal(game.slots.filter(s => s.team === 0).length, game.slots.length / 2, what)
+    for (const { id } of m.players) assert.deepEqual(createClient({ map, match: m, selfId: id, send() {} }).slots.map(s => [s.id, s.name, s.team]), roster, what)
+  }
+  // The lobby lets as many join as the rules have seats for.
+  const { maps: listed } = JSON.parse(readFileSync(new URL('../../game.json', import.meta.url), 'utf8')) as { maps: { id: string; maxPlayers: number }[] }
+  assert.deepEqual(listed.map(map => [map.id, map.maxPlayers]), [...maps].map(([id, { sim }]) => [id, sim.seats ?? 8]))
 })
 
 test('solo and single-team practice have no winner on screen or in results', () => {
@@ -138,7 +159,7 @@ test('a live Heliostat bot can win by playing for the light', () => {
   const results: Parameters<AuthorityOutput['finish']>[] = []
   const game = new ArenaAuthority(heliostat, m, { send() {}, update() {}, finish(...result) { results.push(result) } },
     w => ({ command: () => idle(w.tick + 1) }))
-  const bot = slotsFor(m, 0)[1]
+  const bot = slotsFor(m, { teams: 0 })[1]
   assert.deepEqual(game.computerPlayers, [{ id: bot.id, name: bot.name, team: null }])
   // Give the bot the first station. Let the real map count possession and settle the round.
   for (let i = 1; i <= countdown; i++) game.tick(i)

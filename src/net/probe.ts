@@ -7,7 +7,7 @@ export interface Motion { tick: number; live: boolean; ack: number; alive: boole
 
 /** For test drivers: what the packets for a seat say about its own runner. It only reads them, and keeps as many as a client does. */
 export function motionProbe({ map, match, selfId }: Pick<ClientOptions, 'map' | 'match' | 'selfId'>) {
-  const slots = slotsFor(match, map.teams), slot = slots.findIndex(s => s.id === selfId && !s.bot)
+  const slots = slotsFor(match, map), slot = slots.findIndex(s => s.id === selfId && !s.bot)
   if (slot < 0) throw new RangeError('Player missing from match')
   const world = new Prediction(map, slots.map(s => s.team), match.mapSettings, slot), history = new Map<number, Snapshot>()
   let epoch = -1, tick = -1

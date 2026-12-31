@@ -26,6 +26,8 @@ function entry({ name, description, teams, players, settings }: About, sim: MapS
   if (teams !== sim.teams) wrong(`map.json has ${teams} teams, sim.ts has ${sim.teams}.`)
   const [least, most] = players
   if (!(least >= 1 && least <= most && most <= 8)) wrong('map.json: players is the least and the most, from 1 to 8.')
+  if (most !== (sim.seats ?? 8)) wrong(`map.json lets ${most} play, sim.ts has ${sim.seats ?? 'no'} seats, which means ${sim.seats ?? 8}.`)
+  if (teams && most % teams) wrong('map.json: a map for two teams needs an even number of players.')
   for (const s of settings) {
     if (!/^[a-z][a-zA-Z0-9-]{0,47}$/.test(s.id)) wrong(`map.json: the setting "${s.id}" needs an id of letters and digits.`)
     if (s.kind === 'number' ? !(typeof s.default === 'number' && s.min! <= s.default && s.default <= s.max! && s.step! > 0) : s.kind === 'choice' ? !s.options?.some(o => o.value === s.default) : s.kind !== 'toggle' || typeof s.default !== 'boolean')

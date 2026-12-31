@@ -89,6 +89,8 @@ export interface RulesOptions {
 export interface MapSim {
   id: string
   teams: number
+  /** The most runners in a match, 8 without it. The same number as in `players` of map.json. */
+  seats?: number
   level: Level
   rules(options: RulesOptions): Rules
 }
