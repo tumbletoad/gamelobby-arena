@@ -100,7 +100,8 @@ export function createMachineSound(audio: ArenaAudio, level: Level, team: number
       audio.play(e.value === team ? 'horn.won' : 'horn.lost')
       return
     }
-    if (frame.phase === 'over') return
+    // A word that got lost comes later, and nothing fills or runs faster after the horn.
+    if (frame.phase === 'over' || frame.state.over) return
     if (e.name === 'surge') audio.play('surge', { pitch: .95 + .05 * e.value })
     if (e.name === 'overtime') audio.play('overtime')
     if (e.name.startsWith('valve.')) {

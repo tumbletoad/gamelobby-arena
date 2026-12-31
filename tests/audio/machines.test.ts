@@ -88,6 +88,20 @@ test('surge survives a late join and the last flood has a different horn for eac
   }
 })
 
+test('after the horn of Sluice no late word sounds until the next flood begins', () => {
+  const { audio, frame, events, world } = fixture(sluice), { state } = world.rules
+  const sound = pumpHall(audio, sluice.level, 0), words = ['flood', 'surge', 'valve.0.ember']
+  const tell = (names: string[]) => { for (const name of names) sound.event({ type: 'map', slot: -1, x: 0, y: 1, z: 0, value: 0, tick: frame.tick, name }, frame); return events.splice(0) }
+  assert.deepEqual(tell(words), words)
+  state.over = frame.tick
+  assert.deepEqual(tell(['horn', ...words]), ['horn.won'])
+  frame.phase = 'countdown'
+  assert.deepEqual(tell(words), [])
+  state.over = 0; frame.phase = 'live'
+  assert.deepEqual(tell(words), words)
+  sound.dispose()
+})
+
 test('only the flooded side drops a gate and the last flood never raises it', () => {
   for (const winner of [0, 1]) for (const last of [true, false]) {
     const { audio, frame, events, heard } = fixture(sluice)
