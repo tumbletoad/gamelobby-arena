@@ -1,6 +1,7 @@
 // The runner as something three.js can draw: levels of detail, skins, materials and the tool in the hand.
 import { Bone, DetachedBindMode, Group, Matrix4, type Mesh, Quaternion, Skeleton, SkinnedMesh, Sphere, Vector3, type BufferGeometry, type Material, type Object3D } from 'three/webgpu'
 import type { Assets, Model } from '../assets.ts'
+import { SHADE } from '../light/shadow.ts'
 import type { Materials } from '../material/index.ts'
 import { LitMaterial } from '../material/lit.ts'
 import { carried, runnerState, type RunnerState } from '../material/runner.ts'
@@ -8,12 +9,18 @@ import { lens, optic } from './optic.ts'
 import { Bones, smooth, type RigSource } from './pose.ts'
 import { Anatomy, RunnerRig, type RunnerInput } from './rig.ts'
 
-const LEVELS = 3
 /** The folder with the files that every runner wears, and the glass that belongs to them. This one name changes the look of all runners. */
 export const RUNNER: 'runner' | 'wedge' = 'wedge'
 const GLASS = { runner: optic, wedge: lens }
-/** Metres at which the next level takes over, for a view of 60 degrees. */
-const SWITCH = [9, 26]
+/**
+ * Metres at which the next level takes over, for a view of 60 degrees. In the view of the game, 103 degrees wide, that is at 3.5, 7.3 and 21 m, where what a level
+ * leaves out is smaller than a point of the picture.
+ */
+const SWITCH = [4.3, 9, 26]
+/** A level stays for this part of the distance beyond the line, so nobody who stands right on it changes back and forth. */
+const HOLD = 0.03
+/** The first level that throws a shadow. The one before it leaves that to this one: a point of the sun's map is two to six centimetres wide, and hides all that differs. */
+const CAST = 1
 /** Strength of the coloured light on the outline, close by and far away. Close by more of it would turn bevels into neon. Far away it keeps helmet and boots apart from a dark wall. */
 const EDGE = 0.04, EDGE_FAR = 0.16
 /** The soft light grows with the distance, because haze and small size eat the differences between the parts. */
@@ -108,6 +115,9 @@ export class RunnerBody {
   readonly hand = new Group()
   private readonly skeleton: RigSkeleton
   private readonly levels: SkinnedMesh[][] = []
+  /** Throws the shadow of the levels before `CAST`, and is in no picture. */
+  private readonly shade: SkinnedMesh[]
+  private level = 0
   private tools: (Object3D | null)[] = []
   private fade = 1
 
@@ -119,7 +129,7 @@ export class RunnerBody {
     this.state.edge = EDGE
     this.root.userData.runner = this.state
     const reach = new Sphere(new Vector3(0, 0.9, 0), 1.7)
-    for (let i = 0; i < LEVELS; i++) {
+    for (let i = 0; i <= SWITCH.length && kit.has('body_' + i); i++) {
       this.levels.push((['body', 'arms', 'optic'] as const).filter(name => kit.has(`${name}_${i}`)).map(name => {
         const mesh = dressed(kit.part(`${name}_${i}`), material[name], this.skeleton, reach)
         mesh.visible = i === 0
@@ -127,7 +137,10 @@ export class RunnerBody {
         return mesh
       }))
     }
-    this.root.add(this.hand)
+    for (const mesh of this.levels.slice(0, CAST).flat()) mesh.castShadow = false
+    this.shade = this.levels[CAST]!.map(({ geometry, material }) => dressed(geometry, material as Material, this.skeleton, reach))
+    for (const mesh of this.shade) mesh.layers.set(SHADE)
+    this.root.add(...this.shade, this.hand)
   }
 
   /** The models of the five tools, each with its handle at the origin and its muzzle ahead. */
@@ -147,8 +160,13 @@ export class RunnerBody {
     rig.skin(this.skeleton.next)
     root.position.set(input.x, input.y, input.z)
     root.rotation.set(0, input.yaw, 0)
-    const level = distance > SWITCH[1] ? 2 : distance > SWITCH[0] ? 1 : 0
+    // A suit with fewer levels lacks the second one, and wears the first up to where the third takes over.
+    const last = this.levels.length - 1, lacks = SWITCH.length - last
+    let level = 0
+    while (level < last && distance > SWITCH[level + lacks]! * (level < this.level ? 1 - HOLD : 1 + HOLD)) level++
+    this.level = level
     this.levels.forEach((meshes, i) => { for (const m of meshes) m.visible = i === level })
+    for (const m of this.shade) m.visible = level < CAST
     rig.socket('grip_r', place, turn)
     this.hand.position.fromArray(place as unknown as number[])
     this.hand.quaternion.fromArray(turn as unknown as number[])

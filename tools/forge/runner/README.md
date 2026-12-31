@@ -16,6 +16,7 @@ Scripts make everything in `assets/wedge`: the one body that every player wears,
 | `first/` | Shapes and paint of the suit in `assets/runner` |
 | `build.py` | The stages in order. `glb.py` writes the files. |
 | `pack.mjs` | Levels of detail, compact clips, KTX2 textures. Installs the finished set in one move. |
+| `showing.mjs` | Finds the triangles that anybody can see, over moments of play and of death |
 | `stage.ts` | Scenes for `tools/capture.mjs`: `runner`, `runnerYard`, `runnerFilm` |
 | `look.py` `view.py` `strip.py` `shape.py` `clearance.py` | Pictures of shapes and movement, and a search for plates that cut into each other |
 
@@ -48,7 +49,10 @@ The stages can also run one by one, with the same result. All of them work on th
 - The soft shadow between the plates is measured over the moments of play in `MOMENTS` of `build.py`, because a bent joint lays open what the rest pose hides. No texel at a seam stays unbaked, or it shows as a pale crack.
 - Every plate shades as one curve. `facet` and `hull` round the turns of a cross-section by `curve`, and only a bevel or the end of a plate is a hard edge.
 - `low` reads the shapes on a grid finer than the rims of the plates. On a coarse one the rims come out in teeth.
-- The far levels keep the outline, stay closed and show as much of the sight as the first one. `pack.mjs` holds the points around the glass and grows the far levels back by what the simplification cuts off.
+- There are four levels of detail. `SWITCH` in `src/render/runner/model.ts` says where each takes over: 3.5, 7.3 and 21 m in the view of the game. What a level leaves out is smaller than a point of the picture there.
+- All levels keep the outline, stay closed and show as much of the sight as the first one. `pack.mjs` holds the points around the glass.
+- Every level but the first loses the faces that nobody can see (`FINE` in `pack.mjs`). Left in, they come through the plates over them as black patches. `tests/runner/levels.test.ts` looks for holes and such patches in moments that the search did not use. When it fails after a change of a clip or a movement, run `pack.mjs` again.
+- A runner in the first level throws the shadow of the second. `tests/runner/cost.test.ts` prints what a runner costs by distance.
 - The normal maps hold how far a face leans to the right in the colour and how far up in the opacity. Three channels weigh nearly three times as much and look the same.
 
 ```sh

@@ -15,6 +15,9 @@ class Depth extends NodeMaterial {
   override setupObserver(builder: NodeBuilder) { return watch(super.setupObserver(builder)) }
 }
 
+/** The layer of things that only throw a shadow. The cameras of the picture never see it. */
+export const SHADE = 2
+
 export class SunShadow {
   readonly camera = new OrthographicCamera()
   /** From world space to texture coordinates and depth. */
@@ -38,6 +41,7 @@ export class SunShadow {
   private size = 2048
 
   constructor() {
+    this.camera.layers.enable(SHADE)
     this.material.name = 'Shadow'
     this.thin.name = 'Thin shadow'
     // Models leave out faces that nobody sees, such as the back of an outer wall. The other side of what is left stops the sun as well.

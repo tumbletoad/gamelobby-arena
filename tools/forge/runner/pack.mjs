@@ -3,26 +3,32 @@
 // --no-textures leaves the models in the scratch folder. --models installs them beside the textures that are there, for changes of clips and weights.
 import { existsSync } from 'node:fs'
 import { copyFile, mkdir, readdir, rename, stat, writeFile } from 'node:fs/promises'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { NodeIO } from '@gltf-transform/core'
 import { ALL_EXTENSIONS, EXTMeshoptCompression } from '@gltf-transform/extensions'
 import { dedup, prune, quantize, reorder, unpartition } from '@gltf-transform/functions'
 import sharp from 'sharp'
 import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer'
 import { Matrix4, Quaternion, Vector3 } from 'three'
+import { anatomyOf, load } from '../../../tests/runner/load.ts'
+import { moments } from '../../../tests/runner/play.ts'
 import { textures } from '../pack.mjs'
+import { showing } from './showing.mjs'
 
 // The suit that is worn is `wedge`. RUNNER=runner packs the one before it, see build.py.
 const root = fileURLToPath(new URL('../../../', import.meta.url)), suit = process.env.RUNNER ?? 'wedge'
 const build = root + (process.env.RUNNER_BUILD ?? '.audit/runner/build_' + suit) + '/', out = build + 'packed/runner/', home = root + (process.env.RUNNER_HOME ?? 'assets/' + suit) + '/'
-// Weight of a place in a fold against the place at rest, by level.
-const FOLD = [3, 1, 0.3]
+// Levels that lose every face that nobody can see, in any moment of play or death. Otherwise such a face comes through the plate over it as a black patch once edges
+// collapse. The points that stay move to where they fit best. The first level is the one that people know, and stays as it is.
+const FINE = [false, true, true, true]
+// Weight of a place in a fold against the place at rest, and weight of the light on the surface, by level.
+const FOLD = [3, 4, 4, 0.3], LEAN = [0.35, 0.2, 0.2, 0.2]
 // Every collapse cuts a little off what is round. The far levels grow back by about that much, in metres.
-const GROW = [0, 0.0006, 0.003]
+const GROW = [0, 0, 0, 0.001]
 // How far around the glass, and above it up to the edge of the brow, everything stays as it is. Otherwise the sight would close from afar, or open.
 const RIM = 0.006, BROW = 0.022
 // Triangles of each mesh by level. The first level of the first-person arms keeps everything.
-const BUDGET = { body: suit === 'runner' ? [29000, 9500, 5500] : [29000, 9800, 6800], arms: [17100, 3600, 1500], optic: [260, 90, 90] }
+const BUDGET = { body: suit === 'runner' ? [29000, 12000, 9500, 5500] : [29000, 12400, 9800, 6500], arms: [17100, 6000, 3600, 1800], optic: [260, 260, 90, 90] }
 // How much error the compression may make to save bytes. The arms fill a large part of the screen, the body never does. The folder stays below LIMIT megabytes.
 const LOSS = { body: { base: 2.6, normal: 1.8, orm: 2.2 }, arms: { base: 2.6, normal: 2.2, orm: 2.2 } }, LIMIT = 15
 await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready, MeshoptSimplifier.ready])
@@ -33,7 +39,7 @@ const FOLDS = [['low_r', 0.25], ['low_l', 0.17], ['low_b', 0.15], ['low', 1.37],
 /** No edge may grow beyond this many times its length and so many metres more. A little stricter than tests/runner/body.test.ts, which also lets the body fall. */
 const STRETCH = 2.35, SLACK = 0.034
 /** Distance between the points that carry a plate, by level, and the gap at which two plates touch. */
-const CARRY = [0, 0.04, 0.4], TOUCH = 0.012
+const CARRY = [0, 0.04, 0.04, 0.4], TOUCH = 0.012
 
 /** Gives the matrices of all joints at a moment of a clip. */
 function poser(doc) {
@@ -68,7 +74,7 @@ function poser(doc) {
 
 /** Points of the suit that lie under a rigid plate and carry it, and the points of the plate on them: a few at rest, and the nearest in every fold. Without them a plate floats over a joint that bends. */
 function carriers(index, position, joints, weights, level, folded) {
-  const reach = CARRY[level], few = level > 1
+  const reach = CARRY[level], few = level > 2
   const count = position.length / 3, parent = Int32Array.from({ length: count }, (_, i) => i), found = new Map(), find = i => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i }
   for (let i = 0; i < count; i++) { const key = [0, 1, 2].map(a => Math.round(position[i * 3 + a] * 1e4)).join(); if (found.has(key)) parent[find(i)] = find(found.get(key)); else found.set(key, i) }
   for (let t = 0; t < index.length; t += 3) { parent[find(index[t])] = find(index[t + 1]); parent[find(index[t + 1])] = find(index[t + 2]) }
@@ -101,10 +107,11 @@ function carriers(index, position, joints, weights, level, folded) {
 
 /** Collapses edges while keeping shading, texture seams and the shape that the body has in its deepest folds. */
 function simplify(primitive, level, triangles, poses, kind, glass) {
-  const get = name => primitive.getAttribute(name).getArray(), position = get('POSITION'), normal = get('NORMAL'), uv = get('TEXCOORD_0'), joints = get('JOINTS_0'), weights = get('WEIGHTS_0')
+  const get = name => primitive.getAttribute(name).getArray(), still = get('POSITION'), normal = get('NORMAL'), uv = get('TEXCOORD_0'), joints = get('JOINTS_0'), weights = get('WEIGHTS_0')
   const full = new Uint32Array(primitive.getIndices().getArray())
   if (full.length / 3 <= triangles) return
-  const count = position.length / 3, { folds, every } = poses, wide = 5 + folds.length * 3, extra = new Float32Array(count * wide), spot = [0, 0, 0]
+  let position = still
+  const count = position.length / 3, { folds, every, all } = poses, wide = 5 + folds.length * 3, extra = new Float32Array(count * wide), spot = [0, 0, 0]
   const bend = (bones, i) => {
     spot[0] = spot[1] = spot[2] = 0
     for (let k = i * 4; k < i * 4 + 4; k++) {
@@ -121,15 +128,21 @@ function simplify(primitive, level, triangles, poses, kind, glass) {
     extra.set([normal[i * 3], normal[i * 3 + 1], normal[i * 3 + 2], uv[i * 2], uv[i * 2 + 1]], i * wide)
     folds.forEach((bones, m) => bend(bones, i).forEach((v, a) => { extra[i * wide + 5 + m * 3 + a] = v / reach }))
   }
-  const priority = [0.35, 0.35, 0.35, 0.5, 0.5, ...Array(wide - 5).fill(FOLD[level])], locked = new Uint8Array(count)
+  const priority = [LEAN[level], LEAN[level], LEAN[level], 0.5, 0.5, ...Array(wide - 5).fill(FOLD[level])], locked = new Uint8Array(count)
   if (level) {
     const folded = folds.map(bones => { const at = new Float32Array(count * 3); for (let i = 0; i < count; i++) at.set(bend(bones, i), i * 3); return at })
     for (const i of carriers(full, position, joints, weights, level, folded)) locked[i] = 1
     if (kind === 'body') for (let i = 0; i < count; i++) for (let k = 0; k < glass.length && locked[i] < 2; k += 3) if (Math.abs(position[i * 3] - glass[k]) < RIM && position[i * 3 + 1] > glass[k + 1] - RIM && position[i * 3 + 1] < glass[k + 1] + BROW && Math.abs(position[i * 3 + 2] - glass[k + 2]) < 0.045) locked[i] = 2
   }
-  let index = full, error = 0, torn = []
+  let index = full, error = 0, torn = [], best = extra
   for (let round = 0; round < 8; round++) {
-    ;[index, error] = MeshoptSimplifier.simplifyWithAttributes(full, position, 3, extra, wide, priority, locked.map(Boolean), triangles * 3, 1, level ? [] : ['Prune'])
+    const held = locked.map(Boolean)
+    if (FINE[level]) {
+      let left = 0
+      position = still.slice(); best = extra.slice(); index = full.slice()
+      ;[left, error] = MeshoptSimplifier.simplifyWithUpdate(index, position, 3, best, wide, priority, held, triangles * 3, 1)
+      index = index.slice(0, left)
+    } else [index, error] = MeshoptSimplifier.simplifyWithAttributes(full, position, 3, extra, wide, priority, held, triangles * 3, 1, level ? [] : ['Prune'])
     // Where an edge tears in some pose, the points of the full mesh stay, and it starts again.
     const edges = new Map()
     for (let t = 0; t < index.length; t += 3) for (const [p, q] of [[index[t], index[t + 1]], [index[t + 1], index[t + 2]], [index[t + 2], index[t]]]) {
@@ -138,7 +151,7 @@ function simplify(primitive, level, triangles, poses, kind, glass) {
     torn = []
     const used = [...new Set([...edges.values()].flat())], at = new Float32Array(count * 3), gap = (from, p, q) => Math.hypot(from[p * 3] - from[q * 3], from[p * 3 + 1] - from[q * 3 + 1], from[p * 3 + 2] - from[q * 3 + 2])
     const bad = new Set()
-    for (const bones of every) {
+    for (const bones of FINE[level] ? all : every) {
       for (const i of used) at.set(bend(bones, i), i * 3)
       for (const [key, [p, q]] of edges) if (!bad.has(key) && gap(at, p, q) > gap(position, p, q) * STRETCH + SLACK) { bad.add(key); torn.push([p, q]) }
     }
@@ -149,6 +162,13 @@ function simplify(primitive, level, triangles, poses, kind, glass) {
     }
   }
   if (torn.length) console.log(torn.length + ' edges still tear')
+  if (FINE[level]) {
+    for (const i of new Set(index)) {
+      const [x, y, z, u, v] = best.subarray(i * wide, i * wide + 5), long = Math.hypot(x, y, z) || 1
+      normal.set([x / long, y / long, z / long], i * 3); uv.set([u, v], i * 2)
+    }
+    for (const [name, list] of [['POSITION', position], ['NORMAL', normal], ['TEXCOORD_0', uv]]) primitive.setAttribute(name, primitive.getAttribute(name).clone().setArray(list))
+  }
   const grow = kind === 'optic' ? 0 : GROW[level]
   if (grow) { const to = Float32Array.from(position, (v, i) => v + (locked[i / 3 | 0] === 2 ? 0 : normal[i] * grow)); primitive.setAttribute('POSITION', primitive.getAttribute('POSITION').clone().setArray(to)) }
   // Keep only the vertices that are still used.
@@ -166,6 +186,21 @@ function simplify(primitive, level, triangles, poses, kind, glass) {
 async function pack(name, budget) {
   const doc = await io.read(build + name + '.raw.glb'), list = [], poses = budget && poser(doc)
   const glass = doc.getRoot().listMeshes().find(m => m.getName() === 'optic_0')?.listPrimitives()[0].getAttribute('POSITION').getArray()
+  if (budget) {
+    // Moments as the game shows them, and the clips as they are.
+    const { source } = await load(name + '.raw', pathToFileURL(build)), play = [0, 2, 3, 4].flatMap(seed => [...moments(anatomyOf(source), 20, seed)].map(([, skin]) => skin)), all = play.concat(poses.every.filter((_, i) => i % 6 === 0).map(bones => Float32Array.from(bones.flat())))
+    poses.all = poses.every.concat(play.map(skin => source.bones.map((_, i) => skin.subarray(i * 16, i * 16 + 16))))
+    for (const [level, fine] of FINE.entries()) {
+      if (!fine) continue
+      const some = doc.getRoot().listMeshes().filter(m => m.getName().endsWith('_' + level)).map(m => m.listPrimitives()[0]), get = (p, key) => p.getAttribute(key).getArray()
+      const shows = await showing(some.map(p => ({ position: get(p, 'POSITION'), joints: get(p, 'JOINTS_0'), weights: get(p, 'WEIGHTS_0'), index: p.getIndices().getArray() })), all)
+      some.forEach((p, i) => {
+        // The glass stays whole. The game draws it with a depth of its own.
+        if (p.getMaterial().getName() !== 'optic') p.setIndices(p.getIndices().clone().setArray(p.getIndices().getArray().filter((_, k) => shows[i][k / 3 | 0])))
+        console.log(`level ${level}: ${shows[i].reduce((sum, v) => sum + v, 0)} of ${shows[i].length} triangles show`)
+      })
+    }
+  }
   for (const mesh of doc.getRoot().listMeshes()) {
     const [, kind, level] = /^(.*)_(\d)$/.exec(mesh.getName()) ?? []
     for (const p of mesh.listPrimitives()) {

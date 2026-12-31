@@ -334,9 +334,9 @@ def maps(only=''):
         print('>> wrote', name, round(time.time() - t, 1), 's')
 
 
-# Parts that are smaller than a pixel from the distance at which a level takes over.
-SMALL = {1: ('knuckle', 'gauge', 'lampgauge', 'damprod'),
-         2: ('knuckle', 'gauge', 'lampgauge', 'damprod', 'forelatch', 'handplate', 'drums', 'wristring', 'ramrods', 'ramvent', 'elbow', 'lumbar', 'forearmplate', 'buckle', 'key')}
+# Small parts that would take triangles from the outline of a far level. The plates of the forearms, the elbows and the knuckles stay: without them one sees the dark suit under them.
+SMALL = {2: ('gauge', 'lampgauge', 'damprod', 'ramvent'),
+         3: ('gauge', 'lampgauge', 'damprod', 'ramvent', 'ramrods', 'key', 'forelatch', 'drums', 'wristring', 'latch', 'lock', 'knuckle')}
 
 
 def merged(parts, names):
@@ -373,7 +373,7 @@ def mesh():
     g.skeleton(sockets=clips.sockets())
     trunk = [n for n, o in parts.items() if o['sheet'] == 'a']
     arms = [n for n, o in parts.items() if o['sheet'] == 'b']
-    for level in range(3):
+    for level in range(4):
         fits = lambda names: [n for n in names if not n.startswith(SMALL.get(level, ('-',)))]
         g.mesh(f'body_{level}', [('body', merged(parts, fits(trunk)))])
         g.mesh(f'arms_{level}', [('arms', merged(parts, fits(arms)))])

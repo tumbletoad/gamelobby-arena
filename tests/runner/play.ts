@@ -3,7 +3,7 @@
 import { writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { RunnerRig, type Anatomy, type RunnerInput } from '../../src/render/runner/index.ts'
+import { RunnerRig, type Anatomy, type RunnerInput, type World } from '../../src/render/runner/index.ts'
 
 export const input = (over: Partial<RunnerInput> = {}): RunnerInput => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, eye: 1.62, grounded: true, sliding: false, water: 0, tool: 0, tether: false, tetherX: 0, tetherY: 0, tetherZ: 0, alive: true, ...over })
 
@@ -42,6 +42,59 @@ export function play(anatomy: Anatomy, scene: Scene, each: (rig: RunnerRig, r: R
     r.x += r.vx * dt; r.z += r.vz * dt
     rig.update(r, dt)
     each(rig, r, t)
+  }
+}
+
+/** Flat things that a body meets: the way each looks, and how far along that way it stands. */
+const flats = (list: [number, number, number, number][], water = -Infinity): World => ({
+  walls(x0, y0, z0, x1, y1, z1, half, out) {
+    Object.assign(out, { t: 1, nx: 0, ny: 0, nz: 0, inside: false })
+    for (const [x, y, z, far] of list) {
+      const reach = far + half * (Math.abs(x) + Math.abs(y) + Math.abs(z)), from = x * x0 + y * y0 + z * z0 - reach, to = x * x1 + y * y1 + z * z1 - reach
+      if (from < 0) out.inside = true
+      else if (to < 0 && from / (from - to) < out.t) Object.assign(out, { t: from / (from - to), nx: x, ny: y, nz: z })
+    }
+    return out.t < 1 || out.inside
+  },
+  surface: () => water,
+})
+/** Deaths of every kind: shot down, thrown by a blast, against a wall, drowned, and into a drop without an end. Another `seed` gives others. */
+function* deaths(anatomy: Anatomy, seed: number, count = 30): Generator<[string, RunnerRig, RunnerInput]> {
+  for (let i = 0; i < count; i++) {
+    const n = i + seed * 0.37, way = n * 2.4, speed = [2, 9, 5, 13][i % 4]!, kind = (['shot', 'thrown', 'wall', 'drowned', 'drop'] as const)[i % 5]!, low = i % 7 === 3, x = Math.sin(way), z = -Math.cos(way), wet = kind === 'drowned'
+    const rig = new RunnerRig(anatomy, i), r = input({ vx: x * speed, vz: z * speed, yaw: n * 1.3, pitch: Math.sin(n) * 0.8, tool: i % 5, eye: low ? 0.82 : 1.62, sliding: low && speed > 8, water: wet ? 3 : 0, grounded: !wet && kind !== 'drop', y: wet ? -0.6 : 0 })
+    for (let k = 0; k < 30 + i; k++) rig.update(r, 1 / 60)
+    if (kind !== 'shot') rig.world = kind === 'drop' ? flats([]) : flats([[0, 1, 0, wet ? -2 : 0], ...(kind === 'wall' ? [[-x, 0, -z, -0.45] as [number, number, number, number]] : [])], wet ? 0 : undefined)
+    r.alive = false
+    rig.die(r.vx, kind === 'thrown' ? 7 : 1, r.vz, wet)
+    yield [`${kind} ${i}`, rig, r]
+  }
+}
+/** Mixed movement that no scene has: a turn, a ram, a blow, a throw or another tool while someone runs, slides, crouches under water, swims, flies or hangs. Another `seed` gives others. */
+const mixed = (seed: number, count = 24): Scene[] => Array.from({ length: count }, (_, i): Scene => {
+  const n = i + seed * 0.37, kind = (['run', 'low', 'slide', 'duck', 'swim', 'tread', 'air', 'hang'] as const)[i % 8]!, act = Math.floor(i / 2) % 5
+  const more = { run: {}, low: { eye: 0.82 }, slide: { eye: 0.82, sliding: true }, duck: { eye: 0.82, water: 3, y: -2.4 }, swim: { grounded: false, water: 3, y: -3 }, tread: { grounded: false, water: 2, y: -1.2 }, air: { grounded: false, y: 3 }, hang: { grounded: false, y: 4, tether: true, tetherX: Math.sin(n) * 5, tetherY: 9, tetherZ: Math.cos(n) * 5 } }[kind]
+  return {
+    name: `${kind} ${i}`, seconds: 1.2, start: { ...way(n * 137.5, { run: 8.1, low: 4, slide: 11, duck: 2.5, swim: 5, tread: 1, air: 9, hang: 9 }[kind]), tool: i % 5, ...more },
+    play(r, t, rig, once) {
+      r.pitch = Math.sin(t * 4 + n * 2) * 80 * rad; r.yaw += Math.sin(n) * 5 / 60
+      if (once(0.35)) { if (act === 0) rig.ramUp('air', r.pitch); else if (act === 1) rig.hit(Math.sin(n), Math.cos(n), 50); else if (act === 2) rig.throw(); else if (act === 3) r.tool = (r.tool + 2) % 5; else rig.kick(Math.sin(n), Math.cos(n)) }
+    },
+  }
+})
+/** Skin matrices of moments of play and of death: one for every `step` pictures. With another `seed` they are other moments, and other deaths. */
+export function* moments(anatomy: Anatomy, step: number, seed = 0): Generator<[name: string, matrices: Float32Array]> {
+  const skin = (rig: RunnerRig) => { const out = new Float32Array(anatomy.bones.count * 16); rig.skin(out); return out }, first = (i: number) => (i * 5 + seed * 7) % step
+  for (const [i, scene] of [...scenes, ...mixed(seed)].entries()) {
+    const some: [string, Float32Array][] = []
+    let k = 0
+    play(anatomy, scene, (rig, _, t) => { if (k++ % step === first(i)) some.push([`${scene.name} at ${t.toFixed(2)} s`, skin(rig)]) })
+    yield* some
+  }
+  let i = 0
+  for (const [name, rig, r] of deaths(anatomy, seed)) {
+    const at = first(i++)
+    for (let k = 0; k < 170; k++) { rig.update(r, 1 / 60); if (k % step === at) yield [`${name}, ${(k / 60).toFixed(2)} s dead`, skin(rig)] }
   }
 }
 

@@ -22,16 +22,16 @@ export async function load(file: 'runner' | 'arms', from = process.env.RUNNER_SE
       return { name: clip.getName(), times, tracks: channels.map(c => ({ bone: c.getTargetNode()!.getName(), kind: c.getTargetPath() === 'rotation' ? 'turn' as const : 'move' as const, values: numbers(c.getSampler()!.getOutput()!) })) }
     }),
   }
-  return { source, nodes: root.listNodes().map(n => n.getName()), shapes: root.listMeshes().map(shape) }
+  return { source, nodes: root.listNodes().map(n => n.getName()), shapes: root.listNodes().filter(n => n.getMesh()).map(n => shape(n.getName(), n.getMesh()!)) }
 }
 
-function shape(mesh: Mesh): Shape {
+function shape(name: string, mesh: Mesh): Shape {
   const [p] = mesh.listPrimitives(), read = (key: string, size: number) => {
     const a = p.getAttribute(key)!, out = new Float32Array(a.getCount() * size), one: number[] = []
     for (let i = 0; i < a.getCount(); i++) out.set(a.getElement(i, one), i * size)
     return out
   }
-  return { name: mesh.getName(), at: read('POSITION', 3), uv: read('TEXCOORD_0', 2), joints: Uint16Array.from(read('JOINTS_0', 4)), weights: read('WEIGHTS_0', 4), index: Uint32Array.from(p.getIndices()!.getArray()!) }
+  return { name, at: read('POSITION', 3), uv: read('TEXCOORD_0', 2), joints: Uint16Array.from(read('JOINTS_0', 4)), weights: read('WEIGHTS_0', 4), index: Uint32Array.from(p.getIndices()!.getArray()!) }
 }
 
 export const anatomyOf = (source: RigSource) => new Anatomy(new Bones(source))
