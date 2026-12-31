@@ -30,6 +30,7 @@ export interface Controls {
   readonly held?: number
   take(untilMs: number): Omit<Command, 'seq' | 'view'>
   aim?(): { yaw: number; pitch: number }
+  leaveSpectator?(): void
 }
 
 export type VisibleRunner = Pick<Runner, 'slot' | 'team' | 'alive' | 'x' | 'y' | 'z' | 'vx' | 'vy' | 'vz' |
@@ -259,6 +260,8 @@ export function createClient(options: ClientOptions): Client {
       advanced = now + s.rtt
     }
     const me = s.runners[slot]
+    if (lastBody && me.alive) input.leaveSpectator?.()
+    let spectatorClick = 0
     // A pause can hide an entire life. A held scope must not fire the new weapon.
     if (spawn && (confirm || net.recovering)) muted |= (input.held ?? 0) & triggers
     drawn = now
@@ -323,8 +326,11 @@ export function createClient(options: ClientOptions): Client {
       muted &= held
       // The host may not have heard a real release since its last confirmation.
       released ||= !(held & Button.fire)
-      // A neutral probe can clear the host's held buttons before the runner dies.
-      if (confirm && !me.alive) muted |= wish.buttons & triggers
+      // Keep clicks on a death picture local. Only a fresh press on a live picture can attack.
+      if (!me.alive || lastBody) {
+        spectatorClick |= wish.buttons & Button.fire
+        muted |= wish.buttons & (presses | Button.fire)
+      }
       if (quiet) {
         const latch = released ? 0 : me.blocked & Button.fire
         // A neutral probe cannot carry the block, so keep it here until release.
@@ -394,6 +400,7 @@ export function createClient(options: ClientOptions): Client {
       // Wheel clicks count from the last selection even while the swap awaits confirmation.
       for (const c of pending) if (c.tool >= 0 && has(self, c.tool)) self.toolNext = c.tool
     }
+    if (!me.alive) self.held = (self.held & ~Button.fire) | spectatorClick | ((input.held ?? 0) & Button.fire)
     const aim = input.aim?.() ?? last
     if (aim) { self.yaw = aim.yaw; self.pitch = aim.pitch }
     net.error = Math.hypot(correction.x, correction.y, correction.z)

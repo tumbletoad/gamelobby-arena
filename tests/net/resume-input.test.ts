@@ -21,10 +21,11 @@ function trial(pause: 'page' | 'picture' | 'download' | 'upload' | 'lost' | 'awa
                { from = start, fps = 60, change = { at: Infinity, delay } } = {}) {
   const slot = seat === 'hidden' || seat === 'spectator' ? 1 : 0
   const selfId = 'p' + slot
-  const m = match(slot + 1), input = new Input(readPreferences({ tool5: 'Digit5', fire: 'Mouse0', alt: 'Mouse2', nextTool: 'WheelDown', ram: 'KeyE', charge: 'KeyG', jump: 'Space', sensitivity: 2, zoomSensitivity: 100, fov: 100 }))
-  const up: Uint8Array[][] = [], down: Uint8Array[][] = []
+  const m = match(slot + 1), input = new Input(readPreferences({ tool5: 'Digit5', fire: 'Mouse0', alt: 'Mouse2', nextTool: 'WheelDown', ram: 'KeyE', charge: 'KeyG', jump: 'Space', forward: 'KeyW', slide: 'KeyC', sensitivity: 2, zoomSensitivity: 100, fov: 100 }))
+  const up: Uint8Array[][] = [], down: { data: Uint8Array; at: number }[][] = []
   const throws: number[] = [], shots: number[] = [], shown: number[] = [], sent = new Set<number>(), waits = new Set<number>()
   const signs = new Set<number>(), guessed: number[] = [], jumped: number[] = [], aim: number[] = []
+  let spectatorClicks = 0, returnAt = 0, moved = false
   let spawned = false, t = 0, unscoped = 0, held = 0, clicks = 0, hidden = false
   // The next ping may not have measured the change of route yet.
   const travel = () => t < change.at ? delay : change.delay
@@ -33,8 +34,9 @@ function trial(pause: 'page' | 'picture' | 'download' | 'upload' | 'lost' | 'awa
     if (to !== selfId) return
     const at = t + travel()
     if ((pause === 'away' || pause === 'lost') && gap(at)) return
-    const queue = down[(pause === 'page' || pause === 'download') && gap(at) ? back : at] ??= []
-    queue.push(data)
+    const delivery = (pause === 'page' || pause === 'download') && gap(at) ? back : at
+    const queue = down[Math.ceil(delivery)] ??= []
+    queue.push({ data, at: delivery })
   } })
   const client = createClient({ map: course, match: m, selfId, send(data) {
     if (pause === 'upload' && gap(t)) return
@@ -43,7 +45,8 @@ function trial(pause: 'page' | 'picture' | 'download' | 'upload' | 'lost' | 'awa
       if (!sent.has(c.seq)) aim.push(c.yaw)
       sent.add(c.seq)
     }
-    if (travel()) (up[t + travel()] ??= []).push(data)
+    if (returnAt && batch.commands.some(c => c.forward && c.buttons & Button.jump && c.buttons & Button.slide)) moved = true
+    if (travel()) (up[Math.ceil(t + travel())] ??= []).push(data)
     else game.input(selfId, data, 0)
   } })
   for (t = 1; t <= back + 240; t++) {
@@ -65,15 +68,17 @@ function trial(pause: 'page' | 'picture' | 'download' | 'upload' | 'lost' | 'awa
       if (e.type === 'fire' || e.type === 'ram') shots.push(t)
       if (e.type === 'throw') throws.push(t)
     }
-    for (const data of down[t] ?? []) client.receive(data, ms(t))
+    for (const { data, at } of down[t] ?? []) client.receive(data, ms(at))
     if (t === back) input.turn(ms(t), 376, 125)
     keys(t, input)
     if (seat !== 'spectator' && t % (TICK / fps) || (pause === 'page' || pause === 'picture' || pause === 'away') && gap(t)) continue
     // At 240 Hz every other picture has no simulation step.
-    for (let i = 0; i < (seat === 'spectator' ? 2 : 1); i++) {
+    for (let i = 0; i < (seat === 'spectator' || fps === 240 ? 2 : 1); i++) {
       const f = client.frame(ms(t + i / 2), input)
       if (!f) continue
       if (t >= back && f.spawn) spawned = true
+      if (t > 696 && f.spawn) returnAt = t
+      if (!f.authorityAlive && (f.self.held & ~held & Button.fire)) spectatorClicks++
       if (t >= start && !f.runners.some(r => r.slot === 0)) hidden = true
       if (t >= start && (f.self.held & ~held & (Button.alt | Button.fire))) clicks++
       held = f.self.held
@@ -87,7 +92,7 @@ function trial(pause: 'page' | 'picture' | 'download' | 'upload' | 'lost' | 'awa
         if (f.self.ready[f.self.tool] || f.self.ramWait) guessed.push(t)
       }
       for (const e of f.events) {
-        if (e.type === 'fire' || e.type === 'ram') shown.push(t)
+        if (e.type === 'fire' || e.type === 'ram' || e.type === 'throw') shown.push(t)
         if (e.type === 'jump') jumped.push(t)
       }
     }
@@ -95,7 +100,7 @@ function trial(pause: 'page' | 'picture' | 'download' | 'upload' | 'lost' | 'awa
   const selected = game.world.runners[slot].toolNext
   game.dispose()
   client.dispose()
-  return { shots, throws, shown, sent, waits, signs, guessed, jumped, aim, selected, unscoped, clicks, hidden, spawned }
+  return { shots, throws, shown, sent, waits, signs, guessed, jumped, aim, selected, unscoped, clicks, hidden, spawned, spectatorClicks, returnAt, moved }
 }
 
 function tap(input: Input, t: number, key = 'Mouse0') {
@@ -348,4 +353,51 @@ test('one charge stays one through a lost upload or a stream reset until a fresh
     assert.deepEqual(r.throws.filter(t => t < again), [599])
     assert.equal(r.throws.filter(t => t >= again).length, 1)
   }
+})
+
+for (const rtt of [40, 300]) for (const key of ['Mouse0', 'Mouse2', 'KeyE', 'KeyG']) {
+  test('spectator tap and hold stay out of the next life at ' + rtt + ' ms, ' + key, () => {
+    // The fall at 696 ends at 937. The first snapshot of the new life leaves at 938.
+    const delay = rtt * TICK / 2000, first = Math.ceil((938 + delay) / 2) * 2
+    for (const hold of [false, true]) {
+      const r = trial('none', 936, delay, (t, input) => {
+        if (t === 933) {
+          if (hold) input.press(ms(t), key, true)
+          else tap(input, t, key)
+        }
+        if (t === first + 1) {
+          if (hold) input.press(ms(t), key, false)
+          tap(input, t, key)
+        }
+      }, undefined, 'fall')
+      assert.equal(r.returnAt, first)
+      const actions = [...r.shots, ...r.throws]
+      assert.equal(actions.length, 1)
+      assert.ok(actions[0] >= first + delay, 'only the fresh press can reach the host')
+      assert.deepEqual(r.shown, [first + 2], 'one immediate prediction')
+    }
+  })
+}
+
+test('spectator clicks still change view locally and movement can stay held through a return', () => {
+  const r = trial('upload', 942, 18, (t, input) => {
+    if (t === 760 || t === 924) input.press(ms(t), 'Mouse0', true)
+    if (t === 790) input.press(ms(t), 'Mouse0', false)
+    if (t === 924) for (const key of ['KeyW', 'Space', 'KeyC']) input.press(ms(t), key, true)
+  }, undefined, 'fall', { from: 920 })
+  assert.equal(r.spectatorClicks, 2)
+  assert.ok(r.moved)
+  assert.deepEqual(r.shots, [])
+  assert.deepEqual(r.shown, [])
+})
+
+test('an unsampled spectator tap cannot fire a frame after returning', () => {
+  const r = trial('none', 936, 18, (t, input) => {
+    // The click is in the queue when the first living picture is requested.
+    // At 240 Hz that picture has no simulation step.
+    if (t === 956) tap(input, t, 'KeyG')
+  }, undefined, 'fall', { fps: 240 })
+  assert.equal(r.returnAt, 956)
+  assert.deepEqual(r.throws, [])
+  assert.deepEqual(r.shown, [])
 })

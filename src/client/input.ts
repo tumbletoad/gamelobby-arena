@@ -71,6 +71,12 @@ export class Input {
   /** Held keys repeat in the browser. The game ignores that, and so should the page. */
   uses(code: string): boolean { return this.preferences.actions.has(code) }
 
+  /** Leave held attacks behind. A last click on the death picture may still be in the queue. */
+  leaveSpectator(): void {
+    for (const key of this.down) if (isHold(key) && actions[key] & aimed) this.down.delete(key)
+    for (const c of this.queue) if ('action' in c && isHold(c.action) && actions[c.action] & aimed) c.down = false
+  }
+
   /** Lets go of everything, for example when the mouse is released. */
   release(): void {
     this.queue.length = 0
