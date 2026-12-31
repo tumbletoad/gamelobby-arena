@@ -79,6 +79,8 @@ export interface Frame {
   self: Runner
   /** What the host last said, while `self.alive` may be a guess. */
   authorityAlive: boolean
+  /** The previous picture was dead too, but a new life passed in between. */
+  missedLife: boolean
   runners: VisibleRunner[]
   projectiles: Projectile[]
   items: Item[]
@@ -130,6 +132,7 @@ export function createClient(options: ClientOptions): Client {
   const due: GameEvent[] = []
   let cues: SoundCue[] = []
   let latest: Snapshot | undefined, previous: Snapshot | undefined
+  let lastBody: Snapshot | undefined
   let spawn: Frame['spawn'] = null
   let closed = false, delivered = 0, seq = 0, mask = 0, born = -1
   let start: number | undefined
@@ -210,9 +213,18 @@ export function createClient(options: ClientOptions): Client {
       mask = gap > 32 ? 0 : gap === 32 ? 0x80000000 : ((mask << gap) | (1 << (gap - 1))) >>> 0
     }
     const r = s.runners[slot]
-    if (r.alive && (!priorSnapshot?.runners[slot].alive || priorSnapshot.liveFrom !== s.liveFrom ||
-        priorSnapshot.tally[slot].deaths !== s.tally[slot].deaths)) {
-      spawn ??= { yaw: r.yaw, pitch: r.pitch }
+    if (!r.alive) {
+      spawn = null
+      born = s.tick
+    } else if (!priorSnapshot?.runners[slot].alive || priorSnapshot.liveFrom !== s.liveFrom ||
+        priorSnapshot.tally[slot].deaths !== s.tally[slot].deaths) {
+      // Discard a facing from an earlier life. This life's notice can still
+      // replace the fallback until its first picture goes to the player.
+      const through = priorSnapshot?.tick ?? -1
+      if (!spawn || born <= through) {
+        spawn = { yaw: r.yaw, pitch: r.pitch }
+        born = through
+      }
     }
     clock.observe(s.tick, latest?.tick ?? 0, now, net)
     latest = s
@@ -389,12 +401,18 @@ export function createClient(options: ClientOptions): Client {
       const target = runners.find(r => r.slot === p.stuck)
       if (target) { p.x = target.x + p.ox; p.y = target.y + p.oy; p.z = target.z + p.oz }
     }
+    // Compare pictures, not packets. A whole life can go by between two draws.
+    const missedLife = !me.alive && !!lastBody &&
+      (lastBody.liveFrom !== s.liveFrom || lastBody.tally[slot].deaths !== s.tally[slot].deaths)
+    lastBody = me.alive ? undefined : s
     const result: Frame = {
       ...picture, authorityAlive: s.runners[slot].alive, practice, runners, view, time: (now - start!) / 1000, dt: elapsed / 1000,
       phase: s.overAt ? 'over' : tick > s.liveFrom ? 'live' : 'countdown',
-      spawn, liveFrom: s.liveFrom, overAt: s.overAt, outcome: s.outcome, state: s.state, targets: world.rules.targets, score: world.rules.score,
+      spawn, missedLife, liveFrom: s.liveFrom, overAt: s.overAt, outcome: s.outcome, state: s.state, targets: world.rules.targets, score: world.rules.score,
       points: s.points, teamPoints: s.teamPoints, tally: s.tally, events, cues, net,
     }
+    // A retry after this picture must not undo the player's turn.
+    if (spawn) born = s.tick
     spawn = null
     cues = []
     return result

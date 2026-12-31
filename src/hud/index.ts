@@ -406,7 +406,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   }
 
   return {
-    panel, event, update, say, watch, prompt, mouse, signs,
+    panel, event, update, say, watch, prompt, mouse, signs, forgetDeath: forget,
     missingSound,
     /** The sentence below the countdown. */
     set goal(value: string) { if (value !== goal) { goal = value; writeGoal() } },

@@ -78,13 +78,31 @@ export function createCamera(slot: number) {
     else if (e.type === 'spawn') { offset = dip = dipSpeed = roll = 0 }
   }
 
+  function beginLife() {
+    alive = true; begun = held = fell = dropped = marked = chosen = false
+    killer = watching = carrier = -1; way = gone = away = fallen = lag.left = 0
+  }
+
+  /** No living picture survived. Start from this body before hearing who took it down. */
+  function forgetDeath({ self, space }: Frame) {
+    beginLife()
+    news = false
+    offset = dip = dipSpeed = roll = view.roll = 0
+    view.zoom = 1
+    // We never saw the ledge of this fall. Do not borrow the old one.
+    view.x = stood.x = self.x; view.z = stood.z = self.z
+    stood.y = Math.max(self.y, space.level.floor)
+    view.y = stood.y + self.eye
+    view.yaw = self.yaw * ANGLE; view.pitch = self.pitch * ANGLE
+  }
+
   /** `aim` is in angle steps, the newest the hand has reached. */
   function update(frame: Frame, aim: { yaw: number; pitch: number }, preferences: Preferences): View {
     const r = frame.self, dt = Math.min(0.1, frame.dt)
     view.fov = preferences.fov * Math.PI / 180
     if (r.alive) {
       // Nothing of a death goes into the next life. The word of a new one can get lost, so this does not wait for it.
-      if (!alive) { alive = true; begun = held = fell = dropped = marked = chosen = false; killer = watching = carrier = -1; way = gone = away = fallen = lag.left = 0 }
+      if (!alive) beginLife()
       news = false
       if (r.grounded) { stood.x = r.x; stood.y = r.y; stood.z = r.z }
       offset = clamp(offset * Math.exp(-dt / feel.settle), -0.7, 0.7)
@@ -397,5 +415,5 @@ export function createCamera(slot: number) {
     return plain ? e : withoutSource(e)
   }
 
-  return { event, update, view, next, choices, seen, shows, drawn, /** Slot of the runner whose eyes the picture uses, or -1 for the own ones. */ get watching() { return watching } }
+  return { event, update, view, next, choices, seen, shows, drawn, forgetDeath, /** Slot of the runner whose eyes the picture uses, or -1 for the own ones. */ get watching() { return watching } }
 }

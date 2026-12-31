@@ -141,9 +141,10 @@ export async function createCrew(engine: Engine, { slots, self, colors }: CrewOp
       if (back) rig.reset()
     } else {
       calm(one)
-      if (one.died === Infinity) { one.died = frame.time; one.drowned = false }
+      const missed = r.slot === self && frame.missedLife
+      if (one.died === Infinity || (missed && one.died !== frame.time)) { one.died = frame.time; one.drowned = false }
       // A body that already lies here from this death stays as it is.
-      unseen = back && (input.alive || one.died > one.seen || Math.hypot(r.x - input.x, r.z - input.z) > 1)
+      unseen = missed || (back && (input.alive || one.died > one.seen || Math.hypot(r.x - input.x, r.z - input.z) > 1))
     }
     one.seen = frame.time
     Object.assign(input, {

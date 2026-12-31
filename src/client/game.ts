@@ -108,6 +108,7 @@ export async function play(session: GameSession, map: MapPackage, fail: Failure)
     if (!frame) { draw(camera.view, dt); return }
     // Only the camera knows of a death before it is certain.
     const shown = steady(frame), { self } = shown
+    if (frame.missedLife) { camera.forgetDeath(frame); hud.forgetDeath() }
     if (frame.spawn) input.face(frame.spawn.yaw, frame.spawn.pitch)
     input.carry(self)
     input.zoomed = self.tool === Tool.plumbline && self.alive && (self.held & Button.alt) !== 0

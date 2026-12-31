@@ -43,7 +43,7 @@ async function scene(t: TestContext) {
   const tell = (e: object) => told.push({ tick: 0, slot: 1, ...e } as GameEvent)
   const hit = (amount = 16, side = 0.3) => tell({ type: 'hit', attacker: 0, x: other.x + side, y: other.y + 1.2, z: other.z, shield: true, amount })
   go(0.2)
-  return { state, rig, root, world, other, go, tell, hit, /** Height of the hips. */ hips: () => rig.at[pelvis]!, ages: () => [state.hitAge, ...state.earlier.map(e => e.age)] }
+  return { frame, bodies, state, rig, root, world, other, go, tell, hit, /** Height of the hips. */ hips: () => rig.at[pelvis]!, ages: () => [state.hitAge, ...state.earlier.map(e => e.age)] }
 }
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-6, `${a}, not ${b}`)
 
@@ -189,4 +189,31 @@ test('Out of sight a body falls for three seconds at most, and goes on when some
   assert.ok(!rig.ragdoll!.still)
   go(0.2)
   assert.ok(hips() < low - 1)
+})
+
+for (const notice of [false, true]) test(`a whole life between pictures puts one new body at the second death, ${notice ? 'with a notice' : 'without a notice'}`, async t => {
+  const { frame, bodies, go, tell } = await scene(t)
+  const me = frame.self, mine = bodies[0]!, other = bodies[1]!
+  me.alive = false
+  Object.assign(me, { x: -7, y: 0, z: -4 })
+  tell({ type: 'death', slot: 0, attacker: 1, cause: 'water', vx: 0, vy: 0, vz: 0 })
+  go(1.5)
+  const old = mine.rig.ragdoll
+  assert.ok(old && old.time > 0.3)
+  // Drawing continued while the game packets were missing.
+  me.x = 7
+  frame.missedLife = true
+  if (notice) tell({ type: 'death', slot: 0, attacker: 1, cause: 'rivet', vx: 0, vy: 0, vz: 0 })
+  go(DT)
+  const now = mine.rig.ragdoll
+  assert.ok(now && now !== old)
+  near(now.time, DT)
+  assert.ok(Math.hypot(mine.rig.at[pelvis - 1]!, mine.rig.at[pelvis + 1]!) < 0.5)
+  assert.ok(mine.root.visible)
+  assert.equal(other.rig.ragdoll, null)
+  assert.equal(bodies.filter(b => b.rig.ragdoll).length, 1)
+  frame.missedLife = false
+  go(DT)
+  assert.equal(mine.rig.ragdoll, now)
+  near(now.time, 2 * DT)
 })
