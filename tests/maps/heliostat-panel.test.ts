@@ -46,8 +46,8 @@ test('The panel says who scores, and what taking the holder down brings', () => 
   const { run, says, color } = play(), after = (holder: number, who: number) => { run(0, { holder, who }); return says() }
   assert.deepEqual(after(NOBODY, NOBODY), ['Dish', 'Empty'])
   assert.deepEqual(after(0, 0), ['You score', 'Stay alone in the light'])
-  assert.deepEqual(after(CONTESTED, 0), ['Contested, nobody scores', '+5 for taking you down'])
-  assert.deepEqual(after(NOBODY, 0), ['Dish', '+5 for taking you down'])
+  assert.deepEqual(after(CONTESTED, 0), ['Contested, nobody scores', 'Be alone in the light'], 'what to do, not what one is worth')
+  assert.deepEqual(after(NOBODY, 0), ['Dish', 'Stay alone in the light'], 'one step over the edge')
   assert.deepEqual(after(1, 1), ['Flint scores', '+5 for taking them down'])
   const theirs = color()
   assert.deepEqual(after(CONTESTED, 1), ['Contested, nobody scores', '+5 for taking Flint down'])
@@ -66,7 +66,23 @@ test('The panel says where the light goes, and that nobody scores before the fir
   run(0, { holder: 1, who: 1 })
   assert.deepEqual(says(), ['Flint scores', '+5 for taking them down'])
   run(0, { from: state.to, left: 40 * TICK, next: -1, go: 100 * TICK, holder: NOBODY, who: NOBODY })
-  assert.deepEqual(says(), ['On its way', 'No harm yet'])
+  assert.deepEqual(says(), ['The light is coming', 'No shot counts yet'])
+})
+
+test('Whoever is below an empty light reads how to get up, as long as the brass in the floor leads there', () => {
+  const { run, says, self } = play(), crown = id('crown'), read = (y: number, more: Record<string, number> = {}, grounded = true) => { Object.assign(self, { y, grounded }); run(0, { next: -1, go: 100 * TICK, holder: NOBODY, who: NOBODY, ...more }); return says()[1] }
+  assert.equal(read(0), 'Empty', 'a few steps down into the Dish')
+  for (const floor of [0, 4.5]) assert.equal(read(floor, { from: crown, to: crown }), 'Follow the floor arrows')
+  assert.equal(read(8.8, {}, false), 'Follow the floor arrows', 'on the way up through the air')
+  assert.equal(read(9), 'Empty')
+  assert.equal(read(6.4, {}, false), 'Empty', 'a jump down is no floor')
+  // The next place is known, and the brass leads there already.
+  assert.equal(read(0, { next: id('kiln'), go: 60 * TICK }), 'Empty')
+  assert.equal(read(0, { holder: 1, who: 1 }), '+5 for taking them down')
+  // The light has just left for the Crown.
+  assert.equal(read(0, { from: id('lip'), to: id('dish'), next: crown, go: 41 * TICK - 1 }), 'Empty')
+  run(1.1)
+  assert.deepEqual(says(), ['To Crown', 'Follow the floor arrows'])
 })
 
 test('The sign over the light names the holder while they are in sight, also from close by when others stand in it', () => {

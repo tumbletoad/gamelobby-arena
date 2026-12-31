@@ -2,7 +2,7 @@ import type { Sign, ViewFrame, ViewKit } from '../../src/map/view.ts'
 import type { GameEvent } from '../../src/sim/types.ts'
 import { TICK } from '../../src/sim/tuning.ts'
 import { createMark } from './mark.ts'
-import { stationNames } from './plan.ts'
+import { stationNames, stations } from './plan.ts'
 import { CONTESTED, NOBODY, answers, clock, landing, lightAt, worth, type Light } from './sim.ts'
 
 // Says who scores, what one can do about it and where the light goes next. The place stands there only while nobody holds the light.
@@ -16,8 +16,8 @@ import { CONTESTED, NOBODY, answers, clock, landing, lightAt, worth, type Light 
 const sun = '#fff1d2', quiet = '#c9d0d0', around = 2 * Math.PI * 15
 const target = 'M3 12a9 9 0 1 1 18 0a9 9 0 1 1-18 0zM5.7 12a6.3 6.3 0 1 0 12.6 0a6.3 6.3 0 1 0-12.6 0zM9.1 12a2.9 2.9 0 1 1 5.8 0a2.9 2.9 0 1 1-5.8 0z'
 const names = stationNames.map(name => name[0].toUpperCase() + name.slice(1))
-/** Metres from the eyes to the top of the helmet, and seconds in which a sign goes from the light to a runner or back. */
-const helmet = 0.18, swap = 0.15
+/** Metres from the eyes to the top of the helmet, seconds in which a sign goes from the light to a runner or back, and metres to a light that one has to climb to. */
+const helmet = 0.18, swap = 0.15, climb = 3
 type Word = Extract<GameEvent, { type: 'map' }>
 const readable = (color: string) => `color-mix(in oklab, ${color} 72%, white)`
 
@@ -66,6 +66,8 @@ export function createPanel({ panel, newsLine, slot, names: runners, colors }: P
   /** Whom the first sign rides on, or -1 for the light, since when, and how far it was from there at that moment. On its way back it follows nobody. */
   let rides = -1, since = -Infinity, offX = 0, offY = 0, offZ = 0
   let holder = -9, owner = -9, ring = -1, soon = '', own = 0, early = false
+  /** Height of the floor on which the own feet stood last. A jump changes nothing. */
+  let feet: number | undefined
   /** What stands beside the panel because of a word of the rules, and how to take it back. */
   const words = new Set<{ e: Word; back(): void }>()
   /** Whether a word is still true. One that got lost on the way is sent again, so it can come when things have gone on. */
@@ -88,7 +90,7 @@ export function createPanel({ panel, newsLine, slot, names: runners, colors }: P
     update(frame: ViewFrame) {
       mark.update(frame)
       for (const word of words) if (!holds(word.e, frame)) { word.back(); words.delete(word) }
-      const { state, tick, time, points, runners: seen } = frame
+      const { state, tick, time, points, runners: seen, self } = frame
       const gone = state.next >= 0 && tick >= state.go, at = gone ? state.next : state.to, falls = landing(state, tick), coming = falls ? state.to : gone ? -1 : state.next
       lightAt(state, tick, light)
       const body = state.who >= 0 && state.who !== slot ? seen.find(r => r.slot === state.who && r.alive && frame.sees?.(r) !== false) : undefined
@@ -110,21 +112,26 @@ export function createPanel({ panel, newsLine, slot, names: runners, colors }: P
         if (!early) say('The light is down. Now shots count')
         holder = -9
       }
+      // Half a second outside the light saves no holder. Nothing is held then, and they are worth as much as before.
+      const split = state.holder === CONTESTED, left = state.who >= 0 && state.holder === NOBODY
       if (state.holder !== holder || state.who !== owner) {
         holder = state.holder; owner = state.who
-        // Half a second outside the light saves no holder. Nothing is held then, and they are worth as much as before.
-        const split = holder === CONTESTED, left = owner >= 0 && holder === NOBODY, color = owner >= 0 ? readable(colors[owner]) : split ? quiet : sun
+        const color = owner >= 0 ? readable(colors[owner]) : split ? quiet : sun
         here.color = owner >= 0 ? color : sun
         box.classList.toggle('split', split || left)
         face.style.color = color
         who.style.color = owner >= 0 ? color : quiet
-        const mine = owner === slot
-        if (early) second('No harm yet')
-        else if (owner < 0) second(split ? 'Be alone in the light' : 'Empty')
-        else if (split || left) second(`+${worth.holder} for taking `, mine ? 'you' : runners[owner], ' down')
-        else second(mine ? 'Stay alone in the light' : `+${worth.holder} for taking them down`)
       }
-      if (falls) first('On its way')
+      if (self.grounded || feet === undefined) feet = self.y
+      // The brass in the floor knows the way up. As soon as the next place is known it leads there, and no longer to this one.
+      const below = stations[stationNames[at]].at[1] - feet > climb && (gone || state.next < 0)
+      if (early) second('No shot counts yet')
+      else if (split && (owner < 0 || owner === slot)) second('Be alone in the light')
+      else if (owner < 0) second(below ? 'Follow the floor arrows' : 'Empty')
+      else if (owner === slot) second('Stay alone in the light')
+      else if (split || left) second(`+${worth.holder} for taking `, runners[owner], ' down')
+      else second(`+${worth.holder} for taking them down`)
+      if (falls) first('The light is coming')
       else if (holder === CONTESTED) first('Contested, nobody scores')
       else if (holder === NOBODY) first(light.moving ? 'To ' + names[at] : names[at])
       else if (holder === slot) first('You score')
