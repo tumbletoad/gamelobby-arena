@@ -3,7 +3,7 @@ import { element, type HudOptions } from './index.ts'
 
 /** The score table, held open by the player and shown after the round. */
 export function createTable(parent: HTMLElement, { slots, self, colors, teamNames }: HudOptions) {
-  const box = element(parent, 'table hidden')
+  const box = element(parent, 'table hidden'), goal = element(box, 'goal', 'p')
   let shown = false, written = '', at = 0, earns = '', teamScoreLabel = ''
 
   function cell(row: HTMLElement, value: string | number, tag = 'td') {
@@ -35,6 +35,8 @@ export function createTable(parent: HTMLElement, { slots, self, colors, teamName
     box.replaceChildren()
     const head = element(box, '', 'h2')
     cell(head, left, 'span'); cell(head, right, 'span')
+    // Somebody who came back in the middle of a round has seen no countdown.
+    if (goal.textContent && !over) box.append(goal)
     if (earns) element(box, 'earns', 'p').textContent = earns
     const table = element(box, '', 'table')
     const first = element(table, '', 'tr')
@@ -65,6 +67,8 @@ export function createTable(parent: HTMLElement, { slots, self, colors, teamName
   }
 
   return {
+    /** What the round is about. The one who fills it knows the keys. */
+    goal,
     /** What a runner gets points for, in the words of the map. */
     set earns(value: string) { earns = value },
     /** What the number of a team counts, in the words of the map. Without it the number stands with the points. */

@@ -288,14 +288,16 @@ export function createHud(root: HTMLElement, options: HudOptions) {
     drawSigns(frame.self.alive ? places : by && [killer], view, frame.time, free, !!by, most && free ? friends(frame, view, watched) : undefined, feet)
   }
 
-  /** Writes the sentence of the map, with the key of the Ram where it says `{ram}`. */
+  /** Writes the sentence of the map below the countdown and in the score table, with the key of the Ram where it says `{ram}`. */
   function writeGoal() {
     const [before, after] = goal.split('{ram}'), key = keyName(preferences, 'ram')
-    countNote.textContent = before
-    if (after === undefined) return
-    if (key) element(countNote, '', 'kbd').textContent = key
-    else countNote.append('the Ram')
-    countNote.append(after)
+    for (const note of [countNote, table.goal]) {
+      note.textContent = before
+      if (after === undefined) continue
+      if (key) element(note, '', 'kbd').textContent = key
+      else note.append('the Ram')
+      note.append(after)
+    }
   }
 
   let hands: Mouse = 'free'

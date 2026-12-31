@@ -146,7 +146,7 @@ export const style = `
 @media (max-height: 420px) { .hud:has(.count:not(.hidden) small:not(.gone)) .panel { opacity: 0 } }
 .hud .prompt { left: 50%; top: 59%; transform: translateX(-50%); display: flex; align-items: center; gap: .6em; padding: .3em .8em .35em .4em; background: var(--plate); text-shadow: none; white-space: nowrap; font-size: 1.15em; transition: opacity .12s }
 .hud .prompt.hidden { opacity: 0 }
-.hud .prompt kbd, .hud .count kbd { display: inline-block; font: inherit; font-weight: 600; min-width: 1.7em; padding: .12em .45em .06em; text-align: center; color: #15181a; background: #ffd02e }
+.hud .prompt kbd, .hud .count kbd, .hud .table kbd { display: inline-block; font: inherit; font-weight: 600; min-width: 1.7em; padding: .12em .45em .06em; text-align: center; color: #15181a; background: #ffd02e }
 .hud .prompt kbd { position: relative; background: #6b5c24 }
 .hud .prompt i { position: absolute; inset: 0; background: #ffd02e; transform-origin: 0 }
 .hud .prompt b { position: relative; font-weight: 600 }
@@ -168,6 +168,8 @@ export const style = `
 .hud .table { left: 0; right: 0; top: 50%; width: fit-content; min-width: min(44em, 100% - 4.8em); max-width: calc(100% - 4.8em); margin: 0 auto; transform: translateY(-52%); background: rgba(13,17,19,.88); padding: 1.1em 1.4em 1.3em; text-shadow: none }
 .hud .table h2 { margin: 0 0 .7em; font-size: 1.8em; font-weight: 600; display: flex; justify-content: space-between; gap: 1em; overflow-wrap: anywhere }
 .hud .table h2 span + span { flex: none }
+.hud .table .goal { margin: -.7em 0 .35em }
+.hud .table .goal + .earns { margin-top: 0 }
 .hud .table .earns { margin: -.9em 0 .9em; font-size: .92em; opacity: .6; white-space: nowrap }
 .hud .table table { border-collapse: collapse; width: 100% }
 .hud .table th { font-weight: 500; opacity: .6; text-align: right; padding: .2em .8em; font-size: .92em }

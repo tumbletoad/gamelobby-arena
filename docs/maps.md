@@ -116,7 +116,7 @@ Its pictures in `.audit/play/<id>` show where runners were, fell and saw each ot
 
 `index.ts` calls `arena({ sim, view })`. `view(kit)` gets three.js, the engine, the sound and an empty `kit.panel` below the score. `kit.plain()` draws the bare shape, so you can play from the first minute. [view.ts](../src/map/view.ts) describes every part. Models, light and sound have [their own page](map-art.md).
 
-- `goal` is one sentence for the countdown. `{ram}` becomes the key of the Ram. The game reads it in every picture, so a getter can say something else before the next round, as in [Counterweight](../maps/counterweight/panel.ts).
+- `goal` is one sentence for the countdown, and it stands at the top of the score table during a round. `{ram}` becomes the key of the Ram. The game reads it in every picture, so a getter can say something else before the next round, as in [Counterweight](../maps/counterweight/panel.ts).
 - `earns` is one short line in the score table that says what gives points, with its numbers from the rules, as `worth` in [Sluice](../maps/sluice/panel.ts).
 - `teamScoreLabel` is one or two words for what the number of a team counts, for example "Floods". The score table then shows that number beside its word instead of in the column of the points.
 - `prompt` says what a Ram would do to a target right now, or `null`.

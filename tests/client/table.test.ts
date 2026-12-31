@@ -99,3 +99,17 @@ test('The sentence below the countdown is written once, and again when it or the
   hud.goal = 'Climb'
   assert.deepEqual([note.textContent, written], ['Climb', 3])
 })
+
+test('Whoever comes back in the middle of a round finds the sentence of the map in the score table, with their key, and not after the end', () => {
+  const root = new Page(), hud = createHud(root as never, { ...options, preferences: readPreferences({ ram: 'KeyV' }) })
+  hud.goal = 'Open pumps with {ram}'
+  hud.earns = 'A pump is 1 point'
+  assert.equal(root.all('goal').length, 1)
+  assert.equal(root.all('goal')[0]!.textContent, 'Open pumps with V')
+  for (const [phase, first] of [['live', 'goal'], ['over', 'earns']] as const) {
+    const parent = new Page(), own = createTable(parent as never, options)
+    own.goal.textContent = 'Climb'; own.earns = 'A kill is 1 point'
+    own.update(frame(phase), true)
+    assert.ok(parent.all('table')[0]!.children[1]!.is(first), phase)
+  }
+})
