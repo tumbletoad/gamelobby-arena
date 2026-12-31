@@ -239,6 +239,20 @@ test('Heliostat carries one hum down the tower and settles on the opening arriva
   sound.dispose()
 })
 
+test('the last five points of Heliostat sound higher than the last ten, whatever the goal', () => {
+  for (const target of [20, 60, 120]) {
+    const { audio, frame, heard } = fixture(heliostat), sound = furnace(audio, heliostat.level, -1)
+    const world = new World(heliostat, { settings: { target }, teams: [-1, -1], countdown: 0, random: () => .01 }), pitches: number[] = []
+    for (const left of [10, 5]) {
+      world.rules.points[0] = target - left; world.step([])
+      sound.event(world.events.find(e => e.type === 'map' && e.name === 'last')!, frame)
+      pitches.push(heard.get('last')!.pitch!)
+    }
+    assert.ok(pitches[1] > pitches[0], `${target}: ${pitches}`)
+    sound.dispose()
+  }
+})
+
 test('Heliostat keeps the source on the simulated shaft from departure through arrival', () => {
   const { audio, world, frame, active, lightX } = fixture(heliostat)
   const sound = furnace(audio, heliostat.level, -1)

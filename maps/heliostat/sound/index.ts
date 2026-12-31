@@ -75,7 +75,8 @@ export function createMachineSound(audio: ArenaAudio, level: Level, _team: numbe
       // keep the three local strokes at the station.
       audio.play('first.light', { gain: frame.state.holder === CONTESTED ? 1.4 : 1 })
     } else if (e.name === 'time' || e.name === 'last') {
-      audio.play(e.name, { pitch: e.value === 5 ? 1.19 : 1 })
+      // Goals are whole tens, so whoever reached a five has five to go.
+      audio.play(e.name, { pitch: e.value % 10 === 5 ? 1.19 : 1 })
     } else {
       audio.play(e.name, { position: { x: e.x, y: e.y + .6, z: e.z }, owner: e.slot })
     }
