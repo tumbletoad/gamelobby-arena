@@ -6,9 +6,11 @@ The host simulates eight runners at 120 Hz. The lobby identifies senders and mea
 
 Clients send up to 60 packets/s carrying 1–12 steps of aim and buttons including repeats. The host validates length, padding, controls and acknowledgements. A 12-packet allowance refills at 90/s.
 
-One command runs per step, once. Following [Overwatch](https://www.youtube.com/watch?v=W3aieHjyNvw) and [Rocket League](https://media.gdcvault.com/gdc2018/presentations/Cone_Jared_It_Is_Rocket.pdf), the host cushions up to six steps of jitter and adjusts the input clock by −6% to +4.5%. Gaps release weapons immediately. Movement coasts for up to 50 ms.
+One command runs per step, once. Following [Overwatch](https://www.youtube.com/watch?v=W3aieHjyNvw) and [Rocket League](https://media.gdcvault.com/gdc2018/presentations/Cone_Jared_It_Is_Rocket.pdf), the host cushions up to six steps of jitter and adjusts the input clock by −6% to +4.5%. Gaps release weapons immediately. Movement and an Arc pull that already holds coast for up to 50 ms, at the usual cost. A gap never counts as a release, so one press throws one charge however many packets are lost. The Arc has two exceptions: if its draw ended or its pull ran out during the gap, a button still held grabs once at the next real command, with the new aim.
 
 The queue spans 24 steps. After stalls the host accepts up to 60 outstanding commands and keeps the newest eight. Half a second of silence, stalled events or reconnection starts a fresh stream with a full snapshot and rearms the timeout. Disconnected bodies remain vulnerable. Returning grants no healing.
+
+After 200 ms without a picture or a confirmation the client fires, throws and grabs nothing in its own picture until the host confirms the first new command. Presses made against a frozen picture are dropped, and a trigger held through a hidden death needs a release. The screen says "Catching up" meanwhile, or "Connection problem" when the line itself is at fault. Below 200 ms nothing changes.
 
 A fresh Ram press up to ten steps (83 ms) early waits for the cooldown to end. Tapping and holding each request one use. The Ram uses the aim and view of the step when it fires. If that command is missing, the host uses the last aim and the current step. A gap cannot rearm a hold. Death, a new round or a change of connection clears the request.
 

@@ -1,7 +1,7 @@
 import type { Match } from 'gamelobby-sdk'
 import type { Machine, MapSim, Outcome, Rules, Target } from '../map/contract.ts'
 import type { GameEvent, Command, Item, Projectile, Runner } from '../sim/types.ts'
-import { Button } from '../sim/types.ts'
+import { Button, Tool } from '../sim/types.ts'
 import type { Tally } from '../sim/world.ts'
 import type { Surface } from '../sim/solids.ts'
 import type { Space } from '../sim/space.ts'
@@ -13,6 +13,7 @@ import { Clock, playback, stepMs } from './playback.ts'
 import { Contacts } from './contacts.ts'
 import { clamp } from '../sim/math.ts'
 import { ram } from '../sim/tuning.ts'
+import { has } from '../sim/hands.ts'
 import { locate, type SoundCue } from './cues.ts'
 
 export { slotsFor, type Slot } from './slots.ts'
@@ -25,6 +26,8 @@ export interface ClientOptions {
 }
 
 export interface Controls {
+  readonly pressed?: number
+  readonly held?: number
   take(untilMs: number): Omit<Command, 'seq' | 'view'>
   aim?(): { yaw: number; pitch: number }
 }
@@ -52,6 +55,8 @@ export interface NetStats {
   pending: number
   /** The input stream expired before the host confirmed outstanding commands. */
   unconfirmed: boolean
+  /** Waiting for the first new command after an interruption. */
+  recovering?: boolean
   /** Local prediction limit, in commands. The host checks a separate 60-step window. */
   capacity: number
   serverTick: number
@@ -126,13 +131,27 @@ export function createClient(options: ClientOptions): Client {
   let cues: SoundCue[] = []
   let latest: Snapshot | undefined, previous: Snapshot | undefined
   let spawn: Frame['spawn'] = null
-  let closed = false, delivered = 0, seq = 0, mask = 0, alive = false, born = -1
+  let closed = false, delivered = 0, seq = 0, mask = 0, born = -1
   let start: number | undefined
   let prior = 0, nextSend = 0, sentSeq = 0, fraction = 0
   const sends: number[] = []
   let last: Command | undefined
   let lastRunners: VisibleRunner[] | undefined
   let ramThrough = 0
+  const gap = repeat * 2 * stepMs
+  const triggers = Button.fire | Button.alt
+  const presses = Button.alt | Button.ram | Button.charge
+  let drawn = -Infinity, advanced = 0, confirm = 0, muted = 0, shownTo = 0, released = false
+
+  // Zoom is part of aiming. Keep pulling on an attached cable too.
+  const scope = () => world.self.tool === Tool.plumbline ? Button.alt : 0
+  function preview(c: Command) {
+    if (!confirm || !(c.buttons & (presses | Button.fire)) && c.tool < 0) return c
+    const { tool, tether } = world.self
+    const pulling = tool === Tool.arc && (tether || predicted.has(c.seq + ':tether'))
+    const keep = (pulling ? Button.alt : scope()) | (world.self.blocked & Button.fire)
+    return { ...c, buttons: c.buttons & (Button.jump | Button.slide | keep), tool: c.seq <= shownTo ? c.tool : -1 }
+  }
   let correction = { x: 0, y: 0, z: 0, left: 0 }
   let before: Pick<Runner, 'x' | 'y' | 'z' | 'alive'> | undefined
 
@@ -142,6 +161,7 @@ export function createClient(options: ClientOptions): Client {
     try { s = unpackSnapshot(data, slot, world, history) } catch { return }
     if (!s || (latest && (s.epoch < latest.epoch || s.tick <= latest.tick - 96 ||
         (s.epoch === latest.epoch && ((latest.tick - s.tick) & 1))))) return
+    const priorSnapshot = latest // Keep the last life across a stream reset.
     if (s.epoch !== latest?.epoch) {
       if (latest && s.tick <= latest.tick) return
       // A stream reset alone cannot clear the connection sign. Keep sending
@@ -149,6 +169,8 @@ export function createClient(options: ClientOptions): Client {
       if (latest && net.silentMs <= 500 && pending.length + repeat >= net.capacity) {
         net.unconfirmed = true
       }
+      if (latest) confirm = 1
+      advanced = now
       net.capacity = retention
       latest = previous = before = last = undefined
       lastRunners = undefined
@@ -157,7 +179,7 @@ export function createClient(options: ClientOptions): Client {
       arrived.clear()
       predicted.clear()
       history.clear()
-      mask = seq = fraction = ramThrough = 0
+      mask = seq = fraction = ramThrough = shownTo = 0
       correction = { x: 0, y: 0, z: 0, left: 0 }
       nextSend = now
       sentSeq = 0
@@ -188,13 +210,18 @@ export function createClient(options: ClientOptions): Client {
       mask = gap > 32 ? 0 : gap === 32 ? 0x80000000 : ((mask << gap) | (1 << (gap - 1))) >>> 0
     }
     const r = s.runners[slot]
-    if (r.alive && (!alive || (latest && latest.liveFrom !== s.liveFrom))) spawn ??= { yaw: r.yaw, pitch: r.pitch }
-    alive = r.alive
+    if (r.alive && (!priorSnapshot?.runners[slot].alive || priorSnapshot.liveFrom !== s.liveFrom ||
+        priorSnapshot.tally[slot].deaths !== s.tally[slot].deaths)) {
+      spawn ??= { yaw: r.yaw, pitch: r.pitch }
+    }
     clock.observe(s.tick, latest?.tick ?? 0, now, net)
     latest = s
     net.serverTick = s.tick
     net.rttMs = s.rtt
     if (s.ack && s.ack !== net.ack) {
+      advanced = now
+      released = false
+      if (s.ack >= confirm) confirm = 0
       net.unconfirmed = false
       // Until the transport has a ping sample, use the commands in flight at
       // acknowledgement to estimate the length of the round trip.
@@ -211,6 +238,18 @@ export function createClient(options: ClientOptions): Client {
     if (!latest || closed) return null
     const s = latest, elapsed = Math.max(0, now - prior)
     prior = now
+    const interrupted = Number.isFinite(drawn) && now - drawn >= gap
+    const stale = s.ack && now - advanced >= gap
+    if (interrupted || stale) confirm = seq + 1
+    if (interrupted) {
+      // Consume changes made against the frozen picture, including a tap in a frame with no steps.
+      muted = input.take(now - 1e-6).buttons & ((presses & ~scope()) | (muted & Button.fire))
+      advanced = now + s.rtt
+    }
+    const me = s.runners[slot]
+    // A pause can hide an entire life. A held scope must not fire the new weapon.
+    if (spawn && (confirm || net.recovering)) muted |= (input.held ?? 0) & triggers
+    drawn = now
     const seen = clock.view || s.tick
     const interval = stepMs / (1 + s.rate / 1000)
     fraction += Math.min(100, elapsed) / interval
@@ -225,17 +264,24 @@ export function createClient(options: ClientOptions): Client {
 
     // A page that stood still itself does not count as silence.
     net.silentMs = previous === s ? net.silentMs + Math.min(100, elapsed) : 0
-    if (previous !== s) {
+    // A tool already drawn still sets the aim, even if its command is in flight.
+    const entering = confirm && !net.recovering
+    if (entering) shownTo = seq
+    const replay = previous !== s || entering
+    if (replay) {
       world.restore(s)
-      for (const c of pending) world.run(c)
+      if (confirm) world.self.ramQueued = false
+      for (const c of pending) world.run(preview(c))
     }
+    if (confirm) net.recovering = true
+    else if (net.recovering) delete net.recovering
     // Compare at the exact same command, before this frame's new input.
     const r = world.self
     const fade = Math.max(0, correction.left - elapsed)
     const weight = fade / (correction.left || 1)
     correction.x *= weight; correction.y *= weight; correction.z *= weight; correction.left = fade
     if (!r.alive || !before?.alive || spawn) correction = { x: 0, y: 0, z: 0, left: 0 }
-    else if (previous !== s && previous?.ack) {
+    else if (replay && previous?.ack) {
       const x = before.x - r.x, y = before.y - r.y, z = before.z - r.z
       const error = Math.hypot(x, y, z)
       if (error) {
@@ -255,20 +301,35 @@ export function createClient(options: ClientOptions): Client {
     fraction = clamp(fraction - count, 0, 1)
     for (let i = 0; i < count; i++) {
       const until = now - (count - 1 - i + fraction) * interval
-      const wish = input.take(until)
+      let wish = input.take(until)
+      const quiet = (interrupted && until < now) || net.unconfirmed || pending.length >= net.capacity
+      const held = wish.buttons & ~(input.pressed ?? 0)
+      muted &= held
+      // The host may not have heard a real release since its last confirmation.
+      released ||= !(held & Button.fire)
+      // A neutral probe can clear the host's held buttons before the runner dies.
+      if (confirm && !me.alive) muted |= wish.buttons & triggers
+      if (quiet) {
+        const latch = released ? 0 : me.blocked & Button.fire
+        // A neutral probe cannot carry the block, so keep it here until release.
+        muted = wish.buttons & ((presses & ~scope()) | (muted & triggers) | (net.unconfirmed ? latch : 0))
+        wish = { ...wish, buttons: wish.buttons & (Button.jump | Button.slide | scope() | latch), tool: -1 }
+      }
+      if (muted) wish = { ...wish, buttons: wish.buttons & ~muted }
       if (pending.length >= net.capacity) continue
       // A repeated, identical echo looks like silence to the host. One new idle
       // command per packet keeps the path open without using up the host window.
       if (net.unconfirmed && (!dueToSend || i + 1 < count || pending.length >= PENDING)) continue
       const c: Command = { ...wish, seq: ++seq, view: Math.round(seen * 256) / 256 }
+      if (interrupted && until < now - 1e-6) confirm = c.seq + 1
       if (net.unconfirmed) { c.forward = c.right = c.buttons = 0; c.tool = -1 }
       // A queued Ram can fire after the key went up. Keep the picture of
       // each possible firing step, since a correction can move that step.
       if (c.buttons & Button.ram) ramThrough = c.seq + ram.buffer
       if (lastRunners && !spawn && (r.ramQueued || c.seq <= ramThrough)) world.ramView.set(c, lastRunners)
       pending.push(c)
-      last = c
-      for (const e of world.run(c, contacts)) {
+      last = preview(c)
+      for (const e of world.run(last, contacts)) {
         const key = predictionKey(e)
         if (e.slot !== slot || !key) continue
         if (e.type === 'ram') {
@@ -294,7 +355,7 @@ export function createClient(options: ClientOptions): Client {
         bytes = packInput({ epoch: s.epoch, tick: s.tick, mask, commands: pending.slice(-count) })
       } catch {
         // Never interrupt drawing for an unsendable sample. Retire this batch.
-        // The authority releases held buttons and recovers at the next valid sequence.
+        // The authority can continue from the next valid sequence.
         bytes = new Uint8Array()
       }
       sentSeq = seq
@@ -308,6 +369,15 @@ export function createClient(options: ClientOptions): Client {
     before = { x: r.x, y: r.y, z: r.z, alive: r.alive }
     const picture = world.picture(fraction, last)
     const { self, space, tick } = picture
+    if (confirm) {
+      // A held trigger stays down in the picture. No repeated remote click or spectator change.
+      const shown = lastRunners?.find(r => r.slot === slot)
+      const held = input.held ?? pending.at(-1)?.buttons ?? shown?.held ?? 0
+      self.held |= held & (Button.fire | scope())
+      if (self.tool === Tool.piledriver && shown?.tool === self.tool) self.held |= held & (shown.held ?? 0) & Button.alt
+      // Wheel clicks count from the last selection even while the swap awaits confirmation.
+      for (const c of pending) if (c.tool >= 0 && has(self, c.tool)) self.toolNext = c.tool
+    }
     const aim = input.aim?.() ?? last
     if (aim) { self.yaw = aim.yaw; self.pitch = aim.pitch }
     net.error = Math.hypot(correction.x, correction.y, correction.z)

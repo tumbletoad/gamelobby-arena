@@ -147,6 +147,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   let respawnTotal: number = vitals.respawn, goal = ''
   let readoutAt = 0
   let lossSince = 0, cutUntil = 0, wetUntil = 0
+  let waitingSince = -1, catchingSince = -1, warned = false
   const name = (slot: number) => slots[slot]?.name ?? ''
   const fade = [{ opacity: 1 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }]
   const teacher = createLessons(self)
@@ -382,8 +383,21 @@ export function createHud(root: HTMLElement, options: HudOptions) {
     if (frame.net.loss < 0.15) lossSince = frame.time
     // Long enough to be read, and one sign instead of two when the line comes back in jerks.
     if (cutOff(frame.net)) cutUntil = frame.time + 0.6
-    troubleText(readout.picture ? 'Connection problem' : 'The graphics stopped. Starting them again.')
-    showTrouble(readout.picture && (frame.phase === 'over' || frame.time >= cutUntil && frame.time - lossSince < 0.7))
+    const problem = frame.time < cutUntil || frame.time - lossSince >= 0.7
+    // A local pause does not imply a broken connection. Skip a short wait,
+    // and leave the words long enough to read unless a real warning takes over.
+    if (!readout.picture || problem || frame.phase === 'over') waitingSince = catchingSince = -1
+    else if (frame.net.recovering) {
+      if (waitingSince < 0) waitingSince = frame.time
+      // A connection warning was already visible. Keep a sign until the first fresh input is confirmed.
+      if (catchingSince < 0 && (warned || frame.time >= waitingSince + 0.15)) catchingSince = frame.time
+    } else {
+      waitingSince = -1
+      if (frame.time >= catchingSince + 0.3) catchingSince = -1
+    }
+    warned = problem && readout.picture && frame.phase !== 'over'
+    troubleText(!readout.picture ? 'The graphics stopped. Starting them again.' : catchingSince >= 0 ? 'Catching up' : 'Connection problem')
+    showTrouble(readout.picture && (frame.phase === 'over' || !problem && catchingSince < 0))
   }
 
   return {

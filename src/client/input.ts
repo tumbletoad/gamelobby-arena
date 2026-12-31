@@ -26,6 +26,8 @@ type Change =
  * whatever the frame rate is.
  */
 export class Input {
+  /** The actions pressed on the latest step, including taps. */
+  pressed = 0
   /** True while the score table is wanted. */
   scores = false
   zoomed = false
@@ -73,6 +75,7 @@ export class Input {
   release(): void {
     this.queue.length = 0
     this.down.clear()
+    this.pressed = 0
     this.scores = false
   }
 
@@ -102,12 +105,16 @@ export class Input {
     return COUNT * sensitivity * zoomSensitivity * Math.tan(Math.atan(half / 2.6)) / half
   }
 
+  /** Still down after the last sample, including when a fresh stream has no first step yet. */
+  get held(): number {
+    return [...this.down].reduce((bits, action) => isHold(action) ? bits | actions[action] : bits, 0)
+  }
+
   /** Everything up to a moment, as one step. */
   take(until: number): Wish {
     let pressed = 0
     let aim: { yaw: number; pitch: number } | null = null
-    const held = () => [...this.down].reduce((bits, action) => isHold(action) ? bits | actions[action] : bits, 0)
-    const before = held()
+    const before = this.held
     let used = 0
     for (const change of this.queue) {
       if (change.at > until) break
@@ -127,6 +134,7 @@ export class Input {
         }
       } else this.down.delete(action)
     }
+    this.pressed = pressed
     this.queue.splice(0, used)
     this.yaw = ((this.yaw % ANGLE_STEPS) + ANGLE_STEPS) % ANGLE_STEPS
     const tool = this.pendingTool
@@ -136,7 +144,7 @@ export class Input {
       ...(aim ?? { yaw: wrapYaw(this.yaw), pitch: clampPitch(this.pitch) }),
       forward: axis('forward', 'back'), right: axis('right', 'left'),
       // A tap shorter than a step still counts.
-      buttons: held() | pressed, tool,
+      buttons: this.held | pressed, tool,
     }
   }
 
