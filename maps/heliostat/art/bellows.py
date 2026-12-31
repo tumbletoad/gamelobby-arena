@@ -54,7 +54,8 @@ def roof(faces):
         m.translation = c
         k = round((hi - lo) / 0.75)
         for i in range(k + 1):
-            p.box((0.06, top - foot, 0.09), (lo + 0.03 + (hi - lo - 0.06) * i / k, (foot + top) / 2, 0.03), 'iron_bone', 0.008, m, grain='y', skip='-z')
+            # The outer ones stay a centimetre behind the plane of the gable.
+            p.box((0.06, top - foot, 0.09), (lo + 0.04 + (hi - lo - 0.08) * i / k, (foot + top) / 2, 0.03), 'iron_bone', 0.008, m, grain='y', skip='-z')
         p.box((hi - lo + 0.1, 0.3, 0.14), (0, top - 0.1, 0.03), 'iron_green', 0.02, m, skip='-z')
         p.box((hi - lo + 0.12, 0.05, 0.03), (0, top - 0.2, 0.105), 'brass_brushed', 0.006, m, skip='-z')
     p.object()
@@ -71,7 +72,7 @@ def fans():
         # The mouth of the hood shows less of its back wall than the wall has.
         if n == -X:
             sheet_ = [Vector((max(-1.9, min(1.9, v.x)), max(-1.8, min(1.8, v.y)), 0)) for v in sheet_]
-        p.slab([(v.x, v.y) for v in sheet_], 0.03, m @ move(0, 0, -0.015), 'iron_bone', 0.0, [circle(R + 0.1, 40)], back=False)
+        p.slab([(v.x, v.y) for v in sheet_], 0.002, m @ move(0, 0, -0.001), 'iron_bone', 0.0, [circle(R + 0.1, 40)], back=False)
         # The drum behind it.
         p.lathe([(R + 0.1, 0.0), (R + 0.1, -0.75), (0, -0.75)], m, 'steel_dark', 40, exact=True)
         for i in range(3):

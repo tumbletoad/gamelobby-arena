@@ -2,12 +2,10 @@
   "heliostat": {
     "moves": { "mirror": "mirror 0", "shutter": "shutter dish 0", "shutter_low": "shutter throat 0" },
     "known": {
-      "through": { "tower/gallery": 31, "tower/balcony": 20 },
-      "early": { "bellows/hood east": 1605, "bellows/hood south": 294, "bellows/hood north": 186, "tower/balcony": 15 },
+      "early": { "bellows/hood east": 1605, "bellows/hood south": 294, "bellows/hood north": 186 },
       "ghost": { "iron_green (iron_green)": 24 },
-      "flush": { "iron_bone and iron_cream, wall": 14 },
-      "inside": { "rock_cut (rock_cut)": 3018, "breath_duct (iron_bone)": 758, "lip_struts (iron_green)": 547, "breath_duct (iron_green)": 436, "breath_duct (steel_dark)": 176 },
-      "air": { "bellows/hood south": 121, "bellows/hood north": 79, "yard/east": 55, "tower/gallery": 29 },
+      "inside": { "rock_cut (rock_cut)": 3014, "breath_duct (iron_bone)": 758, "lip_struts (iron_green)": 547, "breath_duct (iron_green)": 436, "breath_duct (steel_dark)": 176 },
+      "air": { "bellows/hood south": 121, "bellows/hood north": 79, "yard/east": 55 },
       "mirror": { "through": 0, "early": 0, "ghost": 0 },
       "shutter": { "through": 0.16, "early": 11.84, "ghost": 0.01 },
       "shutter_low": { "through": 0, "early": 26.69, "ghost": 0 }

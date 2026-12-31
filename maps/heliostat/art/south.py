@@ -95,10 +95,11 @@ def crown_edge():
         m, w, h = flat(n, poly)
         if h < 0.4 or w < 0.3:
             continue
-        p.box((w + 0.03, 0.36, 0.05), (0, h / 2 - 0.3, 0.003), 'iron_green', 0.008, m, skip='-z')
+        p.box((w + 0.03, 0.38, 0.05), (0, h / 2 - 0.31, 0.003), 'iron_green', 0.008, m, skip='-z -y')
         p.box((w + 0.04, 0.12, 0.07), (0, h / 2 - 0.064, -0.008), 'limestone', 0.012, m, skip='-z')
         p.box((w + 0.04, 0.035, 0.03), (0, h / 2 - 0.14, 0.012), 'brass_brushed', 0.005, m, skip='-z')
-        p.box((w, 0.05, 0.34), (0, -h / 2 - 0.01, -0.15), 'iron_green', 0.008, m)
+        # It ends at the underside of the deck. A part inside the deck would lie in the dark and draw a black line along the edge that one sees.
+        p.box((w, 0.035, 0.34), (0, -h / 2 - 0.0175, -0.15), 'iron_green', 0.008, m, skip='+y')
         k = max(1, round(w / 0.62))
         for i in range(k):
             x = -w / 2 + w * (i + 0.5) / k
@@ -115,6 +116,9 @@ def crown_below():
     # The pale floor throws light up into the machine.
     fill((CROWN.x, CROWN.y, 4.7), (9, 8), 170, '#fff0de').rotation_euler = (math.pi, 0, 0)
     faces = place.faces('crown/deck', 'crown/apron', 'crown/tongue', keep=lambda s, n, at: n.z < -0.5)
+    # The tongue runs on into the deck, so its underside ends where the one of the deck begins.
+    deck_ = next(q for n, q in place.find('crown/deck')[0].sides if n.z < -0.5)[::-1]
+    faces = [(s, n, r) for s, n, q in faces for r in ([p[::-1] for p in beside(q[::-1], deck_)] if s.name == 'crown/tongue' else [q])]
     place.skin('crown_below', faces, 'iron_cream', texels=5)
     p = Part('crown_ring')
     high = 8.5

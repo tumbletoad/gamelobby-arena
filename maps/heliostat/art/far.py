@@ -185,7 +185,8 @@ def fissure(corner, beside):
     for s, out, _, _ in across:
         s, out = (np.broadcast_to(v, len(z))[:, None] for v in (s, -0.05 + (out + 0.05) * first))
         rows.append(np.column_stack([corner + np.where(s < 0, -s * west, s * (-0.1, 1)) + out * np.where(s < 0, west[:, ::-1] * (-1, 1), (1, 0)), z]))
-    ob = surface_of('fissure', rows, 'rock_cut', texels=2)
+    # A light point every six centimetres. With fewer the dark of the crack spreads half a metre to both sides.
+    ob = surface_of('fissure', rows, 'rock_cut', texels=16)
     # Its picture is the one of both walls. The bottom takes its colour from the darkest fissure in that picture.
     uv, marks, start = ob.data.uv_layers['UVMap'].data, surface.colours(ob.data).data, way((24.1, -33.1))
     for i, loop in enumerate(ob.data.loops):
@@ -242,9 +243,10 @@ def scarp():
     for i, (top, low) in enumerate(((-6.6, -9.4), (-10.0, -13.1), (-13.6, -17.2))):
         stands = back + (np.clip(0.34 * (ragged(turns, 40 + i, 1.1) - 0.75), back, 0.17) - back) * still
         row(top, back)
-        row(top - 0.25, stands, 0.2)
-        row(low, np.clip(stands + 0.05 * still, back, 0.17), 0.2)
-        row(low - 0.15, back)
+        # Steep enough that these faces share their patch of the light map with the wall. In small patches of their own some light points miss the sky.
+        row(top - 0.4, stands, 0.1)
+        row(low, np.clip(stands + 0.05 * still, back, 0.17), 0.1)
+        row(low - 0.35, back)
     for z, far in ((-18.0, 0.17), (-18.6, 1.3), (-20.5, 2.2), (-23, 4.2), (-23.6, 5.6), (-28, 9.0), (-36.5, 22)):
         row(z, far * (rough + 0.25 * (fine - 1)) if far > 1 else far, 0.5 if far > 1 else 0.0)
     ob = surface_of('scarp', [line[::-1] for line in rows], 'rock_cut', False, texels=1.0)

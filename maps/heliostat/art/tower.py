@@ -142,7 +142,8 @@ def ring():
     """The upper floor inside: iron plates around the hole that the light falls through."""
     from yard import band
     floors = place.faces('tower/ring floor')
-    deck('ring_deck', floors)
+    # Beams as deep as the floor carry it, so its plates lie higher.
+    deck('ring_deck', floors, 0.1)
     p = Part('ring_irons')
     for k in range(8):
         inner, half = side(k, 2.7)
@@ -193,8 +194,9 @@ def ceiling():
         end = 6.7 / math.cos(math.pi / 8) if odd else 6.7
         d = compass(i * 22.5, 1)
         f = facing(Vector((TOWER.x, TOWER.y, high)) + d * (2.2 + end) / 2, -Z, d)
-        p.box((0.05, end - 2.2, 0.24), (0, 0, 0.12), 'iron_green', 0.006, f, grain='y', skip='-z -y +y')
-        p.box((0.2, end - 2.2, 0.025), (0, 0, 0.24), 'iron_green', 0.005, f, grain='y', skip='-y +y')
+        # Nobody sees the top of the lower plate. Its dark would spread to the narrow sides, which share its patch of the light map.
+        p.box((0.05, end - 2.2, 0.2275), (0, 0, 0.11375), 'iron_green', 0.006, f, grain='y', skip='-z +z -y +y')
+        p.box((0.2, end - 2.2, 0.025), (0, 0, 0.24), 'iron_green', 0.005, f, grain='y', skip='-z -y +y')
     for r, wide in ((4.4, 0.16),):
         p.lathe([(r + wide, high - 0.2), (r + wide, high - 0.23), (r - wide, high - 0.23), (r - wide, high - 0.2)][::-1], Matrix.Translation((TOWER.x, TOWER.y, 0)), 'iron_green', 16, exact=True)
     m = Matrix.Translation((TOWER.x, TOWER.y, high)) @ turn('X', 180)
@@ -212,18 +214,25 @@ def ceiling():
 def gallery():
     slabs = place.faces('tower/gallery', 'tower/balcony', 'span/deck', 'bellows/landing', 'bellows/span')
     deck('gallery_deck', slabs)
+    # The landing is thinner than the balcony that it leans on. It cuts the edge there, so that the edge keeps its height beside it and a strip shows below it.
+    # The strip ends a little inside the landing, whose drawn underside lies two centimetres higher than the solid one.
+    s, landing = place.find('tower/balcony')[0], place.find('bellows/landing')[0]
+    free, rest = cut(next(q for n, q in s.sides if n.x > 0.99), Y, landing.low.y)
+    slabs = [f for f in slabs if f[0] is not s or f[1].x < 0.99] + [(s, X, free), (s, X, cut(rest, Z, landing.low.z + 0.03)[0])]
     p = Part('gallery_irons')
     for s, n, poly in slabs:
         if abs(n.z) > 0.5:
             continue
         m, w, h = flat(n, poly)
         # Where two decks meet only a sliver of the side shows.
-        if h < 0.2 or n.dot((TOWER - middle(poly)).normalized()) > 0.9 and 'gallery' in s.name:
+        if w < 0.02 or h < 0.05 or n.dot((TOWER - middle(poly)).normalized()) > 0.9 and 'gallery' in s.name:
             continue
         # Floors and their undersides end at the same heights, so the iron keeps two millimetres away from both.
-        p.box((w + 0.01, h - 0.004, 0.03), (0, 0, -0.008), 'iron_green', 0.005, m, skip='-x +x')
-        p.box((w + 0.01, 0.045, 0.05), (0, h / 2 - 0.02, -0.012), 'brass_brushed', 0.004, m, skip='-x +x')
+        p.box((w + 0.01, h - 0.004, 0.03), (0, 0, -0.008), 'iron_green', 0.005, m, skip='-x +x +y')
         p.box((w + 0.01, 0.04, 0.10), (0, -h / 2 + 0.018, -0.05), 'iron_green', 0.004, m, skip='-x +x')
+        if h < 0.2:
+            continue
+        p.box((w + 0.01, 0.045, 0.05), (0, h / 2 - 0.02, -0.012), 'brass_brushed', 0.004, m, skip='-x +x')
         k = max(1, round(w / 0.24))
         for i in range(k):
             stud(p, m @ Vector((-w / 2 + w * (i + 0.5) / k, -h / 2 + 0.1, 0.007)), n, 0.034, 'iron_green')
@@ -247,12 +256,11 @@ def gallery():
 
 
 def joists(p, s):
-    """Iron below a deck, across its shorter side, and the strip on top where two plates meet over it."""
+    """Where two plates of a deck meet, across its shorter side: a flat iron below them, which ends where shots stop, and the strip on top."""
     n, poly = next((n, q) for n, q in s.sides if n.z > 0.5)
     best = max(zip(poly, poly[1:] + poly[:1]), key=lambda e: (e[1] - e[0]).length)
     d = (best[1] - best[0]).normalized()
     across = d.cross(Z).normalized()
-    deep = min(0.42, s.high.z - s.low.z - 0.06)
     lo, hi = min(v.dot(d) for v in poly), max(v.dot(d) for v in poly)
     for i in range(1, round((hi - lo) / 1.2)):
         at = lo + (hi - lo) * i / round((hi - lo) / 1.2)
@@ -260,10 +268,8 @@ def joists(p, s):
         if len(line) != 2 or (line[0] - line[1]).length < 0.3:
             continue
         a, b = line
-        f = Matrix.Translation((a + b) / 2 - Z * (0.05 + deep / 2)) @ turn('Z', math.degrees(math.atan2((b - a).y, (b - a).x)))
-        long = (b - a).length - 0.04
-        p.box((long, 0.012, deep), (0, 0, 0), 'iron_green', 0, f, skip='-x +x')
-        p.box((long, 0.12, 0.018), (0, 0, -deep / 2), 'iron_green', 0.003, f, skip='-x +x')
+        f = Matrix.Translation((a + b) / 2 - Z * (s.high.z - s.low.z)) @ turn('Z', math.degrees(math.atan2((b - a).y, (b - a).x)))
+        p.box(((b - a).length - 0.04, 0.12, 0.022), (0, 0, 0.012), 'iron_green', 0.003, f, skip='-x +x +z')
         seam(p, a, b)
 
 
@@ -343,7 +349,8 @@ def flight(s, back=0.14):
         for (c, d), inwards, high, mat in zip((edges[0], edges[-1]), (1, -1), (0.05, 0.045), ('iron_green', 'brass_brushed')):
             f = m @ Matrix.Translation(c) @ turn('Z', math.degrees(math.atan2(d.y, d.x)))
             up = 1 if abs(math.degrees(math.atan2(d.y, d.x))) < 90 else -1
-            p.box((d.length, high, 0.03), (0, inwards * up * high / 2, 0.006), mat, 0.004, f, skip='-x +x -z')
+            # It covers the edge of the side and stands out of it by two millimetres.
+            p.box((d.length, high, 0.046), (0, inwards * up * (high / 2 - 0.002), -0.002), mat, 0.004, f, skip='-x +x')
             for i in range(int(d.length / 0.3)):
                 stud(p, f @ Vector((-d.length / 2 + 0.15 + i * 0.3, inwards * up * 0.1, 0.007)), n, 0.034, 'iron_green')
     n, poly = min(((n, q) for n, q in s.sides), key=lambda e: e[0].z)
@@ -358,7 +365,7 @@ def flight(s, back=0.14):
     long = max(abs((v - c).dot(up)) for v in poly)
     p.box((2 * wide - 0.05, 2 * long - 0.02, 0.02), (0, 0, -back), 'iron_bone', 0, m, grain='y', skip='-z -x +x -y +y')
     for t in (-1, 1):
-        p.box((0.2, 2 * long, 0.02), (t * (wide - 0.1), 0, -0.01), 'iron_green', 0.004, m, grain='y', skip='-y +y')
+        p.box((0.2, 2 * long, 0.02), (t * (wide - 0.1), 0, -0.012), 'iron_green', 0.004, m, grain='y', skip='-y +y')
         p.box((0.016, 2 * long, back), (t * (wide - 0.12), 0, -back / 2), 'iron_green', 0, m, grain='y', skip='-y +y +z -z')
     k = round(2 * long / 1.2)
     for i in range(k + 1):

@@ -17,13 +17,11 @@ def slab():
     place.skin('lip', place.faces('lip/', keep=lambda s, n, at: s not in stops or upright(s, n, at)), lambda s, n, at: 'tile_cream' if s in stops else 'concrete_cast' if n.z > 0.5 else 'concrete_board_weathered', (0.3,),
                lambda at, n: (0, 0.12 if n.z > 0.5 else 0.5 if n.z < -0.5 else 0.35, 0), step=2.4, texels=8)
     p = Part('lip_iron')
-    for s, n, poly in place.seen(place.find('lip/slab')[0]):
+    for n, poly in place.find('lip/slab')[0].sides:
         if abs(n.z) > 0.5:
             continue
         m, w, h = flat(n, poly)
-        if w < 0.4:
-            continue
-        # An iron nose guards the edge.
+        # An iron nose guards the edge. It also lies between the slab and what stands beside it.
         p.box((w + 0.02, 0.22, 0.05), (0, h / 2 - 0.112, 0.001), 'iron_green', 0.008, m, skip='-z')
         p.box((w + 0.02, 0.05, 0.16), (0, h / 2 - 0.022, -0.058), 'steel_tread', 0.006, m, skip='-z')
         for i in range(max(1, round(w / 0.42))):
@@ -32,7 +30,7 @@ def slab():
         top = next(q for n, q in s.sides if n.z > 0.5)
         # The lid stands out by a few millimetres all around.
         c = middle(top)
-        p.slab([(v.x, v.y) for v in (c + (v - c) * (1 + 0.006 / (v - c).length) for v in top)], 0.06, move(0, 0, 1.1 - 0.012), 'iron_green', 0.012)
+        p.slab([(v.x, v.y) for v in (c + (v - c) * (1 + 0.012 / (v - c).length) for v in top)], 0.06, move(0, 0, 1.1 - 0.012), 'iron_green', 0.012)
     # Its treads are narrow, at the usual density they took the dark of their undersides.
     p.object()['texels'] = 8
 
@@ -40,7 +38,7 @@ def slab():
 def catwalk():
     """Plates between two channels, on arms that come out of the cliff."""
     faces = place.faces('catwalk/')
-    deck('catwalk_deck', faces, 0.05)
+    deck('catwalk_deck', faces)
     p = Part('catwalk_iron')
     for s, n, poly in faces:
         if abs(n.z) > 0.5:
@@ -48,7 +46,7 @@ def catwalk():
         m, w, h = flat(n, poly)
         if h < 0.1 or abs(w * h - area(poly).length / 2) > 0.05:
             continue
-        p.box((w + 0.01, h, 0.03), (0, 0, -0.008), 'iron_green', 0.005, m, skip='-x +x')
+        p.box((w + 0.01, h, 0.03), (0, 0, -0.008), 'iron_green', 0.005, m, skip='-x +x +y')
         p.box((w + 0.01, 0.045, 0.05), (0, h / 2 - 0.02, -0.012), 'brass_brushed', 0.004, m, skip='-x +x')
     from tower import joists
     for s in place.find('catwalk/north', 'catwalk/south leg'):

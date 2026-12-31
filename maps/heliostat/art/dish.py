@@ -130,8 +130,8 @@ def block(name='dish/block low', tall=1.1):
         for x0, x1 in ((0, split), (split, w)):
             p.box((x1 - x0 - 0.006, d, h / rows - (0.006 if rows > 1 else 0)), (lo.x + (x0 + x1) / 2, c.y, h / rows * (r + 0.5)), 'limestone', 0.022, skip='-z' if r == 0 else '')
     for x in (w * 0.2, w * 0.8):
-        for size, at in (((0.1, d + 0.024, 0.016), (lo.x + x, c.y, h + 0.004)), ((0.1, 0.016, h), (lo.x + x, lo.y - 0.004, h / 2 + 0.004)), ((0.1, 0.016, h), (lo.x + x, hi.y + 0.004, h / 2 + 0.004))):
-            p.box(size, at, 'iron_green', 0.003, skip='-z' if size[2] > 0.1 else '')
+        for size, at, back in (((0.1, d + 0.024, 0.016), (lo.x + x, c.y, h + 0.004), ''), ((0.1, 0.016, h), (lo.x + x, lo.y - 0.004, h / 2 + 0.004), ' +y'), ((0.1, 0.016, h), (lo.x + x, hi.y + 0.004, h / 2 + 0.004), ' -y')):
+            p.box(size, at, 'iron_green', 0.003, skip='-z' + back)
         stud(p, (lo.x + x, lo.y + 0.12, h + 0.012), Z, 0.036, 'iron_green')
         stud(p, (lo.x + x, hi.y - 0.12, h + 0.012), Z, 0.036, 'iron_green')
     ob = p.object()

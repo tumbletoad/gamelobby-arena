@@ -27,7 +27,7 @@ def build():
     if left:
         print('[heliostat] without a recipe:', sorted(left))
     floors()
-    cores('tower/hearth', 'tower/ring ', 'tower/column', 'kiln/wall', 'kiln/shell', 'field/', 'colonnade/', 'crown/pier', 'crown/deck', 'court/', 'ledge/', 'sill/', 'cliff/', 'bellows/west', 'bellows/north', 'bellows/south', 'bellows/east', 'bellows/machine')
+    cores('tower/hearth', 'tower/ring ', 'tower/shaft', 'tower/column', 'kiln/wall', 'kiln/shell', 'field/', 'colonnade/', 'crown/pier', 'crown/deck', 'court/', 'ledge/', 'sill/', 'cliff/', 'bellows/west', 'bellows/north', 'bellows/south', 'bellows/east', 'bellows/machine')
 
 
 def floors():

@@ -62,9 +62,15 @@ def side(k, r=7.5, at=TOWER, sides=8):
 
 
 def hem(faces, deep=0.03):
-    """Walls reach a little below the floors that they stand on, so that nobody sees light through the joint."""
+    """Walls reach a little below the floors that they stand on, so that nobody sees light through the joint. Where no floor lies before a wall, the one below
+    it goes on in the same plane, and both would claim the same pixels."""
     lows = (BOWL, 0.0, UPPER, TOP)
-    return [(s, n, [v - Z * deep if abs(n.z) < 0.5 and min(abs(v.z - z) for z in lows) < 1e-3 and v.z < max(q.z for q in poly) - 0.05 else v for v in poly]) for s, n, poly in faces]
+
+    def floor(n, poly):
+        low = min(v.z for v in poly)
+        foot = [v + n * 0.06 for v in poly if v.z < low + 0.01]
+        return any(place.ground(*a.lerp(b, t)[:2], low + 0.5)[0] > low - 0.1 for a, b in zip(foot, foot[1:] + foot[:1]) for t in (0.03, 0.25, 0.5, 0.75, 0.97))
+    return [(s, n, [v - Z * deep if min(abs(v.z - z) for z in lows) < 1e-3 and v.z < max(q.z for q in poly) - 0.05 else v for v in poly] if abs(n.z) < 0.5 and floor(n, poly) else poly) for s, n, poly in faces]
 
 
 DADO = 2.2
@@ -163,7 +169,7 @@ def dado(faces, foot=None, high=DADO, pale='limewash', cap='glaze_petrol', out=0
     surface.mark(p.object(), age)
 
 
-def deck(name, faces, under=0.1):
+def deck(name, faces, under=0.02):
     """A floor of iron plates. It stops every shot, so nobody may look through it. Pale plates close it from below as well, near its lower face,
     where the marks of shots lie, and the joists stand out of them."""
     place.skin(name, [f for f in faces if f[1].z > 0.5], 'tread_deck', lift=-0.004)
@@ -311,6 +317,8 @@ def beside(poly, ring):
         if 0 < area(bent).z <= area(poly).z + 1e-4:
             c = bent
         tidy = [p for p, q in zip(c, c[1:] + c[:1]) if (p - q).length > 1e-3]
+        # Where a side runs along the ring, a hair of the outline is left there. It goes out and comes straight back.
+        tidy = [p for o, p, q in zip(tidy[-1:] + tidy, tidy, tidy[1:] + tidy[:1]) if (p - o).normalized().dot((q - p).normalized()) > -0.999]
         if len(tidy) > 2 and area(tidy).z > 0.02:
             done.append(tidy)
     return done
