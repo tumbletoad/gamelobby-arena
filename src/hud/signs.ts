@@ -57,10 +57,10 @@ const beyond = (up: number, arrows: number) => Math.max(2 * tip - up, arrows ? M
 /** A sign in view, and on which side it has its arrow: 1 above, -1 below. */
 interface Standing { x: number; y: number; floor?: number }
 /**
- * Places in one direction stand beside each other. The later one gives way, to where it has the shortest way. Returns whether there is room for its name.
+ * Places in one direction stand beside each other. The later one gives way, to where it has the shortest way.
  * `em` is the font size of the screen in half screen heights. On a small screen the letters keep their size, so there the signs need more of it.
  */
-export function part(taken: Standing[], at: Standing, em: number): boolean {
+export function part(taken: Standing[], at: Standing, em: number): void {
   const { x, y, floor = 0 } = at
   const apart = (other: Standing) => {
     const up = y - other.y, need = beyond(Math.abs(up) / em, +(floor * up < 0) + +((other.floor ?? 0) * up > 0))
@@ -73,9 +73,7 @@ export function part(taken: Standing[], at: Standing, em: number): boolean {
     for (const other of taken) for (const to of [other.x + apart(other), other.x - apart(other)]) if (Math.abs(to - x) < Math.abs(best - x) - 1e-9 && fits(to)) best = to
     at.x = best
   }
-  const free = !taken.some(other => Math.abs(at.x - other.x) < 0.2 && Math.abs(y - other.y) < 0.12)
   taken.push({ x: at.x, y, floor })
-  return free
 }
 
 /**
@@ -105,7 +103,25 @@ export function storey(up: number, across: number, was: number): number {
 export const lift = 1.35, air = 0.07
 
 /** Where a sign lies on the picture, and half the width of its name, or 0. All in half screen heights. The name is below the sign, or `above` it. `covers` turns true when the name has to give way. */
-export interface Lying { x: number; y: number; name: number; above?: boolean; /** On which side it has its arrow, 1 above and -1 below. */ floor?: number; covers: boolean }
+export interface Lying { x: number; y: number; name: number; above?: boolean; /** On which side it has its arrow, 1 above and -1 below. */ floor?: number; /** A tag at the edge, which is a plain square. */ tag?: boolean; covers: boolean }
+
+/** From the middle of a sign to the middle of its name, upward, and half the height of the name, in font sizes. */
+const hangs = ({ above, floor }: Lying) => above ? 1.66 : floor === -1 ? -2.32 : -1.66, thick = 0.6
+/**
+ * Whether the name of one of the signs would lie on another sign, on its arrow, or on the name of one that comes before it. `was` is the answer before:
+ * a name comes back only with some air around it, so it does not blink while two signs drift past each other.
+ */
+export function crowded(signs: readonly Lying[], i: number, em: number, was: boolean): boolean {
+  const own = signs[i]!, air = was ? 0.35 : 0, wide = own.name / em + air, high = thick + air
+  return signs.some((other, j) => {
+    if (j === i) return false
+    const across = Math.abs(own.x - other.x) / em, up = (own.y - other.y) / em + hangs(own), dx = Math.max(0, across - wide), dy = Math.max(0, Math.abs(up) - high)
+    if (other.tag ? dx < 0.78 && dy < 0.78 : dx + dy < tip) return true
+    const on = up * (other.floor ?? 0)
+    if (other.floor && on + high > 0 && dx < wing && dx + Math.max(0, on - high) < tip + peak) return true
+    return j < i && other.name > 0 && across < wide + other.name / em && Math.abs(up - hangs(other)) < high + thick
+  })
+}
 /** Seconds a name stays away after the last arrowhead behind it, so that it does not flicker while friends run past. */
 const hold = 0.3
 
@@ -141,8 +157,8 @@ export function createSigns(parent: HTMLElement, panel: HTMLElement, corners: re
   parent.prepend(box)
   // The signs of the goals lie over these.
   const heads = Array.from({ length: friends }, () => { const node = element(box, 'friend'); node.innerHTML = arrowhead; return { node, x: NaN, y: NaN, on: false } })
-  const lying: (Lying & { mark: ReturnType<typeof make> })[] = [], spot: Spot = { x: 0, y: 0, far: 0, out: false, side: 0 }
-  const shown: { node: HTMLElement; color: string; x: number; y: number; light: number; spot: Spot; way: (v: Way) => void; word: (v: string, icon?: string) => void; full: (v: boolean) => void; theirs: (v: boolean) => void; above: (v: boolean) => void; named: (v: boolean) => void; higher: (v: boolean) => void; lower: (v: boolean) => void; back: number; beside: boolean; floor: number }[] = []
+  const lying: (Lying & { far: number; mark: ReturnType<typeof make> })[] = [], spot: Spot = { x: 0, y: 0, far: 0, out: false, side: 0 }
+  const shown: { node: HTMLElement; color: string; x: number; y: number; light: number; spot: Spot; way: (v: Way) => void; word: (v: string, icon?: string) => void; full: (v: boolean) => void; theirs: (v: boolean) => void; above: (v: boolean) => void; named: (v: boolean) => void; higher: (v: boolean) => void; lower: (v: boolean) => void; back: number; crowded: boolean; beside: boolean; floor: number }[] = []
   const left: number[] = [], right: number[] = [], inside: Standing[] = []
   let half = innerHeight / 2, wide = innerWidth / 2, em = 0.031, side = 0, low = 1, floor = -room.y
   // Read where the browser has the numbers anyway, never in a picture.
@@ -161,7 +177,7 @@ export function createSigns(parent: HTMLElement, panel: HTMLElement, corners: re
     head.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24"><path/></svg>')
     const path = head.querySelector('path')!
     const word = (value: string, icon = '') => { name(value); letter(icon ? '' : value.slice(0, 1)); if (icon !== drawn) path.setAttribute('d', drawn = icon) }
-    return { node, color: '', x: NaN, y: NaN, light: 1, spot: { x: 0, y: 0, far: 0, out: false, side: 0 }, way, word, full: toggle(node, 'full'), theirs: toggle(node, 'theirs'), above: toggle(node, 'above'), named: toggle(node, 'named'), higher: toggle(node, 'higher'), lower: toggle(node, 'lower'), back: 0, beside: false, floor: 0 }
+    return { node, color: '', x: NaN, y: NaN, light: 1, spot: { x: 0, y: 0, far: 0, out: false, side: 0 }, way, word, full: toggle(node, 'full'), theirs: toggle(node, 'theirs'), above: toggle(node, 'above'), named: toggle(node, 'named'), higher: toggle(node, 'higher'), lower: toggle(node, 'lower'), back: 0, crowded: false, beside: false, floor: 0 }
   }
 
   // The browser builds shaders at the first look of each kind of sign, and a picture waits for them. This one goes through all of them during the countdown, too faint to see.
@@ -196,7 +212,9 @@ export function createSigns(parent: HTMLElement, panel: HTMLElement, corners: re
         const step = spot.out ? 0 : mark.floor
         // A name or an arrow on top needs its own room below the panel.
         if (!spot.out || !spot.side) under(spot, side, low - (above ? 0.4 : step > 0 ? 0.3 : 0) * em)
-        const at = { x: spot.x, y: spot.y, floor: step }, free = spot.out || part(inside, at, em), { x } = at, { y: height, far, out, side: turn } = spot
+        const at = { x: spot.x, y: spot.y, floor: step }, { y: height, far, out, side: turn } = spot
+        if (!out) part(inside, at, em)
+        const { x } = at
         const y = out && turn ? place(turn < 0 ? left : right, height, floor, em) : height
         mark.way(!out ? '' : turn < 0 ? 'left' : turn ? 'right' : y < 0 ? 'down' : 'up')
         const middle = Math.hypot(x, y)
@@ -206,10 +224,13 @@ export function createSigns(parent: HTMLElement, panel: HTMLElement, corners: re
         move(mark, x, y)
         if (sign.color !== mark.color) mark.node.style.color = mark.color = sign.color
         mark.word(sign.text, sign.icon); mark.full(sign.full); mark.theirs(!!sign.theirs); mark.above(above); mark.higher(step > 0); mark.lower(step < 0)
-        if (light) lying.push({ x, y, name: !out && free && middle < 0.55 ? (0.24 * sign.text.length + 0.4) * em : 0, above, floor: step, covers: false, mark })
+        if (light) lying.push({ x, y, name: !out && middle < 0.55 ? (0.24 * sign.text.length + 0.4) * em : 0, above, floor: step, tag: out, covers: false, far: far + +mark.crowded, mark })
       } else { mark.beside = false; mark.floor = 0 }
       if (Math.abs(light - mark.light) > 0.015 || (light === 0) !== (mark.light === 0)) mark.node.style.opacity = String(mark.light = light)
     })
+    // The nearest place keeps its name. One without counts as a metre farther, so two at one distance do not take turns.
+    lying.sort((a, b) => a.far - b.far)
+    lying.forEach((sign, i) => { if (sign.name && (sign.mark.crowded = crowded(lying, i, em, sign.mark.crowded))) sign.name = 0 })
     heads.forEach((head, i) => {
       const friend = on && seen[i]
       let shows = false

@@ -49,15 +49,17 @@ test('a place straight behind does not jump from one edge to the other while one
   assert.equal(project({ x: 3.4, y: 1, z: 6 }, view(), 1.5, 0.64, to).side, -1)
 })
 
-test('signs in one direction stand beside each other, and only the first keeps its name', () => {
+test('signs in one direction stand beside each other, and the first one stays', () => {
   for (const [dx, dy] of [[0, 0], [0.03, 0.02], [-0.04, 0.05], [0.01, -0.08]]) {
     const taken: { x: number; y: number }[] = [], first = { x: 0.3, y: 0.1 }, second = { x: 0.3 + dx, y: 0.1 + dy }
-    assert.ok(part(taken, first, 0.031))
-    assert.ok(!part(taken, second, 0.031))
+    part(taken, first, 0.031)
+    part(taken, second, 0.031)
     assert.deepEqual(first, { x: 0.3, y: 0.1 })
     assert.ok(Math.hypot(second.x - first.x, second.y - first.y) > 0.0849 && second.y === 0.1 + dy)
   }
-  assert.ok(part([{ x: 0, y: 0 }], { x: 0.4, y: 0 }, 0.031))
+  const aside = { x: 0.4, y: 0 }
+  part([{ x: 0, y: 0 }], aside, 0.031)
+  assert.equal(aside.x, 0.4)
 })
 
 test('tags at one edge stand apart and above the gauges in the corners', () => {
@@ -236,6 +238,75 @@ for (const height of [480, 720, 1080, 2160]) for (const count of [2, 3]) test(`$
   else for (let i = 0; i < 1500; i++) { const any = () => near(arrows[Math.floor(random() * 3)]!, random() * 6 - 3, random() * 6 - 3); look([{ ...first, arrow: any().arrow }, any(), any()]) }
   Object.assign(globalThis, { innerWidth: 1920, innerHeight: 1080, getComputedStyle: () => ({ color: '' }) })
   assert.equal(bad, 0, `${bad} pairs, the worst by ${worst.toFixed(1)} pixels: ${where}`)
+})
+
+/** A window of a height with signs in it. `see` takes where they are wanted in pixels from the middle, and says where they are, how they look, and the box of a name that shows. */
+function pane(height: number) {
+  const letters = Math.min(most, Math.max(least, share * height / 100)), root = new Page()
+  Object.assign(globalThis, { innerWidth: Math.round(height * 16 / 9), innerHeight: height, getComputedStyle: () => ({ color: '', fontSize: letters + 'px' }) })
+  resized.length = 0
+  const draw = createSigns(root as never, Object.assign(new Page(), { offsetTop: 0, offsetHeight: height * 0.1, offsetWidth: height * 0.3 }) as never, []), eyes = view({ x: 0, y: 0, z: 0 }), size = Math.tan(eyes.fov / 2) * 9 / 16 * 2 / height
+  for (const measure of resized) measure()
+  const css = (rule: RegExp) => Number(rule.exec(style)![1]), small = css(/\.sign span \{[^}]*font-size: ([\d.]+)em/), tall = (1.15 + 0.15) * small
+  const tops = { plain: css(/\.sign span \{[^}]*top: ([\d.]+)em/) * small, lower: css(/\.sign\.lower span \{ top: ([\d.]+)em/) * small, above: -css(/\.sign\.above span \{[^}]*bottom: ([\d.]+)em/) * small - tall }
+  const see = (wanted: { x: number; y: number; far: number; arrow?: number; above?: boolean; text?: string }[]) => {
+    draw(wanted.map(({ x, y, far, arrow = 0, above = false, text = 'Crown' }) => ({ x: x * far * size, y: -y * far * size, z: -far, ground: arrow * 9, color: '#fff', full: true, text, above })), eyes, 1, true, false, [], 0)
+    return root.all('sign').slice(-wanted.length).map((node, i) => {
+      const [, x, y] = /translate\((.*)px,(.*)px\)/.exec(node.style.transform)!.map(Number) as [number, number, number], arrow = node.is('higher') ? 1 : node.is('lower') ? -1 : 0
+      const top = y + letters * (node.is('above') ? tops.above : arrow < 0 ? tops.lower : tops.plain), half = letters * (0.24 * (wanted[i]!.text ?? 'Crown').length + 0.4)
+      return { x, y, arrow, far: wanted[i]!.far * Math.hypot(1, wanted[i]!.x * size, wanted[i]!.y * size), named: node.is('named'), name: { left: x - half, right: x + half, top, low: top + tall * letters } }
+    })
+  }
+  return { letters, see }
+}
+type Seen = ReturnType<ReturnType<typeof pane>['see']>[number]
+/** Whether the name of one sign lies on another sign, on its arrow, or on its name if that shows. `more` makes the name that many pixels larger, because signs go to whole pixels. */
+const lies = (one: Seen, on: Seen, letters: number, shapes: Record<number, (up: number) => number>, more: number, names = true) => {
+  const name = { left: one.name.left - more, right: one.name.right + more, top: one.name.top - more, low: one.name.low + more }
+  for (let v = name.top; v <= name.low; v += letters / 12) { const half = shapes[on.arrow]!((on.y - v) / letters) * letters; if (half > 0 && on.x + half > name.left && on.x - half < name.right) return true }
+  return names && on.named && name.left < on.name.right && name.right > on.name.left && name.top < on.name.low && name.low > on.name.top
+}
+const outlines = () => Object.fromEntries([-1, 0, 1].map(arrow => [arrow, outline(arrow)]))
+
+test('no name lies on another sign, its arrow or another name, and only names with no room are away', () => {
+  const shapes = outlines(), random = createRandom(4)
+  for (const height of [480, 720, 1080, 2160]) for (const count of [1, 2, 3]) {
+    let shown = 0, away = 0
+    for (let i = 0; i < 500; i++) {
+      const { letters, see } = pane(height), x = (random() - 0.5) * height * 0.4, y = (random() - 0.5) * height * 0.3
+      const found = see(Array.from({ length: count }, (_, k) => ({ x: x + (k && (random() - 0.5) * 9 * letters), y: y + (k && (random() - 0.5) * 9 * letters), far: 10 + random() * 40, arrow: Math.floor(random() * 3) - 1, above: random() < 0.2, text: ['Kiln', 'Crown', 'Throat', 'Drawbridge'][Math.floor(random() * 4)]! })))
+      for (const one of found) {
+        const others = found.filter(two => two !== one)
+        if (one.named) { shown++; assert.ok(!others.some(two => lies(one, two, letters, shapes, -1)), `a name lies on something, at ${height}: ${JSON.stringify(found)}`) }
+        // Whoever is away lies on a sign or on the name of a nearer place. Far from the middle no sign has a name.
+        else if (Math.hypot(one.x, one.y) < 0.27 * height) { away++; assert.ok(others.some(two => lies(one, two, letters, shapes, 1, two.far < one.far)), `a name is away for nothing, at ${height}: ${JSON.stringify(found)}`) }
+      }
+      if (count === 1 && Math.hypot(found[0]!.x, found[0]!.y) < 0.27 * height) assert.ok(found[0]!.named)
+    }
+    assert.ok(count === 1 || (shown > 300 && away > 100), 'both happen')
+  }
+  Object.assign(globalThis, { innerWidth: 1920, innerHeight: 1080, getComputedStyle: () => ({ color: '' }) })
+})
+
+test('a name does not flicker while two signs drift past each other, and the nearest place keeps its own', () => {
+  for (const height of [480, 1080]) for (const arrow of [-1, 0, 1]) for (const [along, across] of [[1, 0], [0, 1], [0.7, 0.7]]) for (const beside of [-1.2, 0, 2.5]) {
+    const { letters, see } = pane(height), was = [true, true], changes = [0, 0], start = [0, 0]
+    for (let i = 0; i <= 900; i++) {
+      // Slowly from one side to the other, with the small steps to and fro of somebody who aims, and hardly any difference in distance.
+      const by = (i / 900 * 16 - 8) * letters + Math.sin(i * 0.9) * 0.15 * letters
+      const found = see([{ x: start[0]!, y: start[1]!, far: 20 + Math.sin(i * 0.7) * 0.4, arrow }, { x: start[0]! + by * along! + beside * letters * across!, y: start[1]! + by * across! + beside * letters * along!, far: 20, arrow: 0 }])
+      found.forEach(({ named }, k) => { if (named !== was[k]) changes[k]!++; was[k] = named })
+    }
+    assert.ok(Math.max(...changes) <= 2, `${changes} changes, at ${height}, arrow ${arrow}, way ${along} ${across}, ${beside} beside`)
+  }
+  // Nor does a name reach down onto the tag of a place out of view, which only small windows have no room for.
+  for (const height of [480, 1080]) assert.equal(pane(height).see([{ x: 0, y: 0.265 * height, far: 20 }, { x: 0, y: 0.45 * height, far: 20 }])[0]!.named, height === 1080)
+  // Side by side the names have no room for both.
+  for (const [one, two] of [[15, 30], [30, 15]] as const) {
+    const { letters, see } = pane(1080), found = see([{ x: 200, y: 0, far: one }, { x: 200 + letters * 3.2, y: 0, far: two }])
+    assert.deepEqual(found.map(({ named }) => named), [one < two, two < one])
+  }
+  Object.assign(globalThis, { innerWidth: 1920, innerHeight: 1080, getComputedStyle: () => ({ color: '' }) })
 })
 
 test('tags at one edge do not lie on each other at any height of the window', () => {
