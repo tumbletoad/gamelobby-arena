@@ -57,13 +57,15 @@ export function createScore(parent: HTMLElement, { slots, self, colors, teamName
         return
       }
       // Alone against everybody, the best of the others is the one who matters.
-      let best = -1, place = 1
+      let best = -1, place = 1, tied = false
       for (let slot = 0; slot < slots.length; slot++) {
         if (slot === self) continue
         if (points[slot] > points[self]) place++
+        tied ||= points[slot] === points[self]
         if (best < 0 || points[slot] > points[best]) best = slot
       }
-      show(own, practice ? 'You' : 'You, ' + nth(place), readable(colors[self]), points[self])
+      // Nobody leads before the first point.
+      show(own, practice || points.every(count => !count) ? 'You' : `You, ${tied ? 'tied ' : ''}${nth(place)}`, readable(colors[self]), points[self])
       if (best >= 0) show(other, slots[best].name, readable(colors[best]), points[best])
     },
   }

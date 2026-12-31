@@ -135,3 +135,12 @@ test('Nothing with words stands below the open table. What it covers and nobody 
   assert.deepEqual(seen('live', 0, true, { alive: false, respawnLeft: steps(600) }), [true, ''])
   assert.deepEqual(seen('live', 0, false), [false, ''])
 })
+
+test('The end of a round is in the open table at once, with no countdown left beside the title', () => {
+  const root = new Page(), table = createTable(root as never, options)
+  const side = () => root.all('table')[0]!.children[0]!.children[1]!.textContent.trim()
+  table.update(frame('live'), true, 'Back in 2')
+  assert.equal(side(), 'Back in 2')
+  table.update(frame('over'), true)
+  assert.equal(side(), 'Victory')
+})
