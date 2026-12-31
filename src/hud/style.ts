@@ -169,6 +169,8 @@ export const style = `
 .hud .table h2 { margin: 0 0 .7em; font-size: 1.8em; font-weight: 600; display: flex; justify-content: space-between; gap: 1em; overflow-wrap: anywhere }
 .hud .table h2 span + span { flex: none }
 .hud .table .goal { margin: -.7em 0 .35em }
+/* The table lets the world through, so no words may stand below it. */
+.hud.reading :is(.count, .notice, .death:not(.watch)) { visibility: hidden }
 .hud .table .goal + .earns { margin-top: 0 }
 .hud .table .earns { margin: -.9em 0 .9em; font-size: .92em; opacity: .6; white-space: nowrap }
 .hud .table table { border-collapse: collapse; width: 100% }

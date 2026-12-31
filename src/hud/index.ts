@@ -120,7 +120,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   const notice = element(hud, 'notice'), taken = element(hud, 'taken')
   const countBox = element(hud, 'count hidden')
   const count = text(element(countBox, '', 'span')), countNote = element(countBox, '', 'small')
-  const showCount = toggle(countBox, 'hidden'), started = toggle(countNote, 'gone')
+  const showCount = toggle(countBox, 'hidden'), started = toggle(countNote, 'gone'), reading = toggle(hud, 'reading')
   const promptBox = element(hud, 'prompt hidden'), promptCap = element(promptBox, '', 'kbd'), promptWait = element(promptCap, '', 'i'), promptKey = text(element(promptCap, '', 'b')), promptText = text(element(promptBox, '', 'span'))
   const showPrompt = toggle(promptBox, 'hidden')
   const grab = element(hud, 'grab'), grabText = text(element(grab, '', 'b')), grabMore = text(element(grab, '', 'span'))
@@ -380,7 +380,9 @@ export function createHud(root: HTMLElement, options: HudOptions) {
     showDeath(alive || frame.phase !== 'live')
     respawn(1 - r.respawnLeft / respawnTotal)
     score.update(frame)
-    table.update(frame, scores || frame.phase === 'over')
+    const open = scores || frame.phase === 'over', back = r.alive ? 0 : r.respawnLeft
+    reading(open)
+    table.update(frame, open, wait > 0 ? `Starts in ${Math.ceil(wait)}` : back > 0 && back <= 2 * vitals.respawn ? `Back in ${Math.ceil(back / TICK)}` : '')
 
     showNet(!preferences.frameRate)
     if (preferences.frameRate && frame.time - readoutAt > 0.4) {

@@ -1,9 +1,9 @@
 import type { Frame } from '../net/client.ts'
-import { element, type HudOptions } from './index.ts'
+import { element, text, type HudOptions } from './index.ts'
 
 /** The score table, held open by the player and shown after the round. */
 export function createTable(parent: HTMLElement, { slots, self, colors, teamNames }: HudOptions) {
-  const box = element(parent, 'table hidden'), goal = element(box, 'goal', 'p')
+  const box = element(parent, 'table hidden'), goal = element(box, 'goal', 'p'), side = element(box, '', 'span'), beside = text(side)
   let shown = false, written = '', at = 0, earns = '', teamScoreLabel = ''
 
   function cell(row: HTMLElement, value: string | number, tag = 'td') {
@@ -34,7 +34,8 @@ export function createTable(parent: HTMLElement, { slots, self, colors, teamName
     written = key; at = frame.time
     box.replaceChildren()
     const head = element(box, '', 'h2')
-    cell(head, left, 'span'); cell(head, right, 'span')
+    cell(head, left, 'span'); head.append(side)
+    if (over) beside(right)
     // Somebody who came back in the middle of a round has seen no countdown.
     if (goal.textContent && !over) box.append(goal)
     if (earns) element(box, 'earns', 'p').textContent = earns
@@ -73,8 +74,10 @@ export function createTable(parent: HTMLElement, { slots, self, colors, teamName
     set earns(value: string) { earns = value },
     /** What the number of a team counts, in the words of the map. Without it the number stands with the points. */
     set teamScoreLabel(value: string) { teamScoreLabel = value },
-    update(frame: Frame, show: boolean) {
+    /** `soon` stands beside the title during a round: what the table covers and nobody wants to miss. */
+    update(frame: Frame, show: boolean, soon = '') {
       if (show) write(frame)
+      if (frame.phase !== 'over') beside(soon)
       if (show !== shown) box.classList.toggle('hidden', !(shown = show))
     },
   }

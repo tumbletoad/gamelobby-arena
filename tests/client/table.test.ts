@@ -13,6 +13,7 @@ import * as heliostat from '../../maps/heliostat/panel.ts'
 import * as light from '../../maps/heliostat/sim.ts'
 import * as sluice from '../../maps/sluice/panel.ts'
 import * as pumps from '../../maps/sluice/sim.ts'
+import { steps } from '../../src/sim/tuning.ts'
 import { Page } from './page.ts'
 
 const maps: [string, (kit: ViewKit) => { earns: string; teamScoreLabel?: string }, typeof pumps.sim, Record<string, number>][] = [
@@ -112,4 +113,25 @@ test('Whoever comes back in the middle of a round finds the sentence of the map 
     own.update(frame(phase), true)
     assert.ok(parent.all('table')[0]!.children[1]!.is(first), phase)
   }
+})
+
+test('Nothing with words stands below the open table. What it covers and nobody wants to miss is beside its title', () => {
+  const root = new Page(), hud = createHud(root as never, options)
+  const seen = (phase: string, wait: number, scores: boolean, self: object = {}) => {
+    hud.update({
+      ...frame('live'), phase, tick: 1200, liveFrom: 1200 + wait, net: { loss: 0, rttMs: 0, silentMs: 0 }, bodies: [], events: [], time: 1 + ++pictures,
+      self: { alive: true, health: 100, shield: 100, shieldWait: 0, tool: 0, toolNext: 0, owned: 1, ammo: [0, 0, 0, 0, 0], charges: 0, respawnLeft: 0, x: 0, y: 0, z: 0, ...self },
+    } as unknown as Frame, 0, scores, { fps: 60, backend: '', picture: true })
+    return [root.all('hud')[0]!.is('reading'), root.all('table')[0]!.children[0]!.children[1]?.textContent.trim()]
+  }
+  let pictures = 0
+  hud.goal = 'Open the pumps'
+  assert.equal(seen('countdown', steps(4), false)[0], false)
+  assert.ok(!root.all('count')[0]!.is('hidden'))
+  assert.deepEqual(seen('countdown', steps(3.5), true), [true, 'Starts in 4'])
+  assert.deepEqual(seen('live', 0, true), [true, ''])
+  assert.deepEqual(seen('live', 0, true, { alive: false, respawnLeft: steps(1.2) }), [true, 'Back in 2'])
+  // The next round is too far away for a number.
+  assert.deepEqual(seen('live', 0, true, { alive: false, respawnLeft: steps(600) }), [true, ''])
+  assert.deepEqual(seen('live', 0, false), [false, ''])
 })
