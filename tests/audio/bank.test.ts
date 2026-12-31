@@ -45,6 +45,37 @@ test('a hung decoder cannot block the other worker or publish a late result', as
   assert.equal(silent.samples.size, 0)
 })
 
+test('no third file waits for a hung decoder, also when the timer runs before the clock has reached the end', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let now = 0, asked = 0
+  t.mock.method(performance, 'now', () => now)
+  const turn = () => new Promise<void>(resolve => setImmediate(resolve))
+  const loading = loadSounds(context(() => { asked++; return new Promise<AudioBuffer>(() => {}) }), core, undefined, 20)
+  await turn()
+  assert.equal(asked, 2)
+  // Timers count in whole milliseconds and may run up to one early.
+  now = 19.5
+  t.mock.timers.tick(20)
+  t.mock.timers.tick(1)
+  await turn()
+  assert.equal(asked, 2)
+  assert.ok((await loading).missed)
+})
+
+test('a refused file does not end the work of a decoder that is only slow', async t => {
+  let now = 0
+  t.mock.method(performance, 'now', () => now)
+  const asked: number[] = []
+  const { samples, missed } = await loadSounds(context(async data => {
+    asked.push(data.byteLength)
+    if (asked.length === 1) throw Error('unsupported')
+    now += 15
+    return good
+  }), core, undefined, 20)
+  assert.ok(missed && samples.size)
+  assert.equal(asked.length, 3)
+})
+
 test('missing assets and invalid indexes still fail even without a decoder', async () => {
   const ctx = context(async () => { throw Error('unavailable') })
   await assert.rejects(loadSounds(ctx, async () => { throw Error('missing asset') }), /missing asset/)

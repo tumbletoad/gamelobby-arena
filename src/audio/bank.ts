@@ -11,7 +11,7 @@ interface Entry {
 }
 export interface Sample extends Entry { buffer: AudioBuffer; last: number }
 
-async function decode(ctx: BaseAudioContext, bytes: ArrayBuffer, file: string, deadline: number) {
+async function decode(ctx: BaseAudioContext, bytes: ArrayBuffer, file: string, deadline: number, hangs: () => void) {
   const remaining = deadline - performance.now()
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
@@ -19,7 +19,7 @@ async function decode(ctx: BaseAudioContext, bytes: ArrayBuffer, file: string, d
       // Shader compilation can keep both an answer and the timer waiting.
       // Let an already queued decode callback run before declaring a stall.
       timer = setTimeout(() => {
-        timer = setTimeout(() => reject(Error('Sound decode timed out')), 1)
+        timer = setTimeout(() => { hangs(); reject(Error('Sound decode timed out')) }, 1)
       }, Math.max(0, remaining))
     })
     // The SDK may reuse the same bytes. Only the winner can publish a buffer.
@@ -47,14 +47,14 @@ export async function loadSounds(ctx: BaseAudioContext, core: Load, map?: Load, 
     const files = [...new Set(entries.map(([, cue]) => cue.file))]
     // Decode as files arrive. Two decoders share one budget per bank.
     const active = new Set<Promise<AudioBuffer | undefined>>()
-    let deadline: number | undefined
+    let deadline: number | undefined, hung = false
     await Promise.all(files.map(async file => {
       const bytes = await load('sound/' + file + '.ogg')
       while (active.size >= 2) await Promise.race(active)
       deadline ??= performance.now() + budget
-      // A decoder that hangs still holds its place in the browser. No more work for it once the time is up.
-      if (missed && performance.now() >= deadline) return
-      const job = decode(ctx, bytes, file, deadline)
+      // A decoder that hangs still holds its place in the browser, so it gets no more work. Only its timer decides that: a timer can run before the clock says so.
+      if (hung) return
+      const job = decode(ctx, bytes, file, deadline, () => { hung = true })
       active.add(job)
       const buffer = await job
       active.delete(job)
