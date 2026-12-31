@@ -90,7 +90,7 @@ for (const ms of [30, 60, 90]) for (const end of ['confirmed', 'confirmed withou
   if (end !== 'taken back') {
     const now = all.step(guessed, false, end === 'confirmed' ? [death()] : [])
     assert.equal(now.shown, now.frame)
-    assert.deepEqual({ ...now, frame: null, shown: null, zoom: 0, sign: false }, { frame: null, shown: null, trouble: false, notice: end === 'confirmed' ? 'Caught by the machine' : 'You went down', weapon: false, health: now.health, panel: '.25', cross: '0', sign: false, wounds: 0, row: now.row, zoom: 0, calm: true, tone: false, body: false })
+    assert.deepEqual({ ...now, frame: null, shown: null, zoom: 0, sign: false }, { frame: null, shown: null, trouble: false, notice: end === 'confirmed' ? 'Caught by the machine' : 'You return in a moment', weapon: false, health: now.health, panel: '.25', cross: '0', sign: false, wounds: 0, row: now.row, zoom: 0, calm: true, tone: false, body: false })
     assert.deepEqual(all.heard, end === 'confirmed' ? ['death'] : [])
     return
   }

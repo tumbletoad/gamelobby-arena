@@ -141,7 +141,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
 
   let preferences = options.preferences
   const killer: Sign = { x: 0, y: 0, z: 0, color: '#fff', full: true, text: '', above: true }
-  let killerSlot = -1, told = true
+  let killerSlot = -1, told = false
   /** Height of the floor on which the own feet stood last. */
   let feet = 0
   let respawnTotal: number = vitals.respawn, goal = ''
@@ -309,10 +309,15 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   }
   mouse(hands)
 
-  /** The word of the own death can get lost. Then the notice names nobody, and not the one of an earlier life. */
+  /** Nothing of an earlier life stays. */
   function forget() {
     told = false; killerSlot = -1
-    deathWho.textContent = ''; deathName.textContent = 'You went down'; deathName.style.color = ''; deathNote('')
+    deathWho.textContent = deathName.textContent = deathName.style.color = ''; deathNote('')
+  }
+  /** Somebody waits and no word of a death came. It got lost, or they came back too late for a start and had no life at all. So only the wait is named. */
+  function waits(left: number) {
+    told = true; respawnTotal = Math.max(1, left)
+    deathName.textContent = left > 2 * vitals.respawn ? 'You return next round' : 'You return in a moment'
   }
 
   let watched = -1
@@ -334,7 +339,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
     clock = frame.time
     teach(teacher.update(frame, clock >= saidUntil && !scores && (hands === 'held' || hands === 'open') && keyName(preferences, 'alt') !== ''))
     if (alive && told) forget()
-    else if (!alive && !told) { told = true; respawnTotal = Math.max(1, r.respawnLeft) }
+    else if (!alive && !told) waits(r.respawnLeft)
     health.number(Math.ceil(r.health)); health.now(r.health / 100); health.late(r.health / 100)
     health.danger(alive && r.health <= 35)
     const base = Math.min(1, r.shield / 100)
