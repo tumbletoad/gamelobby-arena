@@ -7,7 +7,7 @@ import { ANGLE_STEPS } from '../../src/sim/math.ts'
 import { createRandom } from '../../src/sim/random.ts'
 import { Blocks, createTrace } from '../../src/sim/solids.ts'
 import { eyeHeight, fits } from '../../src/sim/move.ts'
-import { TICK } from '../../src/sim/tuning.ts'
+import { move, TICK } from '../../src/sim/tuning.ts'
 import { World } from '../../src/sim/world.ts'
 import { Prediction } from '../../src/net/predict.ts'
 import { capture, packSnapshot, unpackSnapshot } from '../../src/net/snapshot.ts'
@@ -858,6 +858,40 @@ test('from the warning on whoever is below the head reads to climb, and whoever 
   assert.equal(read(winch), 'Follow the green line up'); assert.match(read(head), /^Tower under water in \d+ s$/)
 })
 
+test('the sign leads out of the winch floor while the flood closes its doors, also whoever steers late and turns the wrong way first', () => {
+  const late = 0.2 * TICK, lost: Record<number, string[]> = {}, chosen = { up: 0, door: 0 }
+  let all = 0
+  for (const after of [19, 22, 24]) {
+    lost[after] = []; all = 0
+    for (let x = -11; x <= 11; x += 2.75) for (let z = -12.5; z <= 12.5; z += 2.5) {
+      const world = begin([0, 1]), { state } = world.rules, [r, other] = world.runners
+      state.fall = state.drop = world.tick - after * TICK
+      // One stands on the bridge, or the round would be over with the other one.
+      put(world, 1, 0, crown + 0.02, 0, { ride: -1 }); put(world, 0, 0, crown + 0.02, 1, { ride: -1 }); world.step([])
+      put(world, 0, x, Math.max(winch + 0.02, Math.min(2.2, world.space.machine.water[0]! - 1.4)), z, { ride: -1, grounded: false })
+      if (!fits(world.space, r!, r!.x, r!.y, r!.z, true)) continue
+      const guide = createGuide(), aims: number[] = [], near: boolean[] = []
+      let dry = 0, out = false
+      all++
+      for (let i = 0; i < 13 * TICK && r!.alive && !out; i++) {
+        const next = guide.next(r!, 'bridge'), [toX, toZ] = next ? [next.x, next.z] : guide.onto(r!, 'bridge')
+        if (next) chosen[next.up ? 'up' : 'door']++
+        aims.push(Math.atan2(r!.x - toX, r!.z - toZ) * 180 / Math.PI + 360); near.push(r!.water >= 1 && Math.hypot(r!.x - toX, r!.z - toZ) < 0.6)
+        const yaw = i < late ? aims[0]! + 90 : aims[i - late]!
+        world.step(world.runners.map(o => press(o === r ? { yaw: degrees(yaw), forward: near[Math.max(0, i - late)] ? 0 : 1, buttons: r!.water >= 2 ? Button.jump : 0 } : {})))
+        assert.ok(other!.alive && !state.over || !r!.alive)
+        dry = r!.water >= 2 ? 0 : dry + 1
+        out = r!.y > head - 0.1 && dry > 2 * move.coyote
+      }
+      if (!out) lost[after]!.push([x, z].join())
+    }
+  }
+  const text = `of ${all}: ` + JSON.stringify(lost)
+  assert.ok(all > 60 && chosen.up && chosen.door, text)
+  assert.equal(lost[19]!.length, 0, text)
+  for (const after of [22, 24]) assert.ok(lost[after]!.length <= all * 0.05, text)
+})
+
 test('the sign glides to the next corner in a sixth of a second and then stands still', () => {
   const world = begin([0, 1]), { state } = world.rules, page = new Page()
   page.querySelectorAll = () => [0, 1].map(() => new Page()) as never
@@ -1000,7 +1034,7 @@ test('a word that comes late says nothing that the round has overtaken, and at t
   assert.deepEqual(late('creak'), [])
 })
 
-test('whoever comes back too late for this round reads why they wait and until when', () => {
+test('whoever comes back too late for this round reads why they wait', () => {
   const world = begin(four), { state } = world.rules, says: string[] = []
   const join = (slot: number) => {
     const panel = new Page(); panel.querySelectorAll = () => [0, 1].map(() => new Page()) as never
@@ -1011,7 +1045,7 @@ test('whoever comes back too late for this round reads why they wait and until w
   until(world, 'round'); while (!state.begun) world.step([])
   until(world, 'drop'); world.join(2)
   const back = join(2)
-  assert.deepEqual(back(2 * TICK), ['The flood has begun. You return next round'], 'once')
+  assert.deepEqual(back(2 * TICK), ['The flood has begun'], 'once')
   // Whoever fell in this round is told so by the screen of their death.
   const fell = join(0); fell(1); drop(world, 0)
   assert.deepEqual(fell(TICK), [])

@@ -82,15 +82,16 @@ class Floor {
     // What was shown a moment ago stays until something really is in between, or the sign would jump to and fro beside a corner.
     if (this.open(x, z, this.goal, this.kept === -1 ? 0.41 : 0.6)) { this.kept = -1; return this }
     let best = -1, least = Infinity
-    // With an arm's length to each side if there is such a way, else as narrow as a runner, else at least the right way.
-    for (const need of [0.6, 0.41, 0]) {
-      if (best >= 0) break
-      for (let i = 0; i < this.stops.length; i++) {
-        const at = this.stops[i]!, near = gone(x, z, at[0], at[1])
-        // A stop is reached a step before it, and whoever stands between two ways keeps the one they have.
-        const long = near + this.rest[i]! + (near < 1 ? 1 : i === this.kept ? -1.5 : 0)
-        if (long < least && this.open(x, z, at, i === this.kept ? Math.min(need, 0.41) : need)) { least = long; best = i }
-      }
+    // A way as narrow as a runner counts a metre more than one with an arm's length to each side. If there is neither, at least the right direction.
+    for (const needs of [[0.6, 0.41], [0]]) if (best < 0) for (let i = 0; i < this.stops.length; i++) {
+      const at = this.stops[i]!, near = gone(x, z, at[0], at[1])
+      // Whoever is at a stop goes on.
+      if (near < 0.5) continue
+      // A stop is reached a step before it, and whoever stands between two ways keeps the one they have.
+      const long = near + this.rest[i]! + (near < 1 ? 1 : i === this.kept ? -1.5 : 0)
+      if (long >= least) continue
+      const narrow = needs.findIndex(need => this.open(x, z, at, i === this.kept ? Math.min(need, 0.41) : need))
+      if (narrow >= 0 && long + narrow < least) { least = long + narrow; best = i }
     }
     this.kept = best
     if (best >= 0) { this.to = this.stops[best]!; this.long = least }
@@ -114,7 +115,7 @@ const beside: Spot[] = [
 ]
 /** The floor of the winch with the landings and the decks before it. */
 const walls: Box[] = [
-  [wall - 0.6, wall, rake.landing, far], [wall - 0.6, wall, -far, -rake.landing], [7, 7.8, 2.4, 6.8], [7, 7.8, -6.8, -2.4], [0, 7.8, 6, 6.8], [4.6, wall, -6.8, -6], [0, 1, -6.8, -6],
+  [wall - 0.6, wall, rake.landing, 7.2], [wall - 0.6, wall, 10.4, far], [wall - 0.6, wall, -far, -10.4], [wall - 0.6, wall, -7.2, -rake.landing], [7, 7.8, 2.4, 6.8], [7, 7.8, -6.8, -2.4], [0, 7.8, 6, 6.8], [4.6, wall, -6.8, -6], [0, 1, -6.8, -6],
   hole, [5, 6.8, -10.6, -8.2], [3.4, 4.8, 3.2, 4.6], [0.4, 6.6, 10.8, far], [wall, edge + 0.6, rake.landing, far], [wall, edge + 0.6, -far, -rake.landing - 1], ...cargo,
 ]
 const doors: Spot[] = [
@@ -137,18 +138,38 @@ const wheel = new Floor([0, 0], walls, doors), ends = [-1, 1].map(k => new Floor
 const falls = [-1, 1].map(k => new Floor([2.8 * k, 3.8 * k], above.slice(1), around))
 const middle: Spot = [0, 0]
 
+/** Along an aisle to the slot in its roof. */
+const slots = [-1, 1].map(k => new Floor([-3.4 * k, 9.6 * k], walls, doors))
+/** Where the tower is open above whoever is on the floor of the winch: the slot over an aisle, or the nearest place inside the rim of the well that the bridge does not cover. */
+function opening(x: number, y: number, z: number): Spot {
+  // With the head over the ceiling one holds on to the rim, and climbs over it as soon as the water is there.
+  const over = y > winch + 2.5, k = Math.sign(z) || 1
+  if (Math.abs(z) > 6.4) return over ? [x, 6.4 * k] : slots[+(z > 0)]!.look(x, z).to
+  // The counterweight has sunk by then, and leaves its hole over the gate room.
+  if (Math.abs(x) > 7.4) return over ? [x, 0] : [weight.u * Math.sign(x), -weight.s * Math.sign(x)]
+  const long = bridge.long - 1.2, wide = 5.2 - 1.2, u = Math.min(long, Math.abs(x)), s = Math.max(bridge.wide + 0.8, Math.min(wide, Math.abs(z))), end = long - u < wide - s
+  if (over && Math.abs(z) > bridge.wide + 0.4) return end ? [(bridge.long + 1.4) * Math.sign(x), z] : [x, 6.4 * k]
+  return [(end ? long : u) * (x < 0 ? -1 : 1), (end ? s : wide) * k]
+}
+
+/**
+ * How high the feet of a swimmer may be, with a metre more for every ten that are left, because the water rises a metre while one swims ten. Under the doors
+ * they pass up to 1.6 m over the floor, and the way counts to the foot of the ramp behind the last one. The window over the lower ramp is lower and has nothing behind it.
+ * A few tenths more or less make no difference.
+ */
+const late = 2.2, sill = 1.3
 /** Over the ground, and high enough to be seen past somebody who stands there. */
 export const hang = 2.1
 
 export interface Guide {
   /** Where to go up from here, or null when the need is on this floor or below it. The same object every time. */
-  next(self: Pick<Runner, 'x' | 'y' | 'z' | 'alive' | 'grounded'> & { water?: number; airborne?: number }, need: Need): { way: Way; x: number; y: number; z: number } | null
+  next(self: Pick<Runner, 'x' | 'y' | 'z' | 'alive' | 'grounded'> & { water?: number; airborne?: number }, need: Need): { way: Way; x: number; y: number; z: number; /** Not by the way but straight up, where the tower is open: the doors are under water. */ up: boolean } | null
   /** Where to go on the floor of the need: through the doors to the winch, or on the head around the openings to the nearer end of the bridge, and from there to its middle. */
   onto(self: Pick<Runner, 'x' | 'y' | 'z'>, need: Need): Spot
 }
 
 export function createGuide(): Guide {
-  const out = { way: ways[0]!, x: 0, y: 0, z: 0 }
+  const out = { way: ways[0]!, x: 0, y: 0, z: 0, up: false }
   let way: Way | null = null, stood = 0, on = false, side = 0, over = false
 
   return {
@@ -161,13 +182,17 @@ export function createGuide(): Guide {
       // From a deck that is not quite up yet one can jump. A ramp is over at its end and not before, or the sign would lead through the wall beside it.
       if (!self.alive || stood > goal - (way && on ? 0.1 : 1.3)) { way = null; on = false; return null }
 
+      // Between the walls of the tower, over the floor of the winch. A straight line leads through a wall there, also for whoever swims.
+      const u = Math.abs(self.x), aisle = Math.abs(self.z) > 6.4, inside = u < wall && stood > winch - 0.6
+      const roof = need === 'bridge' && inside && u < wall - 0.6 && (self.water ?? 0) >= (out.up ? 1 : 2)
+      out.up &&= roof
       // A ramp can also be entered from the side, from a deck that stands beside it.
       const enter = (w: Way) => {
         const part = Math.max(0, Math.min(1, (stood - w.foot[1]) / (w.top[1] - w.foot[1])))
         return [0, 1, 2].map(i => w.foot[i]! + (w.top[i]! - w.foot[i]!) * part)
       }
       /** The floor that leads to the foot of this way, for whoever stands on it. */
-      const floor = (w: Way) => (Math.abs(stood - w.foot[1]) < 0.6 || w.foot[1] === sump && Math.abs(self.x) > rear && stood < winch - 0.6) ? feet.get(w)! : null
+      const floor = (w: Way) => (Math.abs(stood - w.foot[1]) < 0.6 || inside && w.foot[1] === winch || w.foot[1] === sump && Math.abs(self.x) > rear && stood < winch - 0.6) ? feet.get(w)! : null
       const length = (w: Way) => {
         const [x, , z] = enter(w), [tx, ty, tz] = w.top
         // What lies before the feet counts more than what comes later: it is a sign for the next few seconds.
@@ -182,11 +207,24 @@ export function createGuide(): Guide {
       if (other) way = best
       // On the ramp itself the sign waits at its upper end, also for whoever hops up there.
       const [x, y, z] = enter(way!)
-      if (other || lands) on = gone(self.x, self.z, x!, z!) < 2.4 && Math.abs(stood - y!) < 0.8
+      const wide = way!.name === 'ramp' ? u < edge : way!.name === 'stair' || u > rear
+      if (!wide) on = false
+      else if (other || lands) on = gone(self.x, self.z, x!, z!) < 2.4 && Math.abs(stood - y!) < 0.8
       // Whoever still stands in the door sees the ramp from the side.
-      const to = on ? null : floor(way!)?.look(self.x, self.z).to
       const [topX, topY, topZ] = way!.top
+      const by = on ? null : floor(way!)
+      let to = by?.look(self.x, self.z).to
+      // Whoever swims is carried past any place in a room, so they aim into the door or the window before them, and in it already at what lies behind.
+      const afloat = (self.water ?? 0) >= 1 && stood > winch + 0.3, side = Math.sign(self.x), window = afloat && aisle && self.x * self.z < 0 && stood + (wall - u) / 10 < sill
+      if (window) to = u > wall - 1.5 && Math.abs(Math.abs(self.z) - 8.8) < 1.6 ? undefined : [wall * side, -8.8 * side]
+      else if (to && inside && !aisle && u > 7.8 && afloat) to = Math.abs(self.z) > 1.4 ? [wall * side, 0] : [front * side, Math.sign(topZ)]
+      // The flood closes the doors under their lintels, and whoever swims on along the ceiling drowns there. The tower is open above the well, the two slots and the holes of the counterweights.
+      out.up = !window && (out.up || roof && !!by && stood + by.long / 10 > late)
+      if (out.up) { [out.x, out.z] = opening(self.x, self.y, self.z); out.y = head + hang; return out }
       out.way = way!; out.x = on ? topX : to ? to[0] : x!; out.y = Math.min(crown + 1, (on ? topY : y!) + hang); out.z = on ? topZ : to ? to[1] : z!
+      // The upper ramps are thin, and whoever swims past the place where one leaves the water comes under it. They get out by its open side, and back along it.
+      const k = Math.sign(topZ), free = (way!.name === 'ramp' ? edge + 1.2 : rear - 1.2) * Math.sign(topX)
+      if (!on && !to && topY === head && (self.z - z!) * k > 0.8) { out.x = free; out.z = wide ? self.z - k : z! - k }
       // The last steps to the head already lead round its corner. Over the end of the ramp the sign would hang before the bare wall of the shaft.
       if (on && way!.name === 'ramp' && topY === head && gone(self.x, self.z, topX, topZ) < 2.4) out.x -= Math.sign(topX) * 1.8
       return out

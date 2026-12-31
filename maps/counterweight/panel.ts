@@ -187,8 +187,8 @@ export function createPanel({ panel, newsLine, team, names, level: { marks } }: 
       follow(state)
       aloft ||= self.alive && climbing(state, tick) && self.grounded && self.y > head - 0.3
       if (self.alive) played = true
-      // Whoever comes back after the wheel let go would look at a round without themselves and not know why.
-      else if (!played && state.fall && !state.over) { played = true; words.push(say('The flood has begun. You return next round')) }
+      // Whoever comes back after the wheel let go would look at a round without themselves and not know why. The notice of the core says until when.
+      else if (!played && state.fall && !state.over) { played = true; words.push(say('The flood has begun')) }
       const wet = Math.round(wetAt(machine.water[0]) * 10) / 10
       set('sea', wet, () => sea.setAttribute('y', String(wet)))
       set('chains', state.fall ? 'loose' : tick >= state.drop - clock.notice ? 'soon' : '', () => svg.setAttribute('class', String(drawn.chains)))
@@ -242,7 +242,7 @@ export function createPanel({ panel, newsLine, team, names, level: { marks } }: 
       const [line, tint] = state.away ? [`Waiting for ${teams[state.gone]}. ${rest} s`, '']
         : !state.begun || state.over ? ['', '']
         // What to do next, and never as if one were out already.
-        : wading ? [state.last || !next ? adrift ? 'Swim to the bridge' : 'Onto the bridge' : adrift ? 'Swim to a green ramp' : 'Follow the green line up', yellow]
+        : wading ? [state.last || !next ? adrift ? 'Swim to the bridge' : 'Onto the bridge' : adrift ? next.up ? 'Swim up through the opening' : 'Swim to a green ramp' : 'Follow the green line up', yellow]
         : held >= 0 ? [held === own ? 'We hold the bridge' : 'They hold the bridge.\nTake it back', colors[held]]
         : state.last ? [there ? 'Get them off the bridge or drown' : 'Onto the bridge', yellow]
         : [close ? rest > 1 ? `Get on the bridge. ${rest} s` : 'The water comes' : state.fall ? next ? 'Follow the green line up' : `Tower under water in ${rest} s` : (climb && next && rest > 1 ? 'Climb. ' : '') + floodLine(rest, sooner), state.fall || sooner || rest <= clock.notice / TICK ? yellow : '']
