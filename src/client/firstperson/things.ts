@@ -67,6 +67,15 @@ export interface Things {
 type Found = Extract<ItemKind, ToolName>
 const nodeOf: Record<Exclude<ItemKind, ToolName>, string> = { health: 'health_small', 'health-large': 'health_large', plate: 'shield', charges: 'charges' }
 
+type Spot = readonly [number, number, number]
+/** The numbers of the places in four sets that lie apart: cut in halves along the longer side, and each half again. */
+function quarters(at: readonly Spot[], some = at.map((_, i) => i), cuts = 2): number[][] {
+  if (!cuts || some.length < 2) return [some]
+  const along = (k: 0 | 2) => some.map(i => at[i]![k]), length = (k: 0 | 2) => Math.max(...along(k)) - Math.min(...along(k)), k = length(0) >= length(2) ? 0 : 2
+  const sorted = [...some].sort((a, b) => at[a]![k] - at[b]![k]), middle = sorted.length >> 1
+  return [sorted.slice(0, middle), sorted.slice(middle)].flatMap(part => quarters(at, part, cuts - 1))
+}
+
 export async function createThings(engine: Engine, load: Load): Promise<Things> {
   const { assets, materials } = engine
   const [grips, pickups, ...tools] = await Promise.all([assets.data<Grips>('tools/grips.json'), ...['pickups', ...toolNames].map(async name => {
@@ -118,9 +127,17 @@ export async function createThings(engine: Engine, load: Load): Promise<Things> 
       root.name = 'Things'
       // The plate rises less above the floor than the shadows of the sun step off a surface, so nobody would see one.
       marker.traverse(node => { if (node instanceof Mesh) { node.material = pale(node.material as Material); node.castShadow = false } })
-      find(marker, 'marker_ring').traverse(node => { if (node instanceof Mesh) { node.material = ring; node.geometry = node.geometry.clone().setAttribute('gauge', gauges) } })
-      const markers = new Slots(marker, items.length, false), rows = new Map<ItemKind, Slots>(), taken = new Map<ItemKind, number>()
-      root.add(...markers.meshes)
+      const loop = find(marker, 'marker_ring')
+      loop.traverse(node => { if (node instanceof Mesh) { node.material = ring; node.geometry = node.geometry.clone().setAttribute('gauge', gauges) } })
+      const rings = new Slots(loop, items.length, false), rows = new Map<ItemKind, Slots>(), taken = new Map<ItemKind, number>()
+      loop.removeFromParent()
+      // A set is drawn whole as soon as one of it is in sight, and a plate has 5,560 triangles.
+      const plateSets = quarters(items.map(item => item.at)).map(near => {
+        const slots = new Slots(marker, near.length, false)
+        near.forEach((i, slot) => slots.put(slot, new Matrix4().makeTranslation(...items[i]!.at)))
+        return slots
+      })
+      root.add(...[...plateSets, rings].flatMap(slots => slots.meshes))
 
       /** Supplies of one kind are drawn together. There are only one or two of each tool, and those change their model with the distance. */
       function row(kind: Exclude<ItemKind, ToolName>, known: Map<Material, Material>): Slots {
@@ -139,7 +156,7 @@ export async function createThings(engine: Engine, load: Load): Promise<Things> 
         const isTool = kind in display.tool, color = isTool ? display.tint[kind as Found] : look.white
         if (!shown.has(color)) shown.set(color, new Map())
         const known = shown.get(color)!
-        markers.put(mark, place)
+        rings.put(mark, place)
         gauges.setXYZW(mark, ...new Color(color).toArray() as [number, number, number], 2)
         let move = () => {}
         if (isTool) {
@@ -192,7 +209,7 @@ export async function createThings(engine: Engine, load: Load): Promise<Things> 
       let filled = true
       const all = items.map(({ kind, at, seed }, i) => lie(kind, at, seed ?? i, i))
       const send = () => {
-        for (const slots of [markers, ...rows.values()]) slots.send()
+        for (const slots of [...plateSets, rings, ...rows.values()]) slots.send()
         if (filled) gauges.needsUpdate = true
         filled = false
       }

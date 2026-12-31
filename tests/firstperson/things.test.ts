@@ -99,12 +99,16 @@ test('What keeps its place is written once, and what moves once per picture', ()
   assert.ok(fill(3) < 1, 'nobody knows, so it keeps its look')
 })
 
-test('However much lies on a map, equal parts are one draw', () => {
+test('However much lies on a map, equal parts are one draw, and the plates one for each quarter of the map', () => {
   for (const { id, level: { items } } of [sluice, heliostat, counterweight]) {
     const { root } = things.lay(items), all = drawn(root), kinds = new Set(items.map(item => item.kind).filter(kind => !(kind in display.tool)))
     const parts = { health: 3, 'health-large': 3, plate: 2, charges: 2 } as Record<string, number>
-    assert.equal(all.length, 2 + [...kinds].reduce((sum, kind) => sum + parts[kind]!, 0), id)
-    assert.ok(all.filter(mesh => mesh.count === items.length).every(mesh => !mesh.castShadow), 'plates and rings throw no shadow')
+    assert.equal(all.length, 5 + [...kinds].reduce((sum, kind) => sum + parts[kind]!, 0), id)
+    const plates = all.filter(mesh => mesh.name.startsWith('markerbody')), spots = plates.flatMap(mesh => Array.from({ length: mesh.count }, (_, i) => new Vector3().setFromMatrixPosition(slotOf(mesh, i))))
+    assert.equal(plates.length, 4)
+    assert.equal(spots.length, items.length)
+    for (const { at } of items) assert.equal(spots.filter(spot => spot.distanceTo(new Vector3(...at)) < 1e-4).length, 1, `${id}: one plate under each thing`)
+    assert.ok([...plates, ringOf(root)].every(mesh => !mesh.castShadow && mesh.frustumCulled), 'plates and rings throw no shadow and are left out of sight')
   }
 })
 
