@@ -36,10 +36,10 @@ const style = `
 .lock .net.back path { transform: scaleX(-1) }
 `
 
-/** What a runner in `slot` of the side `own` reads about an event, and which side it is about. Nothing about a side concerns both. `flows` tells that one side has more pumps. */
-export function lineOf(e: { name: string; value: number; slot: number }, own: number, slot: number, drowns: number, flows = false): [message: string, about?: number] | null {
+/** What a runner in `slot` of the side `own` reads about an event, and which side it is about. Nothing about a side concerns both. `flows` tells that one side has more pumps, and `theirs` that the others have one. */
+export function lineOf(e: { name: string; value: number; slot: number }, own: number, slot: number, drowns: number, flows = false, theirs = false): [message: string, about?: number] | null {
   const [what, which] = e.name.split('.'), pump = names[Number(which)]
-  if (what === 'flood') return e.value >= 75 ? [`${drowns === own ? 'Our' : 'Their'} chamber is ${e.value >= 90 ? 'about to flood' : 'nearly full'}`, drowns] : drowns === own ? ['Our chamber is filling. The stair reaches the balcony', own] : null
+  if (what === 'flood') return e.value >= 75 ? [`${drowns === own ? 'Our' : 'Their'} chamber is ${e.value >= 90 ? 'about to flood' : 'nearly full'}${drowns === own && theirs ? '. Close their pumps' : ''}`, drowns] : drowns === own ? ['Our chamber is filling. Its stair now leads up', own] : null
   if (what === 'horn') return [`${e.value === own ? 'Their' : 'Our'} chamber is flooded`, 1 - e.value]
   if (what === 'valve') return e.slot !== slot ? null : [e.value === own ? `${pump} now fills their chamber` : `${pump} is shut. Once more opens it for us`, own]
   if (what === 'tie') return e.slot === slot || e.value === slot ? [`Both struck ${pump} at once. Nobody got it`] : null
@@ -47,10 +47,22 @@ export function lineOf(e: { name: string; value: number; slot: number }, own: nu
   return what === 'overtime' ? ['Overtime. The ' + (flows ? 'first side to be drier wins' : 'next pump decides')] : null
 }
 
-/** Seconds before the end of the time from which the drier side is named. */
+/** Seconds that a line stands beside the panel. */
+const stay = 2.8
+/** So many wheels turned, and somebody knows what a wheel is for. */
+const learned = 3
+/** What a side reads that has all pumps or none for a while, or nothing. Only a shut wheel is all yellow. */
+export function callOf(held: readonly number[], own: number): string {
+  if (held.every(holder => holder === own)) return 'All pumps work for us. Hold them'
+  if (held.includes(own)) return ''
+  return held.includes(-1) ? 'No pump works for us. Ram a yellow wheel' : 'All pumps work for them. Ram one to close it'
+}
+
+/** Seconds before the end of the time from which the side that wins on time is named. */
 const closing = 30
-/** What the own chamber at this height decides at the end of the time. Floods count first, so this is for as many on both sides. */
-export function verdict(height: number, own: number, overtime: boolean): [message: string, about?: number] {
+/** What decides at the end of the time: how many `floods` the own side is ahead, then the own chamber at this height. */
+export function verdict(height: number, own: number, overtime: boolean, floods = 0): [message: string, about?: number] {
+  if (floods) return floods > 0 ? ['We are ahead. That wins on time', own] : ['They are ahead. That wins on time', 1 - own]
   const ahead = drier(spare(height))
   if (ahead) return ahead > 0 ? ['We are drier. That wins on time', own] : ['They are drier. That wins on time', 1 - own]
   return [overtime ? 'The first side to be drier wins, or it is a draw' : 'The water is equal. That means overtime']
@@ -83,8 +95,13 @@ export function createPanel({ panel, newsLine, slot, team, level }: Pick<ViewKit
   /** Equal water fills half of the drawing. Half way from there to the red line a normal jump reaches the balcony. */
   const reaches = (of: number) => drawn[sides.indexOf(of)] >= 0.72
   const key = (i: number) => `pump${i}`
-  /** Since when the own side holds no pump, in seconds of the match, and when it was last told so. */
-  let bare = 0, told = -Infinity
+  const heldOf = (state: ViewFrame['state']) => names.map((_, i) => state[key(i)])
+  /** What is to say about all pumps at once, since when, in seconds of the match, when something was last said, and how many wheels the own Ram has turned. Whoever has turned `learned` of them needs no call. */
+  const callNow = ({ state, phase }: ViewFrame) => phase !== 'live' || state.over ? '' : callOf(heldOf(state), own)
+  let call = '', called = 0, told = -Infinity, turned = 0
+  /** Until when somebody reads the line on the own side, and whether the word about faster pumps waits for that. Only what the own Ram did and the water itself may cut in. */
+  let read = -Infinity, faster = false
+  const tell = (time: number, line: string, about = -1) => { if (about !== 1 - own) read = time + stay; return say(line, about) }
   /** What stands beside the panel until it is no longer true, and how to take it back. */
   const claims = new Set<{ holds(frame: ViewFrame): boolean; back(): void }>()
   /** Whether a word is still true. One that got lost on the way is sent again, so it can come when things have gone on. `drowns` is the side whose chamber it is about. */
@@ -144,18 +161,22 @@ export function createPanel({ panel, newsLine, slot, team, level }: Pick<ViewKit
         Object.assign(hint, way.sign, { text: pump < 0 ? 'Way out' : `Up to ${names[pump]}` })
         if (way.name === 'raft') hint.y = overRaft(machine.poses[rafts[way.side]].y)
       }
-      const held = names.map((_, i) => state[key(i)]), count = (side: number) => held.filter(holder => holder === side).length
-      if (phase !== 'live' || state.over || count(own)) bare = time
-      else if (time - bare > 4 && time - told > 20) {
+      const held = heldOf(state), count = (side: number) => held.filter(holder => holder === side).length
+      const now = callNow(frame)
+      if (now !== call) { call = now; called = time }
+      else if (call && turned < learned && time - called > 6 && time - told > 20 && time > read) {
         told = time
-        claims.add({ holds: ({ state, phase }) => phase === 'live' && !state.over && names.every((_, i) => state[key(i)] !== own), back: say('No pump works for us. Ram a yellow wheel', own) })
+        // Good news once, a call for help again and again.
+        if (count(own)) called = Infinity
+        claims.add({ holds: frame => callNow(frame) === now, back: tell(time, call, own) })
       }
+      if (faster && time > read) { faster = false; if (phase === 'live' && !state.over) tell(time, 'All pumps run faster') }
       const more = state.over ? 0 : count(own) - count(1 - own)
       drawFlow(more, more || state.over ? '' : count(-1) < 3 ? 'Flow tied' : 'No flow')
       const left = state.ends - tick
-      if (phase === 'live' && state.ends && !state.over && left > 0 && left < closing * TICK && teamPoints[0] === teamPoints[1]) {
-        const [line, about] = verdict(machine.water[pools[0]], own, state.overtime === 1)
-        if (line !== last && time - named > 3) { last = line; named = time; say(line, about) }
+      if (phase === 'live' && state.ends && !state.over && left > 0 && left < closing * TICK) {
+        const [line, about] = verdict(machine.water[pools[0]], own, state.overtime === 1, teamPoints[own] - teamPoints[1 - own])
+        if (line !== last && time - named > 3) { last = line; named = time; tell(time, line, about) }
       }
       for (let i = 0; i < 3; i++) {
         const holder = held[i]
@@ -172,9 +193,12 @@ export function createPanel({ panel, newsLine, slot, team, level }: Pick<ViewKit
     event(e: GameEvent, frame: ViewFrame) {
       if (e.type !== 'map') return
       const drowns = ['ember', 'tide'].findIndex(side => Math.sign(level.marks[side + '/chamber'].at[0]) === Math.sign(e.x))
+      if (e.name.startsWith('valve') && e.slot === slot) turned++
       if (!holds(e, drowns, frame)) return
-      const line = lineOf(e, own, slot, drowns, lead !== 0)
-      if (line) claims.add({ holds: now => holds(e, drowns, now), back: say(...line) })
+      if (e.name === 'surge' && frame.time <= read) { faster = true; return }
+      // A word that asks to close their pumps goes with the last of them.
+      const theirs = e.name === 'flood' && drowns === own && heldOf(frame.state).includes(1 - own), line = lineOf(e, own, slot, drowns, lead !== 0, theirs)
+      if (line) claims.add({ holds: now => holds(e, drowns, now) && (!theirs || heldOf(now.state).includes(1 - own)), back: tell(frame.time, ...line) })
     },
   }
 }

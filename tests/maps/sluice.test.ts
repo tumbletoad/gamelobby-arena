@@ -361,6 +361,16 @@ test('what the panel says about the end of the time is what the rules then do, a
   }
 })
 
+test('one flood more wins on time against any water, and the panel says so', () => {
+  for (const ahead of [0, 1]) for (const part of [0, 0.3, -0.3]) for (const own of [0, 1]) {
+    const world = begin(), { state, teamPoints } = world.rules
+    Object.assign(state, { balance: Math.round(full * part), since: world.tick, ends: world.tick + 2 }); teamPoints[ahead] = 1
+    run(world, 3)
+    assert.deepEqual(world.outcome, { winner: ahead })
+    assert.deepEqual(verdict(waterOf(world, ['ember', 'tide'][own] + '/chamber'), own, false, teamPoints[own] - teamPoints[1 - own]), [`${ahead === own ? 'We' : 'They'} are ahead. That wins on time`, ahead])
+  }
+})
+
 test('host and panel agree at every whole number of units around equal water, and both sides need equally many to win', () => {
   const rules = sim.rules({ settings: {}, slots: 4, level, random: () => 0 }), { state } = rules, tick = 1000
   const machine = { poses: level.movers.map(() => ({ x: 0, y: 0, z: 0, yaw: 0 })), water: level.water.map(() => 0) }, pools = ['ember', 'tide'].map(team => level.water.findIndex(w => w.id === team + '/chamber'))
@@ -380,25 +390,33 @@ test('host and panel agree at every whole number of units around equal water, an
   assert.deepEqual(least, [full / 100, full / 100])
 })
 
+/** Two against two beside the wheels, and the panel of the first runner of the side `own`. What it says stays until it is taken back. */
+function besideWheels(own: number) {
+  const world = begin({}, [0, 1, 0, 1]), { state } = world.rules, page = new Page(), me = own, mate = own + 2, enemy = 1 - own
+  let shown = ''
+  page.querySelectorAll = () => Array.from({ length: 6 }, () => new Page()) as never
+  const newsLine = () => (message: string) => { shown = message; return () => { if (shown === message) shown = '' } }
+  const panel = createPanel({ panel: page as never, newsLine, slot: me, team: own, level })
+  // As the client does it: first what happened, then how things stand.
+  const look = (events: typeof world.events) => {
+    const frame = { state, machine: world.space.machine, phase: 'live', time: world.tick / TICK, tick: world.tick, teamPoints: [0, 0], self: world.runners[me] } as unknown as ViewFrame
+    for (const e of events) panel.event(e, frame)
+    panel.update(frame)
+    return [shown, panel.prompt(0, frame)]
+  }
+  const ram = (slot: number, pump = 0) => look(ramPump(world, slot, pump).events)
+  const wait = (steps = tie + 1) => { let last = look([]); for (let i = 0; i < steps; i++) { world.step([]); last = look(world.events) } return last }
+  // Nobody stands so near that the opening is called later.
+  const apart = () => world.runners.forEach((_, i) => put(world, i, level.marks['pump/1'].at[0], high, level.marks['pump/1'].at[2] + 2.2))
+  /** The water stands equal, and all that was said is forgotten. */
+  const even = () => { shown = ''; state.balance = 0; state.since = world.tick }
+  return { world, state, me, mate, enemy, look, ram, wait, apart, even }
+}
+
 test('a line about a pump goes at once when the pump changes hands, and never contradicts the offer', () => {
   for (const own of [0, 1]) {
-    const world = begin({}, [0, 1, 0, 1]), { state } = world.rules, page = new Page(), me = own, mate = own + 2, enemy = 1 - own
-    let shown = ''
-    page.querySelectorAll = () => Array.from({ length: 6 }, () => new Page()) as never
-    const newsLine = () => (message: string) => { shown = message; return () => { if (shown === message) shown = '' } }
-    const panel = createPanel({ panel: page as never, newsLine, slot: me, team: own, level })
-    // As the client does it: first what happened, then how things stand.
-    const look = (events: typeof world.events) => {
-      const frame = { state, machine: world.space.machine, phase: 'live', time: world.tick / TICK, tick: world.tick, teamPoints: [0, 0], self: world.runners[me] } as unknown as ViewFrame
-      for (const e of events) panel.event(e, frame)
-      panel.update(frame)
-      return [shown, panel.prompt(0, frame)]
-    }
-    const ram = (slot: number, pump = 0) => look(ramPump(world, slot, pump).events)
-    const wait = (steps = tie + 1) => { let last = look([]); for (let i = 0; i < steps; i++) { world.step([]); last = look(world.events) } return last }
-    const shut = 'Middle is shut. Once more opens it for us', ours = 'Middle now fills their chamber', bare = 'No pump works for us. Ram a yellow wheel'
-    // Nobody stands so near that the opening is called later.
-    const apart = () => world.runners.forEach((_, i) => put(world, i, level.marks['pump/1'].at[0], high, level.marks['pump/1'].at[2] + 2.2))
+    const { me, mate, enemy, ram, wait, apart } = besideWheels(own)
+    const shut = 'Middle is shut. Once more opens it for us', ours = 'Middle now fills their chamber'
 
     apart(); ram(enemy); wait(); apart()
     assert.deepEqual(ram(me), [shut, 'Open the pump'])
@@ -416,23 +434,49 @@ test('a line about a pump goes at once when the pump changes hands, and never co
     assert.match(String(tied[0]), /^Both struck Middle at once/)
     assert.deepEqual(wait(), tied)
     assert.deepEqual(ram(mate), ['', null])
+  }
+})
 
-    // Without any pump for long, until a mate opens one.
-    wait(); ram(enemy); ram(enemy, 1); wait(); ram(enemy, 1)
-    assert.deepEqual([state.pump0, state.pump1, state.pump2], [-1, enemy, -1])
-    assert.equal(wait(5 * TICK)[0], bare)
+test('whoever has not turned three wheels yet is told what to do when their side has no pump for long, or all of them', () => {
+  const bare = 'No pump works for us. Ram a yellow wheel', theirs = 'All pumps work for them. Ram one to close it', all = 'All pumps work for us. Hold them'
+  for (const own of [0, 1]) {
+    const { world, state, me, mate, enemy, look, ram, wait, even } = besideWheels(own), held = () => [state.pump0, state.pump1, state.pump2]
+    ram(enemy, 1)
+    assert.equal(wait(5 * TICK)[0], '', 'not while everybody is on the way')
+    assert.equal(wait(2 * TICK)[0], bare)
     assert.deepEqual(ram(mate, 2), ['', 'Open the pump'])
 
+    // No wheel is all yellow while the others hold all pumps, so the call is another one, and goes when a mate shuts one.
+    ram(enemy, 2); wait(); ram(enemy, 2); wait(); ram(enemy)
+    assert.deepEqual(held(), [enemy, enemy, enemy])
+    assert.deepEqual(wait(21 * TICK), [theirs, 'Close their pump'])
+    assert.deepEqual(ram(mate, 1), ['', 'Close their pump'])
+
+    // With all of them there is nothing to open or close.
+    ram(mate, 1); for (const pump of [0, 2]) { ram(mate, pump); wait(); ram(mate, pump); wait() }
+    assert.deepEqual(held(), [own, own, own])
+    even(); assert.deepEqual(wait(21 * TICK), [all, null])
+    even(); for (let i = 0; i < 21; i++) assert.notEqual(wait(TICK)[0], all, 'once is enough')
+    ram(enemy, 1); wait(); ram(mate, 1); even()
+    assert.deepEqual(wait(7 * TICK), [all, null], 'won back')
+    assert.equal(ram(enemy, 1)[0], '')
+    ram(enemy); wait(); ram(enemy, 2)
+    assert.deepEqual(held(), [-1, -1, -1])
+
     // A flood stops all pumps for a while: the call to open one goes, and none comes before they work again.
-    ram(enemy, 2)
-    for (let i = 0; shown !== bare; i++) { assert.ok(i < 25, 'told again'); wait(TICK) }
+    for (let i = 0; look([])[0] !== bare; i++) { assert.ok(i < 25, 'told again'); wait(TICK) }
     state.over = world.tick
     assert.deepEqual(look([]), ['', null])
     let steps = 0
-    while (state.over) { wait(1); steps++; if (state.over) assert.notEqual(shown, bare) }
+    while (state.over) { const [shown] = wait(1); steps++; if (state.over) assert.notEqual(shown, bare) }
     assert.ok(steps > 4 * TICK, `${steps} steps`)
-    wait(3 * TICK)
-    assert.notEqual(shown, bare, 'the time without a pump begins with the pumps')
+    assert.notEqual(wait(5 * TICK)[0], bare, 'the time without a pump begins with the pumps')
+    assert.equal(wait(20 * TICK)[0], bare)
+
+    // After three wheels of their own nobody has to tell them.
+    for (let i = 0; i < 3; i++) { ram(me); wait(); ram(enemy); wait() }
+    assert.deepEqual(held(), [-1, -1, -1])
+    even(); for (let i = 0; i < 30; i++) assert.notEqual(wait(TICK)[0], bare)
   }
 })
 
@@ -465,11 +509,14 @@ const delays = [0.3, 1, 3]
 
 test('a warning that comes late is not read when the water has turned, or has come further', () => {
   for (const own of [0, 1]) for (const drowns of [0, 1]) for (const delay of delays) {
-    const whose = drowns === own ? 'Our' : 'Their', dry = 1 - drowns, one = listen(own)
+    // Whoever drowns reads what helps, as long as the others have a pump.
+    const whose = drowns === own ? 'Our' : 'Their', then = drowns === own ? '. Close their pumps' : '', dry = 1 - drowns, one = listen(own)
     // Two pumps against one fill it. Both are shut right after the warning.
     one.water(drowns, 0.895, [dry, dry, drowns]); one.until('flood', /flood/)
-    assert.deepEqual(one.late('flood', 90), [`${whose} chamber is about to flood`], 'at once'); one.clear()
-    one.ram(drowns, 0); one.ram(drowns + 2, 1); one.clear(); one.on(delay * TICK); one.clear()
+    assert.deepEqual(one.late('flood', 90), [`${whose} chamber is about to flood${then}`], 'at once')
+    one.ram(drowns, 0); one.ram(drowns + 2, 1)
+    if (then) assert.ok(!one.read().some(line => line.endsWith(then)), 'none of theirs is left')
+    one.clear(); one.on(delay * TICK); one.clear()
     assert.ok(!one.state.over)
     assert.deepEqual(one.late('flood', 90), [], `${delay} s late, and the water falls`)
 
@@ -480,8 +527,27 @@ test('a warning that comes late is not read when the water has turned, or has co
     assert.deepEqual(two.late('flood', 75), [`${whose} chamber is nearly full`]); two.clear()
     two.water(drowns, 0.895, [dry, -1, -1]); two.until('flood')
     const said = two.read()
-    assert.deepEqual(said, [`${whose} chamber is about to flood`])
+    assert.deepEqual(said, [`${whose} chamber is about to flood${then}`])
     assert.deepEqual(two.late('flood', 75), said)
+  }
+})
+
+test('what can wait does not cut off a line before it was read', () => {
+  for (const own of [0, 1]) {
+    // The pumps run faster one second after somebody shut one.
+    const { w, state, on, ram, water, read } = listen(own), enemy = 1 - own, shut = ['Middle is shut. Once more opens it for us'], faster = ['All pumps run faster']
+    state.begun = w.tick - 59 * TICK; state.pump0 = enemy
+    assert.deepEqual(ram(own, 0), shut)
+    assert.deepEqual(on(2.7 * TICK), shut)
+    assert.deepEqual(on(0.3 * TICK), faster)
+    assert.deepEqual(on(2.8 * TICK), [], 'once')
+
+    // The call for help would be due half a second after the warning, which asks for the same.
+    const warning = ['Our chamber is nearly full. Close their pumps']
+    water(own, 0.5, [enemy, enemy, enemy]); state.begun = w.tick; on(5.5 * TICK)
+    state.balance = (own ? 1 : -1) * Math.round(0.7499 * full); state.since = w.tick; on(6)
+    assert.deepEqual(read(), warning)
+    assert.deepEqual(on(2.7 * TICK), warning)
   }
 })
 
