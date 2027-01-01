@@ -403,7 +403,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
     showNet(!preferences.frameRate)
     if (preferences.frameRate && frame.time - readoutAt > 0.4) {
       readoutAt = frame.time
-      const { mouse } = readout, hand = mouse ? `\n${mouse.counts} ${mouse.raw ? 'raw counts' : 'counts'}   ${mouse.degrees.toFixed(1)}°` : ''
+      const { mouse } = readout, hand = mouse ? `\n${Math.round(mouse.counts)} ${mouse.raw ? 'raw counts' : 'counts'}   ${mouse.degrees.toFixed(1)}°` : ''
       netText(`${Math.round(readout.fps)} fps   ${Math.round(frame.net.rttMs)} ms   ${readout.backend}${hand}`)
     }
     if (frame.net.loss < 0.15) lossSince = frame.time

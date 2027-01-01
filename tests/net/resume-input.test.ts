@@ -5,6 +5,7 @@ import { readPreferences } from '../../src/client/preferences.ts'
 import { ArenaAuthority } from '../../src/net/authority.ts'
 import { createClient, cutOff } from '../../src/net/client.ts'
 import { unpackInput } from '../../src/net/commands.ts'
+import { zoomOf } from '../../src/sim/hands.ts'
 import { TICK } from '../../src/sim/tuning.ts'
 import { Button, Tool } from '../../src/sim/types.ts'
 import { course } from '../sim/yard.ts'
@@ -83,8 +84,7 @@ function trial(pause: 'page' | 'picture' | 'download' | 'upload' | 'lost' | 'awa
       if (t >= start && (f.self.held & ~held & (Button.alt | Button.fire))) clicks++
       held = f.self.held
       input.carry(f.self)
-      input.zoomed = f.self.tool === Tool.plumbline && f.self.alive && (f.self.held & Button.alt) !== 0
-      if (t >= start && !input.zoomed) unscoped++
+      if (t >= start && zoomOf(f.self) === 1) unscoped++
       assert.ok(Number.isFinite(f.self.yaw) && Number.isFinite(f.self.pitch))
       if (cutOff(f.net)) signs.add(t)
       if (f.net.recovering) {

@@ -1,9 +1,10 @@
 import type { Frame } from '../net/client.ts'
 import type { View } from '../render/engine.ts'
+import { zoomOf } from '../sim/hands.ts'
 import { ANGLE, clamp } from '../sim/math.ts'
 import { Blocks, createTrace } from '../sim/solids.ts'
-import { TICK, body, tools } from '../sim/tuning.ts'
-import { Button, Tool, type GameEvent } from '../sim/types.ts'
+import { TICK, body } from '../sim/tuning.ts'
+import { Tool, type GameEvent } from '../sim/types.ts'
 import type { Preferences } from './preferences.ts'
 
 /** How far the picture may move without the player asking for it. Aim is never touched. */
@@ -122,8 +123,7 @@ export function createCamera(slot: number) {
       held = false
       view.x = r.x; view.y = y; view.z = r.z
       drag(dt)
-      const zoomed = r.tool === Tool.plumbline && (r.held & Button.alt) !== 0 && frame.phase !== 'over'
-      view.zoom += ((zoomed ? tools.plumbline.alt.zoom : 1) - view.zoom) * (1 - Math.exp(-dt / feel.zoomTime))
+      view.zoom += ((frame.phase !== 'over' ? zoomOf(r) : 1) - view.zoom) * (1 - Math.exp(-dt / feel.zoomTime))
       return view
     }
 

@@ -28,8 +28,10 @@ export interface ClientOptions {
 export interface Controls {
   readonly pressed?: number
   readonly held?: number
-  take(untilMs: number): Omit<Command, 'seq' | 'view'>
-  aim?(): { yaw: number; pitch: number }
+  /** `self` is the own runner as the step finds it. How far the mouse turns the view depends on its zoom. */
+  take(untilMs: number, self: Runner): Omit<Command, 'seq' | 'view'>
+  /** `self` is the own runner in the picture. */
+  aim?(self: Runner): { yaw: number; pitch: number }
   leaveSpectator?(): void
 }
 
@@ -157,6 +159,8 @@ export function createClient(options: ClientOptions): Client {
 
   // Zoom is part of aiming. Keep pulling on an attached cable too.
   const scope = () => world.self.tool === Tool.plumbline ? Button.alt : 0
+  /** The own runner as the picture shows it. Neutral commands drop the scope, the eye keeps it. */
+  const scoped = (input: Controls) => confirm ? { ...world.self, held: world.self.held | ((input.held ?? 0) & scope()) } : world.self
   function preview(c: Command) {
     if (!confirm || !(c.buttons & (presses | Button.fire)) && c.tool < 0) return c
     const { tool, tether } = world.self
@@ -272,7 +276,7 @@ export function createClient(options: ClientOptions): Client {
     if (interrupted || stale) confirm = seq + 1
     if (interrupted) {
       // Consume changes made against the frozen picture, including a tap in a frame with no steps.
-      muted = input.take(now - 1e-6).buttons & ((presses & ~scope()) | (muted & Button.fire))
+      muted = input.take(now - 1e-6, scoped(input)).buttons & ((presses & ~scope()) | (muted & Button.fire))
       advanced = now + s.rtt
     }
     const me = s.runners[slot]
@@ -336,7 +340,7 @@ export function createClient(options: ClientOptions): Client {
     fraction = clamp(fraction - count, 0, 1)
     for (let i = 0; i < count; i++) {
       const until = now - (count - 1 - i + fraction) * interval
-      let wish = input.take(until)
+      let wish = input.take(until, scoped(input))
       const quiet = (interrupted && until < now) || net.unconfirmed || pending.length >= limit
       const held = wish.buttons & ~(input.pressed ?? 0)
       muted &= held
@@ -418,7 +422,7 @@ export function createClient(options: ClientOptions): Client {
       for (const c of pending) if (c.tool >= 0 && has(self, c.tool)) self.toolNext = c.tool
     }
     if (!me.alive) self.held = (self.held & ~Button.fire) | spectatorClick | ((input.held ?? 0) & Button.fire)
-    const aim = input.aim?.() ?? last
+    const aim = input.aim?.(self) ?? last
     if (aim) { self.yaw = aim.yaw; self.pitch = aim.pitch }
     net.error = Math.hypot(correction.x, correction.y, correction.z)
     self.x += correction.x; self.y += correction.y; self.z += correction.z

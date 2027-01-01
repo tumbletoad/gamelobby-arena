@@ -14,7 +14,7 @@ import { has, ramWorks } from '../sim/hands.ts'
 import { ramReady } from '../sim/runner.ts'
 import { Blocks, createTrace } from '../sim/solids.ts'
 import { TICK } from '../sim/tuning.ts'
-import { Button, Tool, toolNames } from '../sim/types.ts'
+import { Button, toolNames } from '../sim/types.ts'
 import { createCamera } from './camera.ts'
 import { createCast } from './cast.ts'
 import { Input, listen } from './input.ts'
@@ -129,7 +129,6 @@ export async function play(session: GameSession, map: MapPackage, fail: Failure)
     if (frame.missedLife) { camera.forgetDeath(frame); hud.forgetDeath() }
     if (frame.spawn) input.face(frame.spawn.yaw, frame.spawn.pitch)
     input.carry(self)
-    input.zoomed = self.tool === Tool.plumbline && self.alive && (self.held & Button.alt) !== 0
 
     ears.body = self; ears.runners = shown.runners; ears.items = frame.items; ears.projectiles = frame.projectiles
     for (const cue of frame.cues) hearing.cue(cue)

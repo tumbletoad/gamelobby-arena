@@ -5,11 +5,12 @@ import { Input, listen, type Mouse } from '../../src/client/input.ts'
 import { readPreferences } from '../../src/client/preferences.ts'
 import { ANGLE_STEPS } from '../../src/sim/math.ts'
 import { createRunner } from '../../src/sim/runner.ts'
-import { Button } from '../../src/sim/types.ts'
+import { Button, Tool } from '../../src/sim/types.ts'
 
 const game = JSON.parse(readFileSync(new URL('../../game.json', import.meta.url), 'utf8'))
 const defaults = Object.fromEntries(game.localSettings.map((s: { id: string; default: unknown }) => [s.id, s.default]))
 const create = (more = {}) => new Input(readPreferences({ ...defaults, ...more }))
+const bare = { alive: true, tool: Tool.plumbline, held: 0 }, scope = { ...bare, held: Button.alt }
 const toDegrees = (steps: number) => { const d = steps / ANGLE_STEPS * 360; return d > 180 ? d - 360 : d }
 
 test('a click is sent with the aim of its own moment, not of the frame', () => {
@@ -42,7 +43,7 @@ test('every count turns the view 0.022 degrees times the sensitivity, whatever t
 })
 
 test('zoomed in, the view slows down by the angle of the picture, as in Counter-Strike', () => {
-  const turned = (fov: number, more = {}) => { const input = create({ sensitivity: 1, fov, ...more }); input.zoomed = true; input.turn(1, -1000, 0); return toDegrees(input.aim().yaw) / 22 }
+  const turned = (fov: number, more = {}) => { const input = create({ sensitivity: 1, fov, ...more }); input.turn(1, -1000, 0); return toDegrees(input.aim(scope).yaw) / 22 }
   // Its picture is 90 degrees wide at 4:3, which is 106.26 at 16:9. Ours magnifies 2.6 times, so 42.07 of them are left.
   const fov = Math.atan(4 / 3) * 360 / Math.PI, left = Math.atan(1 / 2.6) * 360 / Math.PI
   assert.ok(Math.abs(turned(fov) - left / 90) < 1e-4, String(turned(fov)))
@@ -50,8 +51,8 @@ test('zoomed in, the view slows down by the angle of the picture, as in Counter-
   // What the hand did before the view closed in counts as it was.
   const input = create({ sensitivity: 1 })
   input.turn(1, -1000, 0)
-  input.zoomed = true
-  assert.ok(Math.abs(toDegrees(input.aim().yaw) - 22) < 0.001)
+  input.take(8, bare)
+  assert.ok(Math.abs(toDegrees(input.aim(scope).yaw) - 22) < 0.001)
 })
 
 test('an inverted mouse looks down when it is pushed away, and turns as before', () => {
@@ -67,6 +68,21 @@ test('the count of the mouse starts again after a rest', () => {
   assert.equal(input.travel.counts, 400)
   assert.ok(Math.abs(input.travel.degrees - 17.6) < 0.001)
   input.turn(2500, 50, 0); input.take(2600)
+  assert.equal(input.travel.counts, 50)
+})
+
+test('the count of the mouse starts again with every capture, and holds only what the mouse sent', () => {
+  const input = create({ sensitivity: 1 })
+  input.turn(1, 300, 0); input.take(8)
+  input.recount()
+  input.turn(9, 50, 0); input.turn(10, 25.6, 0, false); input.take(16)
+  assert.equal(input.travel.counts, 50)
+  assert.ok(Math.abs(input.travel.degrees - 1.1) < 1e-9)
+  assert.ok(Math.abs(toDegrees(input.aim().yaw) + 375.6 * 0.022) < 0.001, 'the edge still turns the view')
+  // A spawn sets the aim, so the counts before it turned nothing.
+  input.turn(17, 400, 0)
+  input.face(100, 0)
+  input.take(24)
   assert.equal(input.travel.counts, 50)
 })
 
@@ -220,6 +236,39 @@ test('only a browser without raw counts gets the plain ones, and the game knows 
   assert.deepEqual(await trial(true, 'NotAllowedError'), { asked: [true], seen: ['refused'], raw: [] })
 })
 
+test('silence brings no second question, and a capture that comes late says how its own question was asked', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] })
+  for (const promise of [true, false]) for (const wait of [700, 820, 980]) {
+    const asked: unknown[] = []
+    const p = page((doc, canvas, options) => {
+      asked.push(options?.unadjustedMovement === true)
+      const lock = () => { doc.pointerLockElement = canvas; doc.dispatchEvent(new Event('pointerlockchange')) }
+      if (!promise) { setTimeout(lock, wait); return }
+      return new Promise<void>(done => setTimeout(() => { lock(); done() }, wait))
+    })
+    await p.click(t.mock.timers)
+    assert.deepEqual([asked, p.seen, p.raw], [[true], wait < 800 ? ['held'] : ['refused', 'held'], [true]], `${promise} ${wait}`)
+    assert.equal(p.input.travel.raw, true)
+    p.stop()
+  }
+})
+
+test('a browser that says late that it has no raw counts is asked for plain ones at the next click', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] })
+  const asked: unknown[] = []
+  const p = page((doc, canvas, options) => {
+    asked.push(options?.unadjustedMovement === true)
+    if (asked.length === 1) return new Promise((_, no) => setTimeout(() => no(new DOMException('no', 'NotSupportedError')), 900))
+    doc.pointerLockElement = canvas
+    doc.dispatchEvent(new Event('pointerlockchange'))
+  })
+  await p.click(t.mock.timers)
+  assert.deepEqual([asked, p.seen], [[true], ['refused']])
+  await p.click(t.mock.timers)
+  assert.deepEqual([asked, p.seen, p.raw], [[true, false], ['refused', 'held'], [false]])
+  p.stop()
+})
+
 test('raw counts that the browser does not have fall back to plain ones without a word', async t => {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] })
   let asked = 0
@@ -249,6 +298,8 @@ test('without capture the game never takes the mouse by itself, and Enter plays 
   p.send('pointermove', { movementX: 0, movementY: 0, clientX: 999, clientY: 250 })
   t.mock.timers.tick(400)
   assert.ok(toDegrees(p.input.aim().yaw) < -20, 'keeps turning at the edge')
+  p.input.take(1e9)
+  assert.equal(p.input.travel.counts, 100, 'the edge sends no counts')
   p.send('keydown', { code: 'Escape' })
   assert.deepEqual(p.seen, ['refused', 'open', 'free'])
   assert.equal(asked, once)
