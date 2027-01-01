@@ -15,7 +15,7 @@ import { capture, packSnapshot } from '../../src/net/snapshot.ts'
 import { match } from '../net/match.ts'
 import { course, put, start, yard } from '../sim/yard.ts'
 
-const preferences = (motion = true) => readPreferences({ sensitivity: 1, zoomSensitivity: 100, fov: 100, volume: 50, motion })
+const preferences = (motion = true) => readPreferences({ sensitivity: 1, zoomSensitivity: 1, fov: 100, volume: 50, motion })
 function setup() {
   const self = createRunner(0, -1)
   equip(self)

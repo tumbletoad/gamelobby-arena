@@ -169,7 +169,7 @@ export async function play(session: GameSession, map: MapPackage, fail: Failure)
     hearing.frame(ears, dt)
     hud.goal = place.goal ?? ''
     hud.signs(place.signs, view, seen, input.scores)
-    hud.update(shown, input.aim().yaw, input.scores, { fps, backend: engine.stats.backend, picture: engine.ready })
+    hud.update(shown, input.aim().yaw, input.scores, { fps, backend: engine.stats.backend, picture: engine.ready, mouse: input.travel })
     draw(view, dt)
   }
 
@@ -202,7 +202,12 @@ export async function play(session: GameSession, map: MapPackage, fail: Failure)
     }
   }
 
-  fail.keep({ dispose: listen(canvas, input, hud.mouse) })
+  let told = false
+  fail.keep({ dispose: listen(canvas, input, hud.mouse, raw => {
+    // A lobby from before this report has no such call.
+    (session as { input?: (state: { raw: boolean }) => void }).input?.({ raw })
+    if (!raw && !told) { told = true; hud.say('No raw mouse input here, so your system\u2019s mouse speed counts too', 5000) }
+  }) })
   // The lobby still covers the game, and browsers give a covered page one frame a second. So nothing waits for one.
   picture(performance.now()); session.progress(1); session.ready(); started()
   if (preferences.frameRate) console.log(times())

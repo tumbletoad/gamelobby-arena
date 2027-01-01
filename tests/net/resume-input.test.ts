@@ -21,7 +21,7 @@ function trial(pause: 'page' | 'picture' | 'download' | 'upload' | 'lost' | 'awa
                { from = start, fps = 60, change = { at: Infinity, delay } } = {}) {
   const slot = seat === 'hidden' || seat === 'spectator' ? 1 : 0
   const selfId = 'p' + slot
-  const m = match(slot + 1), input = new Input(readPreferences({ tool5: 'Digit5', fire: 'Mouse0', alt: 'Mouse2', nextTool: 'WheelDown', ram: 'KeyE', charge: 'KeyG', jump: 'Space', forward: 'KeyW', slide: 'KeyC', sensitivity: 2, zoomSensitivity: 100, fov: 100 }))
+  const m = match(slot + 1), input = new Input(readPreferences({ tool5: 'Digit5', fire: 'Mouse0', alt: 'Mouse2', nextTool: 'WheelDown', ram: 'KeyE', charge: 'KeyG', jump: 'Space', forward: 'KeyW', slide: 'KeyC', sensitivity: 2, zoomSensitivity: 1, fov: 100 }))
   const up: Uint8Array[][] = [], down: { data: Uint8Array; at: number }[][] = []
   const throws: number[] = [], shots: number[] = [], shown: number[] = [], sent = new Set<number>(), waits = new Set<number>()
   const signs = new Set<number>(), guessed: number[] = [], jumped: number[] = [], aim: number[] = []

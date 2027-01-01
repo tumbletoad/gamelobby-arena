@@ -26,7 +26,7 @@ function returning() {
     packets.set(s.tick, bytes.slice())
   } })
   const runner = host.world.runners[0]
-  const input = new Input(readPreferences({ sensitivity: 1, zoomSensitivity: 100, fov: 100 }))
+  const input = new Input(readPreferences({ sensitivity: 1, zoomSensitivity: 1, fov: 100 }))
   const open = () => createClient({ map: course, match: m, selfId: 'p0', send: bytes => host.input('p0', bytes, 100) })
   let client = open()
   function frame(tick: number, arrival = [tick]) {

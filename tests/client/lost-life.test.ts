@@ -17,7 +17,7 @@ function gap() {
   put(world, 1, -10, 0, -6)
   put(world, 2, 12, 0, -6)
   const client = createClient({ map: course, match: match(3), selfId: 'p0', send() {} })
-  const preferences = readPreferences({ sensitivity: 1, zoomSensitivity: 100, fov: 100, volume: 50, motion: true })
+  const preferences = readPreferences({ sensitivity: 1, zoomSensitivity: 1, fov: 100, volume: 50, motion: true })
   const root = new Page(), input = new Input(preferences), camera = createCamera(0)
   const hud = createHud(root as never, { slots: client.slots, self: 0, colors: ['#888', '#c33', '#3c3'], teamNames: [], preferences, sound: true })
   function receive(tick: number, epoch: number, attacker?: number) {

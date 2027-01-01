@@ -15,7 +15,7 @@ import type { GameEvent } from '../../src/sim/types.ts'
 import { yard } from '../sim/yard.ts'
 import { Page } from './page.ts'
 
-const preferences = readPreferences({ sensitivity: 1, zoomSensitivity: 100, fov: 100, volume: 50, motion: true })
+const preferences = readPreferences({ sensitivity: 1, zoomSensitivity: 1, fov: 100, volume: 50, motion: true })
 const slots = ['Me', 'Rival', 'Friend'].map((name, i) => ({ id: name, name, team: i % 2, bot: i > 0 })), space = new Space(yard())
 /** Beside the south end of the wall in the east. The friend sees behind it. */
 const place = { x: 19.4, z: 26 }, hidden = [{ x: 24, z: 25 }, { x: 26, z: 20 }], open = { x: 17, z: 14 }

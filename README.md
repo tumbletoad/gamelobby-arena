@@ -16,7 +16,7 @@ A map brings its place, its machine and its own way to win. You can also play ev
 
 ## Controls
 
-Every key can be changed in the lobby under Preferences, also during a round.
+Every key can be changed in the lobby under Preferences, also during a round. Mouse sensitivity and zoom sensitivity mean the same as in Counter-Strike, so you can copy your numbers. Show frame rate also shows what your mouse sends and how far the view turned for it.
 
 | Default | Action |
 |---|---|

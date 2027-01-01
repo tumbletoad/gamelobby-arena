@@ -15,7 +15,7 @@ import { openHands } from '../firstperson/picture.ts'
 import { yard } from '../sim/yard.ts'
 import { Page } from './page.ts'
 
-const preferences = readPreferences({ sensitivity: 1, zoomSensitivity: 100, fov: 100, volume: 50, motion: true, crosshair: 'cross' })
+const preferences = readPreferences({ sensitivity: 1, zoomSensitivity: 1, fov: 100, volume: 50, motion: true, crosshair: 'cross' })
 const { person, first } = await openHands()
 const space = new Space(yard()), slots = ['Me', 'Rival'].map((name, i) => ({ id: name, name, team: -1, bot: i > 0 }))
 

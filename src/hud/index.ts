@@ -7,7 +7,7 @@ import { Tool, toolNames, type Cause, type GameEvent } from '../sim/types.ts'
 import type { ItemKind } from '../map/contract.ts'
 import type { Sign } from '../map/view.ts'
 import type { View } from '../render/engine.ts'
-import type { Mouse } from '../client/input.ts'
+import type { Input, Mouse } from '../client/input.ts'
 import type { Preferences } from '../client/preferences.ts'
 import { boxes, createAside } from './aside.ts'
 import { crosshair } from './crosshair.ts'
@@ -73,7 +73,7 @@ export interface HudOptions {
   sound: boolean
 }
 
-export interface Readout { fps: number; backend: string; /** False while the graphics card is gone for a moment. */ picture: boolean }
+export interface Readout { fps: number; backend: string; mouse?: Input['travel']; /** False while the graphics card is gone for a moment. */ picture: boolean }
 
 export function createHud(root: HTMLElement, options: HudOptions) {
   const { slots, self, colors } = options
@@ -403,7 +403,8 @@ export function createHud(root: HTMLElement, options: HudOptions) {
     showNet(!preferences.frameRate)
     if (preferences.frameRate && frame.time - readoutAt > 0.4) {
       readoutAt = frame.time
-      netText(`${Math.round(readout.fps)} fps   ${Math.round(frame.net.rttMs)} ms   ${readout.backend}`)
+      const { mouse } = readout, hand = mouse ? `\n${mouse.counts} ${mouse.raw ? 'raw counts' : 'counts'}   ${mouse.degrees.toFixed(1)}°` : ''
+      netText(`${Math.round(readout.fps)} fps   ${Math.round(frame.net.rttMs)} ms   ${readout.backend}${hand}`)
     }
     if (frame.net.loss < 0.15) lossSince = frame.time
     // Long enough to be read, and one sign instead of two when the line comes back in jerks.
