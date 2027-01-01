@@ -38,8 +38,6 @@ function rules({ level, settings, slots, players = slots }: RulesOptions): Rules
     step(world) {
       for (const r of world.runners) {
         if (!isTarget(r.slot) || !r.alive) continue
-        // The first shot at a fresh one counts.
-        r.safeLeft = 0
         // Whoever is left alone until the shield is back is whole again, so the next test starts from the same place.
         if (r.shield >= vitals.shield) r.health = vitals.health
       }

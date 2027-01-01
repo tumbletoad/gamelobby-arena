@@ -5,10 +5,16 @@ import { test } from 'node:test'
 import { World } from '../../src/sim/world.ts'
 import { createRandom } from '../../src/sim/random.ts'
 import { idle } from '../../src/sim/runner.ts'
+import { free } from '../../src/sim/move.ts'
 import { Blocks, createTrace } from '../../src/sim/solids.ts'
-import { TICK, items, vitals } from '../../src/sim/tuning.ts'
-import type { Runner } from '../../src/sim/types.ts'
-import { posts, sample, samples, yard } from './plan.ts'
+import { ANGLE_STEPS } from '../../src/sim/math.ts'
+import { TICK, body, countdown, items, vitals } from '../../src/sim/tuning.ts'
+import { Button, type Command, type Runner } from '../../src/sim/types.ts'
+import { ArenaAuthority } from '../../src/net/authority.ts'
+import type { Controls } from '../../src/net/client.ts'
+import { play } from '../../tests/net/links.ts'
+import { match } from '../../tests/net/match.ts'
+import { deck, perch, posts, rise, sample, samples, stones, yard } from './plan.ts'
 import { back, sim } from './sim.ts'
 import { place } from './targets.ts'
 
@@ -120,5 +126,102 @@ test('steps and shots on every sample belong to its material, and the core has t
     assert.equal(space.ray(t, x, 0.1, z, x, -0.3, z, Blocks.runners).solid?.surface, surface, `the floor of ${surface}`)
     assert.equal(space.ray(t, 0, 1.5, z, yard.west - 0.5, 1.5, z, Blocks.shots).solid?.surface, surface, `the wall of ${surface}`)
     for (const kind of ['step', 'land', 'slide', 'kick', 'impact']) assert.ok(`${kind}.${surface}` in sounds, `no sound ${kind}.${surface}`)
+  }
+})
+
+/** Where somebody has to look to see the chest of somebody else. */
+function aim(from: Runner, to: { x: number; y: number; z: number }) {
+  const x = to.x - from.x, y = to.y + 1.2 - from.y - body.eye, z = to.z - from.z, steps = (angle: number) => Math.round(angle / (2 * Math.PI) * ANGLE_STEPS)
+  return { yaw: (steps(Math.atan2(-x, -z)) + ANGLE_STEPS) % ANGLE_STEPS, pitch: steps(Math.atan2(y, Math.hypot(x, z))) }
+}
+
+test('the first shot counts, in the first step of the match and in the first step of every new life', () => {
+  for (const wait of [0, 1, 2, 5]) {
+    const world = new World(sim, { teams: Array(8).fill(-1), players: 1, settings: {}, random: createRandom(1), countdown: 60 }), [me, r] = world.runners
+    let lives = 0, fired = -1, born = -1
+    for (let i = 0; i < 60 + 4 * TICK && lives < 3; i++) {
+      const shoot = world.tick >= 60 && r.alive && born >= 0 && world.tick - born >= wait && fired < born
+      if (shoot) fired = world.tick
+      const command: Command = { ...idle(world.tick, me.yaw), ...aim(me, r), buttons: shoot ? Button.fire : 0 }
+      world.step(world.runners.map(r => r === me ? command : world.rules.steer!(r, world)))
+      if (shoot) {
+        assert.ok(r.shield < vitals.shield, `life ${lives}, ${wait} steps after it came`)
+        lives++
+        world.hurt(r, 500, me, 'riveter', 0, 0, 0)
+      }
+      if (r.alive && born <= fired && world.tick >= 60) born = world.tick
+    }
+    assert.equal(lives, 3)
+  }
+})
+
+test('the first shot of a guest hits, and no target ever looks protected to them', () => {
+  for (const rtt of [0, 60, 120]) {
+    const victims: number[] = [], input = { yaw: 0, pitch: 0, buttons: 0 }, controls: Controls = { take: () => ({ ...input, forward: 0, right: 0, tool: -1 }) }
+    let pictures = 0, lives = 0, alive = false
+    play({ map: sim, paths: [{ rtt }], steps: countdown + 6 * TICK, input: () => controls, afterTick(w) { for (const e of w.events) if (e.type === 'shot' && e.slot === 0) victims.push(e.victim) }, picture(_, f) {
+      const r = f.runners.find(r => r.slot === 1)
+      if (r?.alive) { Object.assign(input, aim(f.self, r)); pictures++; assert.ok(!r.safeLeft, `life ${lives} at ${rtt} ms`); if (!alive) lives++ }
+      alive = !!r?.alive
+      // A key that is down before the start has to come up first.
+      input.buttons = f.tick >= f.liveFrom ? Button.fire : 0
+    } })
+    assert.ok(pictures > 200 && lives > 1, `${lives} lives in ${pictures} pictures`)
+    assert.equal(victims[0], 1, `the first one at ${rtt} ms`)
+  }
+})
+
+test('a target takes nothing that lies here, and leaves it for the players', () => {
+  const { world, targets, run } = begin(), owned = targets.map(r => [r.owned, r.charges, ...r.ammo])
+  for (const item of world.items) for (const r of targets) {
+    Object.assign(r, { x: item.x, y: item.y + 0.02, z: item.z, vx: 0, vy: 0, vz: 0, shield: 50 })
+    run(0.02)
+    assert.equal(item.wait, 0, item.kind)
+  }
+  assert.deepEqual(targets.map(r => [r.owned, r.charges, ...r.ammo]), owned)
+})
+
+test('a target comes back from wherever a push can take it, standing and walking', () => {
+  const lost: string[] = []
+  const places: [number, number, number][] = [[5, 0, -19], [5.5, 0, -22], [6, 0, -13], [8.2, 2.6, 6.2], [12, stones.height, 24], [0.5, stones.height, 24], [-12, stones.height, 24], [-13, perch.height, -14], [12, 0, 13], [12, deck.height, -20], [12, 2, -12], [3.2, 2.9, 13], [-13.5, 0, 24.5], [13.5, 0, 24.5]]
+  for (let x = yard.west + 0.6; x < yard.east; x += 2.7) for (let z = yard.north + 0.6; z < yard.south; z += 2.9) places.push([x, 0, z], [x, deck.height, z])
+  for (const walk of [false, true]) for (let from = 0; from < places.length; from += posts.length) {
+    const { world, rules, targets, me, run } = begin({ targets: walk ? 'walk' : 'stand' })
+    me.x = 13; me.z = 20
+    const put = targets.map((r, i) => {
+      const [x, y, z] = places[(from + i) % places.length], was = { x: r.x, y: r.y, z: r.z }
+      Object.assign(r, { x, y: y + 0.02, z, vx: 0, vy: 0, vz: 0, grounded: false })
+      if (!free(r, world.space)) Object.assign(r, was)
+      return [x, y, z]
+    })
+    run(14)
+    const near = targets.map(() => Infinity)
+    run(walk ? 8 : 0.1, () => targets.forEach((r, i) => { const at = place(posts[i]).at; near[i] = Math.min(near[i], walk && posts[i].at[0] === 6 ? Math.abs(r.x - 6) + Math.abs(r.y - rise(r.z)) : off(r, at)) }))
+    for (const [i, far] of near.entries()) if (far > (walk ? 2.2 : 0.5)) lost.push(`${walk ? 'walking' : 'standing'} ${i} from ${put[i].map(n => n.toFixed(1))}: ${far.toFixed(1)} m`)
+    assert.ok(rules.state)
+  }
+  assert.deepEqual(lost, [])
+})
+
+/** The rules of the lobby itself, out of its own source beside this folder. */
+interface Lobby { validRoundInfo(info: object, match: object, map: object): boolean; validResult(result: object, game: object, map: object): boolean }
+
+test('the lobby takes what the host tells about a round, for 1 to 4 players', async () => {
+  const { validRoundInfo, validResult } = await import(new URL('shared/protocol.ts', new URL('..', import.meta.resolve('gamelobby-sdk'))).href) as Lobby
+  const game = JSON.parse(readFileSync(new URL('../../game.json', import.meta.url), 'utf8')), map = game.maps.find((m: { id: string }) => m.id === 'range')
+  for (let players = 1; players <= 4; players++) for (const bots of [0, 8]) {
+    const m = { ...match(players, 'range'), modeId: map.modes?.[0]?.id, mapSettings: {} }, updates: [object, object?][] = []
+    m.gameSettings.bots = bots
+    const host = new ArenaAuthority(sim, m, { send() {}, update: (scores, teams) => updates.push([scores, teams]), finish() { assert.fail('nothing ends it') } })
+    assert.equal(host.slots.length, 8, 'the targets are in the game')
+    const info = { computerPlayers: host.computerPlayers, practice: host.practice }
+    assert.equal(validRoundInfo(info, m, map), true, `${players} players`)
+    for (let tick = 1; tick <= 240; tick++) host.tick(tick)
+    assert.ok(updates.length)
+    for (const [scores, teamScores] of updates) {
+      assert.deepEqual(Object.keys(scores), m.players.map(p => p.id))
+      assert.equal(validResult({ match: m, scores, teamScores, winner: null, ...info }, game, map), true)
+    }
+    host.dispose()
   }
 })

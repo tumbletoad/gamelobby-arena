@@ -76,6 +76,8 @@ export class World implements Outside {
   /** Whoever was protected when hands began to act. An attack ends it for the next step only. */
   private guarded = 0
   private readonly launched: Projectile[] = []
+  /** From this slot on everybody is a target to practise on. */
+  private readonly practised: number
   /** One report per trigger, shared by every fragment even after a bounce. */
   private readonly reports = new WeakMap<Projectile, ShotReport>()
   /** Whoever falls in one exchange falls at its end, so two who take each other out get the same. */
@@ -100,6 +102,7 @@ export class World implements Outside {
     this.spawns = map.spawns ?? map.level.spawns
     this.lastSpawn = this.spawns.map(() => -100000)
     this.liveFrom = options.countdown ?? countdown
+    this.practised = map.practice ? options.players ?? Infinity : Infinity
     this.rules = map.rules({ settings: options.settings, slots: options.teams.length, players: options.players, level: map.level, random: options.random })
     this.rules.machine(0, this.space.machine)
     this.space.turn()
@@ -245,6 +248,8 @@ export class World implements Outside {
     this.past[r.slot].length = 0
     r.held = this.lastButtons[r.slot] ?? r.held
     equip(r)
+    // The first shot at a fresh target counts.
+    if (r.slot >= this.practised) r.safeLeft = 0
     this.pushed[r.slot].by = -1
     r.x = spot.at[0]; r.y = spot.at[1] + 0.02; r.z = spot.at[2]
     if (careful && !free(r, this.space)) { r.alive = false; return }
@@ -724,7 +729,7 @@ export class World implements Outside {
         return
       }
       const far = (r: Runner) => (r.x - item.x) * (r.x - item.x) + (r.z - item.z) * (r.z - item.z)
-      const near = order.filter(r => r.alive && far(r) <= items.radius * items.radius && item.y - r.y >= -0.6 && item.y - r.y <= 1.7)
+      const near = order.filter(r => r.alive && r.slot < this.practised && far(r) <= items.radius * items.radius && item.y - r.y >= -0.6 && item.y - r.y <= 1.7)
       if (near.length > 1) near.sort((a, b) => far(a) - far(b))
       const r = near.find(r => take(r, item.kind))
       if (!r) return

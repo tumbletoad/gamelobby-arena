@@ -105,7 +105,8 @@ Under a part that comes down a runner ducks without a key, and stands up as soon
 With `"practice": true` in `map.json` and `practice: true` in `sim`, a map has targets instead of bots. [Range](../maps/range) is one.
 
 - Targets take every place behind the players, eight runners in all, whatever the lobby says about bots. `rules()` learns from `players` how many places come first. Only the host gets that number, so nothing that a browser works out may depend on it.
-- `steer(target, world)` in the rules gives the command of a target in each step: where it looks, walks and ducks. A target obeys the same movement as everybody.
+- `steer(target, world)` in the rules gives the command of a target in each step: where it looks, walks and ducks. A target obeys the same movement as everybody. It takes nothing that lies on the map, and it can be hit from its first step on.
+- The lobby hears only of the players. Targets have no score, no result and no place among the computer players.
 - The map has only its own way to play. Without `score` there is no score and no clock, and with an `outcome` that stays `null` nothing ends it.
 - `b.item(kind, at, wait)` takes the steps until a thing returns, where the usual wait is too long.
 
