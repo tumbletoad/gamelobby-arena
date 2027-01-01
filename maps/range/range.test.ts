@@ -1,12 +1,14 @@
 // What must stay true about the yard. node --test maps/range/range.test.ts
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { World } from '../../src/sim/world.ts'
 import { createRandom } from '../../src/sim/random.ts'
 import { idle } from '../../src/sim/runner.ts'
+import { Blocks, createTrace } from '../../src/sim/solids.ts'
 import { TICK, items, vitals } from '../../src/sim/tuning.ts'
 import type { Runner } from '../../src/sim/types.ts'
-import { posts, yard } from './plan.ts'
+import { posts, sample, samples, yard } from './plan.ts'
 import { back, sim } from './sim.ts'
 import { place } from './targets.ts'
 
@@ -106,5 +108,17 @@ test('friends take the places of the last targets, and everybody has a start of 
     assert.equal(targets.length, 8 - count)
     for (const r of runners) assert.ok(r.alive && Math.abs(r.x) < yard.east)
     for (const a of runners) for (const b of runners) if (a !== b) assert.ok(off(a, [b.x, b.y, b.z]) > 1.3)
+  }
+})
+
+test('steps and shots on every sample belong to its material, and the core has their sounds', () => {
+  const t = createTrace(), space = begin().world.space, x = yard.west + 1.5
+  const sounds = JSON.parse(readFileSync(new URL('../../assets/sound/bank.json', import.meta.url), 'utf8')) as Record<string, unknown>
+  for (const [i, surface] of samples.entries()) {
+    const z = sample.first - i * sample.wide
+    // The same look down as for the sound of a step.
+    assert.equal(space.ray(t, x, 0.1, z, x, -0.3, z, Blocks.runners).solid?.surface, surface, `the floor of ${surface}`)
+    assert.equal(space.ray(t, 0, 1.5, z, yard.west - 0.5, 1.5, z, Blocks.shots).solid?.surface, surface, `the wall of ${surface}`)
+    for (const kind of ['step', 'land', 'slide', 'kick', 'impact']) assert.ok(`${kind}.${surface}` in sounds, `no sound ${kind}.${surface}`)
   }
 })

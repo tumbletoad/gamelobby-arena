@@ -12,12 +12,19 @@ export const marks = [5, 10, 20, 40]
 export const deck = { height: 4, thick: 0.4, west: 4, south: -17 }
 /** From the foot in the south to the top at the deck. */
 export const stair = { west: 10.5, east: 14, foot: -7 }
-export const slope = { west: 4, east: 9, foot: 1 }
+export const slope = { west: 4, east: 8, foot: 1 }
 /** The low passage through the foot of the slope. A runner fits only while sliding or crouching. */
 export const duct = { north: -14, south: -12, height: 1.25 }
 
-/** Height of each crate, from south to north, and where the first one stands. */
-export const crates = { heights: [0.5, 1.1, 1.5, 1.8, 2.2], west: 10, size: 2, first: 18, every: 3.4 }
+/** Height of each crate, from south to north, and where the first one stands. Plain jumps end at the fifth, and the last asks for a jump with the feet drawn up. */
+export const crates = { heights: [0.5, 1.1, 1.5, 1.8, 2, 2.5], west: 8.2, size: 2, first: 19, every: 3.2 }
+/**
+ * Three stones along the south wall, as [east, west]. A jump from a run crosses the first gap, 6.8 m. The second takes a slide or a good strafe jump, 8.8 m.
+ * Whoever falls short jumps back up.
+ */
+export const stones = { north: 23.2, height: 1, at: [[14, 9.4], [2.6, -1.8], [-10.6, -14]] }
+/** Out of reach for one runner, also with a kick off the wall and the feet drawn up. From the head of a friend a plain jump gets there. */
+export const perch = { height: 3.85, thick: 0.4, east: -12, south: -12.5, north: -16.5 }
 
 /** A floor and a wall of every material, along the west side from south to north. */
 export const samples: readonly Surface[] = ['concrete', 'stone', 'tile', 'iron', 'grate', 'wood', 'sand', 'rubber', 'glass']
@@ -26,7 +33,9 @@ export const sample = { first: 14.5, wide: 2.6, deep: 2.8, high: 3 }
 /** The yellow wheel. */
 export const wheel = { at: [3.2, 1.3, 13] as Point, radius: 0.8 }
 /** The shaft that it drives runs north from it, on a post at every mark. Each post carries the number of metres to the line. */
-export const shaft = { x: 3.2, y: 4.5, from: 12.2, to: -24.4 }
+export const shaft = { x: 3.2, y: 4.5 }
+/** The axle of the great gear on the drop hammer behind the north wall. The recipe has the same numbers. */
+export const hammer = { axle: [-8, 54.05, -70.71] as Point }
 export const plate = { wide: 1.3, high: 0.8, y: 3.3 }
 
 /**
@@ -43,7 +52,7 @@ export const posts: readonly Post[] = [
   // 20 m, from the side. It strafes at full speed.
   { at: [-8.5, 0, -2], yaw: 90, from: [-10, 0, -2], to: [-0.8, 0, -2], faces: 180 },
   // Half way up the slope. It goes up and down.
-  { at: [6.6, 0, -10], yaw: 180, from: [6.6, 0, -1.5], to: [6.6, 0, -15], pace: 3.6 },
+  { at: [6, 0, -10], yaw: 180, from: [6, 0, -1.5], to: [6, 0, -15], pace: 3.6 },
   // 40 m, from the front.
   { at: [-5.6, 0, -22], yaw: 180, from: [-9.5, 0, -22], to: [0.5, 0, -22], faces: 180, pace: 5 },
   // 15 m and low.
