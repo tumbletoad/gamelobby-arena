@@ -1,4 +1,4 @@
-// Around the crosshair only the small core of a full sign is filled, over a rival in sight nothing is, and no word stands in either place. At the edges and at the start each thing has its room or its time.
+// Around the crosshair and over a rival in sight nothing is filled and no word stands. At the edges and at the start each thing has its room or its time.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readPreferences } from '../../src/client/preferences.ts'
@@ -116,7 +116,7 @@ test('of two in the light the outline on the one goes at once while the head of 
   assert.ok(lights.every((light, i) => light === (i < first || i >= back ? 0.5 : 0)), lights.join(' '))
 })
 
-test('a sign that the map takes away goes at once, core and all, and one that comes back fades in', () => {
+test('a sign that the map takes away goes at once, and one that comes back fades in', () => {
   const root = new Page(), draw = createSigns(root as never, new Page() as never, []), gone = () => root.all('sign').at(-1)!.is('gone')
   draw([sign], look(sign, 0.1), 1, true)
   assert.deepEqual([looks(root), gone()], [{ light: 0.5, thin: true, named: false }, false])
@@ -311,17 +311,6 @@ test('a tag at the edge goes for a rival in the picture, and not for one who sti
     draw([{ ...sign, x: 30, z: 4 }], look({ x: 0, y: 0, z: -1 }, 0), 1, true, false, [], 0, { self, runners: [self, rival], time: 1, space })
     assert.equal(looks(root).light === 0, gone, `${aside} from the middle, and the picture ends at ${(16 / 9).toFixed(2)}`)
   }
-})
-
-test('around the crosshair a full sign has a core and an empty one has none, and neither has one over somebody', t => {
-  const said: string[] = [], own = Page.prototype.insertAdjacentHTML
-  t.after(() => { Page.prototype.insertAdjacentHTML = own })
-  Page.prototype.insertAdjacentHTML = ((_: string, html: string) => { said.push(html) }) as never
-  createSigns(new Page() as never, new Page() as never, [])
-  const groups = /class="ring".*?<\/svg>/.exec(said.join())![0].split('<g>').slice(1)
-  assert.deepEqual(groups.map(group => group.split('<path').length - 1), [5, 5])
-  assert.match(style, /\.hud \.ring path:nth-child\(4\) \{ fill: rgba\(8,12,14,\.6\) \}/)
-  assert.match(style, /\.hud \.sign:not\(\.full\) \.ring path:nth-child\(n \+ 3\), \.hud \.sign\.above \.ring path:nth-child\(n \+ 4\) \{ display: none \}/)
 })
 
 test('a word, the filling of a mark and the list go at once, and only what comes fades', () => {
