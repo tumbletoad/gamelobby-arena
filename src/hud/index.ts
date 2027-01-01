@@ -310,14 +310,15 @@ export function createHud(root: HTMLElement, options: HudOptions) {
     }
   }
 
-  let hands: Mouse = 'free'
+  let hands: Mouse = 'free', slowed = false
   /** Without the mouse nothing answers, so the way back is always on the screen. */
-  function mouse(now: Mouse) {
+  function mouse(now: Mouse, raw = true) {
     hands = now
     grabText(now === 'refused' ? 'The browser kept the mouse' : 'Click to take control')
     grabMore(now === 'refused' ? 'Click to try again, or press Enter to play with a free mouse' : '')
     if (now === 'refused') grab.animate([{ transform: 'translateX(-50%) scale(1.06)' }, { transform: 'translateX(-50%)' }], { duration: 160, easing: 'ease-out' })
     if (now === 'open') say('Free mouse. Push it to an edge to keep turning, Escape lets go.', 5000)
+    if (now === 'held' && !raw && !slowed) { slowed = true; say('No raw mouse input here, so your system\u2019s mouse speed counts too', 5000) }
   }
   mouse(hands)
 

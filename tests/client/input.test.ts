@@ -3,10 +3,12 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { Input, listen, type Mouse } from '../../src/client/input.ts'
 import { readPreferences } from '../../src/client/preferences.ts'
+import { createHud } from '../../src/hud/index.ts'
 import { ANGLE_STEPS } from '../../src/sim/math.ts'
 import { createRunner } from '../../src/sim/runner.ts'
 import { tools } from '../../src/sim/tuning.ts'
 import { Button } from '../../src/sim/types.ts'
+import { Page } from './page.ts'
 
 const game = JSON.parse(readFileSync(new URL('../../game.json', import.meta.url), 'utf8'))
 const defaults = Object.fromEntries(game.localSettings.map((s: { id: string; default: unknown }) => [s.id, s.default]))
@@ -176,12 +178,12 @@ test('a spawn during that time still sets the aim', () => {
 })
 
 /** A page with a mouse the browser may or may not hand over. */
-function page(lock: (doc: EventTarget & { pointerLockElement: unknown }, canvas: EventTarget, options?: PointerLockOptions) => unknown) {
-  const doc = Object.assign(new EventTarget(), { pointerLockElement: null as unknown, exitPointerLock() {} })
+function page(lock: (doc: EventTarget & { pointerLockElement: unknown }, canvas: EventTarget, options?: PointerLockOptions) => unknown, hear: (mouse: Mouse, raw: boolean) => void = () => {}) {
+  const doc = Object.assign(new EventTarget(), { pointerLockElement: null as unknown, exitPointerLock() {}, createElement: () => new Page(), createElementNS: () => new Page() })
   const canvas = Object.assign(new EventTarget(), { style: { cursor: '' }, focus() {}, requestPointerLock: (options?: PointerLockOptions) => lock(doc, canvas, options) })
   Object.assign(globalThis, { document: doc, window: new EventTarget(), innerWidth: 1000, innerHeight: 500 })
   const input = create({ sensitivity: 1 }), seen: Mouse[] = [], raw: boolean[] = []
-  const stop = listen(canvas as never, input, mouse => seen.push(mouse), got => raw.push(got))
+  const stop = listen(canvas as never, input, (mouse, got) => { seen.push(mouse); if (mouse === 'held' || mouse === 'open') raw.push(got); hear(mouse, got) })
   const send = (type: string, more = {}) => doc.dispatchEvent(Object.assign(new Event(type), more))
   /** Clicks, and waits until both questions have an answer. */
   const click = async (timers: { tick(ms: number): void }) => {
@@ -325,6 +327,33 @@ test('raw counts that the browser does not have fall back to plain ones without 
   p.stop()
 })
 
+test('the screen ends on the words that help: how to turn with a free mouse, and once that a captured one has no raw counts', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] })
+  const root = new Page(), slots = [{ id: 'Me', name: 'Me', team: -1, bot: false }]
+  const hud = createHud(root as never, { slots: slots as never, self: 0, colors: ['#888'], teamNames: [], preferences: readPreferences({}), sound: true })
+  const notice = root.all('notice')[0]!
+  let gives = false
+  const p = page((doc, canvas) => {
+    if (!gives) return Promise.reject(new Error('no'))
+    doc.pointerLockElement = canvas
+    doc.dispatchEvent(new Event('pointerlockchange'))
+  }, hud.mouse)
+  await p.click(t.mock.timers)
+  p.send('keydown', { code: 'Enter' })
+  assert.match(notice.textContent, /^Free mouse/)
+  p.send('keydown', { code: 'Escape' })
+  gives = true
+  await p.click(t.mock.timers)
+  assert.deepEqual([p.seen, p.raw], [['refused', 'open', 'free', 'held'], [false, false]])
+  assert.match(notice.textContent, /^No raw mouse input/)
+  hud.say('Something else')
+  p.doc.pointerLockElement = null
+  p.send('pointerlockchange')
+  await p.click(t.mock.timers)
+  assert.deepEqual([p.seen.at(-1), notice.textContent], ['held', 'Something else'])
+  p.stop()
+})
+
 test('without capture the game never takes the mouse by itself, and Enter plays with a free one', async t => {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] })
   let asked = 0
@@ -334,7 +363,7 @@ test('without capture the game never takes the mouse by itself, and Enter plays 
   await p.click(t.mock.timers)
   const once = asked
   p.send('keydown', { code: 'Enter' })
-  assert.deepEqual(p.seen, ['refused', 'open'])
+  assert.deepEqual([p.seen, p.raw], [['refused', 'open'], [false]])
   p.send('pointermove', { movementX: 100, movementY: 0, clientX: 500, clientY: 250 })
   assert.ok(Math.abs(toDegrees(p.input.aim().yaw) + 2.2) < 0.001)
   t.mock.timers.tick(400)

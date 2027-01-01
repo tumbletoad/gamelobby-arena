@@ -199,8 +199,8 @@ const EDGE = 0.12
 /** Counts per second at the very edge. */
 const EDGE_TURN = 3200
 
-/** Connects a canvas to an Input. The browser owns when the mouse can be captured. `measured` hears after every capture whether the counts are raw. */
-export function listen(canvas: HTMLCanvasElement, input: Input, changed: (mouse: Mouse) => void, measured: (raw: boolean) => void = () => {}): () => void {
+/** Connects a canvas to an Input. The browser owns when the mouse can be captured. `changed` also hears whether the counts are raw, which a free mouse never has. */
+export function listen(canvas: HTMLCanvasElement, input: Input, changed: (mouse: Mouse, raw: boolean) => void): () => void {
   const stop = new AbortController()
   const on = <K extends keyof DocumentEventMap>(type: K, run: (event: DocumentEventMap[K]) => void, options: AddEventListenerOptions = {}) =>
     document.addEventListener(type, run, { signal: stop.signal, ...options })
@@ -215,17 +215,17 @@ export function listen(canvas: HTMLCanvasElement, input: Input, changed: (mouse:
   const edge = { x: 0, y: 0 }
   const active = () => mouse === 'held' || mouse === 'open'
 
-  function become(next: Mouse) {
+  function become(next: Mouse, raw = false) {
     if (next === mouse && next !== 'refused') return
     mouse = next
     input.release()
     input.recount()
-    input.travel.raw = false
+    input.travel.raw = raw
     canvas.style.cursor = next === 'open' ? 'none' : ''
     clearInterval(turning)
     edge.x = edge.y = 0
     if (next === 'open') turning = setInterval(() => { if (edge.x || edge.y) input.turn(performance.now(), edge.x * EDGE_TURN / 125, edge.y * EDGE_TURN / 125, false) }, 8)
-    changed(next)
+    changed(next, raw)
   }
 
   const wait = (ms: number, then: () => void) => { clearTimeout(waiting); waiting = setTimeout(() => { waiting = undefined; then() }, ms) }
@@ -267,8 +267,7 @@ export function listen(canvas: HTMLCanvasElement, input: Input, changed: (mouse:
   on('pointerlockchange', () => {
     if (!locked()) { become('free'); return }
     clearTimeout(waiting); waiting = undefined
-    become('held')
-    measured(input.travel.raw = question?.raw ?? false)
+    become('held', question?.raw)
   })
   on('pointerlockerror', () => question?.refuse())
   on('pointermove', event => {

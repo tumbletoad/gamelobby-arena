@@ -12,6 +12,7 @@
   "inputs": [
     "keyboard-mouse"
   ],
+  "controls": "shooter",
   "stats": [
     {
       "id": "kills",
@@ -51,21 +52,26 @@
       "options": [
         {
           "value": "easy",
-          "label": "Easy"
+          "label": "Easy",
+          "description": "Notices you after about 0.6 seconds and aims poorly. Fires in short bursts, and rarely uses a special jump or a second fire. Good for a first evening."
         },
         {
           "value": "regular",
-          "label": "Regular"
+          "label": "Regular",
+          "description": "Reacts in about 0.45 seconds. Kicks off walls, makes Ram jumps and sometimes waits for a pickup to return."
         },
         {
           "value": "hard",
-          "label": "Hard"
+          "label": "Hard",
+          "description": "Reacts in about a third of a second and aims ahead of you. Dodges, leaves a lost fight and often goes for the head."
         },
         {
           "value": "expert",
-          "label": "Expert"
+          "label": "Expert",
+          "description": "Reacts in about 0.2 seconds and aims best of all. Knows when pickups return, sends your shots back with the Ram and moves like a practised player."
         }
-      ]
+      ],
+      "description": "Every level has the same armour and damage, and sees and hears only what a player could."
     }
   ],
   "playerSettings": [
@@ -120,7 +126,8 @@
       "min": 0.1,
       "max": 10,
       "step": 0.01,
-      "description": "Turns as far as the same number in Counter-Strike."
+      "description": "Turns as far as the same number in Counter-Strike.",
+      "shared": "sensitivity"
     },
     {
       "id": "fov",
@@ -130,7 +137,8 @@
       "min": 80,
       "max": 120,
       "step": 1,
-      "unit": "°"
+      "unit": "°",
+      "shared": "fieldOfView"
     },
     {
       "id": "volume",
@@ -237,13 +245,15 @@
       "default": 1,
       "min": 0.1,
       "max": 3,
-      "step": 0.01
+      "step": 0.01,
+      "shared": "zoomSensitivity"
     },
     {
       "id": "invertY",
       "label": "Invert vertical look",
       "kind": "toggle",
-      "default": false
+      "default": false,
+      "shared": "invertY"
     },
     {
       "id": "motion",
@@ -267,117 +277,143 @@
       "id": "forward",
       "label": "Move forward",
       "kind": "key",
-      "default": "KeyW"
+      "default": "KeyW",
+      "shared": "forward",
+      "hold": true
     },
     {
       "id": "back",
       "label": "Move back",
       "kind": "key",
-      "default": "KeyS"
+      "default": "KeyS",
+      "shared": "back",
+      "hold": true
     },
     {
       "id": "left",
       "label": "Move left",
       "kind": "key",
-      "default": "KeyA"
+      "default": "KeyA",
+      "shared": "left",
+      "hold": true
     },
     {
       "id": "right",
       "label": "Move right",
       "kind": "key",
-      "default": "KeyD"
+      "default": "KeyD",
+      "shared": "right",
+      "hold": true
     },
     {
       "id": "jump",
       "label": "Jump",
       "kind": "key",
       "default": "Space",
-      "description": "Hold to keep jumping. Press beside a wall to kick off."
+      "description": "Hold to keep jumping. Press beside a wall to kick off.",
+      "shared": "jump"
     },
     {
       "id": "slide",
       "label": "Slide",
       "kind": "key",
-      "default": "ShiftLeft"
+      "default": "ShiftLeft",
+      "shared": "crouch",
+      "hold": true
     },
     {
       "id": "fire",
       "label": "Fire",
       "kind": "key",
-      "default": "Mouse0"
+      "default": "Mouse0",
+      "shared": "fire"
     },
     {
       "id": "alt",
       "label": "Second fire",
       "kind": "key",
-      "default": "Mouse2"
+      "default": "Mouse2",
+      "shared": "alternate",
+      "hold": true
     },
     {
       "id": "ram",
       "label": "Ram",
       "kind": "key",
       "default": "KeyE",
-      "description": "Shoves the floor, walls, people, projectiles and machines."
+      "description": "Shoves the floor, walls, people, projectiles and machines.",
+      "shared": "melee"
     },
     {
       "id": "charge",
       "label": "Throw charge",
       "kind": "key",
-      "default": "KeyG"
+      "default": "KeyG",
+      "shared": "grenade"
     },
     {
       "id": "nextTool",
       "label": "Next tool",
       "kind": "key",
-      "default": "WheelDown"
+      "default": "WheelDown",
+      "shared": "next"
     },
     {
       "id": "previousTool",
       "label": "Previous tool",
       "kind": "key",
-      "default": "WheelUp"
+      "default": "WheelUp",
+      "shared": "previous"
     },
     {
       "id": "lastTool",
       "label": "Last tool",
       "kind": "key",
-      "default": "KeyQ"
+      "default": "KeyQ",
+      "shared": "lastWeapon"
     },
     {
       "id": "scores",
       "label": "Show scores",
       "kind": "key",
-      "default": "Tab"
+      "default": "Tab",
+      "shared": "scoreboard",
+      "hold": true
     },
     {
       "id": "tool1",
       "label": "Riveter",
       "kind": "key",
-      "default": "Digit1"
+      "default": "Digit1",
+      "shared": "weapon1"
     },
     {
       "id": "tool2",
       "label": "Breaker",
       "kind": "key",
-      "default": "Digit2"
+      "default": "Digit2",
+      "shared": "weapon2"
     },
     {
       "id": "tool3",
       "label": "Arc",
       "kind": "key",
-      "default": "Digit3"
+      "default": "Digit3",
+      "shared": "weapon3"
     },
     {
       "id": "tool4",
       "label": "Piledriver",
       "kind": "key",
-      "default": "Digit4"
+      "default": "Digit4",
+      "shared": "weapon4"
     },
     {
       "id": "tool5",
       "label": "Plumbline",
       "kind": "key",
-      "default": "Digit5"
+      "default": "Digit5",
+      "shared": "weapon5"
     }
   ],
   "maps": [

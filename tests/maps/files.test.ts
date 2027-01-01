@@ -21,3 +21,18 @@ test('A map packs its own files and, of the core, only what the packaging lends'
     assert.deepEqual(Object.keys(metafile!.inputs).filter(path => !path.startsWith(`maps/${id}/`) && !free.includes(path)), [], `${id} takes more of the core than types. Ask for it through the ViewKit`)
   }))
 })
+
+test('What has to be held refuses the wheel, which only ever taps', () => {
+  const { localSettings } = JSON.parse(readFileSync(root + 'game.json', 'utf8')) as { localSettings: { id: string; kind: string; hold?: true }[] }
+  const keys = localSettings.filter(({ kind }) => kind === 'key')
+  // The second fire aims with the Plumbline and swings with the Arc.
+  assert.deepEqual(keys.filter(key => key.hold).map(({ id }) => id), ['forward', 'back', 'left', 'right', 'slide', 'alt', 'scores'])
+})
+
+test('A key that somebody chose in another game lands on the action that means the same here', () => {
+  const { localSettings } = JSON.parse(readFileSync(root + 'game.json', 'utf8')) as { localSettings: { id: string; kind: string; shared?: string }[] }
+  assert.deepEqual(Object.fromEntries(localSettings.filter(({ kind }) => kind === 'key').map(({ id, shared }) => [id, shared])), {
+    forward: 'forward', back: 'back', left: 'left', right: 'right', jump: 'jump', slide: 'crouch', fire: 'fire', alt: 'alternate', ram: 'melee', charge: 'grenade',
+    nextTool: 'next', previousTool: 'previous', lastTool: 'lastWeapon', scores: 'scoreboard', tool1: 'weapon1', tool2: 'weapon2', tool3: 'weapon3', tool4: 'weapon4', tool5: 'weapon5',
+  })
+})
