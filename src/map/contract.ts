@@ -98,6 +98,8 @@ export interface MapSim {
   level: Level
   /** Where runners begin, instead of the places of the level. */
   spawns?: Spawn[]
+  /** Extra places on a team's side when its normal starts are all occupied. */
+  overflow?: Spawn[]
   rules(options: RulesOptions): Rules
   /** The machine for the ways to play that only count kills: at rest, and nobody can work it. Without it the machine stays as `rules` begins. */
   rest?(options: RulesOptions): Pick<Rules, 'state' | 'fields' | 'machine' | 'affect'>

@@ -11,6 +11,8 @@ import { eyeHeight, fits } from '../../src/sim/move.ts'
 import { move, TICK, vitals } from '../../src/sim/tuning.ts'
 import { World } from '../../src/sim/world.ts'
 import { Prediction } from '../../src/net/predict.ts'
+import { slotsFor } from '../../src/net/slots.ts'
+import { match } from '../net/match.ts'
 import { capture, packSnapshot, unpackSnapshot } from '../../src/net/snapshot.ts'
 import { createBots } from '../../src/bots/index.ts'
 import { charge, climbing, clock, drown, few, heightOf, patience, sim, topOf, travel, waterAt, wheelTime, worth } from '../../maps/counterweight/sim.ts'
@@ -1285,6 +1287,83 @@ test('a snapshot of the state is enough to predict the machine', () => {
     }
   }
   assert.ok(seen > 5000, 'steps compared: ' + seen)
+})
+
+for (const mode of [undefined, 'team-deathmatch']) test(`${mode ?? 'Counterweight'} keeps even an eight-person crew on its own deck, including later rounds`, () => {
+  for (const team of [0, 1]) for (let size = 4; size <= 8; size++) for (let other = 0; other <= 8 - size; other++) {
+    const teams = [...Array(size).fill(team), ...Array(other).fill(1 - team)]
+    const world = new World(simFor(sim, mode), { teams, settings: {}, random: createRandom(3) })
+    for (const round of [1, 2]) {
+      if (round === 1) world.step([])
+      else world.restart(clock.wait)
+      const original = [0, 0]
+      for (const r of world.runners) {
+        const what = `${size} against ${other}, round ${round}, slot ${r.slot} at ${r.x},${r.z}`
+        assert.ok(r.alive && fits(world.space, r, r.x, r.y, r.z, true), what)
+        assert.ok(Math.abs(r.x - (r.team ? deck.u : -deck.u)) < deck.long && Math.abs(r.z) < deck.wide, what)
+        if (level.spawns.some(s => Math.hypot(s.at[0] - r.x, s.at[2] - r.z) < 0.01)) original[r.team]++
+        for (const o of world.runners) if (o !== r) {
+          assert.ok(Math.hypot(r.x - o.x, r.z - o.z) > 1.4, what)
+          if (o.team !== r.team) assert.ok(!world.space.shows(r, o), what)
+        }
+      }
+      assert.deepEqual([original[team], original[1 - team]], [4, other])
+    }
+  }
+})
+
+test('a fifth runner joining a moving deck gets a free place at its current height', () => {
+  for (const team of [0, 1]) {
+    const world = new World(sim, { teams: [...Array(5).fill(team), ...Array(3).fill(1 - team)], settings: {}, random: createRandom(3), countdown: 2 })
+    world.leave(0); run(world, clock.lag + TICK)
+    world.join(0); world.step([])
+    const [back, ...others] = world.runners
+    assert.ok(height(world, team) < -1 && back.alive && Math.abs(back.y - height(world, team)) < 0.1)
+    assert.ok(others.every(r => Math.hypot(back.x - r.x, back.z - r.z) > 1.4))
+  }
+})
+
+test('the panel shows every living runner from the countdown through the first loss and the next round', () => {
+  for (const team of ['ember', 'tide']) for (const size of [5, 6, 7, 8]) {
+    const m = match(size, sim.id)
+    delete m.gameSettings.bots
+    for (const player of m.players) player.team = team
+    const slots = slotsFor(m, sim), teams = slots.map(s => s.team)
+    assert.deepEqual([slots.length, slots.filter(s => s.bot).length], [8, 8 - size])
+    const world = new World(sim, { teams, settings: {}, random: createRandom(3), countdown: 2 })
+    const panel = Object.assign(new Page(), { innerHTML: '' })
+    // Let the panel address exactly the silhouettes it drew on each deck.
+    const rows: Record<string, string>[][] = []
+    panel.querySelectorAll = () => panel.innerHTML.split('class="deck"').slice(1).map(text => {
+      const block = new Page()
+      const people = Array.from(text.matchAll(/class="one"/g), () => {
+        const attributes: Record<string, string> = {}
+        return { attributes, setAttribute(key: string, value: string) { attributes[key] = value } }
+      })
+      rows.push(people.map(p => p.attributes))
+      block.querySelectorAll = () => people as never
+      return block
+    }) as never
+    const own = size === 8 ? teams[0] : 0
+    const view = createPanel({ panel: panel as never, team: own, names: slots.map(s => s.name), level, newsLine: () => () => () => {} })
+    const read = () => {
+      const runners = world.runners.filter(r => r.team === own)
+      view.update({ state: world.rules.state, machine: world.space.machine, tick: world.tick, self: runners[0], runners } as never)
+      return rows.map(row => row.filter(p => p.visibility !== 'hidden').map(p => p.class))
+    }
+    const expected = (lost = false) => {
+      const big = Array(size).fill('one'), small = Array(8 - size).fill('one')
+      if (lost) big[size - 1] = 'one out'
+      return teams[0] === own ? [big, small] : [small, big]
+    }
+    world.step([]); assert.deepEqual(read(), expected())
+    run(world, 2); assert.deepEqual(read(), expected())
+    drop(world, 1); world.step([]); assert.deepEqual(read(), expected(true))
+    for (const r of world.runners) if (r.team === teams[0] && r.alive) drop(world, r.slot)
+    run(world, clock.look + 1)
+    assert.equal(world.rules.state.round, 1)
+    assert.deepEqual(read(), expected())
+  }
 })
 
 test('one or two on a side start at the front of their deck, out of sight, and have cover beside them before anybody can come', () => {

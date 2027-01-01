@@ -2,12 +2,12 @@
 
 **Two decks hang from one great wheel. The living weigh their deck down, so every runner a crew loses lifts the ones who are left.**
 
-A hoist in a deep shaft. Two crews of up to four stand on two iron decks with a fixed tower between them. Nobody returns before the next round. The map is the same for both crews after half a turn, 70 x 28 m, with tower floors at -5, 0 and 4.5 m and decks that travel from -6.5 to 6.5 m. [plan.ts](plan.ts) holds the heights, [layout.ts](layout.ts) the shape with a name for every part, [sim.ts](sim.ts) the rules.
+A hoist in a deep shaft. Up to eight runners split between two crews, each on its own iron deck with a fixed tower between them. A crew with more than four runners fills a second row nearer the tower. Nobody returns before the next round. The map is the same for both crews after half a turn, 70 x 28 m, with tower floors at -5, 0 and 4.5 m and decks that travel from -6.5 to 6.5 m. [plan.ts](plan.ts) holds the heights, [layout.ts](layout.ts) the shape with a name for every part, [sim.ts](sim.ts) the rules.
 
 ## A match
 
 - The last crew standing takes the round. Five rounds take the match. If the last two take each other out, nobody gets the round.
-- One runner of difference in a full crew moves both decks 3.25 m, two move them 6.5 m. A smaller crew has heavier runners, so the last one of two counts as much as the last two of four.
+- In a match of four against four, a difference of one runner moves both decks 3.25 m. A difference of two moves them 6.5 m. In smaller matches the runners weigh more, so the last one of two counts as much as the last two of four.
 - A deck starts 0.4 s after the loss and needs 1.9 s for one step and 2.9 s for two. It stays under 4 m/s.
 - Shields run on the height of the deck. They return half a second after the last hit at the top, 4 s when level and 9 s at the bottom. That wait goes with the deck while it moves, also for whoever was hit before. All the way up they charge to 150.
 - A Ram on the yellow wheel turns the winch. The own deck goes up one step, the other one down one step, on top of the weight. It stays that way until the others turn it back, 3 s later at the earliest. No deck goes past its ends.

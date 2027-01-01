@@ -107,8 +107,8 @@ export const floodLine = (sooner: boolean) => sooner ? 'The flood comes sooner' 
 
 export function createPanel({ panel, newsLine, team, names, level: { marks } }: Pick<ViewKit, 'panel' | 'newsLine' | 'team' | 'names' | 'level'>) {
   const own = Math.max(0, team), sides = [own, 1 - own], at = [32, 168]
-  const people = (x: number) => [0, 1, 2, 3].map(i => `<path class="one" d="M${x - 17.3 + i * 11.4} -14.2a2.5 2.5 0 0 1 1.5 4.5c1.6 .5 2.3 1.7 2.3 3.2v4.2h-7.6v-4.2c0-1.5 .7-2.7 2.3-3.2a2.5 2.5 0 0 1 1.5-4.5z"/>`).join('')
-  const block = (i: number) => `<g class="deck" style="color:${colors[sides[i]]}"><rect class="block" x="${at[i] - 27}" y="0" width="54" height="80"/><path class="top" stroke="currentColor" d="M${at[i] - 27} 0h54"/><path class="shield" d="M${at[i]} 4.5l5.5 2v4.5c0 3.4-2.6 5.4-5.5 6.600c-2.9-1.2-5.5-3.2-5.5-6.600v-4.5z"/>${people(at[i])}</g>`
+  const people = names.map(() => '<path class="one" d="M0 -14.2a2.5 2.5 0 0 1 1.5 4.5c1.6 .5 2.3 1.7 2.3 3.2v4.2h-7.6v-4.2c0-1.5 .7-2.7 2.3-3.2a2.5 2.5 0 0 1 1.5-4.5z"/>').join('')
+  const block = (i: number) => `<g class="deck" style="color:${colors[sides[i]]}"><rect class="block" x="${at[i] - 27}" y="0" width="54" height="80"/><path class="top" stroke="currentColor" d="M${at[i] - 27} 0h54"/><path class="shield" d="M${at[i]} 4.5l5.5 2v4.5c0 3.4-2.6 5.4-5.5 6.600c-2.9-1.2-5.5-3.2-5.5-6.600v-4.5z"/>${people}</g>`
   panel.innerHTML = `<style>${style}</style><div class="hoist"><svg viewBox="0 0 200 53"><clipPath id="hoist-pit"><rect x="0" y="-9" width="200" height="${floor + 9}"/></clipPath><g clip-path="url(#hoist-pit)"><path class="chain"/><path class="tower" d="M72 ${up(head)}h56v${floor - up(head)}h-56z"/>${block(0)}${block(1)}<rect class="sea" x="0" y="0" width="200" height="80"/></g><g class="winch" transform="translate(100 ${axle}) rotate(-90)"><circle class="rim" r="7.5"/><circle class="left" r="7.5" stroke-dasharray="${ring}"/><path class="spokes" d="M-5 0h10M0-5v10"/></g></svg></div><b class="plate"></b>`
   const svg = panel.querySelector('svg')!, chain = panel.querySelector('.chain')!, sea = panel.querySelector('.sea')!
   const blocks = [...panel.querySelectorAll<SVGElement>('.deck')], living = blocks.map(g => [...g.querySelectorAll('.one')])
@@ -143,6 +143,7 @@ export function createPanel({ panel, newsLine, team, names, level: { marks } }: 
   const ready = (state: ViewFrame['state'], tick: number) => state.begun > 0 && state.lift !== mine && !state.over && tick >= state.rest && !climbing(state, tick)
   /** What sends somebody to the winch, and everything else that stands beside the panel. The first goes with the warning, all of it with the end of the round. */
   let calls: (() => void)[] = [], words: (() => void)[] = []
+  const crews = [0, 0]
   let counts = [0, 0]
   /** How the water took this player in the round that began at `round`, whether they got up to the head after the warning, when the last stand began, and whether they were in it at all. */
   let lost: Parameters<typeof goalOf>[1] = '', round = 0, aloft = false, stand = 0, played = false
@@ -161,15 +162,21 @@ export function createPanel({ panel, newsLine, team, names, level: { marks } }: 
     },
     update({ state, machine, tick, runners, self, dt = 0 }: ViewFrame) {
       const tops = sides.map(side => heightOf(state, side, tick)).map(h => Math.round(Math.min(floor, up(h)) * 10) / 10)
-      counts = [state.ember, state.tide]
-      // Before the first round nobody has been weighed. The others are out of sight then, but they have names.
-      if (!state.begun && !state.ember && !state.tide) { counts[own] = runners.filter(r => r.team === own).length; counts[1 - own] = Math.min(4, names.length - counts[own]) }
+      // Teammates are always in the picture. The other crew can be out of sight, but everybody has a name.
+      if (!crews[own]) {
+        crews[own] = runners.filter(r => r.team === own).length
+        crews[1 - own] = names.length - crews[own]
+      }
+      counts = !state.begun && !state.ember && !state.tide ? crews : [state.ember, state.tide]
       sides.forEach((side, i) => {
         set('top' + i, tops[i], () => blocks[i].setAttribute('transform', `translate(0 ${tops[i]})`))
-        const crew = Math.max(state.begun ? state.crew : 0, counts[side])
+        const crew = crews[side]
         set('crew' + i, counts[side] * 10 + crew, () => living[i].forEach((one, n) => {
-          one.setAttribute('class', n < counts[side] ? 'one' : 'one out')
           one.setAttribute('visibility', n < crew ? 'visible' : 'hidden')
+          if (n >= crew) return
+          const gap = Math.min(11.4, 54 / crew), x = at[i] + (n - (crew - 1) / 2) * gap
+          one.setAttribute('transform', `translate(${x} 0) scale(${Math.min(1, gap / 9.5)})`)
+          one.setAttribute('class', n < counts[side] ? 'one' : 'one out')
         }))
         const h = heightOf(state, side, tick), place = state.fall ? 'low' : h > deck.most - 0.1 ? 'high' : h < -0.1 ? 'low' : ''
         set('place' + i, place, () => blocks[i].setAttribute('class', 'deck ' + place))

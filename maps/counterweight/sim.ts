@@ -13,6 +13,8 @@ import { berth, bridge, crown, winch, deck, dry, head, shaft, sump, water, weigh
 // the water rises over the head of the tower. From then on everybody loses life, wherever they are, except a crew that holds the bridge alone.
 
 export const level = data as unknown as Level
+// A second row three metres nearer the door, only for the fifth through eighth runners on a deck.
+const overflow = level.spawns.map(({ at: [x, y, z], team, yaw }): Spawn => ({ at: [x + (team ? -3 : 3), y, z], team, yaw }))
 
 const steps = (seconds: number) => Math.round(seconds * TICK)
 
@@ -256,7 +258,7 @@ function rules({ settings, slots }: RulesOptions): Rules {
       const { tick, runners } = world, crews = [0, 1].map(team => runners.filter(o => o.team === team && world.played(o.slot))), crew = crews[r.team]
       const h = Math.max(...[tick, tick + 1].map(at => heightOf(state, r.team, at))), k = r.team ? -1 : 1, places: Pick<Spawn, 'at' | 'yaw'>[] = []
       if (crews.every(all => all.length <= few)) for (const s of crew.length < 2 ? [0, -1.6, 1.6] : crew[0] === r ? [-1.6, 1.6, 0] : [1.6, -1.6, 0]) places.push({ at: [-front * k, winch + h, s * k], yaw: r.team ? 90 : 270 })
-      if (h || places.length) for (const { team, at: [x, y, z], yaw } of level.spawns) if (team === r.team) places.push({ at: [x, y + h, z], yaw })
+      if (h || places.length) for (const { team, at: [x, y, z], yaw } of [...level.spawns, ...overflow]) if (team === r.team) places.push({ at: [x, y + h, z], yaw })
       return places.find(({ at: [x, , z] }) => runners.every(o => o === r || !o.alive || Math.hypot(o.x - x, o.z - z) > 1.4))
     },
 
@@ -411,7 +413,7 @@ function rules({ settings, slots }: RulesOptions): Rules {
   return self
 }
 
-export const sim: MapSim = { id: 'counterweight', teams: 2, level, rules }
+export const sim: MapSim = { id: 'counterweight', teams: 2, level, overflow, rules }
 
 /** The decks at rest at every height, and sunk, for the navigation of bots. */
 export const scenes = [0, 0.5, -0.5, 1, -1, 2, -2].map((n): { state: State; tick?: number } => { const h = n * deck.notch; return { state: { from: h, to: h } } })
