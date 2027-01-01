@@ -313,6 +313,22 @@ test('a tag at the edge goes for a rival in the picture, and not for one who sti
   }
 })
 
+test('both shapes leave the centre of an aimed sign open, even at full weight', () => {
+  const root = new Page(), draw = createSigns(root as never, new Page() as never, [])
+  draw([sign], look(sign, 0), 1, true)
+  const mark = root.all('sign').find(node => node.is('full') && node.is('thin'))!
+  const ring = /class="ring"[^>]*>(.*?)<\/svg>/.exec(mark.markup)![1]
+  const shapes = [...ring.matchAll(/<g>(.*?)<\/g>/g)]
+  assert.equal(shapes.length, 2)
+  assert.match(style, /\.ring path \{[^}]*fill-rule: evenodd/)
+  for (const [, shape] of shapes) {
+    const paths = [...shape.matchAll(/<path d="([^"]+)"/g)]
+    assert.ok(paths.length > 0)
+    // A solid centre would have a single contour. Each stroke needs an outer and an inner edge.
+    for (const [, path] of paths) assert.equal(path.match(/M/g)?.length, 2, path)
+  }
+})
+
 test('a word, the filling of a mark and the list go at once, and only what comes fades', () => {
   assert.doesNotMatch(/\.hud \.sign span \{[^}]*\}/.exec(style)![0], /transition/)
   assert.match(style, /\.sign\.named span \{[^}]*transition: color \.15s/)
