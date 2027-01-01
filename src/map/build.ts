@@ -117,7 +117,8 @@ export class LevelBuilder {
   spawn(at: Point, yaw: number, team = -1, opening = false): void { this.spawnList.push({ at, yaw, team, ...(opening && { opening }) }) }
   /** A place to return to when only kills count. The team of the map plays no part. */
   free(at: Point, yaw: number): void { this.freeList.push({ at, yaw, team: -1 }) }
-  item(kind: ItemKind, at: Point): void { this.itemList.push({ kind, at }) }
+  /** `wait` in steps, where it should return at another time than elsewhere. */
+  item(kind: ItemKind, at: Point, wait?: number): void { this.itemList.push({ kind, at, ...(wait !== undefined && { wait }) }) }
   mark(name: string, at: Point, more: { size?: Point; yaw?: number } = {}): void { this.markList[name] = { at, ...more } }
 
   finish(floor: number): Level {

@@ -42,8 +42,8 @@ export function createTable(parent: HTMLElement, { slots, self, colors, teamName
     if (earns && !(over && teamScoreLabel)) element(box, 'earns', 'p').textContent = earns
     const table = element(box, '', 'table')
     const first = element(table, '', 'tr')
-    // Where a point is a kill, one column says both.
-    const same = /^kills?$/.test(frame.score?.unit ?? '')
+    // Where a point is a kill, one column says both. Where nothing is counted there are no points.
+    const same = frame.practice && !frame.score || /^kills?$/.test(frame.score?.unit ?? '')
     // The host keeps the damage of others to itself until the end, because it would tell who fights somewhere else.
     const labels = ['Runner', ...(same ? [] : ['Points']), 'Kills', 'Deaths', ...(over ? ['Damage'] : [])]
     for (const label of labels) cell(first, label, 'th')

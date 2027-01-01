@@ -141,15 +141,15 @@ export class ArenaAuthority implements Authority {
     this.output = output
     this.slots = slotsFor(match, map)
     this.computerPlayers = this.slots.filter(s => s.bot).map(({ id, name, team }) => ({ id, name, team: teamIds[team] ?? null }))
-    this.practice = isPractice(this.slots)
+    this.practice = !!map.practice || isPractice(this.slots)
     const random = createRandom(seedFrom(match.id))
-    this.world = new World(map, { teams: this.slots.map(s => s.team), settings: match.mapSettings, random })
+    this.world = new World(map, { teams: this.slots.map(s => s.team), players: match.players.length, settings: match.mapSettings, random })
     checkMap(this.world)
     this.commands = this.slots.map(() => null)
     for (const s of this.slots) if (!s.bot) this.peers.set(s.id, new Peer(s))
     const slots = this.slots.filter(s => s.bot).map(s => s.slot)
     const skill = match.gameSettings.botSkill
-    if (slots.length && makeBots) {
+    if (slots.length && makeBots && !this.world.rules.steer) {
       this.bots = makeBots(this.world, { slots, random,
         skill: skill === 'easy' || skill === 'hard' || skill === 'expert' ? skill : 'regular' })
     }
@@ -181,7 +181,7 @@ export class ArenaAuthority implements Authority {
     const w = this.world
     if (this.done || tick !== w.tick + 1) return
     for (const s of this.slots) {
-      if (s.bot) this.commands[s.slot] = this.bots?.command(s.slot) ?? null
+      if (s.bot) this.commands[s.slot] = w.rules.steer?.(w.runners[s.slot], w) ?? this.bots?.command(s.slot) ?? null
       else {
         const p = this.peers.get(s.id)!
         this.commands[s.slot] = p.connected ? p.advance(tick) : null

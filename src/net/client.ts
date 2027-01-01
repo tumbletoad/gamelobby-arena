@@ -138,7 +138,7 @@ const beside = (e: GameEvent) => e.type === 'step' ? 0 : e.type === 'jump' ? 15 
 export function createClient(options: ClientOptions): Client {
   const { map, match, selfId, send } = options
   const slots = slotsFor(match, map)
-  const practice = isPractice(slots)
+  const practice = !!map.practice || isPractice(slots)
   const slot = slots.findIndex(s => s.id === selfId && !s.bot)
   if (slot < 0) throw new RangeError('Local player missing from match')
   const world = new Prediction(map, slots.map(s => s.team), match.mapSettings, slot)

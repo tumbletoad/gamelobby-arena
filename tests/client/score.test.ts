@@ -84,3 +84,12 @@ test('Practice has a clock and asks for no kills, alone and with one team, and a
     assert.deepEqual(read(true, light), ['10:00', 'First to 60', true])
   }
 })
+
+test('A yard to practise in, which counts nothing, has no score on the screen', () => {
+  const root = new Page(), score = createScore(root as never, { slots: [{ team: -1, name: 'Mika' }, { team: -1, name: 'Kettle' }], self: 0, colors: ['#fff', '#eee'], teamNames: [] } as never)
+  const shown = (practice: boolean, way?: object) => {
+    score.update({ score: way, points: [0, 0], teamPoints: [], state: {}, tick: 0, phase: 'live', practice, overAt: 0, net: { serverTick: 0 } } as never)
+    return !root.all('score')[0]!.is('hidden')
+  }
+  assert.deepEqual([shown(true), shown(true, { goal: 20 }), shown(false)], [false, true, true])
+})

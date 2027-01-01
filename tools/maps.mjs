@@ -35,10 +35,11 @@ function entry(id) {
   return {
     id, name: about.name, description: about.description, format: format(about.teams), image: id + '.webp',
     minPlayers: about.players[0], maxPlayers: about.players[1], minutes: about.minutes, guide: about.guide, teams: teams.slice(0, about.teams), settings: about.settings,
-    ...joins(about.teams),
+    // Nothing but targets on a map to practise on, so no bots and no kills to count.
+    ...about.practice ? { practice: true } : joins(about.teams),
     ...about.teamScoreLabel && { teamScoreLabel: about.teamScoreLabel },
     ...about.work && { stats: [{ id: 'machine', label: about.work }] },
-    modeName: about.modeName, modes,
+    modeName: about.modeName, ...!about.practice && { modes },
   }
 }
 

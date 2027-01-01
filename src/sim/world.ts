@@ -15,6 +15,8 @@ import {
 
 export interface WorldOptions {
   teams: number[]
+  /** How many of them are players, who come first. */
+  players?: number
   settings: Record<string, string | number | boolean>
   random(): number
   /** Slots that can be won against. Empty slots never spawn. */
@@ -98,7 +100,7 @@ export class World implements Outside {
     this.spawns = map.spawns ?? map.level.spawns
     this.lastSpawn = this.spawns.map(() => -100000)
     this.liveFrom = options.countdown ?? countdown
-    this.rules = map.rules({ settings: options.settings, slots: options.teams.length, level: map.level, random: options.random })
+    this.rules = map.rules({ settings: options.settings, slots: options.teams.length, players: options.players, level: map.level, random: options.random })
     this.rules.machine(0, this.space.machine)
     this.space.turn()
   }
@@ -726,7 +728,7 @@ export class World implements Outside {
       if (near.length > 1) near.sort((a, b) => far(a) - far(b))
       const r = near.find(r => take(r, item.kind))
       if (!r) return
-      item.wait = items[item.kind].wait
+      item.wait = this.map.level.items[index].wait ?? items[item.kind].wait
       this.follow(orders[r.slot])
       this.emit(r, { type: 'pickup', item: index, kind: item.kind })
       this.seq = undefined

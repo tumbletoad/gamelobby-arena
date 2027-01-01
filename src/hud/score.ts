@@ -17,7 +17,7 @@ export function createScore(parent: HTMLElement, { slots, self, colors, teamName
   // A small arrow marks the own team.
   const own = side(teams ? 'own team' : 'own'), clock = element(box, 'clock'), other = side('other')
   const time = text(element(clock, '', 'span')), aim = element(clock, 'fades', 'small'), first = text(aim), passed = toggle(aim, 'hidden'), hurry = toggle(clock, 'hurry')
-  const hide = [toggle(own.node, 'hidden'), toggle(other.node, 'hidden')]
+  const hide = [toggle(own.node, 'hidden'), toggle(other.node, 'hidden')], hideAll = toggle(box, 'hidden')
   let goal = -1, unit = '', aims = ''
 
   /** Few points are drawn one by one, many as a bar. */
@@ -43,6 +43,8 @@ export function createScore(parent: HTMLElement, { slots, self, colors, teamName
   return {
     box,
     update({ score, points, teamPoints, state, tick, phase, practice, overAt, net }: Frame) {
+      // A yard to practise in counts nothing and has no clock.
+      hideAll(practice && !score)
       // Without anybody on the other side nobody can take down so many.
       const kills = /^kills?$/.test(score?.unit ?? ''), most = practice && kills ? 0 : score?.goal ?? 0
       if (most !== goal) { unit = score?.unit ?? ''; scaleTo(most) }
