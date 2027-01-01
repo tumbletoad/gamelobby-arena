@@ -39,12 +39,14 @@ async function decode(ctx: BaseAudioContext, bytes: ArrayBuffer, file: string, d
 export async function loadSounds(ctx: BaseAudioContext, core: Load, map?: Load, budget = 30_000, signal?: AbortSignal) {
   const samples = new Map<string, Sample>(), ids = new Set<string>()
   let missed = false
-  async function bank(load: Load) {
+  /** A map may have no sounds of its own. */
+  async function bank(load: Load, empty = false) {
     if (signal?.aborted) return
     const index = JSON.parse(new TextDecoder().decode(await load('sound/bank.json'))) as Record<string, Entry>
     if (signal?.aborted) return
+    if (!index || typeof index !== 'object' || Array.isArray(index)) throw Error('Invalid Arena sound bank')
     const entries = Object.entries(index)
-    if (!entries.length || Array.isArray(index)) throw Error('Empty Arena sound bank')
+    if (!entries.length && !empty) throw Error('Empty Arena sound bank')
     for (const [id, cue] of entries) {
       if (!id || ids.has(id) || !cue || typeof cue.file !== 'string' || !/^[\w-]+$/.test(cue.file) ||
           typeof cue.bus !== 'string' || !Object.hasOwn(levels, cue.bus) || typeof cue.loop !== 'boolean' ||
@@ -77,6 +79,6 @@ export async function loadSounds(ctx: BaseAudioContext, core: Load, map?: Load, 
       }
     }))
   }
-  await Promise.all([bank(core), map && bank(map)])
+  await Promise.all([bank(core), map && bank(map, true)])
   return { samples, missed }
 }
