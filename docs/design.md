@@ -78,7 +78,7 @@ A dry dock. Two platforms hang from one great wheel, with a fixed tower between 
 
 The living weigh the platforms down. While both teams are complete, the platforms hang level. When one runner falls, that side becomes lighter and rises, and the other sinks. So the smaller team gets the high ground, where the shield also returns faster, and the larger team has to climb the tower to finish it. A Ram on the yellow winch in the tower lifts the own platform one step, until the others turn it back.
 
-After 18 to 28 seconds, depending on the size of the crews, the wheel lets go. Every loss brings that moment 8 seconds closer, so whoever falls first does not watch for long. Both platforms sink, and water rises until even the head of the tower is under. Then everybody loses life, wherever they hide. Only a crew that has the bridge in the middle for itself loses nothing, so nobody can wait out a round.
+The wheel lets go after 22 seconds, or 26 seconds in a duel. Each loss brings that moment up to 8 seconds closer. The wheel always gives 8 seconds of warning. Both platforms sink, and water rises until even the head of the tower is under. Then everybody loses life, wherever they hide. Only a crew that has the bridge in the middle for itself loses nothing, so nobody can wait out a round.
 
 ## Look
 

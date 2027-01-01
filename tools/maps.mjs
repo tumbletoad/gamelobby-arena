@@ -146,8 +146,8 @@ async function packSurfaces(id, written, out) {
 }
 
 /** Where the scripts of a map make a material of three.js that waits for the lights of three.js. The engine has none of those, so it draws black. */
-export function unlit(paths) {
-  return paths.flatMap(path => read(path).split('\n').flatMap((line, i) => {
+export function unlit(paths, load = read) {
+  return paths.flatMap(path => load(path).split('\n').flatMap((line, i) => {
     const name = /new\s+(?:[\w.]+\.)?(Mesh(?:Standard|Physical|Lambert|Phong|Toon)(?:Node)?Material)\b/.exec(line)?.[1]
     return name ? [`${path}:${i + 1} makes a ${name}, which draws black. Make it with kit.engine.materials.lit({ color, roughness, metalness }).`] : []
   }))
