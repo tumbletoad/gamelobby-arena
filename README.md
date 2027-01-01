@@ -6,13 +6,14 @@ A fast arena shooter for 1 to 8 friends in [GameLobby](https://github.com/tumble
 
 ## Maps
 
-A map brings its place, its machine and its own way to win. You can also play every map as a deathmatch or a team deathmatch, and the machine then rests.
+A map brings its place, its machine and its own way to win. You can also play every map but the Range as a deathmatch or a team deathmatch, and the machine then rests.
 
 | Map | Default teams | The idea |
 |---|---|---|
 | [Sluice](maps/sluice) | Two teams | A tidal lock with a pump hall between two chambers. Ram the pumps open for your side and flood the other one to score. The rising water changes the routes. |
 | [Heliostat](maps/heliostat) | No teams | A solar furnace in the high desert. Stand alone in the moving shaft of sunlight to score, or bring down whoever does. |
 | [Counterweight](maps/counterweight) | Two teams | Two decks hang from one great wheel in a dry dock. Everybody alive weighs their team's deck down, so a team that loses people rises. Be the last team standing before the sea comes in. |
+| [Range](maps/range) | No teams | A proving yard to try every tool, jump and slide in. The targets are runners who never fight back. Ram the yellow wheel to make them walk or stand. |
 
 ## Controls
 

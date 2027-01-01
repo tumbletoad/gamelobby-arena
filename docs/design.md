@@ -61,7 +61,7 @@ You carry every tool you pick up. Changing tools takes a quarter of a second. No
 
 ## Maps are rules
 
-A map brings its place, its machine and its scoring. The core knows nothing about any of them. Every map can also be played as a deathmatch, alone or in teams. By default the first to 15 kills wins, or the first team to 25. After ten minutes whoever leads wins, and a tie is played on for up to 90 seconds. The rules for that are in the core, the machine rests, and everybody returns wherever it is safe. So whoever wants a plain fight has one on every map, and a new map gets both for nothing.
+A map brings its place, its machine and its scoring. The core knows nothing about any of them. Every map but the Range can also be played as a deathmatch, alone or in teams. By default the first to 15 kills wins, or the first team to 25. After ten minutes whoever leads wins, and a tie is played on for up to 90 seconds. The rules for that are in the core, the machine rests, and everybody returns wherever it is safe. So whoever wants a plain fight has one on every map, and a new map gets both for nothing. The Range is the place to practise. Its targets are runners who never fight back, and nothing is counted there.
 
 ### Sluice, two teams
 

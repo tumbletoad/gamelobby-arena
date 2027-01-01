@@ -1064,6 +1064,36 @@
           }
         }
       ]
+    },
+    {
+      "id": "range",
+      "name": "Range",
+      "description": "A proving yard to try every tool, jump and slide in. The targets are runners who never fight back. Ram the yellow wheel to make them walk or stand.",
+      "format": "No teams",
+      "image": "range.webp",
+      "minPlayers": 1,
+      "maxPlayers": 4,
+      "teams": [],
+      "settings": [
+        {
+          "id": "targets",
+          "label": "Targets",
+          "description": "The yellow wheel in the yard changes this during play.",
+          "kind": "choice",
+          "default": "stand",
+          "options": [
+            {
+              "value": "stand",
+              "label": "Stand still"
+            },
+            {
+              "value": "walk",
+              "label": "Walk"
+            }
+          ]
+        }
+      ],
+      "modeName": "Practice"
     }
   ]
 }

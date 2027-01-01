@@ -12,7 +12,9 @@ import { playRound } from '../../tools/play/round.ts'
 
 /** What the lobby shows and the core falls back to, written down once more on purpose. */
 const goals: Record<string, number> = { deathmatch: 15, 'team-deathmatch': 25 }, minutes = 10, overtime = 90 * TICK
-const plays = game.maps.flatMap(({ id, maxPlayers }) => Object.keys(modes).map(mode => ({ name: `${id} as ${mode}`, id, mode, seats: maxPlayers, sim: simFor(maps.get(id)!.sim, mode) })))
+/** A map to practise on has only its own way to play. */
+const fought = game.maps.filter(({ id }) => !maps.get(id)!.sim.practice)
+const plays = fought.flatMap(({ id, maxPlayers }) => Object.keys(modes).map(mode => ({ name: `${id} as ${mode}`, id, mode, seats: maxPlayers, sim: simFor(maps.get(id)!.sim, mode) })))
 /** A round one step after its start. */
 function begin({ sim, seats }: typeof plays[number], settings = {}): World {
   const world = new World(sim, { teams: Array.from({ length: seats }, (_, i) => sim.teams ? i % sim.teams : -1), settings, random: createRandom(1), countdown: 0 })
@@ -25,8 +27,9 @@ const down = (world: World, killer: number) => world.rules.died!(world.runners[(
 test('The lobby offers what the core can play, with the same goal', () => {
   for (const map of game.maps) {
     assert.ok(map.modeName, `${map.id} has a name for its own rules`)
-    assert.deepEqual(map.modes.map(mode => mode.id), Object.keys(modes))
-    for (const mode of map.modes) {
+    const offered = map.modes ?? []
+    assert.deepEqual(offered.map(mode => mode.id), fought.includes(map) ? Object.keys(modes) : [])
+    for (const mode of offered) {
       assert.equal(mode.teams.length, modes[mode.id])
       const settings = Object.fromEntries(mode.settings.map(s => [s.id, s.default]))
       assert.deepEqual(settings, { kills: goals[mode.id], minutes })
