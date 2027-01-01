@@ -1,6 +1,6 @@
 import { ANGLE_STEPS, PITCH_LIMIT, clampPitch, wrapYaw } from '../sim/math.ts'
 import { Button, type Runner } from '../sim/types.ts'
-import { has, zoomOf } from '../sim/hands.ts'
+import { has } from '../sim/hands.ts'
 import type { Preferences } from './preferences.ts'
 
 /** What the player wanted during one simulation step. */
@@ -21,7 +21,8 @@ const narrow = (half: number) => Math.atan(half * 3 / 4)
 /** Milliseconds of rest after which the count of the mouse starts again. */
 const REST = 1000
 
-type Scoped = Parameters<typeof zoomOf>[0]
+/** One request for the mouse. `raw` says that it was for counts without the acceleration of the desktop, and that the browser understood it. */
+interface Question { raw: boolean; refuse(error?: unknown): void }
 type Change =
   /** Counts to the right and down. `own` ones come from the mouse, others from the edge of the screen. */
   | { at: number; dx: number; dy: number; own: boolean }
@@ -38,7 +39,7 @@ export class Input {
   scores = false
   /** What the mouse sent sideways since it last rested, and how far the view turned to the right for it. `raw` says that no acceleration of the system is in it. */
   readonly travel = { counts: 0, degrees: 0, raw: false, at: 0 }
-  /** Of the runner in the latest step or picture. Counts that no step has used yet go by it. */
+  /** Of the latest step or picture. Counts that no step has used yet go by it. */
   private zoom = 1
   private dark = false
   private yaw = 0
@@ -55,7 +56,7 @@ export class Input {
   configure(preferences: Preferences): void { this.preferences = preferences }
 
   /** Point the view somewhere, for example after a spawn. */
-  face(yaw: number, pitch: number): void { this.yaw = yaw; this.pitch = pitch; for (const c of this.queue) if ('dx' in c) c.dx = c.dy = 0 }
+  face(yaw: number, pitch: number): void { this.yaw = yaw; this.pitch = pitch; for (const c of this.queue) if ('dx' in c) c.dx = c.dy = 0; this.recount() }
 
   /** Keep up with what the runner carries. */
   carry(runner: Pick<Runner, 'tool' | 'toolNext' | 'owned' | 'ammo'>): void {
@@ -86,7 +87,7 @@ export class Input {
     for (const c of this.queue) if ('action' in c && isHold(c.action) && actions[c.action] & aimed) c.down = false
   }
 
-  /** The mouse was captured or let go. What it sent before belongs to another way of counting. */
+  /** After a capture the mouse may count in another way, and after a spawn the view did not turn there by its counts. */
   recount(): void { this.travel.counts = this.travel.degrees = 0 }
 
   /** Lets go of everything, for example when the mouse is released. */
@@ -108,9 +109,9 @@ export class Input {
     this.pendingTool = -1
   }
 
-  /** The newest aim, including movement that no step has used yet. `self` is the own runner in the picture. */
-  aim(self?: Scoped): { yaw: number; pitch: number } {
-    if (self) this.zoom = zoomOf(self)
+  /** The newest aim, including movement that no step has used yet. `zoom` is that of the picture. */
+  aim(zoom = this.zoom): { yaw: number; pitch: number } {
+    this.zoom = zoom
     let yaw = this.yaw, pitch = this.pitch
     const gain = this.gain(), up = this.preferences.invertY ? gain : -gain
     for (const c of this.queue) if ('dx' in c) { yaw -= c.dx * gain; pitch = clampPitch(pitch + c.dy * up) }
@@ -130,9 +131,9 @@ export class Input {
     return [...this.down].reduce((bits, action) => isHold(action) ? bits | actions[action] : bits, 0)
   }
 
-  /** Everything up to a moment, as one step. `self` is the own runner as this step finds it, so its zoom never depends on when a picture comes. */
-  take(until: number, self?: Scoped): Wish {
-    if (self) this.zoom = zoomOf(self)
+  /** Everything up to a moment, as one step. `zoom` is that of the step, so it never matters when a picture comes. */
+  take(until: number, zoom = this.zoom): Wish {
+    this.zoom = zoom
     const gain = this.gain(), up = this.preferences.invertY ? gain : -gain
     let pressed = 0
     let aim: { yaw: number; pitch: number } | null = null
@@ -204,9 +205,11 @@ export function listen(canvas: HTMLCanvasElement, input: Input, changed: (mouse:
   const on = <K extends keyof DocumentEventMap>(type: K, run: (event: DocumentEventMap[K]) => void, options: AddEventListenerOptions = {}) =>
     document.addEventListener(type, run, { signal: stop.signal, ...options })
   const locked = () => document.pointerLockElement === canvas
-  let mouse: Mouse = 'free', asking = false, turning: ReturnType<typeof setInterval> | undefined
-  /** Whether the newest question was for raw counts and the browser understood it, and what was said about the capture of this moment. */
-  let newest = { raw: false }, told: boolean | undefined
+  let mouse: Mouse = 'free', turning: ReturnType<typeof setInterval> | undefined
+  /** The newest one. Whatever answers an older one counts for nothing. */
+  let question: Question | undefined
+  /** Runs while an answer may still come. */
+  let waiting: ReturnType<typeof setTimeout> | undefined
   /** The browser has said that it has no raw counts. */
   let plain = false
   const edge = { x: 0, y: 0 }
@@ -217,7 +220,7 @@ export function listen(canvas: HTMLCanvasElement, input: Input, changed: (mouse:
     mouse = next
     input.release()
     input.recount()
-    if (next !== 'held') { told = undefined; input.travel.raw = false }
+    input.travel.raw = false
     canvas.style.cursor = next === 'open' ? 'none' : ''
     clearInterval(turning)
     edge.x = edge.y = 0
@@ -225,41 +228,27 @@ export function listen(canvas: HTMLCanvasElement, input: Input, changed: (mouse:
     changed(next)
   }
 
-  /** A capture counts as the question asked for it that it answers, however late it comes. */
-  const report = ({ raw }: typeof newest) => { if (locked() && !stop.signal.aborted && told !== raw) measured(input.travel.raw = told = raw) }
+  const wait = (ms: number, then: () => void) => { clearTimeout(waiting); waiting = setTimeout(() => { waiting = undefined; then() }, ms) }
+  const giveUp = () => { if (!active()) become('refused') }
 
-  /**
-   * Browsers answer with a promise, with an event, with both a moment apart, or not at all.
-   * `plain` is a refusal after which ordinary counts are worth a question: the browser has no raw ones, or gives no reason.
-   */
-  const ask = (raw: boolean) => new Promise<'got' | 'plain' | 'refused' | 'silent'>(done => {
-    const answer = new AbortController(), { signal } = answer, question = { raw: false }
-    newest = question
+  /** A browser says yes with an event. It says no with a promise, with an event, with both a moment apart, or not at all, and a yes can come after a long silence. */
+  function ask(raw: boolean) {
     let why: string | undefined
-    const end = (how: 'got' | 'plain' | 'refused' | 'silent') => { answer.abort(); clearTimeout(late); done(how) }
-    let late = setTimeout(end, 800, 'silent')
-    // The second half of a refusal must not count as the answer to the next question.
-    const refuse = (error?: unknown) => {
-      if (error instanceof DOMException) why = error.name
-      if (why === 'NotSupportedError') plain = true
-      clearTimeout(late); late = setTimeout(() => end(!why || why === 'NotSupportedError' ? 'plain' : 'refused'), 40)
+    const mine: Question = question = {
+      raw: false,
+      refuse(error?: unknown) {
+        if (error instanceof DOMException) why = error.name
+        if (why === 'NotSupportedError') plain = true
+        if (question !== mine || waiting === undefined) return
+        // The second half of a refusal must not count as the answer to the next question.
+        // Plain counts are for a browser without raw ones. Any other refusal, such as a click too soon after Escape, would bring the acceleration back for the whole match.
+        wait(40, () => { if (raw && (!why || plain)) ask(false); else giveUp() })
+      },
     }
-    document.addEventListener('pointerlockchange', () => end(locked() ? 'got' : 'refused'), { signal })
-    document.addEventListener('pointerlockerror', () => refuse(), { signal })
-    // Without the acceleration of the desktop, where the system can. A browser that does not know the wish never reads it.
-    const options = raw ? { get unadjustedMovement() { question.raw = true; return true } } : undefined
-    try { Promise.resolve(canvas.requestPointerLock(options)).then(() => report(question), refuse) } catch (error) { refuse(error) }
-  })
-
-  async function capture() {
-    if (asking) return
-    asking = true
-    const raw = !plain
-    let how = await ask(raw)
-    // Any other refusal, such as a click too soon after Escape, would bring the acceleration back for the whole match, and silence may still end well.
-    if (how === 'plain' && raw && !stop.signal.aborted) how = await ask(false)
-    asking = false
-    if (how !== 'got' && !active() && !stop.signal.aborted) become('refused')
+    wait(800, giveUp)
+    // A browser that does not know the wish never reads it.
+    const options = raw ? { get unadjustedMovement() { mine.raw = true; return true } } : undefined
+    try { Promise.resolve(canvas.requestPointerLock(options)).catch(mine.refuse) } catch (error) { mine.refuse(error) }
   }
 
   /** How far into the edge a place is, from -1 to 1. */
@@ -273,9 +262,15 @@ export function listen(canvas: HTMLCanvasElement, input: Input, changed: (mouse:
     event.preventDefault()
     // Without this the keys can stay with the page around the game.
     canvas.focus({ preventScroll: true })
-    void capture()
+    if (waiting === undefined) ask(!plain)
   }, { signal: stop.signal })
-  on('pointerlockchange', () => { become(locked() ? 'held' : 'free'); report(newest) })
+  on('pointerlockchange', () => {
+    if (!locked()) { become('free'); return }
+    clearTimeout(waiting); waiting = undefined
+    become('held')
+    measured(input.travel.raw = question?.raw ?? false)
+  })
+  on('pointerlockerror', () => question?.refuse())
   on('pointermove', event => {
     if (!active()) return
     const parts = event.getCoalescedEvents?.() ?? []
@@ -299,5 +294,14 @@ export function listen(canvas: HTMLCanvasElement, input: Input, changed: (mouse:
   })
   on('keyup', event => { if (active() && input.press(event.timeStamp, event.code, false)) event.preventDefault() })
   window.addEventListener('blur', () => { if (mouse === 'open') become('free'); else input.release() }, { signal: stop.signal })
-  return () => { stop.abort(); clearInterval(turning); if (locked()) document.exitPointerLock() }
+  return () => {
+    stop.abort(); clearInterval(turning); clearTimeout(waiting); waiting = undefined
+    if (locked()) document.exitPointerLock()
+    // The browser may still hand over the mouse, to nobody.
+    else if (question) document.addEventListener('pointerlockchange', function late() {
+      if (!locked()) return
+      document.removeEventListener('pointerlockchange', late)
+      document.exitPointerLock()
+    })
+  }
 }

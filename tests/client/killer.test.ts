@@ -32,7 +32,7 @@ function fall(at: { x: number; z: number }) {
     // A living one is told of whom they see, and one who waits long of whom any friend sees.
     const told = [self, friend].some(eyes => (eyes === self || !self.alive) && space.shows(eyes, rival))
     const frame = {
-      practice: false, self, authorityAlive: self.alive, runners: told ? [self, rival, friend] : [self, friend], dt: 1 / 60, time: clock, tick: Math.round(clock * 120), liveFrom: 0, overAt: 0, outcome: null, phase: 'live', projectiles: [], items: [], space, state: {}, targets: [],
+      practice: false, self, authorityAlive: self.alive, runners: told ? [self, rival, friend] : [self, friend], dt: 1 / 60, time: clock, tick: Math.round(clock * 120), liveFrom: 0, overAt: 0, outcome: null, phase: 'live', zoom: 1, projectiles: [], items: [], space, state: {}, targets: [],
       points: [0, 0, 0], teamPoints: [0, 0], tally: slots.map(() => ({ kills: 0, deaths: 0, damage: 0, shots: 0, hits: 0, streak: 0, best: 0 })), events, cues: [], net: { rttMs: 90, pending: 0, loss: 0, silentMs: 0 },
     } as unknown as Frame
     const shown = steady(frame)

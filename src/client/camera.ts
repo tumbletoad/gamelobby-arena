@@ -1,6 +1,5 @@
 import type { Frame } from '../net/client.ts'
 import type { View } from '../render/engine.ts'
-import { zoomOf } from '../sim/hands.ts'
 import { ANGLE, clamp } from '../sim/math.ts'
 import { Blocks, createTrace } from '../sim/solids.ts'
 import { TICK, body } from '../sim/tuning.ts'
@@ -101,6 +100,7 @@ export function createCamera(slot: number) {
   function update(frame: Frame, aim: { yaw: number; pitch: number }, preferences: Preferences): View {
     const r = frame.self, dt = Math.min(0.1, frame.dt)
     view.fov = preferences.fov * Math.PI / 180
+    view.zoom += (frame.zoom - view.zoom) * (1 - Math.exp(-dt / feel.zoomTime))
     if (r.alive) {
       // Nothing of a death goes into the next life. The word of a new one can get lost, so this does not wait for it.
       if (!alive) beginLife()
@@ -123,7 +123,6 @@ export function createCamera(slot: number) {
       held = false
       view.x = r.x; view.y = y; view.z = r.z
       drag(dt)
-      view.zoom += ((frame.phase !== 'over' ? zoomOf(r) : 1) - view.zoom) * (1 - Math.exp(-dt / feel.zoomTime))
       return view
     }
 
@@ -135,7 +134,6 @@ export function createCamera(slot: number) {
       if (!news) { killer = -1; fell = false }
     }
     gone += dt
-    view.zoom += (1 - view.zoom) * (1 - Math.exp(-dt / feel.zoomTime))
     view.roll *= Math.exp(-6 * dt)
     const friend = gone > feel.watchAfter && (watching >= 0 || r.respawnLeft > TICK) ? watched(frame, dt) : undefined
     if (friend?.alive) { looking = false; return follow(friend, dt) }
