@@ -418,6 +418,13 @@
       ]
     },
     {
+      "id": "damageNumbers",
+      "label": "Damage numbers",
+      "description": "Shows how much damage you deal beside each opponent.",
+      "kind": "toggle",
+      "default": true
+    },
+    {
       "id": "zoomSensitivity",
       "label": "Zoom sensitivity",
       "description": "1.00 is the default of Counter-Strike.",

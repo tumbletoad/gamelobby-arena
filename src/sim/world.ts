@@ -480,14 +480,14 @@ export class World implements Outside {
     rest -= absorbed
     // A head hit counts extra only for what reaches the body.
     const wound = rest * (rest > 0 ? head : 1)
-    const dealt = Math.min(victim.health, wound) + absorbed
+    const dealt = Math.min(victim.health, wound) + absorbed, spare = snap(absorbed + wound - dealt)
     victim.health = snap(Math.max(0, victim.health - wound))
     if (attacker && attacker !== victim) {
       this.tally[attacker.slot].damage += dealt
       Object.assign(this.pushed[victim.slot], { by: attacker.slot, tick: this.tick })
     }
     this.emit(victim, {
-      type: 'hit', attacker: attacker ? attacker.slot : -1, cause, amount: snap(absorbed + wound), shield: shielded && victim.shield > 0,
+      type: 'hit', attacker: attacker ? attacker.slot : -1, cause, amount: snap(absorbed + wound), ...(spare && { spare }), shield: shielded && victim.shield > 0,
       broke: shielded && victim.shield === 0, head: head > 1 && wound > 0, x: snap(x), y: snap(y), z: snap(z),
     })
     if (shielded && victim.shield === 0) this.emit(victim, { type: 'shield-break' })

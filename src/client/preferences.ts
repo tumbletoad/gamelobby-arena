@@ -13,6 +13,8 @@ export interface Preferences {
   quality: 'auto' | 'low' | 'medium' | 'high' | 'ultra'
   crosshair: 'dot' | 'cross' | 'dot-cross' | 'circle'
   crosshairColor: string
+  /** Numbers beside whoever one hits. */
+  damageNumbers: boolean
   motion: boolean
   autoSwitch: boolean
   frameRate: boolean
@@ -39,6 +41,7 @@ export function readPreferences(settings: Settings): Preferences {
     quality: settings.quality as Preferences['quality'],
     crosshair: settings.crosshair as Preferences['crosshair'],
     crosshairColor: colors[String(settings.crosshairColor)] ?? colors.white,
+    damageNumbers: settings.damageNumbers === true,
     motion: settings.motion === true,
     autoSwitch: settings.autoSwitch === true,
     frameRate: settings.frameRate === true,
