@@ -26,7 +26,7 @@ export interface WorldOptions {
 export interface Tally { kills: number; deaths: number; damage: number; shots: number; hits: number; streak: number; best: number }
 
 type Shot = 'return' | 'bounce' | 'direct' | null
-type TraceEvent = Extract<GameEvent, { type: 'shot' }>
+interface ShotReport { slot: number; victim: number }
 type Blow = { args: Parameters<World['hurt']>; seq: number | undefined }
 interface Death { victim: Runner; attacker: Runner | null; cause: Cause; shot: Shot; dropped: boolean; seq: number | undefined }
 interface Past { x: number; y: number; z: number; low: boolean; alive: boolean }
@@ -65,6 +65,8 @@ export class World implements Outside {
   /** Whoever was protected when hands began to act. An attack ends it for the next step only. */
   private guarded = 0
   private readonly launched: Projectile[] = []
+  /** One report per trigger, shared by every fragment even after a bounce. */
+  private readonly reports = new WeakMap<Projectile, ShotReport>()
   /** Whoever falls in one exchange falls at its end, so two who take each other out get the same. */
   private deaths: Death[] | null = null
   /** Who last pushed each runner, and when. */
@@ -268,8 +270,12 @@ export class World implements Outside {
       scores[index] -= 1000
       index = choose()
     }
-    // Nobody starts on the side of the enemy. If all places of a kind are taken, the other kind serves, and if all are, two stand together.
-    if (index < 0) index = spawns.findIndex(spot => own(spot) && !taken(spot.at))
+    // Keep an oversized team together before falling back to places meant for respawns.
+    if (index < 0) {
+      const extra = this.map.overflow?.find(spot => spot.team === r.team && !taken(spot.at))
+      if (extra) return extra
+      index = spawns.findIndex(spot => own(spot) && !taken(spot.at))
+    }
     if (index < 0) index = Math.max(0, spawns.findIndex(own))
     this.lastSpawn[index] = this.tick
     return spawns[index]
@@ -379,11 +385,14 @@ export class World implements Outside {
   }
 
   launch(r: Runner, cmd: Command, kind: ProjectileKind, index: number, x: number, y: number, z: number, vx: number, vy: number, vz: number): void {
-    if (index === 0) this.tally[r.slot].shots++
     const p: Projectile = {
       id: this.nextId++, kind, owner: r.slot, seq: cmd.seq, index, x: snap(x), y: snap(y), z: snap(z), vx, vy, vz,
       age: 0, bounces: 0, stuck: -1, ox: 0, oy: 0, oz: 0,
     }
+    if (index === 0) {
+      this.tally[r.slot].shots++
+      this.reports.set(p, { slot: r.slot, victim: -1 })
+    } else this.reports.set(p, this.reports.get(this.launched[this.launched.length - index])!)
     // It passes whoever stands behind the hands that are inside them, until it is out.
     for (const o of this.runners) if (this.contact(o) && this.enemies(r, o) && meetRunner(p.x, p.y, p.z, vx * DT, vy * DT, vz * DT, o.x, o.y, o.z, o.low, flight[kind].radius, this.meeting) && this.meeting.t === 0 && behind(p.x, p.z, vx, vz, o.x, o.z)) p.leaves = (p.leaves ?? 0) | 1 << o.slot
     this.launched.push(p)
@@ -411,6 +420,8 @@ export class World implements Outside {
       const speed = Math.max(18, Math.sqrt(p.vx * p.vx + p.vy * p.vy + p.vz * p.vz)) * ram.returnSpeed
       p.vx = x * speed; p.vy = y * speed; p.vz = z * speed
       p.owner = r.slot
+      // The Ram transfers damage and kill credit, but it fired no shot.
+      this.reports.delete(p)
       p.stuck = -1
       p.age = Math.min(p.age, 30)
       p.seq = -1
@@ -444,19 +455,22 @@ export class World implements Outside {
     return r.alive && !this.safe(r) && !this.overAt && !this.deaths?.some(d => d.victim === r)
   }
 
-  hurt(victim: Runner, amount: number, attacker: Runner | null, cause: Cause, vx: number, vy: number, vz: number, head = 1, x = victim.x, y = victim.y + 1, z = victim.z, shot: Shot = null, report?: TraceEvent): void {
+  /** Only the first enemy reached by a line, a volley or a blast earns a hit. */
+  private hit(report: ShotReport | undefined, victim: Runner): void {
+    if (!report || report.victim >= 0 || report.slot === victim.slot) return
+    report.victim = victim.slot
+    this.tally[report.slot].hits++
+  }
+
+  hurt(victim: Runner, amount: number, attacker: Runner | null, cause: Cause, vx: number, vy: number, vz: number, head = 1, x = victim.x, y = victim.y + 1, z = victim.z, shot: Shot = null, report?: ShotReport): void {
     if (!this.contact(victim)) {
       // Protection keeps nobody from jumping with their own blast.
       if (attacker === victim && this.safe(victim) && !this.overAt) this.throwBack(victim, vx, vy, vz)
       return
     }
     if (this.blows) { this.blows.push({ args: [victim, amount, attacker, cause, vx, vy, vz, head, x, y, z, shot, report], seq: this.seq }); return }
-    // Only the first accepted body on a piercing line earns accuracy.
     // A target already finished in this exchange cannot earn another hit.
-    if (report && report.victim < 0) {
-      report.victim = victim.slot
-      this.tally[report.slot].hits++
-    }
+    if (amount > 0) this.hit(report, victim)
     this.throwBack(victim, vx, vy, vz)
     let rest = attacker === victim ? amount * 0.5 : amount
     victim.shieldWait = vitals.wait
@@ -608,7 +622,7 @@ export class World implements Outside {
       p.vx *= 0.15; p.vz *= 0.15
       return false
     }
-    if (p.index === 0) this.tally[p.owner].hits++
+    this.hit(this.reports.get(p), victim)
     if (p.kind === 'rivet') {
       p.stuck = victim.slot
       p.ox = snap(p.x - victim.x); p.oy = snap(p.y - victim.y); p.oz = snap(p.z - victim.z)
@@ -628,6 +642,7 @@ export class World implements Outside {
   private burst(p: Projectile, attacker: number, nx = 0, ny = 0, nz = 0, direct?: Runner): void {
     this.remove(p)
     const by = this.runners[attacker]
+    const report = attacker === p.owner ? this.reports.get(p) : undefined
     const cause: Cause = p.kind === 'charge' ? 'charge' : p.kind === 'rivet' ? 'riveter' : 'piledriver'
     const { damage, radius } = p.kind === 'charge' ? tools.charge : p.kind === 'rivet' ? tools.riveter.alt : { damage: tools.piledriver.splash, radius: tools.piledriver.radius }
     // A little off the wall, so the wall does not shield anybody standing at it.
@@ -650,7 +665,7 @@ export class World implements Outside {
       const size = Math.sqrt(ux * ux + uy * uy + uz * uz) || 1
       ux /= size; uy /= size; uz /= size
       const force = amount * push.damage
-      this.hurt(r, snap(amount), by, cause, ux * force, uy * force, uz * force, 1, x, y, z, p.seq < 0 ? 'return' : null)
+      this.hurt(r, snap(amount), by, cause, ux * force, uy * force, uz * force, 1, x, y, z, p.seq < 0 ? 'return' : null, report)
     }
     // One burst sets off the rivets and charges near it.
     for (const other of [...this.projectiles]) {
