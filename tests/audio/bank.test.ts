@@ -121,6 +121,14 @@ test('a refused file does not end the work of a decoder that is only slow', asyn
   assert.equal(asked.length, 3)
 })
 
+test('a map without sounds of its own plays with those of the game, as the map starter does', async () => {
+  const ctx = context(async () => good), { samples, missed } = await loadSounds(ctx, core, load('tools/map-starter'))
+  assert.ok(!missed && samples.has('riveter.fire'))
+  await assert.rejects(loadSounds(ctx, load('tools/map-starter')), /Empty Arena sound bank/, 'the game itself is never silent')
+  for (const text of ['[]', 'null', 'false', '0', '""'])
+    await assert.rejects(loadSounds(ctx, core, async () => new TextEncoder().encode(text).buffer), /Invalid Arena sound bank/, text)
+})
+
 test('missing assets and invalid indexes still fail even without a decoder', async () => {
   const ctx = context(async () => { throw Error('unavailable') })
   await assert.rejects(loadSounds(ctx, async () => { throw Error('missing asset') }), /missing asset/)
