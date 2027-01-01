@@ -1,0 +1,197 @@
+{
+  "arena": {
+    "out": "art/arena.webp",
+    "map": "sluice",
+    "state": { "balance": -850000, "pump0": -1, "pump1": -1, "pump2": -1 },
+    "lead": 3,
+    "bare": true,
+    "light": {
+      "sun": { "azimuth": 182.3, "elevation": 30, "power": 14, "color": "#ffcf98" },
+      "picture": { "exposure": 0.74, "contrast": 1.2, "saturation": 1.08, "shadows": "#e2ebff", "highlights": "#fff4e2", "bloom": 0.07 },
+      "sky": { "brightness": 9, "haze": 4, "clouds": 0.2 }
+    },
+    "camera": { "eye": [10, 14.4, 0.25], "at": [14.5, 14.24, 0.16], "fov": 75, "roll": 12 },
+    "runners": [
+      {
+        "at": [13.55, 12.2, -0.45],
+        "speed": [0, 0, 1.5],
+        "tool": "arc",
+        "team": 0,
+        "does": [
+          { "from": -1, "aim": [-0.68, -0.36, 0.73], "aimed": true, "forward": 0 },
+          { "from": 0.12, "aim": [-0.68, -0.36, 0.73], "aimed": true, "forward": 0, "press": ["jump"] },
+          { "from": 0.14, "aim": [-0.68, -0.36, 0.73], "aimed": true, "forward": 0 },
+          { "from": 0.31, "aim": [-0.68, -0.36, 0.73], "aimed": true, "forward": 0, "press": ["fire"] }
+        ]
+      },
+      {
+        "at": [13.3, 13, -2],
+        "speed": [0, 2.6, 0.6],
+        "tool": "riveter",
+        "team": 1,
+        "does": [{ "from": -1, "aim": [-0.02, -0.12, 0.98], "aimed": true }, { "from": 0.443, "aim": [-0.02, -0.12, 0.98], "aimed": true, "press": ["fire"] }]
+      }
+    ],
+    "moment": 0.46
+  },
+  "sluice": {
+    "out": "maps/sluice/lobby.webp",
+    "map": "sluice",
+    "state": { "balance": -850000, "pump0": 1, "pump1": 1, "pump2": -1 },
+    "lead": 3,
+    "bare": true,
+    "light": { "sun": { "azimuth": 157, "elevation": 41, "power": 7.2, "color": "#ffd9a8" }, "picture": { "exposure": 0.96, "contrast": 1.14, "saturation": 1.12 } },
+    "camera": { "eye": [-32.6, 5.6, 9.2], "at": [-27.4, 4.3, 2.2], "fov": 79, "roll": -5 },
+    "runners": [
+      {
+        "at": [-29.38, 2.854, 6.63],
+        "speed": [0, 0, 0],
+        "tool": "riveter",
+        "team": 1,
+        "shield": 100,
+        "does": [
+          { "from": -1, "aim": [-0.495, 0.64, -0.588], "aimed": true },
+          { "from": 0.033, "aim": [-0.495, 0.64, -0.588], "aimed": true, "press": ["jump"] },
+          { "from": 0.05, "aim": [-0.495, 0.64, -0.588], "aimed": true },
+          { "from": 0.149, "aim": [-0.495, 0.64, -0.588], "aimed": true, "press": ["fire"] }
+        ]
+      },
+      {
+        "at": [-30.59, 3.955, 4.91],
+        "speed": [0, 0, 0],
+        "tool": "breaker",
+        "team": 0,
+        "shield": 100,
+        "does": [
+          { "from": -1, "aim": [0.469, -0.668, 0.577], "aimed": true },
+          { "from": 0.05, "aim": [0.469, -0.668, 0.577], "aimed": true, "press": ["jump"] },
+          { "from": 0.067, "aim": [0.469, -0.668, 0.577], "aimed": true },
+          { "from": 0.166, "aim": [0.469, -0.668, 0.577], "aimed": true, "press": ["fire"] }
+        ]
+      }
+    ],
+    "moment": 0.183
+  },
+  "heliostat": {
+    "out": "maps/heliostat/lobby.webp",
+    "map": "heliostat",
+    "state": { "from": 0, "to": 0, "left": -100000, "next": -1, "go": 1000000000, "end": 1000000000, "shut0": 1, "turn0": -100000, "shut1": 0, "turn1": -100000, "shut2": 0, "turn2": -100000, "shut3": 0, "turn3": -100000, "shut4": 0, "turn4": -100000 },
+    "lead": 3,
+    "bare": true,
+    "light": {
+      "sun": { "azimuth": 270, "elevation": 31, "color": "#ffdcaa", "power": 6.5 },
+      "sky": { "brightness": 1.15 },
+      "picture": { "contrast": 1.17, "saturation": 1.2, "highlights": "#fff0d8", "shadows": "#dfeaf2", "exposure": 1.187 }
+    },
+    "moment": 0.183,
+    "camera": { "eye": [-4.7, -0.85, -22.2], "at": [-4.95, 0.6, -15], "fov": 77, "roll": -5 },
+    "runners": [
+      {
+        "at": [-3.146, -1.9, -18.702],
+        "speed": [-7, 0, 2],
+        "tool": "plumbline",
+        "color": "#a678ff",
+        "shield": 100,
+        "does": [
+          { "from": -1, "aim": [-0.938, 0.033, 0.344], "aimed": true, "right": 1 },
+          { "from": 0.148, "aim": [-0.938, 0.033, 0.344], "aimed": true, "right": 1, "press": ["fire"] }
+        ]
+      },
+      {
+        "at": [-7.09, -1.64, -18.27],
+        "speed": [0, 0, 0],
+        "tool": "breaker",
+        "color": "#a8e04a",
+        "shield": 100,
+        "does": [
+          { "from": -1, "aim": [0.934, -0.306, -0.184], "aimed": true },
+          { "from": 0.05, "aim": [0.934, -0.306, -0.184], "aimed": true, "press": ["jump"] },
+          { "from": 0.067, "aim": [0.934, -0.306, -0.184], "aimed": true }
+        ]
+      },
+      {
+        "at": [-1.94, -0.686, -12.47],
+        "speed": [0, 0, 0],
+        "tool": "riveter",
+        "color": "#f2ead8",
+        "shield": 100,
+        "does": [
+          { "from": -1, "aim": [-0.338, -0.359, -0.87], "aimed": true },
+          { "from": 0.033, "aim": [-0.338, -0.359, -0.87], "aimed": true, "press": ["jump"] },
+          { "from": 0.05, "aim": [-0.338, -0.359, -0.87], "aimed": true }
+        ]
+      }
+    ]
+  },
+  "counterweight": {
+    "out": "maps/counterweight/lobby.webp",
+    "map": "counterweight",
+    "state": { "begun": 1, "crew": 4, "ember": 4, "tide": 2, "from": -3.25, "to": -6.5, "left": -12, "drop": 1000000000 },
+    "lead": 0,
+    "bare": true,
+    "light": {
+      "sun": { "azimuth": 275, "elevation": 44, "color": "#fff0dc" },
+      "picture": { "exposure": 0.96, "contrast": 1.16, "saturation": 1.24, "highlights": "#fff5e6", "shadows": "#e6eef8" }
+    },
+    "moment": 0.183,
+    "camera": { "eye": [-22.7, 5.25, -13.55], "at": [-9.5, 10, -6.5], "fov": 77, "roll": 5 },
+    "crop": [0, 0.005, 0.92],
+    "runners": [
+      {
+        "at": [-20.553, 4.62, -10.364],
+        "speed": [3, 0, -4.4],
+        "tool": "piledriver",
+        "team": 0,
+        "shield": 100,
+        "does": [
+          { "from": -1, "aim": [0.413, 0.452, -0.791], "aimed": true, "forward": 1 },
+          { "from": 0.158, "aim": [0.413, 0.452, -0.791], "aimed": true, "forward": 1, "press": ["fire"] }
+        ]
+      },
+      {
+        "at": [-18.77, 5.035, -12.93],
+        "speed": [0, 0, 0],
+        "tool": "breaker",
+        "team": 1,
+        "shield": 100,
+        "does": [
+          { "from": -1, "aim": [-0.458, -0.679, 0.574], "aimed": true },
+          { "from": 0.05, "aim": [-0.458, -0.679, 0.574], "aimed": true, "press": ["jump"] },
+          { "from": 0.067, "aim": [-0.458, -0.679, 0.574], "aimed": true }
+        ]
+      },
+      {
+        "at": [-20.4, -3.236, -2.6],
+        "speed": [0, -2.6, 0],
+        "tool": "riveter",
+        "team": 0,
+        "shield": 100,
+        "does": [{ "from": -1, "aim": [0.122, 0.624, -0.772], "aimed": true }]
+      },
+      {
+        "at": [-18, -3.236, 1.8],
+        "speed": [0, -2.6, 0],
+        "tool": "arc",
+        "team": 0,
+        "shield": 100,
+        "does": [{ "from": -1, "aim": [-0.045, 0.492, -0.869], "aimed": true }]
+      },
+      {
+        "at": [-18.3, -3.236, -1.5],
+        "speed": [0, -2.6, 0],
+        "tool": "plumbline",
+        "team": 0,
+        "shield": 100,
+        "does": [{ "from": -1, "aim": [-0.033, 0.589, -0.807], "aimed": true }]
+      },
+      {
+        "at": [17.7, 3.316, -1.2],
+        "speed": [0, 0, 0],
+        "tool": "plumbline",
+        "team": 1,
+        "shield": 100,
+        "does": [{ "from": -1, "aim": [-0.993, -0.11, 0.033], "aimed": true }]
+      }
+    ]
+  }
+}

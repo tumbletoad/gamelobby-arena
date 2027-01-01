@@ -1,0 +1,21 @@
+{
+  "name": "Counterweight",
+  "description": "Two decks hang from one great wheel in a dry dock. Everybody alive weighs their team's deck down, so a team that loses people rises. Be the last team standing before the sea comes in.",
+  "modeName": "Last team standing",
+  "teams": 2,
+  "players": [1, 8],
+  "teamScoreLabel": "Rounds won",
+  "work": "Winch turns",
+  "settings": [
+    {
+      "id": "rounds",
+      "label": "Rounds to win",
+      "description": "The default of 5 takes about 7 minutes.",
+      "kind": "number",
+      "default": 5,
+      "min": 3,
+      "max": 7,
+      "step": 1
+    }
+  ]
+}

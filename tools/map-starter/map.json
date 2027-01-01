@@ -1,0 +1,11 @@
+{
+  "name": "Starter",
+  "description": "Ram a wheel to raise the column, and stand on it when it reaches the top.",
+  "modeName": "Rides",
+  "teams": 0,
+  "players": [1, 6],
+  "settings": [
+    { "id": "goal", "label": "Rides to win", "kind": "number", "default": 5, "min": 3, "max": 20, "step": 1 },
+    { "id": "minutes", "label": "Time limit", "kind": "number", "default": 8, "min": 3, "max": 20, "step": 1, "unit": "min" }
+  ]
+}

@@ -1,0 +1,338 @@
+{
+  "gate.fall": {
+    "file": "sluice",
+    "bus": "objective",
+    "starts": [
+      0.04,
+      1.23,
+      2.42,
+      3.61
+    ],
+    "length": 1.15,
+    "loop": false
+  },
+  "gate.hit": {
+    "file": "sluice",
+    "bus": "objective",
+    "starts": [
+      4.8,
+      8.16,
+      11.52,
+      14.88
+    ],
+    "length": 3.32,
+    "loop": false
+  },
+  "gate.rise": {
+    "file": "sluice",
+    "bus": "objective",
+    "starts": [
+      18.24,
+      21.03,
+      23.82,
+      26.61
+    ],
+    "length": 2.75,
+    "loop": false
+  },
+  "horn.lost": {
+    "file": "sluice",
+    "bus": "objective",
+    "starts": [
+      29.4,
+      31.38,
+      33.36,
+      35.34
+    ],
+    "length": 1.94,
+    "loop": false
+  },
+  "horn.won": {
+    "file": "sluice",
+    "bus": "objective",
+    "starts": [
+      37.32,
+      39.3,
+      41.28,
+      43.26
+    ],
+    "length": 1.94,
+    "loop": false
+  },
+  "surge": {
+    "file": "sluice",
+    "bus": "objective",
+    "starts": [
+      45.24,
+      46.32,
+      47.4,
+      48.48
+    ],
+    "length": 1.04,
+    "loop": false
+  },
+  "race": {
+    "file": "sluice",
+    "bus": "machine",
+    "starts": [
+      49.6
+    ],
+    "length": 3.2,
+    "loop": true
+  },
+  "overtime": {
+    "file": "sluice",
+    "bus": "objective",
+    "starts": [
+      52.88
+    ],
+    "length": 1.38,
+    "loop": false
+  },
+  "pump.0.idle": {
+    "file": "sluice",
+    "bus": "machine",
+    "starts": [
+      54.339999999999996
+    ],
+    "length": 5.04,
+    "loop": true
+  },
+  "valve.0.idle": {
+    "file": "sluice",
+    "bus": "objective",
+    "starts": [
+      59.46,
+      60.73,
+      62,
+      63.27
+    ],
+    "length": 1.23,
+    "loop": false
+  },
+  "pump.0.ember": {
+    "file": "sluice",
+    "bus": "machine",
+    "starts": [
+      64.58000000000001
+    ],
+    "length": 5.04,
+    "loop": true
+  },
+  "valve.0.ember": {
+    "file": "sluice",
+    "bus": "objective",
+    "starts": [
+      69.7,
+      70.97,
+      72.24,
+      73.51
+    ],
+    "length": 1.23,
+    "loop": false
+  },
+  "pump.0.tide": {
+    "file": "sluice",
+    "bus": "machine",
+    "starts": [
+      74.82000000000001
+    ],
+    "length": 5.04,
+    "loop": true
+  },
+  "valve.0.tide": {
+    "file": "sluice",
+    "bus": "objective",
+    "starts": [
+      79.94,
+      81.21,
+      82.48,
+      83.75
+    ],
+    "length": 1.23,
+    "loop": false
+  },
+  "pump.1.idle": {
+    "file": "sluice",
+    "bus": "machine",
+    "starts": [
+      85.06
+    ],
+    "length": 4.16,
+    "loop": true
+  },
+  "valve.1.idle": {
+    "file": "sluice",
+    "bus": "objective",
+    "starts": [
+      89.3,
+      90.57,
+      91.84,
+      93.11
+    ],
+    "length": 1.23,
+    "loop": false
+  },
+  "pump.1.ember": {
+    "file": "sluice",
+    "bus": "machine",
+    "starts": [
+      94.42
+    ],
+    "length": 4.16,
+    "loop": true
+  },
+  "valve.1.ember": {
+    "file": "sluice",
+    "bus": "objective",
+    "starts": [
+      98.66,
+      99.93,
+      101.2,
+      102.47
+    ],
+    "length": 1.23,
+    "loop": false
+  },
+  "pump.1.tide": {
+    "file": "sluice",
+    "bus": "machine",
+    "starts": [
+      103.78
+    ],
+    "length": 4.16,
+    "loop": true
+  },
+  "valve.1.tide": {
+    "file": "sluice",
+    "bus": "objective",
+    "starts": [
+      108.02,
+      109.29,
+      110.56,
+      111.83
+    ],
+    "length": 1.23,
+    "loop": false
+  },
+  "pump.2.idle": {
+    "file": "sluice",
+    "bus": "machine",
+    "starts": [
+      113.14
+    ],
+    "length": 3.36,
+    "loop": true
+  },
+  "valve.2.idle": {
+    "file": "sluice",
+    "bus": "objective",
+    "starts": [
+      116.58,
+      117.85,
+      119.12,
+      120.39
+    ],
+    "length": 1.23,
+    "loop": false
+  },
+  "pump.2.ember": {
+    "file": "sluice",
+    "bus": "machine",
+    "starts": [
+      121.7
+    ],
+    "length": 3.36,
+    "loop": true
+  },
+  "valve.2.ember": {
+    "file": "sluice",
+    "bus": "objective",
+    "starts": [
+      125.14,
+      126.41,
+      127.68,
+      128.95
+    ],
+    "length": 1.23,
+    "loop": false
+  },
+  "pump.2.tide": {
+    "file": "sluice",
+    "bus": "machine",
+    "starts": [
+      130.26
+    ],
+    "length": 3.36,
+    "loop": true
+  },
+  "valve.2.tide": {
+    "file": "sluice",
+    "bus": "objective",
+    "starts": [
+      133.7,
+      134.97,
+      136.24,
+      137.51
+    ],
+    "length": 1.23,
+    "loop": false
+  },
+  "rise": {
+    "file": "sluice",
+    "bus": "machine",
+    "starts": [
+      138.82
+    ],
+    "length": 4.93,
+    "loop": true
+  },
+  "drain": {
+    "file": "sluice",
+    "bus": "machine",
+    "starts": [
+      143.87
+    ],
+    "length": 4.93,
+    "loop": true
+  },
+  "flood": {
+    "file": "sluice",
+    "bus": "objective",
+    "starts": [
+      148.88,
+      150.63,
+      152.38,
+      154.13
+    ],
+    "length": 1.71,
+    "loop": false
+  },
+  "sea": {
+    "file": "sluice",
+    "bus": "bed",
+    "starts": [
+      155.92
+    ],
+    "length": 10.11,
+    "loop": true
+  },
+  "culvert": {
+    "file": "sluice",
+    "bus": "bed",
+    "starts": [
+      166.15
+    ],
+    "length": 9.91,
+    "loop": true
+  },
+  "hall": {
+    "file": "sluice",
+    "bus": "bed",
+    "starts": [
+      176.17999999999998
+    ],
+    "length": 7.47,
+    "loop": true
+  }
+}

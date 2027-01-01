@@ -1,0 +1,20 @@
+{
+  "environment": {
+    "sun": { "azimuth": 202, "elevation": 43, "color": "#ffe9cf", "power": 5.4, "softness": 1.25 },
+    "sky": { "brightness": 1.25, "haze": 1.5, "clouds": 0.3, "cloudColor": "#ffffff", "streaks": 0.5, "ground": "#4d5553" },
+    "air": { "density": 0.002, "height": 26, "glow": 0.35 },
+    "picture": { "exposure": 1.15, "contrast": 1.0, "saturation": 1.02, "shadows": "#fffdf8", "highlights": "#fffaf2", "bloom": 0.06 },
+    "bounds": { "min": [-48, -8, -32], "max": [48, 21.5, 32] }
+  },
+  "bake": { "brightness": 1.0, "clouds": 0.6, "cloudColor": [1.29, 1.27, 1.24], "haze": 3 },
+  "cameras": {
+    "hall": { "eye": [-12.6, 1.62, 6.2], "at": [6, 4.6, -2.5], "fov": 100 },
+    "pump": { "eye": [-6.8, 1.62, -6.9], "at": [1.0, 2.6, 0.6], "fov": 95 },
+    "gallery": { "eye": [3.2, 6.12, 14.6], "at": [-7, 4.6, -4], "fov": 100 },
+    "portal": { "eye": [-20.6, 1.62, 1.4], "at": [-9, 4.3, 3.2], "fov": 95 },
+    "chamber": { "eye": [-36.6, 1.62, -6.6], "at": [-20, 3.6, 3.4], "fov": 100 },
+    "culvert": { "eye": [-17.6, -2.48, -4.0], "at": [-27, -1.6, 1.5], "fov": 100 },
+    "balcony": { "eye": [-15.8, 6.12, 5.0], "at": [-30, 1.6, -4.0], "fov": 100 },
+    "sea": { "eye": [-24, 1.62, -19.6], "at": [-6, 5.5, -40], "fov": 100 }
+  }
+}

@@ -1,0 +1,7 @@
+[
+  {"name": "riveter", "tool": 0, "camera": "court", "hide": true, "view": {"x": 3.4, "y": 1.7, "z": 7.5, "yaw": 0.25, "pitch": 0.2, "roll": 0, "fov": 0.3}, "portrait": {"tool": "riveter", "at": [2.9514, 2.0575, 5.7432], "turn": [2.2408, 0.14, 0]}},
+  {"name": "breaker", "tool": 0, "camera": "court", "hide": true, "view": {"x": 3.4, "y": 1.7, "z": 7.5, "yaw": 0.25, "pitch": 0.2, "roll": 0, "fov": 0.3}, "portrait": {"tool": "breaker", "at": [2.9029, 2.0973, 5.5533], "turn": [2.2408, 0.1, 0]}},
+  {"name": "arc", "tool": 0, "camera": "court", "hide": true, "view": {"x": 3.4, "y": 1.7, "z": 7.5, "yaw": 0.25, "pitch": 0.2, "roll": 0, "fov": 0.3}, "portrait": {"tool": "arc", "at": [2.8666, 2.1371, 5.4109], "turn": [2.2208, 0.14, 0]}},
+  {"name": "piledriver", "tool": 0, "camera": "court", "hide": true, "view": {"x": 3.4, "y": 1.7, "z": 7.5, "yaw": 0.25, "pitch": 0.2, "roll": 0, "fov": 0.3}, "portrait": {"tool": "piledriver", "at": [2.6847, 2.2861, 4.6987], "turn": [2.2708, 0.12, 0]}},
+  {"name": "plumbline", "tool": 0, "camera": "court", "hide": true, "view": {"x": 3.4, "y": 1.7, "z": 7.5, "yaw": 0.25, "pitch": 0.2, "roll": 0, "fov": 0.3}, "portrait": {"tool": "plumbline", "at": [2.3937, 2.5545, 3.5592], "turn": [2.2008, 0.13, 0]}}
+]

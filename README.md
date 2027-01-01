@@ -1,59 +1,73 @@
 # Arena
 
-An arena shooter for 2–8 friends in [GameLobby](https://github.com/tumbletoad/gamelobby). Play free-for-all or split into two teams. The first player or team to 12 eliminations wins. A round lasts at most five minutes.
+A fast arena shooter for 1 to 8 friends in [GameLobby](https://github.com/tumbletoad/gamelobby/tree/playtest/second-edition), played inside enormous abandoned machines. Everybody starts equal. Bots take the places your friends leave empty.
 
-## Run locally
+> **Windows playtest** — One Windows PC logged repeated graphics driver timeouts during Arena matches. We’re investigating the cause. If your display freezes or the driver resets, stop playing on that PC. Please don’t retry to reproduce the problem.
 
-Use Node.js 22.19 or later, npm, and a desktop browser with WebGL 2. Check out `gamelobby` and `gamelobby-arena` as sibling directories. Start in `gamelobby-arena`.
+## Maps
+
+A map brings its place, its machine and its own way to win. You can also play every map as a deathmatch or a team deathmatch, and the machine then rests.
+
+| Map | Players | The idea |
+|---|---|---|
+| [Sluice](maps/sluice) | Two teams | A tidal lock with a pump hall between two chambers. Ram the pumps open for your side and flood the other one to score. The rising water changes the routes. |
+| [Heliostat](maps/heliostat) | No teams | A solar furnace in the high desert. Stand alone in the moving shaft of sunlight to score, or bring down whoever does. |
+| [Counterweight](maps/counterweight) | Two teams | Two decks hang from one great wheel in a dry dock. Everybody alive weighs their team's deck down, so a team that loses people rises. Be the last team standing before the sea comes in. |
+
+## Controls
+
+Every key can be changed in the lobby under Preferences, also during a round.
+
+| Default | Action |
+|---|---|
+| Mouse | Look |
+| W A S D | Run |
+| Space | Jump. Hold it to jump again on landing. Press it beside a wall to kick off. |
+| Left Shift | Slide. Hold it while running. In water it dives. |
+| Left button | Fire |
+| Right button | Second fire of the tool |
+| E | The Ram. Shoves whatever is in front of it: the floor, a wall, a person, a projectile, a valve. |
+| G | Throw a charge |
+| Wheel, 1 to 5, Q | Change tools |
+| Tab | Scores |
+| Esc | Release the mouse |
+
+## Build and play
+
+Use Node.js 22.19 or later and npm. Get both projects from the same playtest branch. Keep their folders next to each other.
 
 ```sh
-npm ci
-npm test
-npm run build
-cd ../gamelobby
-npm ci
-npm run build
+git clone --branch playtest/second-edition https://github.com/tumbletoad/gamelobby.git
+git clone --branch playtest/second-edition https://github.com/tumbletoad/gamelobby-arena.git
+cd gamelobby
+npm run setup
 npm start
 ```
 
-Open the address printed by GameLobby. Create a party and open the invitation in a second browser window. Join under a different name. The host can then launch Arena. A localhost invitation works only on the same machine.
+Open the printed GameLobby address. Setup installs dependencies, tests both projects and builds the lobby with Arena. For ZIP downloads or the desktop app, see [GameLobby's build guide](https://github.com/tumbletoad/gamelobby/tree/playtest/second-edition#build-from-source).
 
-After changing game code, rebuild Arena first. Then rebuild and restart GameLobby. It copies `dist/index.html` and `dist/game.js` into its own build. Arena needs the lobby to start a match.
+For changes to Arena, run `npm test` and `npm run build` in `gamelobby-arena`. Stop the lobby and run `npm run build` in `gamelobby` to pick up the new game.
 
-## Play on Summit
+To play a map straight from source, without the lobby:
 
-Click inside the arena to capture the mouse. You can aim during the three-second countdown. Keep the host tab active during play. Background tabs can slow the simulation.
+```sh
+node tools/match/server.mjs sluice
+```
 
-| Control | Action |
-| --- | --- |
-| Mouse | Aim |
-| Left button | Fire. Hold for repeated shots. |
-| W, A, S, D | Move |
-| Space | Jump. Hold to jump again on landing. |
-| Shift | Spend a dash in the direction of travel, or forward while standing still. |
-| Tab | Hold to see scores. |
-| Minus, Plus | Adjust mouse sensitivity for this round. |
-| M | Toggle sound for this round. |
-| Esc | Release the mouse. |
+Open the printed address, click the picture and play against bots. See [tools/match](tools/match/README.md) for more players, network delay and scripted input.
 
-Everyone starts with a pulse rifle, 100 health, and 100 shield. Use the three-second countdown to aim. You get 1.2 seconds of protection at the start and on each respawn. Firing ends it early. The shield starts recharging after three seconds without damage. Aim for the head once the shield breaks. Health resets on respawn.
+## How it is made
 
-Jump onto the low platform in the middle to pick up rockets. Lead moving targets. A blast at your feet can launch you upward at the cost of some shield or health. Use the yellow-edged steps to reach the side galleries. The rail rifle is on the gallery by wall 03. Look for green chevrons to collect a dash.
+- [VISION.md](VISION.md) says how it should feel.
+- [docs/design.md](docs/design.md) holds the rules, the tools and the look.
+- [docs/architecture.md](docs/architecture.md) explains the code.
+- [docs/maps.md](docs/maps.md) is the guide for making a map.
+- [docs/research.md](docs/research.md) lists what we learned from other games, with sources.
 
-| Pickup | Supply | Time to return |
-| --- | --- | --- |
-| Rocket launcher | 5 shots | 23 seconds |
-| Rail rifle | 8 shots | 18 seconds |
-| Dash | 1 charge | 12 seconds |
-
-A weapon pickup replaces your current weapon. When the last shot is gone, the pulse rifle returns. Shots pass through teammates.
-
-## Check multiplayer
-
-After building both projects, run `npm run test:browser` in `gamelobby` with Chrome installed. To check a duel manually, launch with two players on opposing teams. Click to capture the mouse. Without moving the mouse, hold fire until the opponent falls. Check that the same point appears on both screens. Wait for the opponent to respawn. Return to the room and launch a free-for-all.
-
-The host simulates movement, hits, and pickups. Other players send controls through the GameLobby SDK. Arena predicts local movement and reconciles it with host snapshots. The host can influence match outcomes. Choose someone you trust.
+The computer that hosts the lobby decides hits, items and score. Every player's browser predicts only its own movement. The host can influence a round, so play with people you trust.
 
 ## Credits
 
-The map, robots, weapons, textures, and synthesized sound effects are original to Arena. The build bundles [Three.js](https://threejs.org/) and the GameLobby SDK. Both use the MIT license. See [LICENSE](LICENSE) and the [design vision](VISION.md).
+The models, textures, sounds and maps are original work made with the recipes in this repository. Arena and the GameLobby SDK use the [MIT license](LICENSE).
+
+The core includes [three.js](https://threejs.org/) and [notices for its graphics libraries](licenses/graphics.txt). Arena adapts the JavaScript wrapper for the Basis Universal texture decoder so it can run with the lobby's content policy. The WebAssembly decoder is unchanged.

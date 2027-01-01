@@ -1,0 +1,32 @@
+{
+  "environment": {
+    "sun": { "azimuth": 340, "elevation": 50, "color": "#f8f5f0", "power": 5.75, "softness": 1 },
+    "sky": { "brightness": 1.35, "haze": 2.4, "clouds": 0.2, "cloudColor": "#f2f7ff", "streaks": 0.8, "ground": "#7f878c" },
+    "air": { "density": 0.0034, "height": 16, "glow": 0.5 },
+    "picture": { "exposure": 1.0, "contrast": 1.05, "saturation": 1.04, "shadows": "#f4f8ff", "highlights": "#fffdf8", "bloom": 0.06 },
+    "bounds": { "min": [-40, -8, -19], "max": [40, 24, 19] }
+  },
+  "bake": { "brightness": 1.35, "clouds": 0.5, "cloudColor": [1.2, 1.24, 1.3], "haze": 3.0 },
+  "looks": {
+    "limestone": { "tint": "#d1dffa", "brightness": 1.32 },
+    "limestone_block": { "tint": "#d1dffa", "brightness": 1.32 },
+    "iron_red": { "tint": "#c78f8c", "brightness": 1.15 },
+    "iron_ash": { "tint": "#aaa6a8", "brightness": 1.1 },
+    "iron_under": { "surface": "iron_ash", "tint": "#aaa6a8", "brightness": 7 },
+    "iron_limed": { "surface": "iron_ash", "tint": "#b4bac0", "brightness": 4.0 },
+    "iron_chalk": { "surface": "iron_ash", "tint": "#b4bac0", "brightness": 5.4 },
+    "iron_ivory": { "surface": "iron_bone", "tint": "#f4f1ea", "brightness": 1.4 },
+    "steel_tread": { "brightness": 1.5 },
+    "steel_dark": { "brightness": 1.2 },
+    "steel_turned": { "surface": "steel_dark", "brightness": 1.7 },
+    "timber": { "tint": "#f6dcb4", "brightness": 1.06 },
+    "timber_pale": { "surface": "timber", "tint": "#f6e0be", "brightness": 1.6 }
+  },
+  "cameras": {
+    "start": { "eye": [-27.8, 1.62, 2.5], "at": [-4, 5.6, -0.6], "fov": 100 },
+    "front": { "eye": [-20.5, 1.62, 6.5], "at": [-9, 3.6, -3.5], "fov": 100 },
+    "up": { "eye": [-24, 1.62, 5], "at": [-2, 17, -4], "fov": 100 },
+    "shelf": { "eye": [-26, 6.12, -12.2], "at": [-9, 5, 2], "fov": 100 },
+    "whole": { "eye": [-46, 40, 30], "at": [0, 8, 0], "fov": 70 }
+  }
+}
