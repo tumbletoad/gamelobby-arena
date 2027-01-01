@@ -1,6 +1,6 @@
 # Arena
 
-A fast arena shooter for 1 to 8 friends in [GameLobby](https://github.com/tumbletoad/gamelobby/tree/playtest/second-edition), played inside enormous abandoned machines. Everybody starts equal. Bots take the places your friends leave empty.
+A fast arena shooter for 1 to 8 friends in [GameLobby](https://github.com/tumbletoad/gamelobby/tree/main), played inside enormous abandoned machines. Everybody starts equal. Bots take the places your friends leave empty.
 
 > **Windows playtest** — One Windows PC logged repeated graphics driver timeouts during Arena matches. We’re investigating the cause. If your display freezes or the driver resets, stop playing on that PC. Please don’t retry to reproduce the problem.
 
@@ -8,7 +8,7 @@ A fast arena shooter for 1 to 8 friends in [GameLobby](https://github.com/tumble
 
 A map brings its place, its machine and its own way to win. You can also play every map as a deathmatch or a team deathmatch, and the machine then rests.
 
-| Map | Players | The idea |
+| Map | Default teams | The idea |
 |---|---|---|
 | [Sluice](maps/sluice) | Two teams | A tidal lock with a pump hall between two chambers. Ram the pumps open for your side and flood the other one to score. The rising water changes the routes. |
 | [Heliostat](maps/heliostat) | No teams | A solar furnace in the high desert. Stand alone in the moving shaft of sunlight to score, or bring down whoever does. |
@@ -34,23 +34,24 @@ Every key can be changed in the lobby under Preferences, also during a round.
 
 ## Build and play
 
-Use Node.js 22.19 or later and npm. Get both projects from the same playtest branch. Keep their folders next to each other.
+Install Node.js 22.19 or later and npm. Check out the main branch of both projects in sibling folders.
 
 ```sh
-git clone --branch playtest/second-edition https://github.com/tumbletoad/gamelobby.git
-git clone --branch playtest/second-edition https://github.com/tumbletoad/gamelobby-arena.git
+git clone https://github.com/tumbletoad/gamelobby.git
+git clone https://github.com/tumbletoad/gamelobby-arena.git
 cd gamelobby
 npm run setup
 npm start
 ```
 
-Open the printed GameLobby address. Setup installs dependencies, tests both projects and builds the lobby with Arena. For ZIP downloads or the desktop app, see [GameLobby's build guide](https://github.com/tumbletoad/gamelobby/tree/playtest/second-edition#build-from-source).
+Open the printed GameLobby address. Setup installs dependencies, tests both projects and builds the lobby with Arena. For ZIP downloads or the desktop app, see [GameLobby's build guide](https://github.com/tumbletoad/gamelobby/tree/main#build-from-source).
 
 For changes to Arena, run `npm test` and `npm run build` in `gamelobby-arena`. Stop the lobby and run `npm run build` in `gamelobby` to pick up the new game.
 
-To play a map straight from source, without the lobby:
+To try Sluice straight from source after setup, stop the lobby and run these commands from `gamelobby`.
 
 ```sh
+cd ../gamelobby-arena
 node tools/match/server.mjs sluice
 ```
 

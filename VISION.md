@@ -18,11 +18,13 @@ Every life begins with the same armour and the same tools. Anything stronger lie
 
 No tool wins everywhere. If somebody holds the long one, get close or stay out of its line. If somebody holds the close one, don't go through the door. Whoever fires and misses has given you a moment, and the starting kit is always enough to use it.
 
-## A map is a game
+## A favourite map, more than one way to play
 
 A map brings its own place, its own machine and its own way to win. One is about holding, another about racing, another could be about being the last one standing. The core gives every map the same movement, the same tools and the same feel. The rest belongs to whoever builds the map.
 
-The machine matters more than the scenery. It moves, everyone can see and hear it, players can change it, and it changes how they play. When a team is losing, it should open a door for them. A round that is decided after two minutes is a badly made machine.
+Offer the map’s own rules first. Some evenings friends want a straight fight. At the lock, they can leave the pumps alone and play Deathmatch or Team deathmatch. The pump hall should still be worth fighting through.
+
+In the featured mode, the machine matters more than the scenery. It moves, everyone can see and hear it, players can change it, and it changes how they play. When a team is losing, it should open a door for them. A round that is decided after two minutes is a badly made machine.
 
 Building a map should be something a friend can start on a Saturday and play on Sunday, with plain blocks and working rules. Making it beautiful can take longer.
 
