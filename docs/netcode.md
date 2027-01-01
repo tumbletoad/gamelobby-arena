@@ -1,0 +1,65 @@
+# Playing across a network
+
+The host simulates eight runners at 120 Hz. The lobby identifies senders and measures round-trip time (RTT). Guests send controls. They cannot assign positions, hits, equipment or scores. They can automate aim, delay packets or exploit delivered information. A modified host can see everything, change the rules and falsify results.
+
+## Input and recovery
+
+Clients send up to 60 packets/s carrying 1–12 steps of aim and buttons including repeats. The host validates length, padding, controls and acknowledgements. A 12-packet allowance refills at 90/s.
+
+One command runs per step, once. Following [Overwatch](https://www.youtube.com/watch?v=W3aieHjyNvw) and [Rocket League](https://media.gdcvault.com/gdc2018/presentations/Cone_Jared_It_Is_Rocket.pdf), the host cushions up to six steps of jitter and adjusts the input clock by −6% to +4.5%. A missing command cannot start firing a weapon. Movement and an existing Arc pull continue for up to 50 ms at the usual cost. A gap cannot turn a held button into a second charge. If the Arc finished drawing or the 50 ms ran out mid-pull, a continued hold gets one attempt to grab with the next real aim.
+
+The queue spans 24 steps. After stalls the host accepts up to 60 outstanding commands and keeps the newest eight. Half a second of silence, stalled events or reconnection starts a fresh stream with a full snapshot and rearms the timeout. Disconnected bodies remain vulnerable. Returning grants no healing.
+
+After 200 ms without a picture or an acknowledgement, the client waits for the host to confirm the first new command before predicting new shots, throws or grabs. It drops taps made while the picture was frozen. A trigger held across a hidden death needs a release. The screen says "Catching up" meanwhile, or "Connection problem" when the line itself is at fault.
+
+A fresh Ram press up to ten steps (83 ms) early waits for the cooldown to end. Tapping and holding each request one use. The Ram uses the aim and view of the step when it fires. If that command is missing, the host uses the last aim and the current step. A gap cannot rearm a hold. Death, a new round or a change of connection clears the request.
+
+## What arrives
+
+Snapshot version 0xb5 adds one private bit when the local runner is alive and has one to ten steps of Ram cooldown left. Every other snapshot omits it. The input format stays the same. Use the same game build for the authority and its players.
+
+A shot can start inside a rival standing behind the thrower. Until it clears that rival, the host and that player both let it pass. In the four-bit attachment field, 0 means a surface, 1 means flight, 2–9 name the eight runners and 10 means flight through the recipient. Each player learns only their own exemption. This extension to 0xb5 adds no bytes. Older readers reject code 10.
+
+Alternating seats receive 60 snapshots/s against acknowledged history, following [Quake III](https://github.com/id-Software/Quake-III-Arena/blob/master/code/server/sv_snapshot.c). Each contains complete local state, public poses, rules, phase, points, tallies and visible items. Local and nearby projectiles take priority within 1,376 bytes. Events repeat until acknowledged and play once.
+
+Following [Riot’s visibility work](https://www.riotgames.com/en/news/demolishing-wallhacks-valorants-fog-war), the host tests head, feet, chest and sides. It projects both players for RTT plus 50 ms, capped at 250 ms, stopping at walls. At 250 ms RTT a modified client could detect a crossing 117 ms early, or 100 ms early after losing one packet.
+
+A fallen team player with more than 3 s to wait watches friends, so the host adds what living friends see, and those who fell in the last 1.5 s. With a shorter wait, in a new life and in games without teams only the own eyes count. Hidden sounds are then measured from the nearest of these runners and name them.
+
+Hidden sounds carry anonymous cues with 16 bearings, 8 m distance bands and coarse height. Footsteps reach 28 m. Hidden pickups cannot be predicted. Hidden combat totals except kills and deaths wait for visibility or round end. Each listener gets independent projectile IDs.
+
+## Drawing and shooting
+
+The client replays pending commands and previews the fractional step through shared physics. Local corrections fade over 80–150 ms on screen. Aim stays local.
+
+Remote poses interpolate with a jitter allowance, then project up to **100 ms** using acceleration, gravity and wall contacts. Hidden torsos cannot forecast peeks. New snapshots correct remote poses immediately. Smoothing large corrections over 60 ms cost 30 centered hits in 2,052 trials.
+
+Commands carry displayed time in 1/256 steps. Actions resolve at 120 Hz, unlike [CS2’s sub-tick model](https://www.counter-strike.net/cs2). The host bounds views to first arrival minus measured RTT and 0–4 steps. Acknowledged snapshot age plus two steps limits the RTT estimate. Hitscan and Ram sample runners up to **150 ms** back against current cover.
+
+[Bernier](https://www.gamedevs.org/uploads/latency-compensation-in-client-server-protocols.pdf) and [Halo Reach](https://slidetodoc.com/i-shot-you-first-gameplay-networking-in-halo/) illustrate the tradeoff. Projectiles launch on the current authority step. Prediction matches commands and fragment indices, checking each step before wall contact. Slugs and pucks pause at visible bodies until confirmation or denial. Only confirmed hits count. Shield breaks identify the attacker.
+
+Respawning takes at least 19 steps and clears pose history. Held attacks need a release and fresh press. Protected runners take no contact or impulse.
+
+## Measurements
+
+`tests/net/mix.ts` aims at displayed torsos at 20 and 60 fps across three seeds. Trials mix strafing, turns every 250–600 ms, peeks, jumps and Rams without rifle damage or push. False pictures count torso rays missing the body at displayed time. Excess measures maximum frame displacement beyond real motion.
+
+| Forecast | Hit rate at 100 / 150 / 180 / 210 / 250 ms RTT | False pictures | Excess |
+|---|---|---:|---:|
+| 0 ms | 91.5 / 42.8 / 25.9 / 18.1 / 14.7% | 0% | 0 m |
+| 50 ms | 99.1 / 82.7 / 65.3 / 32.5 / 20.5% | 0.5% | 0.77 m |
+| 100 ms | 99.1 / 94.7 / 87.9 / 66.9 / 37.0% | 5.0% | 1.71 m |
+| 150 ms | 99.1 / 94.7 / 87.4 / 80.7 / 58.7% | 8.8% | 2.61 m |
+
+At **250 ms RTT**, shortening forecasts from 150 to 100 ms cut false pictures from **21.8% to 9.6%**. Mixed hits fell from **58.7% to 37.0%** and tracking from **49 to 5 of 53**. With the previous speed limit, hits fell from 45.9% to 31.8% and tracking from 49 to 3 of 53.
+
+Through 150 ms RTT tracking scored 53/53. At 150 ms a corner death followed cover by 100 ms on the host and 167 ms on screen.
+
+`node --test "tests/net/*.test.ts"` covers 2–8 players, jitter, 10% loss, duplication, reordering and drift. After paired 200–2,000 ms uplink stalls, fresh controls resumed within 217 ms at 20 and 60 fps. Uninterrupted movement at 0 and 100 ms needed zero corrections per minute. Ten-second averages exclude transport headers.
+
+| Map | Players | Mean / peak bytes | Down / up kB/s per seat | Biggest correction |
+|---|---:|---:|---:|---:|
+| Sluice | 7 | 62 / 152 | 3.69 / 2.28 | 0.15 m |
+| Heliostat | 8 | 65 / 306 | 3.87 / 3.40 | 0.58 m |
+
+Three yard trials with eight runners and 60 projectiles averaged 0.168–0.174 ms per authority step and peaked at 1.056 ms.

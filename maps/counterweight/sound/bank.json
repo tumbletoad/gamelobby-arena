@@ -1,0 +1,206 @@
+{
+  "cw.brake.ember": {
+    "file": "counterweight",
+    "bus": "objective",
+    "starts": [
+      0.04,
+      0.66,
+      1.28,
+      1.9
+    ],
+    "length": 0.58,
+    "loop": false
+  },
+  "cw.weight.ember": {
+    "file": "counterweight",
+    "bus": "objective",
+    "starts": [
+      2.52,
+      3.5,
+      4.48,
+      5.46
+    ],
+    "length": 0.94,
+    "loop": false
+  },
+  "cw.brake.tide": {
+    "file": "counterweight",
+    "bus": "objective",
+    "starts": [
+      6.44,
+      7.06,
+      7.68,
+      8.3
+    ],
+    "length": 0.58,
+    "loop": false
+  },
+  "cw.weight.tide": {
+    "file": "counterweight",
+    "bus": "objective",
+    "starts": [
+      8.92,
+      9.9,
+      10.88,
+      11.86
+    ],
+    "length": 0.94,
+    "loop": false
+  },
+  "cw.rope": {
+    "file": "counterweight",
+    "bus": "machine",
+    "starts": [
+      12.879999999999999
+    ],
+    "length": 2.4,
+    "loop": true
+  },
+  "cw.stop": {
+    "file": "counterweight",
+    "bus": "objective",
+    "starts": [
+      15.36,
+      15.97,
+      16.58,
+      17.19
+    ],
+    "length": 0.57,
+    "loop": false
+  },
+  "cw.shaft": {
+    "file": "counterweight",
+    "bus": "bed",
+    "starts": [
+      17.84
+    ],
+    "length": 7.64,
+    "loop": true
+  },
+  "cw.chain": {
+    "file": "counterweight",
+    "bus": "machine",
+    "starts": [
+      25.599999999999998
+    ],
+    "length": 2.64,
+    "loop": true
+  },
+  "cw.sump": {
+    "file": "counterweight",
+    "bus": "machine",
+    "starts": [
+      28.36
+    ],
+    "length": 4.7,
+    "loop": true
+  },
+  "cw.creak": {
+    "file": "counterweight",
+    "bus": "objective",
+    "starts": [
+      33.14,
+      35.44,
+      37.74,
+      40.04
+    ],
+    "length": 2.26,
+    "loop": false
+  },
+  "cw.drop": {
+    "file": "counterweight",
+    "bus": "objective",
+    "starts": [
+      42.34,
+      44.88,
+      47.42,
+      49.96
+    ],
+    "length": 2.5,
+    "loop": false
+  },
+  "cw.last": {
+    "file": "counterweight",
+    "bus": "objective",
+    "starts": [
+      52.5,
+      53.25,
+      54,
+      54.75
+    ],
+    "length": 0.71,
+    "loop": false
+  },
+  "cw.bridge.ours": {
+    "file": "counterweight",
+    "bus": "objective",
+    "starts": [
+      55.5,
+      55.768,
+      56.036,
+      56.304
+    ],
+    "length": 0.228,
+    "loop": false
+  },
+  "cw.bridge.theirs": {
+    "file": "counterweight",
+    "bus": "objective",
+    "starts": [
+      56.572,
+      56.84,
+      57.108,
+      57.376
+    ],
+    "length": 0.228,
+    "loop": false
+  },
+  "cw.bridge.open": {
+    "file": "counterweight",
+    "bus": "objective",
+    "starts": [
+      57.644,
+      57.912,
+      58.18,
+      58.448
+    ],
+    "length": 0.228,
+    "loop": false
+  },
+  "cw.round.won": {
+    "file": "counterweight",
+    "bus": "objective",
+    "starts": [
+      58.716,
+      60.176,
+      61.636,
+      63.096
+    ],
+    "length": 1.42,
+    "loop": false
+  },
+  "cw.round.lost": {
+    "file": "counterweight",
+    "bus": "objective",
+    "starts": [
+      64.556,
+      66.016,
+      67.476,
+      68.936
+    ],
+    "length": 1.42,
+    "loop": false
+  },
+  "cw.round.draw": {
+    "file": "counterweight",
+    "bus": "objective",
+    "starts": [
+      70.396,
+      71.856,
+      73.316,
+      74.776
+    ],
+    "length": 1.42,
+    "loop": false
+  }
+}

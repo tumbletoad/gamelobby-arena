@@ -1,294 +1,441 @@
-import type { Match } from 'gamelobby-sdk'
-import type { Frame, Fighter, Effect, Weapon } from '../types.ts'
-import { AMMO, CADENCE, COLORS, GOAL, LIMIT, STEP, paint } from '../types.ts'
-import { accents, weaponView } from './weapon.ts'
-import { audio } from './audio.ts'
+import { cutOff, type Frame, type Slot } from '../net/client.ts'
+import { ANGLE } from '../sim/math.ts'
+import { TICK, tools, vitals } from '../sim/tuning.ts'
+import { canFire } from '../sim/hands.ts'
+import { ramReady } from '../sim/runner.ts'
+import { Tool, toolNames, type Cause, type GameEvent } from '../sim/types.ts'
+import type { ItemKind } from '../map/contract.ts'
+import type { Sign } from '../map/view.ts'
+import type { View } from '../render/engine.ts'
+import type { Mouse } from '../client/input.ts'
+import type { Preferences } from '../client/preferences.ts'
+import { boxes, createAside } from './aside.ts'
+import { crosshair } from './crosshair.ts'
+import { arrowhead, createFriends } from './friends.ts'
+import { createLessons, lessons, stay } from './lessons.ts'
+import { createScore } from './score.ts'
+import { createSigns } from './signs.ts'
+import { createTable } from './table.ts'
+import { style } from './style.ts'
 
-const ink = '#0b1520', glass = '#0b1520e6', gold = '#ffcb36', white = '#f7fbff'
-const shield = '#6bdfff', red = '#ff614d'
-const weaponNames = { pulse: 'PULSE', rail: 'RAIL', rocket: 'ROCKET', dash: 'DASH' }
-type Notice = { text: string; color: string; left: number }
-
-export function createHud(canvas: HTMLCanvasElement, match: Match, selfId: string) {
-  const c = canvas.getContext('2d')!
-  const weapon = weaponView(c), sound = audio()
-  const teams = match.mode === 'teams'
-  const guest = selfId !== match.hostId
-  let muted = false
-  let sensitivity = 10
-  const player = (id: string) => match.players.find(p => p.id === id)!
-  const color = (id: string) => paint(player(id), match)
-  const name = (id: string) => player(id).name
-  const shortName = (id: string) => {
-    const letters = Array.from(name(id))
-    return letters.length > 11 ? letters.slice(0,10).join('')+'…' : name(id)
-  }
-  const feed: (Effect & { left: number })[] = []
-  let fired: Weapon = 'pulse'
-  let damage = 0, direction = 0, recoil = 0, equip = 0, hit = 0
-  let marker = white, amount = '', killer = '', notice: Notice | undefined
-
-  // Guests feel the trigger locally. The host still supplies the tracer, damage and kill.
-  let nextShot = 0
-  function trigger(self: Fighter, held: boolean, time: number) {
-    if (!self.hp) {
-      nextShot = 0
-      return
-    }
-    if (!held || time < nextShot) return
-    fired = self.weapon
-    nextShot = time + Math.ceil(CADENCE[fired] / STEP) * STEP
-    recoil = fired === 'pulse' ? .74 : 1
-    if (!muted) sound.emit({ kind: 'shot', actor: selfId, weapon: fired, at: self }, self)
-  }
-
-  function adjust(key: string) {
-    if (key === 'KeyM') {
-      muted = !muted
-      notice = { text: muted ? 'SOUND OFF' : 'SOUND ON', color: gold, left: 1.2 }
-    } else if (key === 'Minus' || key === 'Equal') {
-      sensitivity = Math.max(1, Math.min(30, sensitivity + (key === 'Minus' ? -1 : 1)))
-      notice = { text: 'MOUSE ' + sensitivity * 10 + '%', color: gold, left: 1.2 }
-    }
-  }
-
-  function box(x: number, y: number, w: number, h: number, fill = glass) {
-    c.fillStyle = fill
-    c.fillRect(x,y,w,h)
-  }
-  function text(value: string | number, x: number, y: number, size: number,
-                fill = white, align: CanvasTextAlign = 'center', width = 400) {
-    c.fillStyle = fill
-    c.font = 'bold ' + size + 'px "Segoe UI", Arial, sans-serif'
-    c.textAlign = align
-    c.textBaseline = 'middle'
-    c.fillText(String(value),x,y,width)
-  }
-
-  function scoreBar(players: Fighter[], self: Fighter, time: number) {
-    const total = (team: string) => players.reduce((s,p) => s+(player(p.id).team === team ? p.score : 0),0)
-    const seconds = Math.max(0, Math.ceil(LIMIT-time))
-    box(-135,16,270,42)
-    box(-44,16,88,42,ink)
-    text(Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0'),0,36,23,seconds <= 30 ? gold : white)
-    const own = teams ? COLORS[0] : color(selfId)
-    box(-135,16,4,42,own)
-    box(131,16,4,42,teams ? COLORS[1] : white)
-    if (teams) box(player(selfId).team === 'red' ? -135 : 65,58,70,3,color(selfId))
-    text(teams ? '▲' : 'YOU',-106,37,teams ? 18 : 13,own)
-    text(teams ? total('red') : self.score,-67,36,25)
-    text(teams ? total('blue') : Math.max(...players.map(p=>p.score)),67,36,25)
-    text(teams ? '■' : 'BEST',106,37,teams ? 19 : 13,teams ? COLORS[1] : white)
-    box(-65,58,130,22,ink)
-    text('FIRST TO '+GOAL,0,68,12,gold)
-  }
-
-  function controls(y: number, started: boolean) {
-    box(-112,y-39,224,39,gold)
-    text(!started ? 'WAITING FOR PLAYERS' : 'CLICK TO PLAY',0,y-20,17,ink)
-    box(-249,y,498,36,glass)
-    const key = (x: number, w: number, code: string, label: string) => {
-      box(x,y+8,w,20,'#3b4b5c')
-      text(code,x+w/2,y+18,11)
-      text(label,x+w+6,y+18,13,white,'left')
-    }
-    key(-239,44,'WASD','Move')
-    key(-146,48,'SPACE','Hold to hop')
-    key(-9,33,'LMB','Fire')
-    key(64,31,'TAB','Scores')
-    key(153,31,'ESC','Release')
-    box(-155,y+38,310,26,glass)
-    text('− / +   Mouse ' + sensitivity * 10 + '%       M   ' + (muted ? 'Unmute' : 'Mute'),0,y+51,13,white)
-  }
-
-  function scoreboard(players: Fighter[]) {
-    const top = -55 - players.length*19
-    box(-227,top,454,100+players.length*38,'#0b1520f7')
-    box(-227,top,454,3,gold)
-    text(teams ? 'TEAM ARENA' : 'FREE FOR ALL',-206,top+29,20,white,'left')
-    text('PLAYER',-206,top+66,12,gold,'left')
-    text('KILLS',105,top+66,12,gold)
-    text('DEATHS',178,top+66,12,gold)
-    const ranking = players.slice().sort((a,b) => b.score-a.score || a.deaths-b.deaths)
-    ranking.forEach((p,i) => {
-      const y = top+99+i*38, local = p.id === selfId
-      box(-211,y-17,422,34,local ? '#ffffff25' : '#ffffff09')
-      box(-211,y-17,4,34,color(p.id))
-      text(teams ? (player(p.id).team === 'red' ? '▲' : '■') : i+1,-188,y,16,color(p.id))
-      text(name(p.id),-165,y,16,white,'left',182)
-      if (local) text('YOU',45,y,12,gold)
-      text(p.score,105,y,18)
-      text(p.deaths,178,y,18)
-    })
-  }
-
-  function vitals(me: Fighter, edge: number, floor: number) {
-    const hp = me.hp <= 30 ? red : white
-    box(-edge,floor-72,225,72)
-    box(-edge,floor-72,4,72,hp)
-    const x = -edge+24
-    c.beginPath()
-    c.moveTo(x-8,floor-60)
-    c.lineTo(x+8,floor-60)
-    c.quadraticCurveTo(x+8,floor-47,x,floor-43)
-    c.quadraticCurveTo(x-8,floor-47,x-8,floor-60)
-    c.fillStyle = shield
-    c.fill()
-    box(x-3,floor-30,6,18,hp)
-    box(x-9,floor-24,18,6,hp)
-    text(Math.ceil(me.shield),x+56,floor-52,21,shield,'right')
-    text(Math.ceil(me.hp),x+56,floor-22,27,hp,'right')
-    for (let i=0; i<10; i++) {
-      const bx = x+66+i*12
-      box(bx,floor-57,10,10,'#384552')
-      box(bx,floor-29,10,14,'#384552')
-      box(bx,floor-57,Math.min(10,Math.max(0,me.shield-i*10)),10,shield)
-      box(bx,floor-29,Math.min(10,Math.max(0,me.hp-i*10)),14,hp)
-    }
-    const tint = accents[me.weapon], cap = AMMO[me.weapon]
-    box(edge-182,floor-72,182,72)
-    box(edge-4,floor-72,4,72,tint)
-    text(weaponNames[me.weapon],edge-166,floor-44,18,tint,'left')
-    text(cap ? me.ammo : '∞',edge-42,floor-46,cap ? 32 : 40)
-    const n = cap || 1
-    for (let i=0; i<n; i++) box(edge-166+i*148/n,floor-21,148/n-2,6,!cap || i<me.ammo ? tint : '#384552')
-    if (me.dash) {
-      box(edge-153,floor-109,153,31)
-      box(edge-147,floor-104,49,21,accents.dash)
-      text('SHIFT',edge-123,floor-94,12,ink)
-      text('DASH   »',edge-50,floor-94,15,accents.dash)
-    }
-  }
-
-  function events(frame: Frame, dt: number) {
-    damage = Math.max(0,damage-dt*2)
-    hit = Math.max(0,hit-dt*4)
-    recoil = Math.max(0,recoil-dt*7)
-    equip = Math.max(0,equip-dt*4)
-    if (notice && (notice.left-=dt)<=0) notice = undefined
-    for (const entry of feed) entry.left-=dt
-    while (feed.length && feed[0].left<=0) feed.shift()
-    const me = frame.self
-    for (const e of frame.events) {
-      const own = e.actor === selfId
-      if (guest && own && e.kind === 'shot') continue
-      if (!muted) sound.emit(e,me)
-      if (e.kind === 'shot' && own) {
-        fired = e.weapon!
-        recoil = fired === 'pulse' ? .74 : 1
-      }
-      if (e.kind === 'pickup' && own && e.pickup) {
-        notice = { text: weaponNames[e.pickup]+' READY', color: accents[e.pickup], left: 1.2 }
-        if (e.pickup !== 'dash') equip = .75
-      }
-      if (e.kind === 'spawn' && own) { equip = 1; killer = '' }
-      if (e.kind === 'hit') {
-        if (e.target === selfId) {
-          const enemy = frame.state.players.find(p => p.id === e.actor)
-          damage = 1
-          direction = !enemy || own ? NaN : Math.atan2(enemy.x-me.x,me.z-enemy.z)
-        } else if (own) {
-          hit = 1
-          marker = e.head ? gold : e.shieldBreak ? shield : white
-          amount = e.shieldBreak ? 'BREAK' : String(Math.ceil(e.amount ?? 0))
-        }
-      }
-      if (e.kind === 'kill' && e.target) {
-        feed.push({ ...e, left: 3.4 })
-        if (feed.length>3) feed.shift()
-        if (e.target === selfId) killer = own ? 'SELF DESTRUCT' : 'TAKEN OUT BY  '+name(e.actor)
-        else if (own) {
-          marker = red
-          notice = { text: (e.head ? 'HEADSHOT   ' : 'ELIMINATED   ')+name(e.target), color: gold, left: 1.55 }
-        }
-      }
-    }
-  }
-
-  function reticle() {
-    c.save()
-    c.shadowColor = '#000'
-    c.shadowBlur = 3
-    box(-1.5,-1.5,3,3)
-    box(-1,-1,2,2,white)
-    for (let i=0; i<4; i++) {
-      c.rotate(Math.PI/2)
-      box(4+recoil*4,-2,9,4,glass)
-      box(5+recoil*4,-1,7,2,white)
-      if (hit>0) {
-        c.save()
-        c.rotate(Math.PI/4)
-        box(10+hit*4,-1.5,10,3,marker)
-        c.restore()
-      }
-    }
-    if (hit>0) text(amount,29,-24,16,marker,'left')
-    c.restore()
-  }
-
-  function draw(frame: Frame, dt: number) {
-    const { self, state, locked, scoresOpen, started } = frame
-    events(frame,dt)
-    const dpr = Math.min(2,window.devicePixelRatio || 1)
-    const w = Math.round(canvas.clientWidth*dpr), h = Math.round(canvas.clientHeight*dpr)
-    if (!w || !h) return
-    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h }
-    const scale = Math.min(h/600,w/560,Math.max(dpr,h/780))
-    const edge = w/scale/2-24, floor = h/scale/2-22
-    c.setTransform(1,0,0,1,0,0)
-    c.clearRect(0,0,w,h)
-    c.setTransform(h/880,0,0,h/880,w/2,h*.57)
-    if (self.hp>0) weapon(self,dt,recoil,equip,recoil>0 ? fired : self.weapon)
-    if (damage>0) {
-      c.setTransform(h/740,0,0,h/740,w/2,h/2)
-      const shade = c.createRadialGradient(0,0,165,0,0,485)
-      shade.addColorStop(0,'#e63f2200')
-      shade.addColorStop(1,'#e63f22ab')
-      c.globalAlpha = damage
-      c.fillStyle = shade
-      c.fillRect(-w/h*370,-370,w/h*740,740)
-      if (Number.isFinite(direction)) {
-        c.rotate(direction+self.yaw)
-        c.strokeStyle = red
-        c.lineWidth = 6
-        c.beginPath()
-        c.arc(0,0,92,-1.99,-1.15)
-        c.stroke()
-      }
-      c.globalAlpha = 1
-    }
-    c.setTransform(scale,0,0,scale,w/2,0)
-    scoreBar(state.players,self,state.time)
-    if (edge>405 && !scoresOpen) feed.forEach((e,i) => {
-      const y = 31+i*30
-      c.globalAlpha = Math.min(1,e.left*3)
-      box(edge-242,y-13,242,26)
-      text(shortName(e.actor),edge-150,y,14,color(e.actor),'right',86)
-      text(weaponNames[e.weapon!],edge-121,y,11)
-      text(shortName(e.target!),edge-92,y,14,color(e.target!),'left',86)
-      c.globalAlpha = 1
-    })
-    c.setTransform(scale,0,0,scale,w/2,h/2)
-    if (scoresOpen) { scoreboard(state.players); return }
-    vitals(self,edge,floor)
-    if (self.hp>0) {
-      reticle()
-      if (notice || self.invuln>0) {
-        box(-129,54,258,30)
-        text(notice?.text ?? 'SPAWN PROTECTION',0,69,15,notice?.color ?? shield,'center',236)
-      }
-    } else {
-      box(-163,-49,326,86)
-      text(killer || 'ELIMINATED',0,-24,16,red,'center',300)
-      text('RESPAWN IN '+Math.ceil(self.respawn),0,8,22)
-    }
-    if (frame.countdown > 0) {
-      box(-77,-140,154,70)
-      box(-77,-73,154 * frame.countdown / 3,3,gold)
-      text('STARTING IN',0,-123,13,gold)
-      text(Math.ceil(frame.countdown),0,-95,32)
-    }
-    if (!started || !locked) controls(floor-150,started)
-  }
-  return { draw, trigger, adjust, turnRate: () => sensitivity * .00024, unlock: sound.unlock }
+export const toolLabels = ['Riveter', 'Breaker', 'Arc', 'Piledriver', 'Plumbline'] as const
+/** Words for what one picks up. A tool shows itself in the hands and in the rack, and health in its gauge. No number, because whoever is almost full gets less, and the edge of the screen says what one has. */
+const labels: Partial<Record<ItemKind, string>> = { plate: 'Shield plate', charges: 'Charges' }
+const causes: Record<Cause, string> = {
+  riveter: 'Riveter', breaker: 'Breaker', arc: 'Arc', piledriver: 'Piledriver', plumbline: 'Plumbline',
+  charge: 'Charge', ram: 'Ram', fall: 'Fall', machine: 'Machine', water: 'Water',
 }
+
+/** Seconds between the end and the results, so that the last blow stays in sight. */
+const sight = 1
+
+/** How many kills in a row. What was special about one of them has a sound and no word. */
+const runs = ['', '', 'Double', 'Triple', 'Four in a row', 'Five in a row', 'Six in a row', 'Seven in a row']
+
+/** Colours of runners as text: lighter, so names stay readable on dark. */
+export const readable = (color: string) => `color-mix(in oklab, ${color} 72%, white)`
+
+export function element(parent: Element, name: string, tag = 'div'): HTMLElement {
+  const node = document.createElement(tag)
+  if (name) node.className = name
+  parent.append(node)
+  return node
+}
+
+/** Writes to the page only when a value changed. */
+export function text(node: HTMLElement) {
+  let shown = ''
+  return (value: string | number) => { const next = String(value); if (next !== shown) node.textContent = shown = next }
+}
+export function toggle(node: Element, name: string) {
+  let on: boolean | null = null
+  return (value: boolean) => { if (value !== on) node.classList.toggle(name, on = value) }
+}
+export function scale(node: HTMLElement) {
+  let shown = -1
+  return (value: number) => { if (Math.abs(value - shown) > 0.002) node.style.transform = `scaleX(${shown = Math.max(0, Math.min(1, value))})` }
+}
+
+/** The key of an action, as printed on a keyboard. */
+function keyName({ actions }: Preferences, action: string): string {
+  const code = [...actions].find(([, a]) => a === action)?.[0] ?? ''
+  if (code.startsWith('Mouse')) return ['Left click', 'Middle click', 'Right click'][Number(code[5])] ?? 'Mouse ' + (Number(code[5]) + 1)
+  return code.replace(/^(Key|Digit|Arrow)/, '').replace(/([a-z])([A-Z])/g, '$1 $2')
+}
+
+export interface HudOptions {
+  slots: readonly Slot[]
+  self: number
+  colors: readonly string[]
+  teamNames: readonly string[]
+  preferences: Preferences
+  /** False where the browser cannot play any. */
+  sound: boolean
+}
+
+export interface Readout { fps: number; backend: string; /** False while the graphics card is gone for a moment. */ picture: boolean }
+
+export function createHud(root: HTMLElement, options: HudOptions) {
+  const { slots, self, colors } = options
+  element(root, '', 'style').textContent = style
+  const rim = element(root, 'rim'), hud = element(root, 'hud')
+  const aim = crosshair(hud)
+  aim.configure(options.preferences)
+  const hurt = element(hud, 'hurt')
+
+  const vitalsBox = element(hud, 'vitals')
+  /** The upper one goes first. Shape, colour, sign and word all tell them apart. */
+  function gauge(name: string, sign: string) {
+    const box = element(vitalsBox, 'gauge ' + name)
+    box.innerHTML = `<svg viewBox="0 0 24 24">${sign}</svg>`
+    const number = text(element(box, '', 'b')), word = text(element(box, '', 'span'))
+    const bar = element(box, 'bar')
+    const late = scale(element(bar, 'late', 'i')), now = scale(element(bar, '', 'i'))
+    return { box, bar, number, word, late, now, danger: toggle(box, 'danger'), filling: toggle(box, 'filling'), down: toggle(box, 'down') }
+  }
+  const shield = gauge('shield', '<path d="M12 2.2 20.5 5v6.6c0 5-3.4 8.400-8.500 10.200-5.100-1.800-8.500-5.200-8.500-10.200V5z"/><path class="crack" d="M12.400 3 9 9.500 13 12.100 9.700 20.900h1.900L15.300 11.500 11.500 9 14.500 3z"/>')
+  const health = gauge('health', '<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>')
+  const extra = scale(element(shield.bar, 'extra', 'i'))
+
+  const carry = element(hud, 'carry')
+  const toolName = text(element(carry, 'name'))
+  const ammoLine = element(carry, 'ammo')
+  const ammo = text(element(ammoLine, '', 'span'))
+  const chargeBox = element(carry, 'charges')
+  const chargeKey = text(element(chargeBox, '', 'kbd'))
+  const chargePips = Array.from({ length: tools.charge.most }, () => toggle(element(chargeBox, '', 'i'), 'on'))
+  const rack = element(carry, 'rack')
+  const rackSlots = toolNames.map((_, i) => {
+    const node = element(rack, '', 'span')
+    node.textContent = String(i + 1)
+    return { on: toggle(node, 'on'), none: toggle(node, 'none') }
+  })
+
+  /** What the page calls ends with the display. */
+  const ended = new AbortController()
+  const score = createScore(hud, options), panel = element(hud, 'panel'), friends = createFriends(), aside = createAside(), giveWay = toggle(hud, 'aside'), covers = boxes(score.box, panel, ended.signal)
+  /** The most friends anybody has here. Three with four on each side. */
+  const most = Math.max(0, ...options.teamNames.map((_, team) => slots.filter(s => s.team === team).length - 1))
+  const feed = element(hud, 'feed'), drawSigns = createSigns(hud, panel, [vitalsBox, carry], most, feed, ended.signal)
+  const notice = element(hud, 'notice'), taken = element(hud, 'taken')
+  const countBox = element(hud, 'count hidden')
+  const count = text(element(countBox, '', 'span')), countNote = element(countBox, '', 'small')
+  const showCount = toggle(countBox, 'hidden'), started = toggle(countNote, 'gone'), reading = toggle(hud, 'reading'), results = toggle(hud, 'results')
+  const promptBox = element(hud, 'prompt hidden'), promptCap = element(promptBox, '', 'kbd'), promptWait = element(promptCap, '', 'i'), promptKey = text(element(promptCap, '', 'b')), promptText = text(element(promptBox, '', 'span'))
+  const showPrompt = toggle(promptBox, 'hidden')
+  const grab = element(hud, 'grab'), grabText = text(element(grab, '', 'b')), grabMore = text(element(grab, '', 'span'))
+  function missingSound(mode: 'partial' | 'silent') {
+    element(grab, '', 'small').textContent = mode === 'silent' ? 'This browser plays no sound' : 'Some sounds are unavailable'
+  }
+  if (!options.sound) missingSound('silent')
+  const showGrab = toggle(grab, 'hidden')
+  const death = element(hud, 'death hidden')
+  const deathWho = element(death, '', 'span'), deathName = element(death, '', 'b'), deathHow = element(death, '', 'span'), deathNote = text(deathHow)
+  const respawn = scale(element(element(death, 'line'), '', 'i'))
+  const showDeath = toggle(death, 'hidden')
+  const net = element(hud, 'net'), netText = text(net), showNet = toggle(net, 'hidden')
+  const trouble = element(hud, 'trouble hidden')
+  const troubleText = text(trouble)
+  const showTrouble = toggle(trouble, 'hidden')
+  const table = createTable(hud, options)
+
+  let preferences = options.preferences
+  const killer: Sign = { x: 0, y: 0, z: 0, color: '#fff', full: true, text: '', above: true }
+  let killerSlot = -1, told = false
+  /** Height of the floor on which the own feet stood last. */
+  let feet = 0
+  let respawnTotal: number = vitals.respawn, goal = ''
+  let readoutAt = 0
+  let lossSince = 0, cutUntil = 0, wetUntil = 0
+  let waitingSince = -1, catchingSince = -1, warned = false
+  /** When this page saw the end, and whether the results have come since. */
+  let overSince = Infinity, closed = false
+  const name = (slot: number) => slots[slot]?.name ?? ''
+  const fade = [{ opacity: 1 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }]
+  /** A line of the list that is about others. All of it is this bright, the tool as well. */
+  const faint = [{ opacity: 0.7 }, { opacity: 0.7, offset: 0.7 }, { opacity: 0 }]
+  const teacher = createLessons(self)
+  let clock = 0, saidUntil = 0, taught = -1, lesson: Animation | undefined
+  /** The last fade of the edge. */
+  let fading: Animation | undefined
+
+  /** `praise` stands below it, and larger. */
+  function say(message: string, ms = 1500, praise = '') {
+    saidUntil = clock + ms / 1000
+    notice.textContent = message
+    if (praise) {
+      const word = element(notice, '', 'b')
+      word.textContent = praise
+      word.animate([{ transform: 'scale(1.35)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 140, easing: 'cubic-bezier(.2,.8,.3,1)' })
+    }
+    notice.animate(fade, { duration: ms, fill: 'forwards' })
+  }
+  /** One line on the second fire of a tool, with its key, where the notices stand. They go first. */
+  function teach(tool: number) {
+    if (tool === taught) return
+    taught = tool
+    lesson?.cancel()
+    if (tool < 0) return
+    notice.textContent = ''
+    element(notice, '', 'kbd').textContent = keyName(preferences, 'alt')
+    notice.append(lessons[tool])
+    lesson = notice.animate([{ opacity: 0 }, { opacity: 1, offset: 0.05 }, { opacity: 1, offset: 0.9 }, { opacity: 0 }], stay * 1000)
+  }
+  function named(slot: number) {
+    const node = document.createElement('span')
+    node.textContent = name(slot)
+    node.style.color = readable(colors[slot])
+    if (slot !== self && slots[self].team >= 0 && slots[slot].team === slots[self].team) node.insertAdjacentHTML('afterbegin', arrowhead)
+    return node
+  }
+
+  function event(e: GameEvent, frame: Frame) {
+    teacher.event(e, frame)
+    switch (e.type) {
+      case 'hit':
+        if (e.attacker === self && e.slot !== self) { aim.hit(e.amount, e.head); if (e.broke) aim.broke() }
+        if (e.slot === self && e.attacker >= 0 && e.attacker !== self) point(e, frame)
+        if (e.slot === self) {
+          const wet = e.cause === 'water'
+          if (wet) wetUntil = frame.time + 0.8
+          rim.classList.toggle('held', e.shield); rim.classList.toggle('wet', wet)
+          const opacity = wet ? 0.7 : Math.min(0.9, 0.2 + e.amount / 110)
+          // The edge has the colour of the last hit. So the rest of a longer fade must not come back in it.
+          fading?.cancel()
+          // For a calm picture the edge of the shield keeps one tone from hit to hit instead of beating with them.
+          fading = e.shield && !wet && !preferences.motion ? rim.animate([{ opacity }, { opacity, offset: 0.6 }, { opacity: 0 }], 480)
+            : rim.animate([{ opacity }, { opacity: 0 }], { duration: wet ? 900 : 320, easing: 'ease-out' })
+          if (!e.shield && preferences.motion) health.box.animate([{ transform: 'translateX(.5em)' }, { transform: 'translateX(-.3em)' }, { transform: 'none' }], 160)
+        }
+        break
+      case 'shield-break':
+        if (e.slot === self) shield.box.animate(preferences.motion
+          ? [{ color: '#fff', transform: 'scale(1.12)' }, { transform: 'none' }]
+          : [{ opacity: 0.6 }, { opacity: 1 }], { duration: 380, easing: 'ease-out' })
+        break
+      case 'death': {
+        // A fall after the end counts for nobody.
+        if (frame.overAt && e.tick > frame.overAt) break
+        const own = e.slot === self || e.attacker === self, line = element(feed, own ? 'own' : '')
+        const how = document.createElement('em')
+        how.textContent = causes[e.cause]
+        if (e.attacker >= 0 && e.attacker !== e.slot) line.append(named(e.attacker), how, named(e.slot))
+        else line.append(how, named(e.slot))
+        while (feed.children.length > 3) feed.firstElementChild!.remove()
+        line.animate(own ? fade : faint, { duration: own ? 5500 : 3500 }).onfinish = () => line.remove()
+        if (e.attacker === self && e.slot !== self) {
+          aim.kill()
+          if (runs[e.run]) say('', 2200, runs[e.run])
+        }
+        if (e.slot === self) {
+          respawnTotal = Math.max(1, frame.self.respawnLeft); told = true
+          const by = e.attacker >= 0 && e.attacker !== self
+          deathWho.textContent = by ? 'Taken out by' : ''
+          deathName.textContent = by ? name(e.attacker) : e.cause === 'fall' ? 'You fell' : e.cause === 'machine' ? 'Caught by the machine' : e.cause === 'water' ? 'You drowned' : 'Your own ' + causes[e.cause]
+          killerSlot = by ? e.attacker : -1
+          if (by) { killer.text = name(e.attacker); killer.color = readable(colors[e.attacker]) }
+          deathName.style.color = by ? readable(colors[e.attacker]) : ''
+          deathNote(by ? causes[e.cause] : '')
+        }
+        break
+      }
+      case 'pickup':
+        if (e.slot !== self || !(e.kind in labels)) break
+        taken.textContent = labels[e.kind]!
+        taken.animate([{ opacity: 0, transform: 'translate(-50%, .5em)' }, { opacity: 1, transform: 'translate(-50%, 0)', offset: 0.1 }, { opacity: 1, transform: 'translate(-50%, 0)', offset: 0.7 }, { opacity: 0, transform: 'translate(-50%, 0)' }], { duration: 1300 })
+        break
+      case 'dry':
+        if (e.slot !== self) break
+        if (e.tool === Tool.arc && frame.self.ammo[Tool.arc] > 0) { aim.miss(); break }
+        ammoLine.classList.remove('dry'); void ammoLine.offsetWidth; ammoLine.classList.add('dry')
+        break
+      case 'spawn':
+        if (e.slot === self) { hurt.replaceChildren(); aim.clear() }
+    }
+  }
+
+  /** Shows where a hit came from, turning with the view until it fades. */
+  const wounds: { node: SVGElement; x: number; z: number; until: number }[] = []
+  /** Of plain filled shapes, as everything here. For a mask, a blur or a filter the browser builds a shader when it first shows, and the game stands still for that long. */
+  function arrow() {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    node.setAttribute('viewBox', '-50 -50 100 100')
+    node.innerHTML = '<path d="M-13.60 -44.47L-7.57 -47.80A48.4 48.4 0 0 1 7.57 -47.80L13.60 -44.47L6.98 -44.05A44.6 44.6 0 0 0 -6.98 -44.05Z"/><path d="M-7.27 -45.93L-3.29 -47.09A47.2 47.2 0 0 1 3.29 -47.09L7.27 -45.93L3.19 -45.69A45.8 45.8 0 0 0 -3.19 -45.69Z"/>'
+    hurt.append(node)
+    return node
+  }
+  function point(e: Extract<GameEvent, { type: 'hit' }>, frame: Frame) {
+    const from = frame.runners.find(r => r.slot === e.attacker)
+    const x = from ? from.x : e.x, z = from ? from.z : e.z
+    const known = wounds.find(w => Math.abs(w.x - x) + Math.abs(w.z - z) < 3)
+    const wound = known ?? { node: arrow(), x, z, until: 0 }
+    wound.x = x; wound.z = z; wound.until = frame.time + 0.9
+    if (!known) wounds.push(wound)
+    wound.node.animate([{ opacity: Math.min(1, 0.55 + e.amount / 100) }, { opacity: 0 }], { duration: 900, easing: 'cubic-bezier(.5,0,.9,.6)', fill: 'forwards' })
+  }
+
+  /** What the Ram does to the thing in front. The key fills while the Ram returns, and is bright when a press works. */
+  let filled = -1
+  function prompt(message: string | null, ready: number) {
+    const off = message === null || hands === 'free' || hands === 'refused'
+    showPrompt(off)
+    if (off) return
+    if (ready !== filled) promptWait.style.transform = `scaleX(${(filled = ready).toFixed(3)})`
+    promptText(message)
+    promptKey(keyName(preferences, 'ram'))
+  }
+
+  /** The places of the map, or, after a death, who did it. Over them the friends in sight, also of a friend whom one watches. */
+  function signs(places: readonly Sign[] | undefined, view: View, frame: Frame, scores: boolean) {
+    const by = frame.self.alive || killerSlot < 0 || watched >= 0 ? undefined : frame.runners.find(r => r.slot === killerSlot && r.alive)
+    if (by) { killer.x = by.x; killer.y = by.y + by.eye + 0.18; killer.z = by.z }
+    // In the air the last floor counts, so no jump changes a sign.
+    if (frame.self.grounded || frame.self.water > 1) feet = frame.self.y
+    const free = !scores && frame.phase !== 'over'
+    giveWay(free && aside(frame, view, covers, watched))
+    // First the sentence at the start, then the places it is about.
+    const reads = goal !== '' && frame.tick < frame.liveFrom
+    drawSigns(frame.self.alive ? reads ? undefined : places : by && [killer], view, frame.time, free, !!by, most && free ? friends(frame, view, watched) : undefined, feet, frame.self.alive ? frame : undefined)
+  }
+
+  /** Writes the sentence of the map below the countdown and in the score table, with the key of the Ram where it says `{ram}`. */
+  function writeGoal() {
+    const [before, after] = goal.split('{ram}'), key = keyName(preferences, 'ram')
+    for (const note of [countNote, table.goal]) {
+      note.textContent = before
+      if (after === undefined) continue
+      if (key) element(note, '', 'kbd').textContent = key
+      else note.append('the Ram')
+      note.append(after)
+    }
+  }
+
+  let hands: Mouse = 'free'
+  /** Without the mouse nothing answers, so the way back is always on the screen. */
+  function mouse(now: Mouse) {
+    hands = now
+    grabText(now === 'refused' ? 'The browser kept the mouse' : 'Click to take control')
+    grabMore(now === 'refused' ? 'Click to try again, or press Enter to play with a free mouse' : '')
+    if (now === 'refused') grab.animate([{ transform: 'translateX(-50%) scale(1.06)' }, { transform: 'translateX(-50%)' }], { duration: 160, easing: 'ease-out' })
+    if (now === 'open') say('Free mouse. Push it to an edge to keep turning, Escape lets go.', 5000)
+  }
+  mouse(hands)
+
+  /** Nothing of an earlier life stays. */
+  function forget() {
+    told = false; killerSlot = -1
+    deathWho.textContent = deathName.textContent = deathName.style.color = ''; deathNote('')
+  }
+  /** Somebody waits and no word of a death came. It got lost, or they came back too late for a start and had no life at all. So only the wait is named. */
+  function waits(left: number) {
+    told = true; respawnTotal = Math.max(1, left)
+    deathName.textContent = left > 2 * vitals.respawn ? 'You return next round' : 'You return in a moment'
+  }
+
+  let watched = -1
+  /** Names the runner on the picture while the own one waits for the next round. */
+  function watch(slot: number, more: boolean) {
+    if (slot >= 0) deathNote(more ? 'You return next round. Fire to watch another' : 'You return next round')
+    if (slot === watched) return
+    death.classList.toggle('watch', slot >= 0)
+    watched = slot
+    if (slot < 0) return
+    deathWho.textContent = 'Watching'
+    deathName.textContent = name(slot)
+    deathName.style.color = readable(colors[slot])
+  }
+
+  function update(frame: Frame, yaw: number, scores: boolean, readout: Readout) {
+    const r = frame.self
+    const alive = r.alive
+    clock = frame.time
+    teach(teacher.update(frame, clock >= saidUntil && !scores && (hands === 'held' || hands === 'open') && keyName(preferences, 'alt') !== ''))
+    if (alive && told) forget()
+    else if (!alive && !told) waits(r.respawnLeft)
+    health.number(Math.ceil(r.health)); health.now(r.health / 100); health.late(r.health / 100)
+    health.danger(alive && r.health <= 35)
+    const base = Math.min(1, r.shield / 100)
+    shield.number(Math.ceil(r.shield)); shield.now(base); shield.late(base); extra(Math.max(0, (r.shield - 100) / 100))
+    shield.danger(alive && r.shield <= vitals.low)
+    const filling = alive && r.shieldWait === 0 && r.shield < 100
+    shield.filling(filling); shield.down(r.shield === 0)
+    // Names what takes it, next to the number that falls.
+    const wet = alive && frame.time < wetUntil
+    shield.word(wet && r.shield > 0 ? 'Cold water' : filling ? 'Shield returns' : r.shield === 0 ? 'Shield down' : 'Shield')
+    health.word(wet && r.shield === 0 ? 'Cold water' : 'Health')
+
+    toolName(toolLabels[r.tool])
+    ammo(r.tool === Tool.riveter ? '∞' : r.ammo[r.tool])
+    chargeKey(keyName(preferences, 'charge'))
+    chargePips.forEach((pip, i) => pip(i < r.charges))
+    rackSlots.forEach((slot, i) => {
+      slot.none((r.owned & (1 << i)) === 0 || (i > 0 && r.ammo[i] === 0))
+      slot.on(i === r.toolNext)
+    })
+    vitalsBox.style.opacity = carry.style.opacity = alive ? '' : watched < 0 ? '.25' : '0'
+    aim.update(ramReady(r), alive && !scores && frame.phase !== 'over', frame.tick >= frame.liveFrom && canFire(r))
+
+    for (let i = wounds.length - 1; i >= 0; i--) {
+      const w = wounds[i]
+      if (frame.time > w.until || !alive) { w.node.remove(); wounds.splice(i, 1); continue }
+      const bearing = Math.atan2(w.x - r.x, -(w.z - r.z)) + yaw * ANGLE
+      w.node.style.transform = `rotate(${bearing}rad)`
+    }
+
+    const wait = (frame.liveFrom - frame.tick) / TICK
+    showCount(!(frame.phase === 'countdown' || (frame.phase === 'live' && wait > -0.8)))
+    count(wait > 0 ? Math.ceil(wait) : 'Go')
+    started(wait <= 0 || !goal)
+    showGrab(hands === 'held' || hands === 'open' || scores || frame.phase === 'over')
+    showDeath(alive || frame.phase !== 'live')
+    respawn(1 - r.respawnLeft / respawnTotal)
+    score.update(frame)
+    if (frame.phase === 'over' && !closed) {
+      overSince = Math.min(overSince, frame.time)
+      // Whoever asks for the scores has the results at once, and they stay.
+      closed = scores || frame.time >= overSince + sight
+      if (closed && !scores && preferences.motion) table.box.animate([{ opacity: 0 }, { opacity: 1 }], 160)
+    }
+    const open = scores || closed, back = r.alive ? 0 : r.respawnLeft
+    reading(open); results(closed)
+    table.update(frame, open, wait > 0 ? `Starts in ${Math.ceil(wait)}` : back > 0 && back <= 2 * vitals.respawn ? `Back in ${Math.ceil(back / TICK)}` : '')
+
+    showNet(!preferences.frameRate)
+    if (preferences.frameRate && frame.time - readoutAt > 0.4) {
+      readoutAt = frame.time
+      netText(`${Math.round(readout.fps)} fps   ${Math.round(frame.net.rttMs)} ms   ${readout.backend}`)
+    }
+    if (frame.net.loss < 0.15) lossSince = frame.time
+    // Long enough to be read, and one sign instead of two when the line comes back in jerks.
+    if (cutOff(frame.net)) cutUntil = frame.time + 0.6
+    const problem = frame.time < cutUntil || frame.time - lossSince >= 0.7
+    // A local pause does not imply a broken connection. Skip a short wait,
+    // and leave the words long enough to read unless a real warning takes over.
+    if (!readout.picture || problem || frame.phase === 'over') waitingSince = catchingSince = -1
+    else if (frame.net.recovering) {
+      if (waitingSince < 0) waitingSince = frame.time
+      // A connection warning was already visible. Keep a sign until the first fresh input is confirmed.
+      if (catchingSince < 0 && (warned || frame.time >= waitingSince + 0.15)) catchingSince = frame.time
+    } else {
+      waitingSince = -1
+      if (frame.time >= catchingSince + 0.3) catchingSince = -1
+    }
+    warned = problem && readout.picture && frame.phase !== 'over'
+    troubleText(!readout.picture ? 'The graphics stopped. Starting them again.' : catchingSince >= 0 ? 'Catching up' : 'Connection problem')
+    showTrouble(readout.picture && (frame.phase === 'over' || !problem && catchingSince < 0))
+  }
+
+  return {
+    panel, event, update, say, watch, prompt, mouse, signs, forgetDeath: forget,
+    missingSound,
+    /** The sentence below the countdown. */
+    set goal(value: string) { if (value !== goal) { goal = value; writeGoal() } },
+    /** The line under the heading of the score table. */
+    set earns(value: string) { table.earns = value },
+    /** What the number of a team counts, for its row in the score table. */
+    set teamScoreLabel(value: string) { table.teamScoreLabel = value },
+    configure(next: Preferences) { preferences = next; aim.configure(next); writeGoal() },
+    dispose() { ended.abort(); root.replaceChildren() },
+  }
+}
+export type Hud = ReturnType<typeof createHud>

@@ -1,19 +1,759 @@
 {
+  "protocolVersion": 2,
   "id": "arena",
   "name": "Arena",
-  "protocolVersion": 1,
-  "entryPoint": "index.html",
-  "modes": [
-    "ffa",
-    "teams"
+  "version": "0.2.0",
+  "description": "A fast arena shooter inside enormous abandoned machines, against friends or bots. Everybody starts equal. Speed, aim and knowing the machine decide.",
+  "genre": "Arena shooter",
+  "image": "arena.webp",
+  "loadLast": [
+    "sound"
   ],
-  "minPlayers": 2,
-  "maxPlayers": 8,
-  "input": [
+  "inputs": [
     "keyboard-mouse"
   ],
-  "graphics": [
-    "webgl2"
+  "stats": [
+    {
+      "id": "kills",
+      "label": "Kills"
+    },
+    {
+      "id": "deaths",
+      "label": "Deaths"
+    },
+    {
+      "id": "damage",
+      "label": "Damage"
+    },
+    {
+      "id": "accuracy",
+      "label": "Accuracy",
+      "format": "percent"
+    }
   ],
-  "networking": "player-hosted"
+  "settings": [
+    {
+      "id": "bots",
+      "label": "Fill with bots up to",
+      "description": "At 0 there are no bots. In team games they also even out the teams, which can go above this number. A match never holds more than its map allows.",
+      "kind": "number",
+      "default": 6,
+      "min": 0,
+      "max": 8,
+      "step": 1,
+      "unit": "players"
+    },
+    {
+      "id": "botSkill",
+      "label": "Bot skill",
+      "kind": "choice",
+      "default": "regular",
+      "options": [
+        {
+          "value": "easy",
+          "label": "Easy"
+        },
+        {
+          "value": "regular",
+          "label": "Regular"
+        },
+        {
+          "value": "hard",
+          "label": "Hard"
+        },
+        {
+          "value": "expert",
+          "label": "Expert"
+        }
+      ]
+    }
+  ],
+  "playerSettings": [
+    {
+      "id": "color",
+      "label": "Armour colour",
+      "description": "Used when there are no teams.",
+      "kind": "choice",
+      "default": "amber",
+      "options": [
+        {
+          "value": "amber",
+          "label": "Amber"
+        },
+        {
+          "value": "rose",
+          "label": "Rose"
+        },
+        {
+          "value": "violet",
+          "label": "Violet"
+        },
+        {
+          "value": "mint",
+          "label": "Mint"
+        },
+        {
+          "value": "sky",
+          "label": "Sky"
+        },
+        {
+          "value": "ivory",
+          "label": "Ivory"
+        },
+        {
+          "value": "lime",
+          "label": "Lime"
+        },
+        {
+          "value": "copper",
+          "label": "Copper"
+        }
+      ]
+    }
+  ],
+  "localSettings": [
+    {
+      "id": "sensitivity",
+      "label": "Mouse sensitivity",
+      "kind": "number",
+      "default": 2,
+      "min": 0.1,
+      "max": 10,
+      "step": 0.05
+    },
+    {
+      "id": "fov",
+      "label": "Field of view",
+      "kind": "number",
+      "default": 100,
+      "min": 80,
+      "max": 120,
+      "step": 1,
+      "unit": "°"
+    },
+    {
+      "id": "volume",
+      "label": "Volume",
+      "kind": "number",
+      "default": 80,
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "unit": "%"
+    },
+    {
+      "id": "headphones",
+      "label": "Headphones",
+      "description": "Places sound around your head. Turn off for speakers.",
+      "kind": "toggle",
+      "default": true
+    },
+    {
+      "id": "quality",
+      "label": "Graphics",
+      "kind": "choice",
+      "default": "auto",
+      "options": [
+        {
+          "value": "auto",
+          "label": "Automatic"
+        },
+        {
+          "value": "low",
+          "label": "Low"
+        },
+        {
+          "value": "medium",
+          "label": "Medium"
+        },
+        {
+          "value": "high",
+          "label": "High"
+        },
+        {
+          "value": "ultra",
+          "label": "Ultra"
+        }
+      ]
+    },
+    {
+      "id": "crosshair",
+      "label": "Crosshair",
+      "kind": "choice",
+      "default": "dot-cross",
+      "options": [
+        {
+          "value": "dot",
+          "label": "Dot"
+        },
+        {
+          "value": "cross",
+          "label": "Cross"
+        },
+        {
+          "value": "dot-cross",
+          "label": "Cross with dot"
+        },
+        {
+          "value": "circle",
+          "label": "Circle"
+        }
+      ]
+    },
+    {
+      "id": "crosshairColor",
+      "label": "Crosshair colour",
+      "kind": "choice",
+      "default": "white",
+      "options": [
+        {
+          "value": "white",
+          "label": "White"
+        },
+        {
+          "value": "green",
+          "label": "Green"
+        },
+        {
+          "value": "cyan",
+          "label": "Cyan"
+        },
+        {
+          "value": "yellow",
+          "label": "Yellow"
+        },
+        {
+          "value": "magenta",
+          "label": "Magenta"
+        }
+      ]
+    },
+    {
+      "id": "zoomSensitivity",
+      "label": "Zoom sensitivity",
+      "kind": "number",
+      "default": 100,
+      "min": 20,
+      "max": 200,
+      "step": 5,
+      "unit": "%"
+    },
+    {
+      "id": "motion",
+      "label": "Tool sway and bob",
+      "kind": "toggle",
+      "default": true
+    },
+    {
+      "id": "autoSwitch",
+      "label": "Switch to new tools",
+      "kind": "toggle",
+      "default": true
+    },
+    {
+      "id": "frameRate",
+      "label": "Show frame rate",
+      "kind": "toggle",
+      "default": false
+    },
+    {
+      "id": "forward",
+      "label": "Move forward",
+      "kind": "key",
+      "default": "KeyW"
+    },
+    {
+      "id": "back",
+      "label": "Move back",
+      "kind": "key",
+      "default": "KeyS"
+    },
+    {
+      "id": "left",
+      "label": "Move left",
+      "kind": "key",
+      "default": "KeyA"
+    },
+    {
+      "id": "right",
+      "label": "Move right",
+      "kind": "key",
+      "default": "KeyD"
+    },
+    {
+      "id": "jump",
+      "label": "Jump",
+      "kind": "key",
+      "default": "Space",
+      "description": "Hold to keep jumping. Press beside a wall to kick off."
+    },
+    {
+      "id": "slide",
+      "label": "Slide",
+      "kind": "key",
+      "default": "ShiftLeft"
+    },
+    {
+      "id": "fire",
+      "label": "Fire",
+      "kind": "key",
+      "default": "Mouse0"
+    },
+    {
+      "id": "alt",
+      "label": "Second fire",
+      "kind": "key",
+      "default": "Mouse2"
+    },
+    {
+      "id": "ram",
+      "label": "Ram",
+      "kind": "key",
+      "default": "KeyE",
+      "description": "Shoves the floor, walls, people, projectiles and machines."
+    },
+    {
+      "id": "charge",
+      "label": "Throw charge",
+      "kind": "key",
+      "default": "KeyG"
+    },
+    {
+      "id": "nextTool",
+      "label": "Next tool",
+      "kind": "key",
+      "default": "WheelDown"
+    },
+    {
+      "id": "previousTool",
+      "label": "Previous tool",
+      "kind": "key",
+      "default": "WheelUp"
+    },
+    {
+      "id": "lastTool",
+      "label": "Last tool",
+      "kind": "key",
+      "default": "KeyQ"
+    },
+    {
+      "id": "scores",
+      "label": "Show scores",
+      "kind": "key",
+      "default": "Tab"
+    },
+    {
+      "id": "tool1",
+      "label": "Riveter",
+      "kind": "key",
+      "default": "Digit1"
+    },
+    {
+      "id": "tool2",
+      "label": "Breaker",
+      "kind": "key",
+      "default": "Digit2"
+    },
+    {
+      "id": "tool3",
+      "label": "Arc",
+      "kind": "key",
+      "default": "Digit3"
+    },
+    {
+      "id": "tool4",
+      "label": "Piledriver",
+      "kind": "key",
+      "default": "Digit4"
+    },
+    {
+      "id": "tool5",
+      "label": "Plumbline",
+      "kind": "key",
+      "default": "Digit5"
+    }
+  ],
+  "maps": [
+    {
+      "id": "sluice",
+      "name": "Sluice",
+      "description": "A tidal lock with a pump hall between two chambers. Ram the pumps open for your side and flood the other one to score. The rising water changes the routes.",
+      "format": "Two teams",
+      "image": "sluice.webp",
+      "minPlayers": 1,
+      "maxPlayers": 8,
+      "teams": [
+        {
+          "id": "ember",
+          "name": "Ember",
+          "color": "#FF5A36"
+        },
+        {
+          "id": "tide",
+          "name": "Tide",
+          "color": "#2F9BFF"
+        }
+      ],
+      "settings": [
+        {
+          "id": "floods",
+          "label": "Floods to win",
+          "description": "The default of 2 takes about 8 minutes.",
+          "kind": "number",
+          "default": 2,
+          "min": 1,
+          "max": 3,
+          "step": 1
+        },
+        {
+          "id": "minutes",
+          "label": "Time limit",
+          "kind": "number",
+          "default": 15,
+          "min": 5,
+          "max": 30,
+          "step": 1,
+          "unit": "min"
+        },
+        {
+          "id": "flow",
+          "label": "Water flow",
+          "kind": "choice",
+          "default": "normal",
+          "options": [
+            {
+              "value": "slow",
+              "label": "Slow"
+            },
+            {
+              "value": "normal",
+              "label": "Normal"
+            },
+            {
+              "value": "fast",
+              "label": "Fast"
+            }
+          ]
+        }
+      ],
+      "teamBalance": {
+        "target": "equal",
+        "fill": "bots"
+      },
+      "teamScoreLabel": "Floods",
+      "stats": [
+        {
+          "id": "machine",
+          "label": "Pumps turned"
+        }
+      ],
+      "modeName": "Floods",
+      "modes": [
+        {
+          "id": "deathmatch",
+          "name": "Deathmatch",
+          "description": "Everybody against everybody. One point for each kill, and the machine rests.",
+          "format": "No teams",
+          "teams": [],
+          "settings": [
+            {
+              "id": "kills",
+              "label": "Kills to win",
+              "kind": "number",
+              "default": 15,
+              "min": 5,
+              "max": 50,
+              "step": 5
+            },
+            {
+              "id": "minutes",
+              "label": "Time limit",
+              "kind": "number",
+              "default": 10,
+              "min": 3,
+              "max": 20,
+              "step": 1,
+              "unit": "min"
+            }
+          ],
+          "fill": "bots"
+        },
+        {
+          "id": "team-deathmatch",
+          "name": "Team deathmatch",
+          "description": "Two teams. One point for each kill, and the machine rests.",
+          "format": "Two teams",
+          "teams": [
+            {
+              "id": "ember",
+              "name": "Ember",
+              "color": "#FF5A36"
+            },
+            {
+              "id": "tide",
+              "name": "Tide",
+              "color": "#2F9BFF"
+            }
+          ],
+          "settings": [
+            {
+              "id": "kills",
+              "label": "Kills to win",
+              "kind": "number",
+              "default": 25,
+              "min": 10,
+              "max": 100,
+              "step": 5
+            },
+            {
+              "id": "minutes",
+              "label": "Time limit",
+              "kind": "number",
+              "default": 10,
+              "min": 3,
+              "max": 20,
+              "step": 1,
+              "unit": "min"
+            }
+          ],
+          "teamBalance": {
+            "target": "equal",
+            "fill": "bots"
+          }
+        }
+      ]
+    },
+    {
+      "id": "heliostat",
+      "name": "Heliostat",
+      "description": "A solar furnace in the high desert. Stand alone in the moving shaft of sunlight to score, or bring down whoever does.",
+      "format": "No teams",
+      "image": "heliostat.webp",
+      "minPlayers": 1,
+      "maxPlayers": 8,
+      "teams": [],
+      "settings": [
+        {
+          "id": "target",
+          "label": "Points to win",
+          "kind": "number",
+          "default": 60,
+          "min": 20,
+          "max": 120,
+          "step": 10
+        },
+        {
+          "id": "minutes",
+          "label": "Time limit",
+          "kind": "number",
+          "default": 8,
+          "min": 4,
+          "max": 20,
+          "step": 1,
+          "unit": "min"
+        }
+      ],
+      "fill": "bots",
+      "stats": [
+        {
+          "id": "machine",
+          "label": "Light seconds"
+        }
+      ],
+      "modeName": "The light",
+      "modes": [
+        {
+          "id": "deathmatch",
+          "name": "Deathmatch",
+          "description": "Everybody against everybody. One point for each kill, and the machine rests.",
+          "format": "No teams",
+          "teams": [],
+          "settings": [
+            {
+              "id": "kills",
+              "label": "Kills to win",
+              "kind": "number",
+              "default": 15,
+              "min": 5,
+              "max": 50,
+              "step": 5
+            },
+            {
+              "id": "minutes",
+              "label": "Time limit",
+              "kind": "number",
+              "default": 10,
+              "min": 3,
+              "max": 20,
+              "step": 1,
+              "unit": "min"
+            }
+          ],
+          "fill": "bots"
+        },
+        {
+          "id": "team-deathmatch",
+          "name": "Team deathmatch",
+          "description": "Two teams. One point for each kill, and the machine rests.",
+          "format": "Two teams",
+          "teams": [
+            {
+              "id": "ember",
+              "name": "Ember",
+              "color": "#FF5A36"
+            },
+            {
+              "id": "tide",
+              "name": "Tide",
+              "color": "#2F9BFF"
+            }
+          ],
+          "settings": [
+            {
+              "id": "kills",
+              "label": "Kills to win",
+              "kind": "number",
+              "default": 25,
+              "min": 10,
+              "max": 100,
+              "step": 5
+            },
+            {
+              "id": "minutes",
+              "label": "Time limit",
+              "kind": "number",
+              "default": 10,
+              "min": 3,
+              "max": 20,
+              "step": 1,
+              "unit": "min"
+            }
+          ],
+          "teamBalance": {
+            "target": "equal",
+            "fill": "bots"
+          }
+        }
+      ]
+    },
+    {
+      "id": "counterweight",
+      "name": "Counterweight",
+      "description": "Two decks hang from one great wheel in a dry dock. Everybody alive weighs their team's deck down, so a team that loses people rises. Be the last team standing before the sea comes in.",
+      "format": "Two teams",
+      "image": "counterweight.webp",
+      "minPlayers": 1,
+      "maxPlayers": 8,
+      "teams": [
+        {
+          "id": "ember",
+          "name": "Ember",
+          "color": "#FF5A36"
+        },
+        {
+          "id": "tide",
+          "name": "Tide",
+          "color": "#2F9BFF"
+        }
+      ],
+      "settings": [
+        {
+          "id": "rounds",
+          "label": "Rounds to win",
+          "description": "The default of 5 takes about 7 minutes.",
+          "kind": "number",
+          "default": 5,
+          "min": 3,
+          "max": 7,
+          "step": 1
+        }
+      ],
+      "teamBalance": {
+        "target": "equal",
+        "fill": "bots"
+      },
+      "teamScoreLabel": "Rounds won",
+      "stats": [
+        {
+          "id": "machine",
+          "label": "Winch turns"
+        }
+      ],
+      "modeName": "Last team standing",
+      "modes": [
+        {
+          "id": "deathmatch",
+          "name": "Deathmatch",
+          "description": "Everybody against everybody. One point for each kill, and the machine rests.",
+          "format": "No teams",
+          "teams": [],
+          "settings": [
+            {
+              "id": "kills",
+              "label": "Kills to win",
+              "kind": "number",
+              "default": 15,
+              "min": 5,
+              "max": 50,
+              "step": 5
+            },
+            {
+              "id": "minutes",
+              "label": "Time limit",
+              "kind": "number",
+              "default": 10,
+              "min": 3,
+              "max": 20,
+              "step": 1,
+              "unit": "min"
+            }
+          ],
+          "fill": "bots"
+        },
+        {
+          "id": "team-deathmatch",
+          "name": "Team deathmatch",
+          "description": "Two teams. One point for each kill, and the machine rests.",
+          "format": "Two teams",
+          "teams": [
+            {
+              "id": "ember",
+              "name": "Ember",
+              "color": "#FF5A36"
+            },
+            {
+              "id": "tide",
+              "name": "Tide",
+              "color": "#2F9BFF"
+            }
+          ],
+          "settings": [
+            {
+              "id": "kills",
+              "label": "Kills to win",
+              "kind": "number",
+              "default": 25,
+              "min": 10,
+              "max": 100,
+              "step": 5
+            },
+            {
+              "id": "minutes",
+              "label": "Time limit",
+              "kind": "number",
+              "default": 10,
+              "min": 3,
+              "max": 20,
+              "step": 1,
+              "unit": "min"
+            }
+          ],
+          "teamBalance": {
+            "target": "equal",
+            "fill": "bots"
+          }
+        }
+      ]
+    }
+  ]
 }

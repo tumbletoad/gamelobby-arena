@@ -1,0 +1,40 @@
+{
+  "heliostat": {
+    "moves": { "mirror": "mirror 0", "shutter": "shutter dish 0", "shutter_low": "shutter throat 0" },
+    "known": {
+      "early": { "bellows/hood east": 1605, "bellows/hood south": 294, "bellows/hood north": 186 },
+      "ghost": { "iron_green (iron_green)": 24 },
+      "inside": { "rock_cut (rock_cut)": 3014, "breath_duct (iron_bone)": 758, "lip_struts (iron_green)": 547, "breath_duct (iron_green)": 436, "breath_duct (steel_dark)": 176 },
+      "air": { "bellows/hood south": 121, "bellows/hood north": 79, "yard/east": 55 },
+      "mirror": { "through": 0, "early": 0, "ghost": 0 },
+      "shutter": { "through": 0.16, "early": 11.84, "ghost": 0.01 },
+      "shutter_low": { "through": 0, "early": 26.69, "ghost": 0 }
+    }
+  },
+  "sluice": {
+    "moves": { "tide_raft": "tide/stair", "piston_west": "piston/west" },
+    "still": [ "wheel_0", "wheel_1", "wheel_2", "lens_0", "lens_1", "lens_2", "ember_level", "tide_level" ],
+    "panes": [ { "x": 14.88, "y": 14.2, "z": 0, "r": 2.88 }, { "x": -14.88, "y": 14.2, "z": 0, "r": 2.88 }, { "x": 9.8, "z": -1.2, "r": 1, "low": 0.95, "high": 11.05 }, { "x": -9.8, "z": 1.2, "r": 1, "low": 0.95, "high": 11.05 } ],
+    "known": {
+      "through": { "hall/engine/cylinder": 350, "hall/floor/right": 280, "sea-quay/beacon": 136, "hall/pillar": 88, "hall/gauge": 70, "sea-stair/parapet": 46, "pump/foot": 40, "quay-right/ground": 40, "hall/chest": 39, "apron/right": 27, "hall/cabinet": 24, "hall/switchboard": 24, "pump/base": 19 },
+      "early": { "hall/front/gable": 1305, "hall/front/nave": 784, "hall/engine/cylinder": 506, "sea-quay/beacon": 177, "pump/base": 118, "hall/pillar": 57, "hall/gauge": 20, "pump/foot": 14, "pump/column": 14, "hall/stair/upper": 14, "hall/floor/right": 13 },
+      "inside": { "iron_green (iron_green)": 33 },
+      "air": { "hall/front/gable": 405, "hall/front/nave": 218, "sea-quay/beacon": 139, "hall/engine/cylinder": 119, "hall/pillar": 101, "hall/gauge": 68, "hall/stair/upper": 37, "sea-stair/parapet": 30, "pump/foot": 25, "hall/cabinet": 15, "hall/stair/lower": 14 },
+      "tide_raft": { "through": 2.24, "early": 10.55, "ghost": 0 },
+      "piston_west": { "through": 0, "early": 0, "ghost": 0 }
+    }
+  },
+  "counterweight": {
+    "moves": { "deck+rope": "tide/deck", "weight": "tide/weight" },
+    "still": [ "frame", "frame@180", "great", "wheel", "wheel@180", "under", "under@180" ],
+    "known": {
+      "through": { "head/drum": 27 },
+      "early": { "head/drum": 1223, "winch/housing": 13 },
+      "ghost": { "wheel (wheel)": 36, "(enamel_green)": 17 },
+      "flush": { "iron_ash and steel_tread, slope": 19 },
+      "air": { "head/drum": 81, "shelf": 23, "gutter": 20, "back-rake/upper": 17, "shaft/right": 17, "rake/lower": 14, "sump/floor": 13 },
+      "deck+rope": { "through": 7.36, "early": 6.3, "ghost": 0 },
+      "weight": { "through": 1.04, "early": 0.4, "ghost": 0 }
+    }
+  }
+}

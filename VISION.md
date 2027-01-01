@@ -1,35 +1,45 @@
 # Arena vision
 
-A weapon is about to come back on the upper deck. You can hear someone running for it underneath you. Take the stairs and you have the better angle. Jump the gap and you might get there first. You jump, miss the landing and catch sight of your friend's boots going past overhead.
+The water in your chamber is at your knees. Upstairs somebody hits the wheel of the high pump and the whole hall groans. That one is theirs now. Your friend shouts that the culvert is still open. You slide into it, come up on the wrong side of the wall, and ram the wheel before anyone looks down.
 
-That little contest should be worth learning a map for. The [README](README.md) describes the current build.
+Next round the same friends stand in a desert, fighting over a moving patch of sunlight. Same boots, same tools, entirely different evening.
 
-## The first life and the thousandth
+That is what Arena is for. The [README](README.md) says what works today, and the [design](docs/design.md) has the rules.
 
-Every player starts each life with exactly the same kit. A good starting weapon should give you a fighting chance against anything on the map. Every extra weapon, upgrade or special ability is out in the arena where someone else can beat you to it.
+## Easy to start, hard to finish learning
 
-After a hundred evenings, the advantage you bring is knowing that you can make the jump from the handrail.
+Someone who has never played should be running, jumping and hitting people within a minute, and should know how to score within one round. Nobody should need a tutorial.
 
-## Enough time to turn
+Somebody who has played for a hundred evenings should still find a faster way across a map they thought they knew. The wall kick that turns a corner. The slug at your own feet that puts you on the crane. A route that saves two seconds and drops you in the water when you are half a step late. None of it is locked, and all of it can be seen being done by someone else first.
 
-The first hit buys an advantage. The player on the receiving end has a moment to turn, choose cover or commit to the fight. You can tell by the sound how close your shield is to failing. Breaking the other player's shield should be unmistakable from across the room.
+## Everybody starts the same
 
-A narrow escape has its own rhythm. Two steps behind cover. A brief silence. The sound of your shield coming back. Just enough time to decide whether to peek again from the same corner.
+Every life begins with the same armour and the same tools. Anything stronger lies in the arena, where another runner can get there first. The only thing you bring from last week is what you learned.
 
-Give each weapon a reason to exist. An accurate burst rewards a steady hand across a courtyard. A slow projectile makes you think about where the other player will land. Faced with a stronger weapon, changing the distance should be a real option.
+No tool wins everywhere. If somebody holds the long one, get close or stay out of its line. If somebody holds the close one, don't go through the door. Whoever fires and misses has given you a moment, and the starting kit is always enough to use it.
 
-## A place you can call out
+## A favourite map, more than one way to play
 
-A friend yells “Under the bridge!” and you know where to look. A map needs landmarks, changes of height and ways around a fight. A good position should feel powerful until someone finds the way in behind you.
+A map brings its own place, its own machine and its own way to win. One is about holding, another about racing, another could be about being the last one standing. The core gives every map the same movement, the same tools and the same feel. The rest belongs to whoever builds the map.
 
-In teams, covering the crossing for a friend can be the best play of the round. In a free-for-all, the same crossing is a risk you take after listening for a third set of footsteps.
+Offer the map’s own rules first. Some evenings friends want a straight fight. At the lock, they can leave the pumps alone and play Deathmatch or Team deathmatch. The pump hall should still be worth fighting through.
 
-## What catches your eye
+In the featured mode, the machine matters more than the scenery. It moves, everyone can see and hear it, players can change it, and it changes how they play. When a team is losing, it should open a door for them. A round that is decided after two minutes is a badly made machine.
 
-Cut large shapes into pale concrete and dark metal. Let daylight catch the worn edges. Save the strongest colour for players and things worth crossing the floor to pick up. A distant opponent should separate from the wall the instant they move. Team markings must survive glare, shadow and a player who sees the colours differently.
+Building a map should be something a friend can start on a Saturday and play on Sunday, with plain blocks and working rules. Making it beautiful can take longer.
 
-Keep the view steady through a burst. You should still see the target when the weapon kicks. When a busy fight forces a choice, give up a reflection before a clear silhouette or an immediate turn of the mouse.
+## You know what happened
 
-## Both sides of a shot
+Three people fire at once and you still know who hit you, with what and from where. Every tool has its own shape, sound and mark. Runners stand out from any wall in any light, for every kind of eyes. Effects show the truth, so a blast is as large as it looks.
 
-After a close finish the two of you should be telling the same story. A shot that hits on one screen while the other player is already safely behind a wall takes the pleasure out of winning. Judge the game from the seat of the friend who joined from furthest away.
+The view stays calm. You can play for three hours without a headache. When there is a choice between a prettier picture and a clearer one, clear wins. Then we make the clear one beautiful.
+
+## It feels like it runs inside your hands
+
+Your own movement answers on the next picture, whatever the connection does. A shot that hits on your screen counts, as long as it was fair to the person at the other end. Nobody dies three steps behind a wall.
+
+Judge it from the chair of the friend with the worst connection, and from the chair of the friend who just lost.
+
+## Worth looking at
+
+These are places where water and sunlight were once put to work by people who took pride in it. Thick concrete, painted iron, brass worn bright by hands. It should look good enough that someone stops at the edge of the roof for a second. And then hears a slide behind them.

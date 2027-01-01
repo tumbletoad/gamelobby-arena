@@ -1,0 +1,179 @@
+{
+  "down": {
+    "file": "heliostat",
+    "bus": "objective",
+    "starts": [
+      0.04,
+      0.755,
+      1.47,
+      2.185
+    ],
+    "length": 0.675,
+    "loop": false
+  },
+  "down.catch": {
+    "file": "heliostat",
+    "bus": "machine",
+    "starts": [
+      2.9,
+      3.176,
+      3.452,
+      3.728
+    ],
+    "length": 0.236,
+    "loop": false
+  },
+  "call": {
+    "file": "heliostat",
+    "bus": "objective",
+    "starts": [
+      4.004,
+      4.984,
+      5.964,
+      6.944
+    ],
+    "length": 0.94,
+    "loop": false
+  },
+  "next": {
+    "file": "heliostat",
+    "bus": "objective",
+    "starts": [
+      7.924,
+      8.904,
+      9.884,
+      10.864
+    ],
+    "length": 0.94,
+    "loop": false
+  },
+  "arrive": {
+    "file": "heliostat",
+    "bus": "objective",
+    "starts": [
+      11.844,
+      12.824,
+      13.804,
+      14.784
+    ],
+    "length": 0.94,
+    "loop": false
+  },
+  "contest": {
+    "file": "heliostat",
+    "bus": "objective",
+    "starts": [
+      15.764,
+      16.744,
+      17.724,
+      18.704
+    ],
+    "length": 0.94,
+    "loop": false
+  },
+  "last": {
+    "file": "heliostat",
+    "bus": "objective",
+    "starts": [
+      19.684,
+      20.664,
+      21.644,
+      22.624
+    ],
+    "length": 0.94,
+    "loop": false
+  },
+  "time": {
+    "file": "heliostat",
+    "bus": "objective",
+    "starts": [
+      23.604,
+      24.584,
+      25.564,
+      26.544
+    ],
+    "length": 0.94,
+    "loop": false
+  },
+  "overtime": {
+    "file": "heliostat",
+    "bus": "objective",
+    "starts": [
+      27.524,
+      28.504,
+      29.484,
+      30.464
+    ],
+    "length": 0.94,
+    "loop": false
+  },
+  "light": {
+    "file": "heliostat",
+    "bus": "machine",
+    "starts": [
+      31.483999999999998
+    ],
+    "length": 6.43,
+    "loop": true
+  },
+  "mirror": {
+    "file": "heliostat",
+    "bus": "machine",
+    "starts": [
+      38.034
+    ],
+    "length": 4.19,
+    "loop": true
+  },
+  "travel": {
+    "file": "heliostat",
+    "bus": "objective",
+    "starts": [
+      42.304,
+      43.894,
+      45.484,
+      47.074
+    ],
+    "length": 1.55,
+    "loop": false
+  },
+  "thermal": {
+    "file": "heliostat",
+    "bus": "machine",
+    "starts": [
+      48.704
+    ],
+    "length": 3.79,
+    "loop": true
+  },
+  "desert": {
+    "file": "heliostat",
+    "bus": "bed",
+    "starts": [
+      52.614
+    ],
+    "length": 10.32,
+    "loop": true
+  },
+  "tick": {
+    "file": "heliostat",
+    "bus": "bed",
+    "starts": [
+      63.054
+    ],
+    "length": 8.76,
+    "loop": true
+  },
+  "first.light": {
+    "file": "heliostat",
+    "bus": "objective",
+    "starts": [
+      71.894,
+      72.824,
+      73.754,
+      74.684
+    ],
+    "length": 0.89,
+    "loop": false
+  }
+}
