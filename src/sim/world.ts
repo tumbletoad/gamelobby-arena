@@ -594,7 +594,7 @@ export class World implements Outside {
       mine.kills++
       // Targets make no streak. Each is a single one, however fast they fall.
       if (rival) {
-        // The charge of somebody who fell before kills for them, and begins no row.
+        // A streak is what somebody did in one life, so the charge of somebody who fell before adds none. A run goes by the time between kills alone and may cross lives.
         mine.best = Math.max(mine.best, killer.alive ? ++mine.streak : 1)
         run.count = run.count && this.tick - run.tick < row ? Math.min(7, run.count + 1) : 1
         run.tick = this.tick

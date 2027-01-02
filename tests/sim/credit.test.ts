@@ -245,6 +245,28 @@ test('a charge that kills after its owner fell begins no new row for them', () =
   assert.deepEqual([0, 2].map(i => [world.tally[i].kills, world.tally[i].deaths, world.tally[i].streak, world.tally[i].best]), [[1, 1, 0, 1], [1, 1, 0, 1]])
 } })
 
+test('a streak ends with the life, and a run of kills goes over it', () => {
+  const { world, victim, enemy, other } = field()
+  Object.assign(victim, { x: 0, z: 0 })
+  world.step([press({ buttons: Button.charge })])
+  const charge = world.projectiles[0]!
+  fall(world, victim)
+  while (charge.age < flight.charge.life - 1) world.step([])
+  Object.assign(charge, { x: enemy.x, y: 0.2, z: enemy.z + 0.5, vx: 0, vy: 0, vz: 0 }); Object.assign(enemy, { health: 1, shield: 0 })
+  world.step([])
+  assert.deepEqual(told(world).map(d => [d.slot, d.by, d.run]), [[2, 0, 1]])
+  assert.deepEqual([world.tally[0].streak, world.tally[0].best], [0, 1])
+  world.spawn(victim)
+  world.events = []
+  hit(world, other, victim, 999); hit(world, other, victim, 999)
+  assert.deepEqual(told(world).map(d => [d.slot, d.by, d.run]), [[3, 0, 2]], 'a double')
+  assert.deepEqual([world.tally[0].streak, world.tally[0].best], [1, 1], 'and the first of this life')
+  world.kill(victim, null, 'fall'); world.spawn(victim); world.spawn(enemy); enemy.safeLeft = 0
+  world.events = []
+  hit(world, enemy, victim, 999); hit(world, enemy, victim, 999)
+  assert.deepEqual([told(world).map(d => d.run), world.tally[0].streak], [[3], 1], 'an own death between two kills ends the streak alone')
+})
+
 test('what the rules say of a touch stays with the part of whoever did it, and goes with it', () => {
   let now = false
   const marked: unknown[] = [], world = start([0, 0, 1, 1], { ...course, rules: options => ({ ...plainRules(options), marks: () => now, died(_v, _k, _w, mark) { marked.push(mark) } }) })
