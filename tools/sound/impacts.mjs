@@ -240,6 +240,166 @@ export function impacts(add) {
       open(s, -4)
     }, 1.5)
   }
+  // The blow of a charge, in three weights. From one to the next it goes deeper, more of the machine is in it, and it takes longer to die down.
+  // The engine fills the steps between them with a little level and speed.
+  const weights = [
+    { p: 1.2, fade: .55, db: 0, long: .5 },
+    { p: 1, fade: 1, db: 2.5, long: .8 },
+    { p: .8, fade: 1.7, db: 5, long: 1.3 },
+  ]
+  const blows = {
+    air: [-19.5, ({ lay, air, between }, { p, fade }) => {
+      lay('swish', { take: [1, 2], from: .03, at: .004, db: -3, pitch: between(.62, .7) * p, fade: .08 * fade, hold: .03 * fade })
+      air({ at: .008, db: -4, hz: 760 * p, sweep: .35, q: .8, length: .24 * fade, rise: .14 })
+    }],
+    surface: [-16.5, ({ lay, between }, { p, fade }, n) => {
+      lay('knuckle', { take: snaps, at: .012, db: 3, pitch: .58 * p, high: 80, length: .05, fade: .006 })
+      lay('slab', { take: [0, 2, 1], at: .012, db: 2, pitch: between(.66, .74) * p, fade: .05 * fade })
+      if (n) lay('slam', { take: [0, 2], from: .038, at: .012, db: n - 1, pitch: between(.72, .8) * p, fade: .07 * fade })
+      if (n) lay('crumble', { take: [2, 3, 4], at: .05, db: -19 + 4 * n, pitch: .9 * p, rise: .01, fade: .08 * fade })
+      if (n > 1) lay('stone', { take: [2, 3, 6], at: between(.16, .24), db: -14, pitch: .8, fade: .09 })
+    }],
+    runner: [-16, ({ lay, between }, { p, fade }, n) => {
+      lay('knuckle', { take: [6, 7], from: .004, at: .011, db: 4, pitch: between(.58, .64) * p, fade: .035 * fade })
+      lay('sheet', { take: [3, 4, 5], at: .011, db: -3, pitch: between(.68, .76) * p, fade: .05 * fade })
+      if (n) lay('plate', { take: [8, 9, 10], at: .012, db: -12 + 2 * n, pitch: .62 * p, fade: .04 * fade })
+      if (n > 1) lay('slam', { take: [0, 2, 1], from: .03, at: .011, db: -1, pitch: between(.56, .62), fade: .1 })
+      lay('strap', { at: .03, db: -9, pitch: .8, length: .2, fade: .05 })
+      if (n) lay('coupler', { at: between(.07, .085), db: -12, pitch: .8 * p })
+    }],
+    projectile: [-16, ({ lay, between }, { p, fade }) => {
+      lay('steel', { take: [3, 0, 5], at: .01, db: 4, pitch: between(.84, .94) * p, fade: .06 * fade })
+      lay('anvil', { take: [0, 1, 2], at: .01, db: -3, pitch: between(.9, .98) * p, fade: .1 * fade })
+    }],
+  }
+  for (const [kind, [level, meet]] of Object.entries(blows)) for (const [n, w] of weights.entries()) {
+    add('ram.' + kind + '.' + (n + 1), 'tool', 4, w.long, level + w.db, s => {
+      const { lay, gas, thump, weave, between } = s, { p, fade } = w, met = kind === 'air' ? -5 : -1
+      lay('exhaust', { take: [1, 2, 3, 6, 7, 8], from: .007, db: -3 + n, pitch: between(.97, 1.09) * p, fade: .06 * fade, hold: .016 * fade })
+      lay('coupler', { db: -7, pitch: .74 * p, length: .06 })
+      thump({ at: kind === 'air' ? 0 : .011, db: met - 3 + 1.5 * n, from: 150 * p, to: 60 * p, slide: .018 * fade, fade: .04 * fade })
+      gas({ at: .004, db: -8 + n, bright: 5400 * p, dark: 360 * p, cool: .03 * fade, fade: .055 * fade })
+      if (n) lay('whoomp', { take: [0, 1, 2], at: .004, db: -9 + 3 * n, pitch: between(.78, .86) * p, fade: .07 * fade, rise: .003 })
+      // The push of a full one rolls on through the air.
+      if (n > 1) lay('burst', { at: .01, db: -4, pitch: between(.7, .78), low: 900, fade: .17, hold: .05, rise: .004 })
+      meet(s, w, n)
+      // The further the arm flew, the longer the pawl takes to fetch it.
+      if (n) weave('steam', { at: .13, length: .2 * fade, grain: .06, pitch: .85, rise: .03, fade: .08 * fade, db: -20, low: 5000 })
+      for (let i = 0, t = .1 + .14 * fade; i < n + 1; i++, t += .07) lay('ratchet', { take: clacks, at: t, db: -15, pitch: .64 - .03 * i })
+      if (n) lay('coupler', { at: .14 + .28 * fade, db: -16, pitch: .66 * p, length: .09 })
+      open(s, -4)
+    }, 1.5)
+  }
+  // What the field sends back never touches anything. The air itself gives way and springs back: the push goes up in pitch where that of a wall goes down.
+  for (const [n, w] of weights.entries()) {
+    add('ram.caught.' + (n + 1), 'tool', 4, .34 + .2 * n, -17 + w.db, ({ lay, thump, air, gas, weave, tune, between }) => {
+      const { p, fade } = w
+      thump({ db: 1, from: 62 * p, to: 210 * p, slide: .035 * fade, fade: .04 * fade, rise: .004, drive: 2 })
+      weave('mains', { take: 0, length: .16 * fade, grain: .03, pitch: between(1.9, 2.1) * p, rise: .002, fade: .05 * fade, db: 1, high: 160, low: 3800 })
+      lay('whoomp', { take: [0, 1, 2], db: -2, pitch: between(1.3, 1.45) * p, fade: .05 * fade, rise: .003 })
+      weave('weld', { length: .1 * fade, grain: .012, pitch: 1.1 * p, rise: .002, fade: .03 * fade, db: -5, high: 700 })
+      air({ at: .01, db: 0, hz: 330 * p, sweep: 4.5, q: 2.2, length: .2 * fade, rise: .25 })
+      gas({ at: .002, db: -9, bright: 7000, dark: 1200, cool: .05 * fade, fade: .05 * fade })
+      if (n > 1) lay('burst', { at: .006, db: -6, pitch: 1, low: 700, fade: .12, rise: .006 })
+      tune('bell', 2400, 1.4, -3)
+    }, 1.5)
+  }
+  // The gas that gathers when the arm is drawn back for a finish: it climbs, the pawl runs over its teeth faster and faster, and the last one holds where the blow begins.
+  function gather({ lay, air, between }, from, to, db = 0) {
+    const speed = between(.95, 1.05), length = to - from
+    lay('steam', { at: from, from: between(.05, .5), length, pitch: .8 * speed, rise: length * .85, hold: length, db: db - 4, low: 5200 })
+    air({ at: from, db: db + 3, hz: 85, sweep: 2.2, q: 1.6, length, rise: .88 })
+    air({ at: from, db: db - 1, hz: 230, sweep: 3.2, q: 1.3, length, rise: .9 })
+    air({ at: from, db: db - 8, hz: 1100, sweep: 2.6, q: 2, length, rise: .92 })
+    for (let t = from + .004, gap = .052; t < to - .04; t += gap, gap = Math.max(.018, gap * .84)) {
+      const p = (t - from) / length
+      lay('ratchet', { take: clacks, at: t, db: db - 13 + 9 * p, pitch: (.66 + .3 * p) * speed })
+    }
+    lay('coupler', { at: to - .034, db: db - 2, pitch: .72 * speed, length: .03 })
+  }
+  // Held, E charges. The engine turns this loop faster and louder with the charge, over more than an octave, so the ear knows how far it is: teeth of
+  // a pawl under a rising load, gas that is pressed together, and the hum of the coil behind it.
+  add('ram.charge', 'item', 3, 1.8, -19.5, ({ lay, weave, air, ride, between }) => {
+    weave('steam', { db: -7, grain: .09, pitch: .8, high: 260, low: 5200 })
+    weave('mains', { take: 0, db: -2, grain: .12, pitch: 1.5, high: 120, low: 1500 })
+    weave('mains', { take: 1, db: -8, grain: .1, pitch: 3, high: 300, bell: [640, 3, 9], low: 2600 })
+    for (let i = 0; i < 12; i++) air({ at: i * .15, db: -7, hz: 165, sweep: 1, q: 4, length: .3, rise: .5 })
+    ride(t => .82 + .18 * Math.cos(2 * Math.PI * 20 * t))
+    for (let i = 0; i < 36; i++) lay('ratchet', { take: clacks, at: i * .05, db: -5 - i % 2 * 3, pitch: between(.8, .88) })
+  }, 1.4, true)
+  // Full: a bolt falls into its catch, steel rings once, and what was too much blows off.
+  add('ram.full', 'item', 4, .36, -16.5, ({ lay, thump, gas, tone, between }) => {
+    lay('coupler', { db: 3, pitch: between(.66, .72), length: .09 })
+    lay('barrel', { take: [0, 1, 2], at: .002, db: 2, pitch: between(1.02, 1.06), fade: .07 })
+    lay('steel', { take: [3, 6], at: .002, db: -6, pitch: between(1.1, 1.2), fade: .06 })
+    tone({ at: .002, db: -6, hz: 1180 * between(.995, 1.005), fade: .07, parts: [1, 1.5, 2.76], rise: .001 })
+    thump({ at: .001, db: -2, from: 175, to: 88, slide: .01, fade: .024 })
+    gas({ at: .03, db: -12, bright: 8000, dark: 2200, cool: .05, fade: .06 })
+  }, 2.2)
+  // Then everything stands against the catch: gas that finds a way out, a hum at its highest, plates that shake.
+  add('ram.hold', 'item', 3, 1.2, -19, ({ lay, weave, ride, between }) => {
+    weave('steam', { db: -3, grain: .035, pitch: 1.25, high: 700 })
+    weave('mains', { take: 0, db: -2, grain: .08, pitch: 2.3, high: 180, low: 2400 })
+    weave('mains', { take: 1, db: -6, grain: .06, pitch: 4.4, high: 420, bell: [960, 3, 9], low: 3800 })
+    weave('scrape.metal', { take: 0, db: -11, grain: .05, pitch: .8, high: 240, low: 3000 })
+    ride(t => .7 + .3 * Math.cos(2 * Math.PI * 15 * t))
+    for (let i = 0; i < 18; i++) lay('small', { take: [1, 2, 6], at: i / 15 + between(0, .008), db: -11 - i % 3 * 2, pitch: between(.8, .95), fade: .014 })
+  }, 1.4, true)
+  // Behind a wall the host tells of a charge in pieces, one for each quarter of it. Each ends by itself, so nobody has to say that it broke off.
+  for (let quarter = 0; quarter < 4; quarter++) {
+    const p = .72 * 1.34 ** quarter
+    add('ram.gather.' + (quarter + 1), 'item', 3, .25, -20 + .75 * quarter, ({ lay, weave, air, between }) => {
+      const on = { length: .25, rise: .03, hold: .17, fade: .05 }
+      weave('mains', { ...on, take: 0, grain: .06, db: -1, pitch: 1.5 * p, high: 120 * p, low: 2000 * p })
+      weave('mains', { ...on, take: 1, grain: .05, db: -7, pitch: 3 * p, high: 300 * p, bell: [640 * p, 3, 9], low: 3200 * p })
+      weave('steam', { ...on, grain: .05, db: -6, pitch: .8 * p, high: 260 * p, low: 6000 })
+      air({ db: -7, hz: 165 * p, sweep: 1.15, q: 4, length: .25, rise: .5 })
+      for (let t = .01; t < .22; t += .05 / p) lay('ratchet', { take: clacks, at: t, db: -4, pitch: between(.8, .88) * p })
+    }, 1.4)
+  }
+  // The arm moves at every press, whatever becomes of it: cloth, a strap, a joint that turns, and the valve that opens.
+  add('ram.arm', 'body', 5, .22, -21, ({ lay, air, between }) => {
+    lay('strap', { take: [1, 2, 4, 5], db: -1, pitch: between(.96, 1.08), length: .16, fade: .05 })
+    lay('ratchet', { take: clacks, at: .006, db: -3, pitch: .74 })
+    lay('coupler', { at: .012, db: -5, pitch: between(.84, .92), length: .05, fade: .02 })
+    lay('cloth', { take: [1, 3, 5], db: -6, pitch: between(.95, 1.05), length: .18, fade: .06 })
+    air({ at: .01, db: -6, hz: 420, sweep: 1.7, q: 2, length: .14, rise: .4 })
+  })
+  // A hard hand on armour. Two bodies meet.
+  add('finish.grab', 'body', 4, .36, -14, ({ lay, thump, between }) => {
+    lay('knuckle', { take: [6, 7], from: .004, db: 3, pitch: between(.64, .7), fade: .03 })
+    lay('sheet', { take: [3, 4, 5], at: .001, db: -2, pitch: between(.76, .84), fade: .04 })
+    lay('strap', { take: [1, 2, 4], at: .004, db: -5, pitch: between(.8, .9), length: .18, fade: .05 })
+    thump({ db: -4, from: 140, to: 62, slide: .016, fade: .035 })
+    // The body that is pulled in follows a tenth of a second later.
+    lay('sheet', { take: [6, 7, 2], at: between(.085, .1), db: -5, pitch: between(.66, .74), fade: .05 })
+    thump({ at: .09, db: -8, from: 120, to: 58, slide: .016, fade: .03 })
+    lay('leather', { at: .05, db: -8, pitch: .8, high: 130, fade: .08, hold: .05 })
+    lay('cloth', { take: [1, 3, 5], at: .03, db: -9, pitch: .84 })
+  })
+  // The arm is drawn back a second time. Only what runs as a loop can be stopped, and a finish can be broken off. So this is one, with silence
+  // behind it for whoever stops it a picture too late.
+  add('finish.load', 'body', 4, .5, -18, s => gather(s, .002, .4), 1.5, true)
+  // The whole press into the pack on the back. Lower than any other blow, and then the power of the suit goes out.
+  add('finish.blow', 'tool', 4, 1.15, -11, s => {
+    const { lay, gas, thump, air, weave, between } = s
+    lay('exhaust', { take: [1, 2, 3, 6, 7, 8], from: .007, db: -7, pitch: between(.8, .9), fade: .08, hold: .03 })
+    lay('knuckle', { take: snaps, at: .01, db: 7, pitch: .5, high: 80, length: .05, fade: .008 })
+    lay('knuckle', { take: [6, 7], from: .004, at: .01, db: 7, pitch: between(.46, .52), fade: .045 })
+    lay('slam', { take: [0, 2, 1], from: .03, at: .01, db: 2, pitch: between(.54, .6), fade: .1 })
+    lay('sheet', { take: [3, 4, 5], at: .011, db: -4, pitch: between(.52, .58), fade: .07 })
+    lay('plate', { take: [8, 9, 10], at: .012, db: -9, pitch: .5, fade: .05 })
+    thump({ at: .01, db: 3, from: 118, to: 38, slide: .028, fade: .085 })
+    gas({ at: .01, db: -6, bright: 4200, dark: 240, cool: .05, fade: .12 })
+    // The pack gives up its pressure and its current, and everything that ran inside runs down.
+    weave('steam', { at: .1, length: .5, grain: .1, pitch: .7, rise: .03, fade: .16, db: -15, low: 3600 })
+    air({ at: .07, db: -8, hz: 520, sweep: .16, q: 5, length: .85, rise: .05 })
+    air({ at: .07, db: -12, hz: 1040, sweep: .16, q: 6, length: .7, rise: .05 })
+    for (let i = 0, t = .16; i < 5; i++, t += .05 * 1.32 ** i) lay('ratchet', { take: clacks, at: t, db: -16 - i, pitch: .8 - .07 * i })
+    lay('strap', { at: .14, db: -13, pitch: .8, length: .2, fade: .06 })
+    lay('coupler', { at: between(.8, .84), db: -15, pitch: .5, length: .1 })
+    open(s, -3)
+  }, 1.5)
   add('ram.ready', 'body', 4, .34, -19.5, ({ lay, thump, tune, between }) => {
     lay('steam', { from: between(.05, .5), db: -9, length: .06, rise: .02, fade: .03, low: 6000 })
     lay('coupler', { at: .045, pitch: between(.58, .64), length: .1 })
@@ -248,5 +408,24 @@ export function impacts(add) {
     // Steel on steel, where the guns are thin: you hear that the Ram is back without looking.
     lay('barrel', { take: [0, 1, 2], at: .045, db: 3, pitch: between(.78, .84), fade: .05 })
     tune('bell', 600, .8, 7)
+  })
+  // A plain punch, without the press.
+  add('punch.air', 'body', 4, .34, -23, ({ lay, air, between }) => {
+    lay('swish', { take: [0, 1, 2], from: .01, pitch: between(.74, .86), high: 120, fade: .06, hold: .06 })
+    lay('strap', { at: .01, db: -9, length: .16, fade: .04 })
+    air({ at: .01, db: -8, hz: 500, sweep: 1.6, q: .9, length: .17, rise: .5 })
+  })
+  add('punch.runner', 'body', 5, .38, -19, ({ lay, thump, between }) => {
+    lay('knuckle', { take: [6, 7], from: .004, db: 3, pitch: between(.72, .84), fade: .03 })
+    lay('knuckle', { take: snaps, db: -4, pitch: .6, high: 200, fade: .005 })
+    lay('sheet', { take: [3, 4, 6], at: .001, db: -8, pitch: between(.9, 1), fade: .03 })
+    thump({ db: -4, from: 155, to: 68, slide: .014, fade: .032 })
+    lay('strap', { at: .02, db: -11, length: .2, fade: .05 })
+  })
+  add('punch.surface', 'body', 4, .38, -19.5, ({ lay, thump, between }) => {
+    lay('knuckle', { take: snaps, db: 1, pitch: between(.66, .78), high: 130, fade: .008 })
+    lay('slab', { take: [0, 2, 3], db: -1, pitch: between(.86, .98), fade: .03 })
+    lay('coupler', { at: .002, db: -7, pitch: .8, length: .06 })
+    thump({ db: -5, from: 165, to: 78, slide: .012, fade: .028 })
   })
 }
