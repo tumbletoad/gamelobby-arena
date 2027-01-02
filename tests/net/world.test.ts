@@ -21,6 +21,10 @@ test('fractional history samples have the same timestamp during and between step
     if (i > rewind) {
       assert.equal(w.at(0, w.tick - 2.5).x, (seen[w.tick - 2] + seen[w.tick - 3]) / 2)
       assert.equal(w.at(0, 0).x, seen[w.tick - rewind])
+      assert.equal(w.at(0, w.tick - 2.5, w.tick - 4, w.tick - 2).x, seen[w.tick - 4] + (seen[w.tick - 2] - seen[w.tick - 4]) * 0.75)
+      // Two pictures that are not around the view do not count.
+      assert.equal(w.at(0, w.tick - 2.5, w.tick - 90, w.tick).x, w.at(0, w.tick - 2.5).x)
+      assert.equal(w.at(0, w.tick - 2.5, w.tick - 9, w.tick - 5).x, w.at(0, w.tick - 2.5).x)
     }
   }
 })

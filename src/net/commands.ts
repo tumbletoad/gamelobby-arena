@@ -1,5 +1,6 @@
 import { PITCH_LIMIT, clamp } from '../sim/math.ts'
 import type { Command } from '../sim/types.ts'
+import { mixed } from '../sim/tuning.ts'
 import { Bits } from './bits.ts'
 
 export interface Batch {
@@ -70,4 +71,14 @@ function read(b: Bits): Batch | null {
   }
   b.end()
   return { epoch, tick, mask, commands }
+}
+
+/** Notes between which two pictures a command saw the others. The acknowledgements tell which ones arrived. */
+export function between(c: Command, { tick, mask }: Batch): void {
+  for (let i = 1, to = tick; i <= 32 && c.view < to; i++) {
+    if (!(mask & (1 << (i - 1)))) continue
+    const from = tick - 2 * i
+    if (from <= c.view) { if (to - from <= mixed) { c.from = from; c.to = to }; return }
+    to = from
+  }
 }

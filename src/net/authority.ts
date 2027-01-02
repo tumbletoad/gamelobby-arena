@@ -5,7 +5,7 @@ import { World } from '../sim/world.ts'
 import { createRandom, seedFrom } from '../sim/random.ts'
 import { TICK } from '../sim/tuning.ts'
 import { isPractice, slotsFor, teamIds, type Slot } from './slots.ts'
-import { retention, unpackInput } from './commands.ts'
+import { between, retention, unpackInput } from './commands.ts'
 import { InputQueue } from './queue.ts'
 import { capture, checkMap, packSnapshot, type Snapshot } from './snapshot.ts'
 import type { Notice } from './events.ts'
@@ -69,6 +69,7 @@ class Peer {
     if (!batch || batch.epoch !== this.epoch) return
     const sample = this.sample(batch.tick)
     if (!sample) return
+    for (const c of batch.commands) between(c, batch)
     if (!this.queue.accept(batch, tick, rttMs)) return
     if (!this.baseline || batch.tick > this.baseline.tick) this.baseline = sample
     for (let i = 0; i <= 32; i++) {

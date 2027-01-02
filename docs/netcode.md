@@ -36,7 +36,7 @@ The client replays pending commands and previews the fractional step through sha
 
 Remote poses interpolate with a jitter allowance, then project up to **100 ms** using acceleration, gravity and wall contacts. Hidden torsos cannot forecast peeks. New snapshots correct remote poses immediately. Smoothing large corrections over 60 ms cost 30 centered hits in 2,052 trials.
 
-Commands carry displayed time in 1/256 steps. Actions resolve at 120 Hz, unlike [CS2’s sub-tick model](https://www.counter-strike.net/cs2). The host bounds views to first arrival minus measured RTT and 0–4 steps. Acknowledged snapshot age plus two steps limits the RTT estimate. Hitscan and Ram sample runners up to **150 ms** back against current cover.
+Commands carry displayed time in 1/256 steps. Actions resolve at 120 Hz, unlike [CS2’s sub-tick model](https://www.counter-strike.net/cs2). The host bounds views to first arrival minus measured RTT and 0–4 steps. Acknowledged snapshot age plus two steps limits the RTT estimate. Hitscan and Ram sample runners up to **150 ms** back against current cover. The acknowledgements tell between which two snapshots a guest saw them, and the host mixes the same two. A body that changes within one step is then equally far on both sides.
 
 [Bernier](https://www.gamedevs.org/uploads/latency-compensation-in-client-server-protocols.pdf) and [Halo Reach](https://slidetodoc.com/i-shot-you-first-gameplay-networking-in-halo/) illustrate the tradeoff. Projectiles launch on the current authority step. Prediction matches commands and fragment indices, checking each step before wall contact. Slugs and pucks pause at visible bodies until confirmation or denial. Only confirmed hits count. Shield breaks identify the attacker.
 

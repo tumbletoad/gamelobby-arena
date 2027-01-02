@@ -194,5 +194,7 @@ export const items = {
 export const credit = steps(4)
 /** The authority looks back at most this far when it checks a shot. */
 export const rewind = steps(0.15)
+/** Two pictures that came over a line further apart than this are not mixed. */
+export const mixed = steps(0.1)
 export const countdown = steps(4)
 export const outro = steps(6)

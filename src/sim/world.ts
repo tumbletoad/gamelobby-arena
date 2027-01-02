@@ -7,7 +7,7 @@ import { eyeHeight, free, moveRunner, settle } from './move.ts'
 import { ramFaces, ramWorks, take, useHands, type Outside } from './hands.ts'
 import { createRunner, equip, idle } from './runner.ts'
 import { behind, gap, meetRunner, type Meeting } from './shapes.ts'
-import { DT, TICK, body, countdown, credit, items, outro, push, ram, returns, rewind, tools, vitals } from './tuning.ts'
+import { DT, TICK, body, countdown, credit, items, mixed, outro, push, ram, returns, rewind, tools, vitals } from './tuning.ts'
 import {
   Button, Tool, toolNames,
   type Cause, type Command, type EventBody, type Feat, type GameEvent, type Item, type Projectile, type ProjectileKind, type Runner,
@@ -298,21 +298,21 @@ export class World implements Outside {
 
   private readonly was: Past = { x: 0, y: 0, z: 0, eye: body.eye, alive: false }
 
-  /** Where a runner was at an earlier step, as its opponent saw it. */
-  at(slot: number, view: number): Past {
+  /** Where a runner was at an earlier step, as its opponent saw it: between the steps of two pictures, or else between two steps. */
+  at(slot: number, view: number, from = -1, to = -1): Past {
     const r = this.runners[slot], history = this.past[slot], was = this.was
     if (view >= this.tick || !history.length) { was.x = r.x; was.y = r.y; was.z = r.z; was.eye = r.eye; was.alive = r.alive; return was }
     // During step() the newest record is the previous step. Between steps it is this one.
-    const place = Math.max(0, history.length - 1 + Math.max(view, this.tick - rewind) - this.lastRemembered)
-    const i = Math.floor(place)
-    const a = history[i], b = history[i + 1] ?? r
-    const f = place - i
+    const time = Math.max(view, this.tick - rewind), first = this.lastRemembered + 1 - history.length
+    if (from < first || from > time || to <= time) { from = Math.max(first, Math.floor(time)); to = from + 1 }
+    const a = history[from - first], b = history[to - first] ?? r
     const jumped = Math.abs(b.x - a.x) + Math.abs(b.y - a.y) + Math.abs(b.z - a.z) > 3
-    was.x = jumped ? a.x : a.x + (b.x - a.x) * f
-    was.y = jumped ? a.y : a.y + (b.y - a.y) * f
-    was.z = jumped ? a.z : a.z + (b.z - a.z) * f
+    const f = jumped ? 0 : Math.max(0, time - from) / (to - from)
+    was.x = a.x + (b.x - a.x) * f
+    was.y = a.y + (b.y - a.y) * f
+    was.z = a.z + (b.z - a.z) * f
     was.eye = a.eye + (b.eye - a.eye) * f
-    was.alive = a.alive && (f === 0 || b.alive)
+    was.alive = a.alive && (time <= from || b.alive)
     return was
   }
 
@@ -330,7 +330,7 @@ export class World implements Outside {
     const found: { slot: number; t: number; head: boolean }[] = []
     for (const other of this.runners) {
       if (other === r || !this.contact(other)) continue
-      const was = this.at(other.slot, cmd.view)
+      const was = this.at(other.slot, cmd.view, cmd.from, cmd.to)
       if (!was.alive) continue
       if (meetRunner(ex, ey, ez, dx, dy, dz, was.x, was.y, was.z, was.eye, tool === Tool.arc ? 0.06 : 0, this.meeting) && this.meeting.t < wall.t) {
         // Runners walk through each other. An eye inside a rival meets only one who stands before it, and never the head.
@@ -431,7 +431,7 @@ export class World implements Outside {
     }
     for (const other of this.runners) {
       if (other === r || !this.contact(other)) continue
-      const was = this.at(other.slot, cmd.view)
+      const was = this.at(other.slot, cmd.view, cmd.from, cmd.to)
       if (!was.alive || !facing(was.x, was.y + was.eye * 0.6, was.z, ram.reach + 0.35)) continue
       if (!this.space.open(ex, ey, ez, other.x, other.y + 0.8, other.z, 0)) continue
       const lift = ram.lift + Math.max(0, y) * 5
@@ -714,7 +714,7 @@ export class World implements Outside {
     this.lastRemembered = this.tick
     for (const r of this.runners) {
       const history = this.past[r.slot]
-      const entry = history.length > rewind + 2 ? history.shift()! : { x: 0, y: 0, z: 0, eye: body.eye, alive: false }
+      const entry = history.length > rewind + mixed + 2 ? history.shift()! : { x: 0, y: 0, z: 0, eye: body.eye, alive: false }
       entry.x = r.x; entry.y = r.y; entry.z = r.z; entry.eye = r.eye; entry.alive = r.alive
       history.push(entry)
     }

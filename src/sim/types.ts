@@ -18,6 +18,9 @@ export interface Command {
   tool: number
   /** The step at which this player saw the others, with a fraction. */
   view: number
+  /** The steps of the two pictures that were mixed for it, where pictures come over a line. */
+  from?: number
+  to?: number
 }
 
 export const Tool = { riveter: 0, breaker: 1, arc: 2, piledriver: 3, plumbline: 4 } as const

@@ -1,6 +1,6 @@
 import { ANGLE_STEPS, clamp, wrapYaw } from '../sim/math.ts'
 import type { Runner } from '../sim/types.ts'
-import { body, DT, move, TICK } from '../sim/tuning.ts'
+import { body, DT, mixed, move, TICK } from '../sim/tuning.ts'
 import { forecast, rewind } from './commands.ts'
 import { Blocks, createTrace } from '../sim/solids.ts'
 import type { Space } from '../sim/space.ts'
@@ -118,7 +118,7 @@ export function playback(self: Runner, view: number, history: Map<number, Snapsh
     if (i === self.slot) { runners.push(self); continue }
     if (!(a.visible & bit)) continue
     const next = b.runners[i]
-    const interpolate = (b.visible & bit) && b.tick - a.tick <= 12 && next.alive === r.alive &&
+    const interpolate = (b.visible & bit) && b.tick - a.tick <= mixed && next.alive === r.alive &&
       Math.abs(r.x - next.x) + Math.abs(r.y - next.y) + Math.abs(r.z - next.z) < 3
     const runner = pose(r, interpolate ? next : r, f)
     // The host rewinds the body but checks protection now. A hidden slot
