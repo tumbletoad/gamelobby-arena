@@ -30,6 +30,17 @@ for (const { id, maxPlayers } of game.maps) for (const mode of [undefined, ...Ob
   }
 })
 
+test('uneven sides on Heliostat open the next round out of sight of one another', () => {
+  const sim = simFor(maps.get('heliostat')!.sim, 'team-deathmatch')
+  // Slots 2 and 7 could see each other on the first deal after the restart.
+  const world = new World(sim, { teams: [0, 1, 0, 1, 0, 1, 1, 1], settings: {}, random: createRandom(194) })
+  world.step([])
+  world.restart(600)
+  for (const a of world.runners) for (const b of world.runners) {
+    if (world.enemies(a, b)) assert.ok(!world.space.shows(a, b), `slot ${a.slot} sees ${b.slot}`)
+  }
+})
+
 test('every start of every map has something solid in the middle of its view, as the map check asks', () => {
   const faults = game.maps.flatMap(({ id, maxPlayers }) => [undefined, ...Object.keys(modes)].flatMap(mode => {
     const name = id + (mode ? ' as ' + mode : ''), sim = simFor(maps.get(id)!.sim, mode), world = new World(sim, { teams: Array.from({ length: maxPlayers }, (_, i) => sim.teams ? i % sim.teams : -1), settings: {}, random: createRandom(1) })
