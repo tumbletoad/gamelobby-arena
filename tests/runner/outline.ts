@@ -110,9 +110,13 @@ function choose(anatomy: Anatomy, shapes: Shape[]) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const { source, shapes } = await load('runner'), names = ['body_0', 'arms_0']
-  const chosen = choose(anatomyOf(source), names.map(name => shapes.find(s => s.name === name)!))
+  const { source, shapes } = await load('runner'), anatomy = anatomyOf(source)
+  const levels = [0, 1, 2, 3].map(n => ['body_' + n, 'arms_' + n]), names = levels.flat()
+  const chosen = levels.flatMap(parts => choose(anatomy, parts.map(name => shapes.find(s => s.name === name)!)))
   const file = new URL('../../src/render/runner/outline.ts', import.meta.url), rows = (list: number[]) => Array.from({ length: Math.ceil(list.length / 24) }, (_, i) => `    ${list.slice(i * 24, i * 24 + 24).join(', ')},\n`).join('')
-  writeFileSync(file, readFileSync(file, 'utf8').replace(/(const VERTICES = \{\n)[^}]*/, (_, start) => start + names.map((name, i) => `  ${name}: [\n${rows(chosen[i]!)}  ],\n`).join('')))
+  const code = readFileSync(file, 'utf8').replace(/\r\n/g, '\n')
+  const next = code.replace(/(const VERTICES = \{\n)[^}]*/, (_, start) => start + names.map((name, i) => `  ${name}: [\n${rows(chosen[i]!)}  ],\n`).join(''))
+  if (!next.includes('arms_3: [')) throw new Error('Missing outline tables')
+  writeFileSync(file, next)
   console.log(chosen.map((list, i) => `${list.length} of ${names[i]}`).join(', '))
 }

@@ -86,7 +86,7 @@ test('Over the lip of the high walk of Heliostat a number tells of the helmet th
 const LIP = 0.28807
 
 /** What the display says of a Riveter shot up to the high walk, and the damage that the host counts. `aim` is in radians from due south, to the left and up. */
-async function shot(shooter: number, [x, z]: readonly [number, number], aim: { yaw: number; pitch: number }, at: readonly [number, number], turn: { yaw: number; pitch: number }, more: { health?: number; low?: boolean } = {}) {
+async function shot(shooter: number, [x, z]: readonly [number, number], aim: { yaw: number; pitch: number }, at: readonly [number, number], turn: { yaw: number; pitch: number }, more: { health?: number; low?: boolean; onHit?: (view: View, vertices: Float64Array) => void } = {}) {
   const map = simFor(heliostat, 'deathmatch'), page = new Page(), victim = 1 - shooter, damage = createDamage(page as never, s => s === victim), crew = await bodies(2, shooter), { health = 100, low = false } = more
   let fire = false, number = '', dealt = 0
   play({ map, paths: [{ rtt: 0 }, { rtt: 80 }], steps: countdown + TICK,
@@ -101,6 +101,7 @@ async function shot(shooter: number, [x, z]: readonly [number, number], aim: { y
       const view = eyes(f, { yaw: Math.PI + aim.yaw, pitch: aim.pitch })
       for (const e of f.events) { if (e.type === 'hit') damage.hit(e); if (e.type === 'death') damage.fell(e.slot, e.tick, true); crew.event(e, f) }
       crew.update(f, view); damage.update(f, view, true, crew.outline)
+      if (more.onHit && f.events.some(e => e.type === 'hit' && e.slot === victim)) more.onHit(view, crew.armour(victim).at)
       number = reads(page)[0] ?? number
     } })
   return { number, dealt: Math.round(dealt) }
@@ -113,6 +114,25 @@ test('A Riveter shot over that lip has its number when the helmet is in sight, a
     const aim = { yaw: 0, pitch: low ? Math.atan(LIP + 0.02 / (z - 7)) : Math.atan2(4.5 + 1.74 - 1.62, z - 7) }
     assert.deepEqual(await shot(shooter, [11.5, 7], aim, [11.5, z], low ? { yaw: 0, pitch } : { yaw: 180, pitch: aim.pitch * 180 / Math.PI }, { health, low }), { number: expected, dealt }, `z=${z}, seat ${shooter}`)
   }
+})
+
+test('A grazing hit just below the concrete lip stays hidden for both seats', async () => {
+  const z = 20.632, aim = { yaw: 0, pitch: Math.atan(LIP + 0.02 / (z - 7)) }, shots = []
+  const deck = heliostat.level.solids.find(s => s.name === 'field/east deck')!
+  assert.deepEqual([deck.min, deck.max], [[3.75, 4, 17], [28, 4.5, 23]])
+  for (const shooter of [0, 1]) {
+    let highest = -Infinity
+    // Project the actual armour onto the front of the deck, independently of the collision and visibility code.
+    shots.push(await shot(shooter, [11.5, 7], aim, [11.5, z], { yaw: 0, pitch: -45 }, { low: true, onHit(view, vertices) {
+      for (let i = 0; i < vertices.length; i += 3) {
+        const x = vertices[i]!, y = vertices[i + 1]!, z = vertices[i + 2]!
+        assert.ok(view.x > 3.75 && view.x < 28 && x > 3.75 && x < 28 && view.z < 17 && z > 17 && z < 23 && y > 4)
+        highest = Math.max(highest, view.y + (y - view.y) * (17 - view.z) / (z - view.z))
+      }
+    } }))
+    assert.ok(highest > 4.49 && highest < 4.5, `seat ${shooter}, highest point at the lip ${highest}`)
+  }
+  assert.deepEqual(shots, [{ dealt: 24, number: '' }, { dealt: 24, number: '' }])
 })
 
 test('A shoulder that shows in a corner between the lip and a post has its number, for both seats', async () => {

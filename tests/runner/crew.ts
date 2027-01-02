@@ -17,23 +17,29 @@ const model = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsyn
 Runners.load = async () => new (Runners as any)(model as unknown as Model, { body: plain, arms: plain, optic: plain })
 
 const light = { volume: { level: () => 1 }, towardsSun: { x: 0, y: 1, z: 0 }, color: { value: { r: 1, g: 1, b: 1 } } }
-const { source, shapes } = await load('runner'), parts = shapes.filter(s => s.name === 'body_0' || s.name === 'arms_0')
-const near = { at: Float32Array.from(parts.flatMap(s => [...s.at])), joints: Uint16Array.from(parts.flatMap(s => [...s.joints])), weights: Float32Array.from(parts.flatMap(s => [...s.weights])) } as Shape, all = new Float32Array(near.at.length)
-const head = source.bones.findIndex(bone => bone.name === 'head'), crown = Array.from({ length: all.length / 3 }, (_, v) => v).filter(v => boneOf(near, v) === head)
+const { source, shapes } = await load('runner'), head = source.bones.findIndex(bone => bone.name === 'head')
+const levels = [0, 1, 2, 3].map(level => {
+  const parts = shapes.filter(s => s.name === 'body_' + level || s.name === 'arms_' + level)
+  const shape = { at: Float32Array.from(parts.flatMap(s => [...s.at])), joints: Uint16Array.from(parts.flatMap(s => [...s.joints])), weights: Float32Array.from(parts.flatMap(s => [...s.weights])) } as Shape
+  const crown = Array.from({ length: shape.at.length / 3 }, (_, v) => v).filter(v => boneOf(shape, v) === head)
+  return { shape, crown, all: new Float32Array(shape.at.length), geometry: (model.scene.getObjectByName('body_' + level) as SkinnedMesh).geometry }
+})
 /** Only the textures, the tools and the picture itself are left out. */
 export async function bodies(count: number, self = 0) {
   const roots: Object3D[] = [], engine = { assets: {}, materials: {}, scene: { add: (root: Object3D) => roots.push(root) }, contacts: { add() {} }, light } as unknown as Engine
   const crew = await createCrew(engine, { slots: Array<Slot>(count).fill({} as Slot), self, colors: Array(count).fill('#888') }, Promise.resolve({ tool: () => null } as never))
   return {
     ...crew,
-    /** Every vertex of the near armour of somebody where the last picture has it, three numbers each, and those of the helmet alone. */
+    /** Every vertex of the armour in the last picture, at its actual level of detail, and those of the helmet alone. */
     armour(slot: number) {
-      const { position: { x, y, z }, rotation, children } = roots[slot]!, { skeleton } = children.find(o => (o as SkinnedMesh).isSkinnedMesh) as SkinnedMesh, c = Math.cos(rotation.y), s = Math.sin(rotation.y)
-      bend(near, (skeleton as RigSkeleton).next, all)
+      const { position: { x, y, z }, rotation, children } = roots[slot]!, c = Math.cos(rotation.y), s = Math.sin(rotation.y)
+      const mesh = children.find(o => o.visible && levels.some(l => l.geometry === (o as SkinnedMesh).geometry)) as SkinnedMesh
+      const level = levels.findIndex(l => l.geometry === mesh.geometry), { shape, all, crown } = levels[level]!
+      bend(shape, (mesh.skeleton as RigSkeleton).next, all)
       const at = new Float64Array(all.length), helmet = new Float64Array(crown.length * 3)
       for (let i = 0; i < at.length; i += 3) { const a = all[i]!, b = all[i + 2]!; at[i] = x + a * c + b * s; at[i + 1] = all[i + 1]! + y; at[i + 2] = z - a * s + b * c }
       crown.forEach((v, i) => helmet.set(at.subarray(v * 3, v * 3 + 3), i * 3))
-      return { at, helmet }
+      return { at, helmet, level }
     },
   }
 }

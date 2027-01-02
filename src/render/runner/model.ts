@@ -84,14 +84,14 @@ export class Runners {
   readonly material: { body: Material; arms: Material; optic: Material }
   /** What whoever is right before the eye wears over that, or instead of it. */
   readonly veils = veils()
-  readonly outline: Outline
+  readonly outlines: Outline[] = []
   private readonly geometry = new Map<string, BufferGeometry>()
 
   private constructor(model: Model, material: Runners['material']) {
     this.anatomy = new Anatomy(new Bones(sourceOf(model)))
     this.material = material
     model.scene.traverse(o => { if ((o as SkinnedMesh).isSkinnedMesh) this.geometry.set(o.name, (o as SkinnedMesh).geometry) })
-    this.outline = new Outline(this.anatomy.bones, name => this.part(name))
+    for (let i = 0; i <= SWITCH.length && this.has('body_' + i); i++) this.outlines.push(new Outline(this.anatomy.bones, name => this.part(name), i))
   }
 
   /** `load` reads a file of the core package. */
@@ -128,7 +128,7 @@ export class RunnerBody {
   /** Frame of the tool in the right hand. */
   readonly hand = new Group()
   private readonly skeleton: RigSkeleton
-  private readonly ends: Outline
+  private readonly ends: readonly Outline[]
   /** The place of this one among bodies that shots pass, or among those that they do not, from 0 to 1. See `VEIL`. */
   private readonly rank: number
   private readonly levels: SkinnedMesh[][] = []
@@ -150,7 +150,7 @@ export class RunnerBody {
   constructor(kit: Runners, color: RunnerState['color'], seed: number) {
     const { anatomy, material } = kit
     this.rig = new RunnerRig(anatomy, seed)
-    this.ends = kit.outline
+    this.ends = kit.outlines
     this.rank = seed % 64 / 64
     this.skeleton = new RigSkeleton(anatomy.bones.count)
     this.state = runnerState(color)
@@ -254,7 +254,7 @@ export class RunnerBody {
   /** Places in the world that reach as far as the armour does in this picture, three numbers each and the middle first. Good until the next question, also to another body. */
   outline(): ArrayLike<number> {
     const { position, rotation } = this.root
-    return this.ends.place(this.skeleton.next, position.x, position.y, position.z, rotation.y)
+    return this.ends[this.level]!.place(this.skeleton.next, position.x, position.y, position.z, rotation.y)
   }
   /** Where shots leave the tool. */
   muzzle(out: Vector3): Vector3 {

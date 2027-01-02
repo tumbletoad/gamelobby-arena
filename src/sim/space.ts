@@ -1,5 +1,5 @@
 import type { Level, Machine } from '../map/contract.ts'
-import { Blocks, SolidSet, clearTrace, covers, createTrace, stops, type Solid, type Trace } from './solids.ts'
+import { Blocks, SolidSet, clearTrace, covers, createTrace, type Solid, type Trace } from './solids.ts'
 import { cos, sin } from './math.ts'
 import { body } from './tuning.ts'
 
@@ -37,10 +37,15 @@ export class Space {
   /** Sweep a box with its centre from one point to another. One moving part can be left out. */
   sweep(out: Trace, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number,
     hx: number, hy: number, hz: number, blocks: number, without = -1): Trace {
+    return this.trace(out, x0, y0, z0, x1, y1, z1, hx, hy, hz, blocks, without)
+  }
+
+  private trace(out: Trace, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number,
+    hx: number, hy: number, hz: number, blocks: number | 'cover', without: number): Trace {
     clearTrace(out)
     this.fixed.sweep(out, x0, y0, z0, x1, y1, z1, hx, hy, hz, blocks)
     for (let i = 0; i < this.movers.length; i++) {
-      if (out.inside && out.t === 0) break
+      if (blocks === 'cover' ? out.solid : out.inside && out.t === 0) break
       if (i === without) continue
       const pose = this.machine.poses[i], part = this.movers[i]
       const ax = x0 - pose.x, ay = y0 - pose.y, az = z0 - pose.z, bx = x1 - pose.x, by = y1 - pose.y, bz = z1 - pose.z
@@ -68,6 +73,11 @@ export class Space {
   sees(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): boolean {
     const hit = this.ray(this.probe, x0, y0, z0, x1, y1, z1, Blocks.sight)
     return hit.t === 1 && !hit.inside
+  }
+
+  /** A look at a vertex in the picture. The simulation's `sees` leaves room for movement along a surface. */
+  exposed(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): boolean {
+    return !this.trace(this.probe, x0, y0, z0, x1, y1, z1, 0, 0, 0, 'cover', -1).solid
   }
 
   /** What stood in the way of the last looks of `glimpse`, the newest first. Places close together are mostly behind the same things, and those are quick to ask. */
@@ -120,26 +130,26 @@ export class Space {
     const { walls, low, high } = this
     for (const wall of walls) {
       let i = 0
-      while (i < 8 && this.stops(covers, wall, x, y, z, (i & 1 ? high : low)[0], (i & 2 ? high : low)[1], (i & 4 ? high : low)[2])) i++
+      while (i < 8 && this.stops(wall, x, y, z, (i & 1 ? high : low)[0], (i & 2 ? high : low)[1], (i & 4 ? high : low)[2])) i++
       if (i === 8) return true
     }
     return false
   }
-  private stops(by: typeof stops, { solid, mover }: { solid: Solid; mover: number }, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): boolean {
-    if (mover < 0) return by(solid, x0, y0, z0, x1, y1, z1)
+  private stops({ solid, mover }: { solid: Solid; mover: number }, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): boolean {
+    if (mover < 0) return covers(solid, x0, y0, z0, x1, y1, z1)
     const { x, y, z, yaw } = this.machine.poses[mover], c = cos(yaw), s = sin(yaw), ax = x0 - x, az = z0 - z, bx = x1 - x, bz = z1 - z
-    return by(solid, c * ax - s * az, y0 - y, s * ax + c * az, c * bx - s * bz, y1 - y, s * bx + c * bz)
+    return covers(solid, c * ax - s * az, y0 - y, s * ax + c * az, c * bx - s * bz, y1 - y, s * bx + c * bz)
   }
   private hides(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): boolean {
     const { walls, probe } = this
     for (let i = 0; i < walls.length; i++) {
       const wall = walls[i]
-      if (!this.stops(stops, wall, x0, y0, z0, x1, y1, z1)) continue
+      if (!this.stops(wall, x0, y0, z0, x1, y1, z1)) continue
       for (; i > 0; i--) walls[i] = walls[i - 1]
       walls[0] = wall
       return true
     }
-    if (this.sees(x0, y0, z0, x1, y1, z1)) return false
+    if (this.exposed(x0, y0, z0, x1, y1, z1)) return false
     if (probe.solid) { walls.unshift({ solid: probe.solid, mover: probe.mover }); if (walls.length > 4) walls.pop() }
     return true
   }

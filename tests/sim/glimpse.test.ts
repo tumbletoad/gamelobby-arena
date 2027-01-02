@@ -16,16 +16,26 @@ function wall() {
   return new Space(b.finish(-20))
 }
 
+test('A grazing look uses the actual wall edge on the first look and with a remembered wall', () => {
+  // Halfway to the point, the ray enters the slab at x = -1. The top is y = 1.
+  for (const warm of [false, true]) for (const y of [1.998, 2.002]) {
+    const space = wall()
+    if (warm) assert.equal(space.glimpse(-3, 0, -0.5, [1, 0, -0.5], () => true), -1)
+    assert.equal(space.glimpse(-3, 0, -0.5, [1, y, -0.5], () => true), y / 2 < 1 ? -1 : 0, `y = ${y}, warm = ${warm}`)
+    assert.ok(space.sees(-3, 0, -0.5, 1, y, -0.5), 'the simulation keeps its usual collision tolerance')
+  }
+})
+
 test('Close beside the corner of a wall it finds the place in sight that single looks find', () => {
   const space = wall(), x = 0.001, z = -0.001, places = [-0.5, 0, -0.5, ...Array.from({ length: 81 }, (_, i) => [-0.3, 0, -0.2 + i / 100]).flat()]
-  const all = Array.from({ length: 82 }, (_, i) => i).filter(i => space.sees(x, 0, z, places[i * 3]!, 0, places[i * 3 + 2]!))
+  const all = Array.from({ length: 82 }, (_, i) => i).filter(i => space.exposed(x, 0, z, places[i * 3]!, 0, places[i * 3 + 2]!))
   assert.ok(all.length > 10 && all.length < 82)
   assert.ok(all.includes(space.glimpse(x, 0, z, places, () => true)))
 })
 
 test('One hidden place, and many at the same spot, are simply out of sight', () => {
-  const space = wall(), looks: number[][] = [], sweep = space.sweep.bind(space)
-  space.sweep = (...all) => { looks.push(all.slice(1, 7) as number[]); return sweep(...all) }
+  const space = wall(), looks: number[][] = [], exposed = space.exposed.bind(space)
+  space.exposed = (...ray) => { looks.push(ray); return exposed(...ray) }
   // Behind the wall, and in the open but beside the picture.
   for (const many of [1, 14, 40]) for (const [x, shown] of [[3, true], [-2, false]] as const) assert.equal(space.glimpse(-3, 0, -0.5, Array(many).fill([x, 0, -0.5]).flat(), () => shown), -1)
   assert.ok(looks.length > 0 && looks.flat().every(Number.isFinite), 'and no look goes to infinity')
@@ -44,7 +54,7 @@ for (const { id, level } of [heliostat, sluice, counterweight]) test(`One look a
     if (!free(x, y, z)) continue
     const places = Array.from({ length: 165 }, (_, i) => i < 3 ? [fx, fy + i * 0.3, fz] : [fx + random() - 0.5, fy + random() * 1.8 - 0.9, fz + random() - 0.5]).flat()
     const edge = n % 3 ? Infinity : fx + random() - 0.5, wanted = (x: number) => x < edge
-    const good = (i: number) => wanted(places[i * 3]!) && space.sees(x, y, z, places[i * 3]!, places[i * 3 + 1]!, places[i * 3 + 2]!)
+    const good = (i: number) => wanted(places[i * 3]!) && space.exposed(x, y, z, places[i * 3]!, places[i * 3 + 1]!, places[i * 3 + 2]!)
     const all = Array.from({ length: 165 }, (_, i) => i).filter(good), found = space.glimpse(x, y, z, places, wanted)
     if (!all.length) {
       assert.equal(found, -1, `${n}: nothing is in sight`)
