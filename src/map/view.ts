@@ -21,7 +21,7 @@ export interface ViewKit {
   newsLine(): Say
   /** Only kills count: the machine rests and nobody can work it. The core then says what the round is about and shows nothing of the panel, the news, the signs and the prompt of the map. No part of it may look as if a Ram worked it. */
   still: boolean
-  /** Whoever looks plays nothing and has no side. So no word may say "our", "you" or what to do. Ember stands on the left. Left out when there is a player. */
+  /** Whoever looks plays nothing and has no side. So no word may say "our", "you" or what to do. Ember stands on the left. False or left out when there is a player. */
   viewer?: boolean
   /** Own team, or -1. A viewer has -1. */
   team: number

@@ -140,19 +140,24 @@ export class Input {
     return [...this.down].reduce((bits, action) => isHold(action) ? bits | actions[action] : bits, 0)
   }
 
-  /** When the next key goes down, if that is before `until`. A step up to there ends with that key. */
-  moment(until: number): number {
+  /** When the next key goes down or up, if that is not after `until`. */
+  next(until: number): number | undefined {
     let at = -Infinity
     for (const c of this.queue) {
-      if (c.at > until) break
+      if (c.at > until) return
       at = Math.max(at, c.at)
-      if ('action' in c && c.down) return at
+      if ('action' in c) return at
     }
-    return until
   }
 
-  /** Everything up to a moment, as one step. `zoom` is that of the step, so it never matters when a picture comes. */
-  take(until: number, zoom = this.zoom): Wish {
+  /** What is down after the latest step. */
+  get keys(): Pick<Wish, 'forward' | 'right' | 'buttons'> {
+    const axis = (plus: string, minus: string) => (this.down.has(plus) ? 1 : 0) - (this.down.has(minus) ? 1 : 0)
+    return { forward: axis('forward', 'back'), right: axis('right', 'left'), buttons: this.held }
+  }
+
+  /** Everything up to a moment, as one step. With `single` it ends behind the first key that goes down or up. `zoom` is that of the step, so it never matters when a picture comes. */
+  take(until: number, zoom = this.zoom, single = false): Wish {
     this.zoom = zoom
     const gain = this.gain(), up = this.preferences.invertY ? gain : -gain
     let pressed = 0
@@ -183,18 +188,19 @@ export class Input {
           if (actions[action] & aimed & ~before && !aim) aim = { yaw: wrapYaw(this.yaw), pitch: clampPitch(this.pitch) }
         }
       } else this.down.delete(action)
+      if (single) break
     }
     this.pressed = pressed
     this.queue.splice(0, used)
     this.yaw = ((this.yaw % ANGLE_STEPS) + ANGLE_STEPS) % ANGLE_STEPS
     const tool = this.pendingTool
     this.pendingTool = -1
-    const axis = (plus: string, minus: string) => (this.down.has(plus) ? 1 : 0) - (this.down.has(minus) ? 1 : 0)
+    const { forward, right, buttons } = this.keys
     return {
       ...(aim ?? { yaw: wrapYaw(this.yaw), pitch: clampPitch(this.pitch) }),
-      forward: axis('forward', 'back'), right: axis('right', 'left'),
+      forward, right,
       // A tap shorter than a step still counts.
-      buttons: this.held | pressed, tool,
+      buttons: buttons | pressed, tool,
     }
   }
 

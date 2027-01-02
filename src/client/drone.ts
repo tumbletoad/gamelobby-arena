@@ -7,8 +7,9 @@ import type { View } from '../render/engine.ts'
 import { zoomOf } from '../sim/hands.ts'
 import { ANGLE, clamp } from '../sim/math.ts'
 import { Blocks, SolidSet, clearTrace, createTrace } from '../sim/solids.ts'
+import { TICK } from '../sim/tuning.ts'
 import { Button, type GameEvent, type Runner } from '../sim/types.ts'
-import { Input, type Wish } from './input.ts'
+import { Input } from './input.ts'
 import { spare, type Preferences } from './preferences.ts'
 
 const feel = {
@@ -28,6 +29,7 @@ const feel = {
   settle: 0.055, zoom: 0.035,
 }
 const whole = Math.PI * 2
+type Keys = Input['keys']
 interface Place { x: number; y: number; z: number }
 const place = (): Place => ({ x: 0, y: 0, z: 0 }), apart = (a: Place, b: Place) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
 const ways = [[0, -1, 0], [0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]] as const
@@ -38,6 +40,8 @@ interface Fall extends Place { carrier: number; on: Place }
 export class DroneInput extends Input {
   /** Whether the screen is empty. */
   clean = false
+  /** Shows the screen or empties it. */
+  toggle() { if (this.action('KeyH') === 'KeyH') this.clean = !this.clean }
   protected override action(code: string) { return /^(Digit[1-8]|KeyH)$/.test(code) && spare(this.preferences, code) ? code : super.action(code) }
   // Without its key nobody could bring the screen back.
   override configure(preferences: Preferences) { super.configure(preferences); if (this.action('KeyH') !== 'KeyH') this.clean = false }
@@ -52,6 +56,8 @@ export function createDrone(level: Level, input: DroneInput, start: { x: number;
   const places = [...level.spawns, ...level.items].map(({ at: [x, y, z] }) => ({ x, y: y + 1.2, z }))
   const floor = Math.min(...places.map(p => p.y)) - 1.2 - feel.under
   let speed = feel.speed, watching = -1, inside = true, back = 0, offset = 0
+  /** Somebody was chosen whom the picture does not show yet, or another way to see them. */
+  let fresh = false
   /** Of every runner, also of those whom nobody picked yet: afterwards nobody can tell what they fell on. */
   const falls: (Fall | undefined)[] = [], head = place()
   const look = () => input.face(Math.round(view.yaw / ANGLE), Math.round(view.pitch / ANGLE), true)
@@ -112,7 +118,7 @@ export function createDrone(level: Level, input: DroneInput, start: { x: number;
   function watch(slot: number) {
     if (slot < 0 || slot === watching) return
     watching = slot
-    back = offset = 0
+    back = offset = 0; fresh = true
   }
 
   function free(a: Place, b: Place) {
@@ -211,7 +217,7 @@ export function createDrone(level: Level, input: DroneInput, start: { x: number;
     }
   }
 
-  function fly(wish: Wish, dt: number) {
+  function fly(wish: Keys, dt: number) {
     const s = Math.sin(view.yaw), c = Math.cos(view.yaw), flat = Math.cos(view.pitch)
     const up = +!!(wish.buttons & Button.jump) - +!!(wish.buttons & Button.slide)
     const x = -s * flat * wish.forward + c * wish.right, y = Math.sin(view.pitch) * wish.forward + up, z = -c * flat * wish.forward - s * wish.right
@@ -247,24 +253,21 @@ export function createDrone(level: Level, input: DroneInput, start: { x: number;
   /** What a key does that goes down. One that was down before does nothing, or nobody could pick a runner in flight. */
   function choose(key: string, frame: Frame) {
     const along = watching >= 0
-    if (key === 'KeyH') input.clean = !input.clean
+    if (key === 'KeyH') input.toggle()
     else if (key.startsWith('Digit')) { const slot = Number(key[5]) - 1; if (slot < frame.runners.length) watch(slot) }
     else if (key === 'fire' || key === 'alt') watch(along ? next(frame, key === 'fire' ? 1 : -1) : aimed(frame))
-    else if (along && key === 'jump') { inside = !inside; back = 0 }
+    else if (along && key === 'jump') { inside = !inside; back = 0; fresh = true }
     else if (along && /^(forward|back|left|right)$/.test(key)) { leave(); look() }
     else if (!along && key === 'previousTool') speed = Math.min(feel.fastest, speed * feel.notch)
     else if (!along && key === 'nextTool') speed = Math.max(feel.slowest, speed / feel.notch)
   }
 
-  /** Goes on up to a moment, and does what the hand asks for there. */
-  function step(frame: Frame, until: number, dt: number) {
-    const wish = input.take(until)
-    if (watching < 0) { view.yaw = wish.yaw * ANGLE; view.pitch = wish.pitch * ANGLE }
-    for (const key of input.downs) choose(key, frame)
+  /** Goes on for a while in which no key goes down or up. */
+  function go(frame: Frame, keys: Keys, dt: number) {
     offset = clamp(offset * Math.exp(-dt / feel.settle), -0.7, 0.7)
     const r = frame.runners[watching] as Runner | undefined, eyes = !!r?.alive && inside
     view.zoom += ((eyes ? zoomOf(r) : 1) - view.zoom) * (1 - Math.exp(-dt / feel.zoom))
-    if (!r) { fly(wish, dt); return }
+    if (!r) { fly(keys, dt); return }
     if (eyes) { view.x = r.x; view.y = r.y + r.eye + offset; view.z = r.z; view.yaw = r.yaw * ANGLE; view.pitch = r.pitch * ANGLE; back = 0 }
     else trail(r, frame, dt)
     velocity.x = r.vx; velocity.y = r.vy; velocity.z = r.vz
@@ -273,18 +276,22 @@ export function createDrone(level: Level, input: DroneInput, start: { x: number;
   return {
     view, velocity,
     event(e: GameEvent) { if (e.type === 'step' && e.slot === watching) offset -= e.rise },
-    /** Moves the picture up to the moment `now`, from one key to the next. So they do the same however many of them one picture holds. */
+    /** Moves the picture up to the moment `now`, from one key to the next and never farther than a step of the match. So the hand does the same at every frame rate. */
     update(frame: Frame, now: number, { fov }: Preferences): View {
       view.fov = fov * Math.PI / 180
       for (const r of frame.runners) fell(r, frame)
-      let left = Math.min(0.1, frame.dt), at: number
-      do {
-        at = input.moment(now)
-        const rest = clamp((now - at) / 1000, 0, left)
-        step(frame, at, left - rest)
-        left = rest
-      } while (at < now)
-      return view
+      for (let from = now - Math.min(0.1, frame.dt) * 1000, late = 0; ;) {
+        const key = input.next(now), until = Math.min(key ?? now, from + 1000 / TICK), last = key === undefined && until === now
+        const { keys } = input, { yaw, pitch } = input.take(until, 1, true)
+        late += Math.max(0, until - from) / 1000
+        from = Math.max(from, until)
+        if (watching < 0) { view.yaw = yaw * ANGLE; view.pitch = pitch * ANGLE }
+        // Whoever lets go of a runner is left where they saw the picture last, and that runner may be far from there by now. So along with one it waits for the last key.
+        if (watching < 0 || fresh || last) { go(frame, keys, late); late = 0; fresh = false }
+        for (const down of input.downs) choose(down, frame)
+        if (watching < 0) late = 0
+        if (last) return view
+      }
     },
     /** Slot of the runner whom the picture goes along with, or -1. */
     get watching() { return watching },

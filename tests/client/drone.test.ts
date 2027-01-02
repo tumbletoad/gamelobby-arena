@@ -11,6 +11,7 @@ import { createViewer } from '../../src/net/viewer.ts'
 import { deck } from '../../maps/counterweight/plan.ts'
 import { great } from '../../maps/heliostat/layout.ts'
 import { ANGLE } from '../../src/sim/math.ts'
+import { createRandom } from '../../src/sim/random.ts'
 import { Blocks, createTrace, SolidSet } from '../../src/sim/solids.ts'
 import { body, TICK, tools } from '../../src/sim/tuning.ts'
 import { Button, Tool, type Command } from '../../src/sim/types.ts'
@@ -443,6 +444,53 @@ test('A turn of the mouse that comes before older keys keeps none of them back f
   assert.equal(f.drone.watching, -1, 'the click and then the key')
 })
 
+test('A key counts for as long as it was down, and keys at the same moment keep their order', () => {
+  for (const settings of [{}, { fire: 'KeyF' }]) {
+    const click = 'fire' in settings ? 'KeyF' : 'Mouse0', far = [10, 20, 60, 144].map(rate => {
+      const f = flight({ rate, settings })
+      put(f.world, 1, 0, 0, 23); put(f.world, 2, 3, 0, 23)
+      for (let i = 0; i < 12; i++) f.input.press(5, 'WheelUp', true)
+      f.input.press(101, 'KeyD', true); f.input.press(149, 'KeyD', false)
+      f.run(0.4)
+      const { x } = f.view
+      f.input.press(501, click, true); f.run(0.4)
+      assert.equal(f.drone.watching, 2, `${rate} pictures`)
+      return x
+    })
+    for (const x of far) assert.ok(x > 2.4 && Math.abs(x - far[0]) < 0.02, String(far))
+  }
+  for (const apart of [0, 1]) {
+    const f = flight({ rate: 10 })
+    put(f.world, 1, 5, 0, 40, { yaw: degrees(90) }); const r = put(f.world, 2, -5, 0, 40, { yaw: degrees(200) })
+    f.input.press(10, 'Digit2', true); f.input.press(80, 'Mouse0', true); f.input.press(80 + apart, 'KeyD', true); f.input.turn(80 + 2 * apart, 300, 0)
+    f.run()
+    assert.ok(Math.abs(f.view.yaw - r.yaw * ANGLE + 300 * 0.022 * defaults.sensitivity * Math.PI / 180) < 0.001, `${f.view.yaw} from ${r.yaw * ANGLE}`)
+  }
+})
+
+test('Whatever the hand does ends at the same place at every frame rate', () => {
+  const codes = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ShiftLeft', 'Digit1', 'Digit2', 'Digit3', 'Mouse0', 'Mouse2', 'WheelUp', 'WheelDown']
+  for (let seed = 1; seed <= 40; seed++) {
+    const ends = [12, 20, 60, 144].map(rate => {
+      const random = createRandom(seed), f = flight({ rate })
+      put(f.world, 0, 12, 0, 20, { yaw: degrees(60) }); put(f.world, 1, 5, 0, 40, { yaw: degrees(90) }); put(f.world, 2, -5, 0, 40, { yaw: degrees(200) })
+      const hand: [number, () => void][] = []
+      for (let at = 20; at < 1900; at += random() * 60) {
+        const now = at, code = codes[Math.floor(random() * codes.length)], up = at + random() * 120, dx = (random() - 0.5) * 60
+        hand.push([now, () => f.input.press(now, code, true)], [up, () => f.input.press(up, code, false)], [now, () => f.input.turn(now, dx, dx / 3)])
+      }
+      hand.sort((a, b) => a[0] - b[0])
+      for (const [, does] of hand) does()
+      f.run(3)
+      return { watching: f.drone.watching, speed: f.drone.speed, at: f.place(), yaw: f.view.yaw }
+    })
+    for (const end of ends) {
+      assert.deepEqual([end.watching, end.speed], [ends[3].watching, ends[3].speed], `hand ${seed}`)
+      assert.ok(apart(end.at, ends[3].at) < 0.15 && Math.abs(Math.sin((end.yaw - ends[3].yaw) / 2)) < 0.001, `hand ${seed}: ${JSON.stringify(ends)}`)
+    }
+  }
+})
+
 test('Without a picture no key picks anybody or empties the screen', () => {
   const f = flight()
   put(f.world, 1, 5, 0, 40)
@@ -659,5 +707,7 @@ test('Flying has the keys that the player has set, and a number or H that stands
   plain.tap('Digit8'); assert.equal(plain.drone.watching, -1, 'there are three')
   plain.tap('KeyH')
   plain.input.configure(readPreferences({ ...defaults, tool3: 'KeyH' })); assert.equal(plain.input.clean, true, 'a tool does nothing here, so H still works')
+  plain.key('KeyH', true); plain.key('KeyH', true); plain.key('KeyH', true)
   plain.input.configure(readPreferences({ ...defaults, forward: 'KeyH' })); assert.equal(plain.input.clean, false, 'no key would bring the screen back')
+  plain.run(); assert.equal(plain.input.clean, false, 'not by a press from before either')
 })
