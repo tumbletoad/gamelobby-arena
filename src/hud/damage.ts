@@ -1,13 +1,14 @@
 // A small number beside whoever one hits: what one did to them, added up for as long as the hits keep coming.
-// It says no more than the eyes do. Nobody out of sight has a number, and one that stands waits where its rival was seen last.
+// It tells no place that the eyes do not see. Nobody out of sight gets a number, and one that stands waits where its rival was seen last.
 import type { Frame } from '../net/client.ts'
+import { TICK } from '../sim/tuning.ts'
 import type { GameEvent } from '../sim/types.ts'
 import type { View } from '../render/engine.ts'
 import type { Preferences } from '../client/preferences.ts'
 import { element, text } from './index.ts'
 import { project, type Spot } from './signs.ts'
 
-/** Seconds it stays after the last hit. The next hit within them adds to it, and a later one begins anew. The fade comes after. */
+/** Seconds it stays after the last hit. The fade comes after. Hits that are no further apart on the host make one total, however late one of them arrives. */
 export const stay = 0.9
 const fade = 0.2
 /** Seconds it still waits once its place is out of sight, so that it does not flicker behind a railing and soon leaves the wall in front. */
@@ -63,6 +64,10 @@ export function createDamage(parent: HTMLElement, rival: (slot: number) => boole
   const marks: Mark[] = [], spot: Spot = { x: 0, y: 0, far: 0, out: false, side: 0 }, taken: { left: number; right: number; y: number }[] = []
   /** The step in which each rival fell last. What comes later from before it, because its packet was lost, belongs to that life. */
   const falls: number[] = []
+  /** What one did to each rival in this life, seen or not. Only what the host took away counts. */
+  const blows: { tick: number; amount: number }[][] = []
+  /** The step in which the own life began. Nothing from before it counts any more, because a new round begins with a new life for everybody. */
+  let since = -1
   let on = true, motion = true
 
   function make(): Mark {
@@ -92,28 +97,40 @@ export function createDamage(parent: HTMLElement, rival: (slot: number) => boole
   /** What came since the last picture. It waits for the eyes of this one. */
   const came: Hit[] = [], fell: { slot: number; tick: number; mine: boolean }[] = []
 
+  /** The hits that belong together at the end of a life: none is further from the next one than `stay`. */
+  function burst({ slot, from, died }: Mark) {
+    const all = blows[slot]!.filter(blow => blow.tick > from && blow.tick <= died).sort((a, b) => a.tick - b.tick)
+    return all.slice(all.findLastIndex((blow, i) => !i || blow.tick - all[i - 1]!.tick > stay * TICK))
+  }
+
   function add(e: Hit, scene: Scene, view: View) {
     const now = scene.time, kind: Kind = e.broke ? 'broke' : e.shield ? 'shield' : e.head ? 'head' : 'body'
-    let mark = marks.find(m => m.slot === e.slot && now < m.until && e.tick <= m.died)
+    const stands = marks.find(m => m.slot === e.slot && now < m.until), from = Math.max(since, falls[e.slot] ?? -1)
+    let mark = stands && e.tick <= stands.died ? stands : undefined
     // A hit of an earlier life came late. Its number is gone.
-    if (e.tick <= (mark?.from ?? falls[e.slot] ?? -1)) return
-    const r = scene.runners.find(r => r.slot === e.slot), over = mark && mark.died < Infinity
-    // Nobody gets a number for what they did not see. A number that stands where somebody fell may still grow, because it tells of no place.
-    if (!(over && mark!.lost === Infinity) && (!r || !sees(r, scene, view))) return
+    if (e.tick <= (mark?.from ?? from)) return
+    blows[e.slot] = [...(blows[e.slot] ?? []).filter(blow => blow.tick > (stands?.from ?? from)), { tick: e.tick, amount: e.amount - (e.spare ?? 0) }]
+    const r = scene.runners.find(r => r.slot === e.slot), seen = !!r && sees(r, scene, view)
     if (!mark) {
+      // A number never tells where somebody is whom one does not see.
+      if (!seen) return
       mark = marks.find(m => m.slot === e.slot) ?? marks.find(m => now >= m.until + fade) ?? marks[marks.push(make()) - 1]!
-      const up = e.y - r!.y
+      const up = e.y - r.y
       // On the wire the place is that of the blow, and the picture shows its rival a moment earlier. So only the height counts, if it can be true.
-      Object.assign(mark, { slot: e.slot, sum: 0, held: 0, side: 1, pushed: false, tick: -1, from: falls[e.slot] ?? -1, died: Infinity, up: up > 0.2 && up < r!.eye + 0.3 ? up : r!.eye * 0.72, px: NaN })
-      follow(mark, r!)
+      Object.assign(mark, { slot: e.slot, held: 0, side: 1, pushed: false, tick: -1, from, died: Infinity, up: up > 0.2 && up < r.eye + 0.3 ? up : r.eye * 0.72, px: NaN })
+      follow(mark, r)
       look(mark, kind)
     }
-    mark.sum += e.amount - (e.spare ?? 0)
+    const all = burst(mark)
+    mark.sum = all.reduce((sum, blow) => sum + blow.amount, 0)
     mark.number(Math.max(1, Math.round(mark.sum)))
     // One that comes late only adds. The sign is that of the last blow, and that of a kill stays.
     if (mark.kind === 'kill' || e.tick < mark.tick) return
     mark.tick = e.tick
-    mark.until = now + stay; mark.lost = Infinity
+    // Out of sight it counts on where it stands, but that does not keep it there. Where somebody fell it may stay, because it tells of no place.
+    if (mark.died < Infinity ? mark.lost === Infinity : seen) { mark.until = now + stay; mark.lost = Infinity }
+    // The sign of the total before says nothing about a new one.
+    if (all.length === 1) mark.held = 0
     if (kinds.indexOf(kind) >= kinds.indexOf(mark.kind) || now >= mark.held) { look(mark, kind); mark.held = kind === 'head' || kind === 'broke' ? now + hold : 0 }
     else mark.next = kind
     // A steady stream only counts up. It would shake otherwise.
@@ -129,6 +146,11 @@ export function createDamage(parent: HTMLElement, rival: (slot: number) => boole
     if (!mine) return
     look(mark, 'kill'); mark.until = now + stay
     if (motion) mark.line.animate([{ transform: 'scale(1.3)' }, { transform: 'none' }], { duration: 160, easing: 'ease-out' })
+  }
+
+  function clear() {
+    came.length = fell.length = blows.length = 0
+    for (const mark of marks) { mark.until = -Infinity; mark.slot = -1 }
   }
 
   let half = innerHeight / 2, wide = innerWidth / 2, em = 0.031
@@ -149,8 +171,14 @@ export function createDamage(parent: HTMLElement, rival: (slot: number) => boole
     hit(e: Hit) { if (on && rival(e.slot)) came.push(e) },
     /** Somebody went down in this step, `mine` by an own blow. */
     fell(slot: number, tick: number, mine: boolean) { if (on && rival(slot)) fell.push({ slot, tick, mine }) },
-    clear() { came.length = fell.length = 0; for (const mark of marks) { mark.until = -Infinity; mark.slot = -1 } },
-    configure({ damageNumbers, motion: moves }: Preferences) { on = damageNumbers; motion = moves; if (!on) this.clear() },
+    /** The own life began in step `tick`. */
+    begin(tick: number) { clear(); since = tick },
+    configure({ damageNumbers, motion: moves }: Preferences) {
+      on = damageNumbers; motion = moves
+      if (on) return
+      clear()
+      trial?.node.remove(); trial = null
+    },
     /** `shown` is false while something else has the screen. */
     update(scene: Scene, view: View, shown: boolean) {
       if (on && looks <= 6 * kinds.length * 2) rehearse()

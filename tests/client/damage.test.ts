@@ -35,7 +35,7 @@ function display({ teams = [-1, -1, -1], settings = { damageNumbers: true, motio
     return { says: `${line.className} ${line.textContent.trim()}`, x: Number(x), y: Number(y) }
   })
   for (let i = 0; i < 80; i++) draw(1 / 60)
-  return { hud, world, runners, view, draw, hit, kill, shown, says: () => shown().map(mark => mark.says) }
+  return { hud, world, runners, view, frame, draw, hit, kill, shown, says: () => shown().map(mark => mark.says) }
 }
 
 test('Fast hits add up to one number, and its sign says what the last one was', () => {
@@ -115,7 +115,7 @@ test('Nobody behind a wall, nobody whom the host keeps to itself, no friend and 
   assert.deepEqual(crew.says(), ['body 50'])
 })
 
-test('It goes along with its rival, and waits where they went out of sight without a word about the hits there', () => {
+test('It goes along with its rival, and where they went out of sight it still counts but tells no place', () => {
   const { draw, hit, runners, shown, world } = display()
   hit(16); draw()
   const [first] = shown()
@@ -123,7 +123,7 @@ test('It goes along with its rival, and waits where they went out of sight witho
   const [moved] = shown()
   assert.ok(moved!.x > first!.x + 50, `${first!.x} to ${moved!.x}`)
   world.wall = true; runners[1]!.x = 6; hit(16); draw(0.05)
-  assert.deepEqual(shown(), [moved])
+  assert.deepEqual(shown(), [{ ...moved, says: 'body 32' }])
   for (let i = 0; i < 25; i++) draw(1 / 60)
   assert.deepEqual(shown(), [], 'and it does not stay on the wall')
 })
@@ -182,7 +182,88 @@ test('What somebody never saw has no number, also not when they turn there or th
   const [first] = turned.shown()
   turned.view.yaw = Math.PI; turned.runners[1]!.x = 5; turned.hit(20); turned.draw(0.05)
   turned.view.yaw = 0; turned.runners[1]!.x = 50; turned.draw(0.05)
-  assert.deepEqual(turned.shown(), [first])
+  assert.deepEqual(turned.shown(), [{ ...first, says: 'body 36' }])
+})
+
+test('A last blow out of sight counts where its rival was seen last, and has no number when that is long ago', () => {
+  const { draw, hit, kill, runners, shown, says, world } = display()
+  hit(16); draw()
+  const [seen] = shown()
+  world.wall = true; runners[1]!.x = 6; draw(0.05)
+  hit(20, { spare: 6, cause: 'charge' }); kill(); draw(0.02)
+  world.wall = false; draw(0.1)
+  assert.deepEqual(shown(), [{ ...seen, says: 'kill 30' }])
+  const gone = display()
+  gone.hit(16); gone.draw(); gone.world.wall = true
+  for (let i = 0; i < 25; i++) gone.draw(1 / 60)
+  gone.hit(14); gone.kill(); gone.draw(0.02); gone.world.wall = false; gone.draw(0.02)
+  assert.deepEqual(gone.says(), [])
+  // Somebody who comes back into sight has all of it, because it is one burst.
+  const back = display()
+  back.hit(16); back.draw(); back.world.wall = true; back.hit(20); back.draw(0.3)
+  back.world.wall = false; back.hit(16); back.draw()
+  assert.deepEqual(back.says(), ['body 52'])
+  assert.deepEqual(says(), ['kill 30'])
+})
+
+test('The steps of the host say which hits belong together, whenever they arrive', () => {
+  const { draw, hit, says } = display(), apart = stay * TICK
+  hit(20, { tick: 1000, head: true }); draw(0.5)
+  hit(20, { tick: 1001 + apart }); draw()
+  assert.deepEqual(says(), ['body 20'], 'too far apart, though the first came late')
+  const near = display()
+  near.hit(20, { tick: 1000 }); near.draw(); near.draw(stay + 0.3)
+  assert.deepEqual(near.says(), [])
+  near.hit(20, { tick: 1000 + apart }); near.draw()
+  assert.deepEqual(near.says(), ['body 40'], 'near enough, though the second came late')
+  // One that was lost on the way joins two that stood apart, or belongs to neither.
+  near.hit(5, { tick: 1000 + 2 * apart + 20 }); near.draw()
+  assert.deepEqual(near.says(), ['body 5'])
+  near.hit(7, { tick: 1000 + apart + 30 }); near.draw()
+  assert.deepEqual(near.says(), ['body 52'])
+  near.hit(9, { tick: 700 }); near.draw()
+  assert.deepEqual(near.says(), ['body 52'])
+})
+
+test('A new round shows nothing from the one before, also not what comes late', () => {
+  const { draw, hit, hud, kill, says, world } = display()
+  hit(20, { tick: 1210, shield: true }); draw()
+  hud.event({ type: 'spawn', tick: 1216, slot: 0, yaw: 0 }, { ...world, self: {}, overAt: 0 } as never); draw(0.05)
+  hit(20, { tick: 1213, shield: true }); hit(20, { tick: 1216 }); kill(1, { tick: 1214 }); draw(0.05)
+  assert.deepEqual(says(), [])
+  hit(16, { tick: 1230 }); draw()
+  assert.deepEqual(says(), ['body 16'])
+})
+
+test('A guest on a bad line sees no number between two rounds', () => {
+  let late = 0
+  // A hit every 16 steps from step 28, and the new round right behind one of them.
+  for (const loss of [0.2, 0.3, 0.4]) for (let wait = 30; wait < 120; wait += 16) {
+    const root = new Page(), names = [0, 1].map(i => ({ id: 'p' + i, name: 'P' + i, team: -1, bot: false }))
+    const hud = createHud(root as never, { slots: names as never, self: 1, colors: ['#888', '#c33'], teamNames: [], preferences: readPreferences({ damageNumbers: true, motion: true }), sound: true })
+    let round = 0, born = false
+    play({ map: course, paths: [{ rtt: 0 }, { rtt: 120, jitter: 8, loss }], steps: countdown + 1.5 * TICK,
+      input: slot => ({ take: () => ({ yaw: 0, pitch: 0, forward: 0, right: 0, buttons: 0, tool: -1, ...slot === 1 && ready && { buttons: Button.fire } }) }) as never,
+      afterTick(w) {
+        ready = w.tick >= countdown && !round
+        if (w.tick === countdown - 1) { put(w, 1, 0, 0, 0); put(w, 0, 0, 0, -6) }
+        // They see each other at once, so nothing but the rule keeps the numbers away.
+        if (w.tick === countdown + wait) { round = w.tick; w.restart(countdown); put(w, 1, 0, 0, 0); put(w, 0, 0, 0, -6) }
+      },
+      picture(slot, f) {
+        if (slot !== 1) return
+        for (const e of f.events) {
+          if (round && e.type === 'spawn' && e.slot === 1 && e.tick >= round) born = true
+          if (born && e.type === 'hit' && e.attacker === 1) late++
+          hud.event(e, f)
+        }
+        const { x, y, z, eye } = f.self
+        hud.signs(undefined, { x, y: y + eye, z, yaw: 0, pitch: 0, fov: 1.7, zoom: 1 } as never, f, false)
+        if (born) for (const node of root.all('damage')[0]!.children) assert.ok(Number(node.style.opacity) <= 0.05, `${node.children[0]!.textContent} in the new round, ${wait} steps after the start`)
+      } })
+    assert.ok(born)
+  }
+  assert.ok(late > 0, 'some hits did come after the new round began')
 })
 
 test('It never covers the middle, and goes around it without a jump, whatever its rival does there', () => {
@@ -255,7 +336,7 @@ test('However many stand together, each total can be read', () => {
 })
 
 test('The scores and the setting take it away, and the last blow of a match keeps it', () => {
-  const { draw, hit, hud, says, world } = display()
+  const { draw, frame, hit, hud, says, world } = display()
   hit(20); draw(); world.scores = true; draw(0.02)
   assert.deepEqual(says(), [])
   world.scores = false; draw(0.02)
@@ -267,6 +348,12 @@ test('The scores and the setting take it away, and the last blow of a match keep
   assert.deepEqual(says(), [])
   hud.configure(readPreferences({ damageNumbers: true })); draw(0.02)
   assert.deepEqual(says(), [], 'nothing old comes back')
+  // The first look at every sign ends with the setting as well.
+  const first = new Page(), early = createHud(first as never, { slots: [{ id: 'a', name: 'A', team: -1, bot: false }, { id: 'b', name: 'B', team: -1, bot: true }] as never, self: 0, colors: ['#888', '#c33'], teamNames: [], preferences: readPreferences({ damageNumbers: true }), sound: true })
+  for (let i = 0; i < 10; i++) early.signs(undefined, { x: 0, y: 1.62, z: 0, yaw: 0, pitch: 0, fov: 1.7, zoom: 1 } as never, frame(), false)
+  assert.equal(first.all('damage')[0]!.children.length, 1)
+  early.configure(readPreferences({ damageNumbers: false }))
+  assert.equal(first.all('damage')[0]!.children.length, 0)
   hit(20); draw()
   assert.deepEqual(says(), ['body 20'])
   const setting = JSON.parse(readFileSync('game.json', 'utf8')).localSettings.find((s: { id: string }) => s.id === 'damageNumbers')

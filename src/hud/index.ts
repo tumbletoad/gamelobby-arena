@@ -255,7 +255,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
         ammoLine.classList.remove('dry'); void ammoLine.offsetWidth; ammoLine.classList.add('dry')
         break
       case 'spawn':
-        if (e.slot === self) { hurt.replaceChildren(); aim.clear(); damage.clear() }
+        if (e.slot === self) { hurt.replaceChildren(); aim.clear(); damage.begin(e.tick) }
     }
   }
 
