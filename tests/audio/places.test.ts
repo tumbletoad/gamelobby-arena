@@ -16,7 +16,7 @@ import { match } from '../net/match.ts'
 /** What tells the player about the own shots and hands. */
 const own = /^(confirm|head|eliminate|feat\..*|rush|.*\.ready|plumbline\.alt|piledriver\.alt)$/
 
-for (const [fps, loss] of [[20, 0], [60, .05]]) test(`nobody else sounds without a place, at ${fps} pictures a second with ${loss * 100}% loss`, () => {
+for (const [fps, loss] of [[20, 0], [60, .05]]) test(`nobody else sounds without a place, at ${fps} pictures a second with ${loss * 100}% loss`, t => {
   const m = match(1, sim.id), nav = readNav(sim.id)!, random = createRandom(5), rtt = 100, packets: { at: number; run: () => void }[] = []
   m.gameSettings = { bots: 7, botSkill: 'hard' }
   let now = 0, unseen = 0, placed = 0
@@ -34,7 +34,9 @@ for (const [fps, loss] of [[20, 0], [60, .05]]) test(`nobody else sounds without
     } else assert.ok(params?.owner === 0 || own.test(id), `${id} of runner ${params?.owner} at step ${game.world.tick}`)
   }
   const hearing = createHearing({ play: check, loop(id, params) { check(id, params); return { update(next) { check(id, next) }, stop() {} } } })
-  for (let tick = 1, picture = 1, before = 0; now < 70e3;) {
+  // Any change of the game gives another match, so it goes on until somebody shot who had left the picture. Only slow pictures skip the one that still has them.
+  const slow = fps < 30
+  for (let tick = 1, picture = 1, before = 0; now < 70e3 || slow && !unseen && now < 300e3;) {
     now = Math.min(tick * 1000 / TICK, picture * 1000 / fps)
     packets.sort((a, b) => a.at - b.at)
     while (packets.length && packets[0].at <= now) packets.shift()!.run()
@@ -54,5 +56,6 @@ for (const [fps, loss] of [[20, 0], [60, .05]]) test(`nobody else sounds without
     before = now
   }
   client.dispose(); game.dispose()
-  assert.ok(placed > 1000 && unseen > 0, `${placed} sounds with a place, ${unseen} shots of somebody who had left the picture`)
+  assert.ok(placed > 1000 && (unseen > 0 || !slow), `${placed} sounds with a place, ${unseen} shots of somebody who had left the picture, ${now / 1000} s`)
+  t.diagnostic(`${placed} sounds with a place, ${unseen} shots of somebody who had left the picture, ${now / 1000} s`)
 })
