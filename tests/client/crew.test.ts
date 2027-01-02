@@ -3,14 +3,20 @@ import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import { Group, type Color } from 'three/webgpu'
 import { createCrew } from '../../src/client/crew.ts'
+import { readPreferences } from '../../src/client/preferences.ts'
+import { createWatch } from '../../src/hud/watch.ts'
+import { ArenaAuthority } from '../../src/net/authority.ts'
+import { createViewer } from '../../src/net/viewer.ts'
 import type { Frame } from '../../src/net/client.ts'
 import type { Engine, View } from '../../src/render/engine.ts'
 import { runnerState } from '../../src/render/material/runner.ts'
 import { RunnerRig, Runners, type RunnerInput } from '../../src/render/runner/index.ts'
 import type { GameEvent } from '../../src/sim/types.ts'
-import { vitals } from '../../src/sim/tuning.ts'
+import { TICK, vitals } from '../../src/sim/tuning.ts'
 import { anatomyOf, load } from '../runner/load.ts'
-import { start } from '../sim/yard.ts'
+import { match } from '../net/match.ts'
+import { course, start } from '../sim/yard.ts'
+import { Page } from './page.ts'
 
 const model = await load('runner'), anatomy = anatomyOf(model.source), pelvis = anatomy.bones.id('pelvis') * 3 + 1, DT = 1 / 60
 const view = { x: 0, y: 1.6, z: 0, yaw: 0, pitch: 0, roll: 0, fov: 1.8, zoom: 1 } as View
@@ -18,8 +24,8 @@ const view = { x: 0, y: 1.6, z: 0, yaw: 0, pitch: 0, roll: 0, fov: 1.8, zoom: 1 
 /** Places on the armour at rest. */
 const armour = model.shapes.filter(one => /^(body|arms)_1$/.test(one.name)).flatMap(({ at }) => Array.from({ length: Math.floor(at.length / 9) }, (_, i) => [at[i * 9]!, at[i * 9 + 1]!, at[i * 9 + 2]!] as const))
 
-/** Two runners, of whom the second is looked at. The body moves as it does in the game and only has no meshes. */
-async function scene(t: TestContext) {
+/** Two runners seen by `self`. The body moves as it does in the game and only has no meshes. */
+async function cast(t: TestContext, self: number) {
   const bodies: ReturnType<typeof create>[] = []
   const create = (color: Color, seed: number) => {
     const rig = new RunnerRig(anatomy, seed)
@@ -27,7 +33,13 @@ async function scene(t: TestContext) {
   }
   t.mock.method(Runners, 'load', async () => ({ create(color: Color, seed: number) { const body = create(color, seed); bodies.push(body); return body } }))
   const engine = { assets: {}, materials: {}, scene: { add() {} }, contacts: { add() {} } } as unknown as Engine
-  const crew = await createCrew(engine, { slots: [{}, {}] as never, self: 0, colors: ['#aaa', '#aaa'] }, Promise.resolve({ tool: () => null } as never))
+  const crew = await createCrew(engine, { slots: [{}, {}] as never, self, colors: ['#aaa', '#aaa'] }, Promise.resolve({ tool: () => null } as never))
+  return { crew, bodies }
+}
+
+/** The second of them is looked at. */
+async function scene(t: TestContext) {
+  const { crew, bodies } = await cast(t, 0)
   const world = start(), [self, other] = world.runners
   world.restart(5)
   Object.assign(other, { x: 3, y: 0, z: -5 })
@@ -296,4 +308,41 @@ test('A shield that breaks out of sight in a new round is still broken when its 
   const { state, other, go, tell, restart } = await rounds(t)
   other.shield = 0; restart(0); go(0.1, false); tell({ type: 'shield-break', tick: 2450 }); go(DT, false); go(DT)
   assert.equal(state.shield, 0)
+})
+
+test('Somebody who only watches sees the shield of the runner they follow strain, break and fill, on the body and in both bars', async t => {
+  const m = match(2), viewer = createViewer({ map: course, match: m }), { crew, bodies } = await cast(t, viewer.slot), { state } = bodies[0]!
+  let now = 0
+  const host = new ArenaAuthority(course, m, { send() {}, update() {}, finish() {}, spectators: true, sendSpectators: bytes => viewer.receive(bytes, now) })
+  // One goes along with the runner, and one flies and reads what stands over them.
+  const sheets = [0, -1].map(watching => {
+    const root = new Page(), sheet = createWatch(root as never, { slots: viewer.slots, self: viewer.slot, colors: ['#888', '#888'], teamNames: [], preferences: readPreferences({}), sound: true })
+    return { watching, sheet, bar: () => Number((watching < 0 ? root.all('tag')[0]! : root.all('with')[0]!).all('armour')[0]!.children[0]!.style.transform.match(/\((.*)\)/)![1]), hurt: () => root.all('tag')[0]!.is('hurt') }
+  })
+  const [hit, break_, end] = [670, 730, 730 + vitals.off + vitals.shield / vitals.refill + 120], told: [string, number, number][] = [], seen: { at: number; shell: number; lines: number; bars: number[]; hurt: boolean }[] = []
+  host.world.rules.step = world => {
+    const [one, other] = world.runners, amount = world.tick === hit ? 40 : world.tick === break_ ? 90 : 0
+    if (amount) world.hurt(one!, amount, other!, 'riveter', 0, 0, 0, 1, one!.x, one!.y + 1.2, one!.z + 0.3)
+  }
+  for (let tick = 1; tick <= end; tick++) {
+    now = tick * 1000 / TICK
+    host.tick(tick)
+    const frame = tick % 2 ? null : viewer.frame(now, undefined as never)
+    if (!frame) continue
+    const r = frame.runners[0]!, eye = { ...view, x: r.x, y: r.y + 2, z: r.z + 4 }
+    for (const e of frame.events) { if (e.slot === 0 && /^(hit|shield)/.test(e.type)) told.push([e.type, e.tick, r.shield!]); crew.event(e, frame) }
+    crew.update(frame, eye)
+    for (const { sheet, watching } of sheets) sheet.update(frame, eye, { watching, speed: 9 }, false, { fps: 60, backend: '', picture: true }, false)
+    seen.push({ at: frame.view, shell: state.shield, lines: state.strains.filter(s => s.power).length, bars: sheets.map(s => s.bar()), hurt: sheets[1]!.hurt() })
+  }
+  // The word of each comes with the first picture that has the shield so.
+  assert.deepEqual(told.map(([type]) => type), ['hit', 'hit', 'shield-break', 'shield-return'])
+  assert.deepEqual(told.slice(0, 3).map(([, , shield]) => shield), [whole - 40, 0, 0])
+  const back = told[3]![1], between = (from: number, to: number) => { const all = seen.filter(s => s.at > from && s.at < to); assert.ok(all.length > 10); return all }
+  for (const s of between(560, hit - 1)) assert.deepEqual([s.shell, s.lines, s.bars, s.hurt], [1, 0, [1, 1], false])
+  for (const s of between(hit + 20, break_ - 1)) { assert.ok(s.lines > 0 && Math.abs(s.shell - 2 / 3) < 0.01, `${s.at}: ${s.shell}`); for (const bar of s.bars) assert.ok(Math.abs(bar - 2 / 3) < 0.01) }
+  for (const s of between(break_ + 4, back - 1)) assert.deepEqual([s.shell, s.lines, s.bars, s.hurt], [0, 0, [0, 0], true])
+  const fills = between(back + 8, back + vitals.shield / vitals.refill - 8)
+  fills.forEach((s, i) => { const last = fills[i - 1]; assert.ok(s.lines > 0 && !s.hurt && (!last || s.shell > last.shell && s.bars.every((bar, k) => bar >= last.bars[k]!)), `filling at ${s.at}`) })
+  for (const s of between(back + vitals.shield / vitals.refill + 60, end)) assert.deepEqual([s.shell, s.lines, s.bars], [1, 0, [1, 1]])
 })
