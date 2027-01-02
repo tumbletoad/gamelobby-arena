@@ -24,7 +24,7 @@ type At = { x: number; y: number; z: number }
 /** A look from the eyes of somebody that puts a point at a height of the screen, in half screen heights above the middle. */
 function look(from: At, to: At, height: number, zoom = 1) {
   const x = to.x - from.x, y = to.y - from.y - body.eye, z = to.z - from.z
-  return { x: from.x, y: from.y + body.eye, z: from.z, yaw: Math.atan2(-x, -z), pitch: Math.atan2(y, Math.hypot(x, z)) - Math.atan(height / size / zoom), fov, zoom }
+  return { x: from.x, y: from.y + body.eye, z: from.z, yaw: Math.atan2(-x, -z), pitch: Math.atan2(y, Math.hypot(x, z)) - Math.atan(height / size / zoom), roll: 0, fov, zoom }
 }
 
 /** Looks along -z. A wall stands to the left, and a pool begins at the right. */
@@ -42,7 +42,7 @@ function scene(places: At[]) {
   const runners = [{ x: 0, y: 0, z: 0 }, ...places].map((at, slot) => Object.assign(createRunner(slot, slot % 2), at, { alive: true }))
   return { self: runners[0], runners, time: 1, space: space as Scene['space'] }
 }
-const ahead = { x: 0, y: body.eye, z: 0, yaw: 0, pitch: 0, fov, zoom: 1 }
+const ahead = { x: 0, y: body.eye, z: 0, yaw: 0, pitch: 0, roll: 0, fov, zoom: 1 }
 
 test('Whoever jumps close by behind the block makes it give way within 0.05 s, and 0.3 s after them it is back, at every frame rate', () => {
   for (const fps of [30, 60, 144, 240]) {
@@ -183,7 +183,7 @@ test('The score and the panel give way together, but not to the table and not at
   const screen = root.all('hud')[0]!, score = root.all('score')[0]!, panel = root.all('panel')[0]!
   Object.assign(score, { offsetWidth: 540, offsetHeight: 60, offsetTop: 20 }); Object.assign(panel, { offsetWidth: 250, offsetHeight: 70, offsetTop: 94 })
   for (const change of resized) change()
-  const now = scene([{ x: 0, y: 0, z: -6 }]), view: View = { roll: 0, ...look(now.self, { x: 0, y: body.eye, z: -6 }, 0.76) }
+  const now = scene([{ x: 0, y: 0, z: -6 }]), view: View = look(now.self, { x: 0, y: body.eye, z: -6 }, 0.76)
   const shown = (more: object, scores = false, eyes = view) => { now.time += 1; hud.signs([], eyes, { ...now, state: {}, phase: 'live', ...more } as unknown as Frame, scores, () => null); return screen.is('aside') }
   assert.equal(shown({}), true)
   assert.equal(shown({}, true), false)
@@ -193,7 +193,7 @@ test('The score and the panel give way together, but not to the table and not at
   for (const stays of [root.all('clock')[0]!, ...sides.map(([, number]) => number!)]) for (let box: Page | null = stays; box; box = box.parent) assert.ok(!box.is('fades'))
   for (const goes of [score.all('back')[0]!, ...sides.flatMap(([label, , bar]) => [label!, bar!])]) assert.ok(goes.is('fades'))
   // Right below the score is the upper edge of the panel. Where it has no content nothing is there that could cover anybody.
-  const under: View = { roll: 0, ...look(now.self, { x: 0, y: body.eye, z: -6 }, 0.79) }
+  const under: View = look(now.self, { x: 0, y: body.eye, z: -6 }, 0.79)
   assert.equal(shown({}, false, under), true)
   panel.offsetHeight = 0
   for (const change of resized) change()

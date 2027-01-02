@@ -39,7 +39,7 @@ function display(rivals = 3) {
   watch('edge', rim)
   root.all('shard').forEach((node, i) => watch('shard' + i, node))
   const runners = names.map((_, slot) => Object.assign(createRunner(slot, -1), { alive: true, x: slot ? slot * 5 - 10 : 0, z: slot ? -10 : 0, eye: 1.62 }))
-  const view = { x: 0, y: 1.62, z: 0, yaw: 0, pitch: 0, fov: 100 * Math.PI / 180, zoom: 1 }
+  const view = { x: 0, y: 1.62, z: 0, yaw: 0, pitch: 0, roll: 0, fov: 100 * Math.PI / 180, zoom: 1 }
   const frame = (time: number, spawn: object | null = null) => ({ spawn, self: runners[0], runners, authorityAlive: true, dt: STEP, time, tick: Math.round(time * TICK), liveFrom: 0, overAt: 0, phase: 'live', space: { sees: () => true, glimpse: () => 0, water: () => -100 } }) as never
   const draw = (time: number) => hud.signs(undefined, view as never, frame(time), false, slot => [runners[slot]!.x, 1.2, runners[slot]!.z])
   for (let i = 0; i < 80; i++) draw(i * STEP)

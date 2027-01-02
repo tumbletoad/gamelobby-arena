@@ -51,7 +51,7 @@ export function createAside(rivals = false, diamond = false) {
   const counts = diamond ? helmet : rivals ? whole : parts, behind = diamond ? inside : touches
   const spot: Spot = { x: 0, y: 0, far: 0, out: false, side: 0 }
   let looked = -1, last = -Infinity
-  return ({ self, runners, time, space }: Scene, view: Pick<View, 'x' | 'y' | 'z' | 'yaw' | 'pitch' | 'fov' | 'zoom'>, boxes: readonly Box[], watching = -1, edgeX = Infinity, edgeY = Infinity): boolean => {
+  return ({ self, runners, time, space }: Scene, view: View, boxes: readonly Box[], watching = -1, edgeX = Infinity, edgeY = Infinity): boolean => {
     // Looks come at fixed times, whoever is near. If somebody behind a wall could move them, the block would give way for others a little later and so tell of them.
     const look = Math.floor(time / pause)
     if (!rivals && look === looked) return time - last < hold
