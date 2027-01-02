@@ -39,17 +39,18 @@ export async function createEngine(_canvas: unknown, { onlost, ongone }: { onlos
   })
 }
 export async function createCast() { await wait('cast'); return part('cast', ['event', 'update']) }
-/** The newest snapshot that the hearing knows of, whether the page is mute, and from where each event was heard and the picture after it was seen. */
-export const heard: { news?: number; mute?: boolean; events: { type: string; ear: string; seen?: string }[] } = { events: [] }
+/** The newest snapshot and the life that the hearing knows of, whether the page is mute, and from where each event was heard and the picture after it was seen. */
+export const heard: { news?: number; life?: number; mute?: boolean; events: { type: string; ear: string; seen?: string }[] } = { events: [] }
 export const createAudio = () => part('audio', ['listener', 'play', 'state', 'settings'], {
   ready: wait('sounds').then(() => 'partial'), mute(on: boolean) { log.push('use audio'); heard.mute = on },
 })
-type Ears = { news?: number; ear: { x: number; y: number; z: number } }
+type Ears = { news?: number; life?: number; ear: { x: number; y: number; z: number } }
 const spot = ({ ear }: Ears) => [ear.x, ear.y, ear.z].map(v => v.toFixed(3)).join(' ')
 export const createHearing = () => part('hearing', ['cue', 'rest'], {
   hear(event: { type: string }, ears: Ears) { log.push('use hearing'); heard.events.push({ type: event.type, ear: spot(ears) }) },
-  frame(ears: Ears) { log.push('use hearing'); heard.news = ears.news; for (const e of heard.events) e.seen ??= spot(ears) },
+  frame(ears: Ears) { log.push('use hearing'); heard.news = ears.news; heard.life = ears.life; for (const e of heard.events) e.seen ??= spot(ears) },
 })
 export const silent = null
+export { lifeOf } from '../../src/audio/events.ts'
 export const createHud = () => part('hud', ['event', 'update', 'watch', 'prompt', 'signs', 'forgetDeath', 'configure', 'missingSound'], { panel: {}, mouse() {} })
 export const readable = (color: string) => color

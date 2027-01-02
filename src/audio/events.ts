@@ -25,7 +25,16 @@ export interface HearingView {
   tick?: number
   /** The step of the last snapshot that arrived. The shown moment of the others creeps on without one. */
   news?: number
+  /** Which life of the listener that snapshot shows, from `lifeOf`. */
+  life?: number
 }
+
+/**
+ * Another number is another life, and below zero there is none. A life ends with a death or a new round. The news of either can be lost on its way,
+ * and every snapshot holds both.
+ */
+export const lifeOf = (f: { authorityAlive: boolean; liveFrom: number; tally: readonly { deaths: number }[] }, slot: number) =>
+  f.authorityAlive ? f.liveFrom * 4096 + f.tally[slot].deaths : -1
 
 interface Stride {
   x: number
@@ -50,8 +59,6 @@ interface Stride {
 const far = 30
 /** A shot that passes the ear within this distance is felt as a near miss. */
 const miss = 2.4
-/** A near miss waits at least this long, in seconds, because the same shot may still tell that it hit. */
-const doubt = .04
 /** News that arrived this many seconds ago says nothing about now. */
 const old = .1
 
@@ -88,10 +95,10 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
   let ear: Readonly<Vec> | undefined
   let random = 7919
   const struck: number[] = [], bounced: number[] = []
-  /** Shots that hit the listener lately, and shots that seem to have missed. */
-  const taken: number[] = [], passing: { shot: number; left: number; fresh: boolean; id: string; params: Params }[] = []
-  /** The step in which the listener last died or came back. Whatever was fired up to then passed an earlier life. */
-  let turn = -1
+  /** Shots that hit the listener lately, and shots of this picture that passed close by. */
+  const taken: number[] = [], passing: { shot: number; id: string; params: Params }[] = []
+  /** The life that the last picture showed, and the step of the snapshot that showed it first. Whatever was fired up to then passed an earlier one. */
+  let life: number | undefined, since = -1
   const here = { top: 0, still: 0 }, there = { top: 0, still: 0 }
 
   /** No two contacts run at quite the same speed, besides the takes that the engine turns through. */
@@ -121,25 +128,21 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
   function gear(id: string, own: boolean, at: Params, gain: number) {
     if (own || ear && at.position && away(at.position) < 9) audio.play(id, { ...at, gain, pitch: loose(.06) })
   }
+  function follow(view: HearingView) {
+    if (view.life !== life) { life = view.life; since = view.news ?? -1 }
+  }
   function passes(e: Extract<GameEvent, { type: 'shot' }>) {
-    if (!ear || e.tick <= turn || (e.tool !== Tool.riveter && e.tool !== Tool.plumbline)) return
+    if (!ear || (life ?? 0) < 0 || e.tick <= since || (e.tool !== Tool.riveter && e.tool !== Tool.plumbline)) return
     const x = e.tx - e.x, y = e.ty - e.y, z = e.tz - e.z, length = x * x + y * y + z * z
     const k = ((ear.x - e.x) * x + (ear.y - e.y) * y + (ear.z - e.z) * z) / length
     if (!(k > 0 && k < 1) || k * k * length < 9) return
     const position = { x: e.x + x * k, y: e.y + y * k, z: e.z + z * k }, d = away(position)
-    const shot = shotOf(e.slot, e.tick)
-    // A rod goes through several runners, and only names the first.
-    if (d < miss && !taken.includes(shot)) passing.push({ shot, left: doubt, fresh: true, id: e.tool === Tool.riveter ? 'miss.rivet' : 'miss.rail',
+    if (d < miss) passing.push({ shot: shotOf(e.slot, e.tick), id: e.tool === Tool.riveter ? 'miss.rivet' : 'miss.rail',
       params: { position, owner: e.slot, gain: 1 - .6 * d / miss, pitch: loose(.05) } })
   }
 
-  /** The listener died or came back. That news comes at once, and the shots from before and after it come in any order. */
-  function change(tick: number) {
-    turn = Math.max(turn, tick)
-    for (let i = passing.length - 1; i >= 0; i--) if (passing[i].shot < shotOf(0, turn + 1)) passing.splice(i, 1)
-  }
-
-  function cue(at: SoundCue) {
+  function cue(at: SoundCue, view: HearingView) {
+    ear = view.ear
     // The host has already tested visibility. A rounded point may be on
     // either side of the wall. Never trace it to infer a clearer path.
     const params = { position: at, obscured: true, gain: at.id === 'shield.break' ? .76 : 1 }
@@ -169,6 +172,7 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
   }
   function hear(event: GameEvent, view: HearingView) {
     ear = view.ear
+    follow(view)
     const owner = event.slot, own = owner === view.self
     const runner = view.runners.find(r => r.slot === owner)
     const foot = event.type === 'land' || event.type === 'slide' || event.type === 'kick' || event.type === 'jump'
@@ -213,9 +217,7 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
       case 'explode': audio.play(report('explode.' + event.kind, event), { position: event, owner }); break
       case 'hit': {
         if (own && event.attacker >= 0) {
-          const shot = shotOf(event.attacker, event.tick), k = passing.findIndex(p => p.shot === shot)
-          if (k >= 0) passing.splice(k, 1)
-          if (taken.push(shot) > 32) taken.shift()
+          if (taken.push(shotOf(event.attacker, event.tick)) > 32) taken.shift()
         }
         if (event.attacker === view.self && !own) {
           // A Breaker volley can produce nine events in a single simulation step.
@@ -240,7 +242,6 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
           if (event.feat) audio.play('feat.' + event.feat)
         }
         if (own || runner) audio.play('death', at)
-        if (own) change(event.tick)
         break
       case 'splash':
         // Keep the first water entry emphatic. A runner repeatedly
@@ -258,7 +259,6 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
         const s = strides.get(owner)
         if (s) { hush(s); strides.delete(owner) }
         audio.play('spawn', at)
-        if (own) change(event.tick)
         break
       }
       case 'throw': audio.play('throw', at); break
@@ -286,6 +286,7 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
 
   function frame(view: HearingView, dt: number) {
     ear = view.ear
+    follow(view)
     splashAge += dt
     // The pawl seats 100 ms into its sample. Follow the actual cooldown,
     // including the last frame before continuous fire resets it.
@@ -313,14 +314,9 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
       damage = 0
       head = false
     }
-    for (let i = passing.length - 1; i >= 0; i--) {
-      const p = passing[i]
-      // This picture is the first after the shot. The time before it does not count.
-      if (p.fresh) { p.fresh = false; continue }
-      if ((p.left -= dt) > 0) continue
-      audio.play(p.id, p.params)
-      passing.splice(i, 1)
-    }
+    // A rod goes through several runners, and only names the first. Whom it also hit hears that in this picture or has heard it before.
+    for (const { shot, id, params } of passing) if (!taken.includes(shot)) audio.play(id, params)
+    passing.length = 0
     sequence++
     let fast = 0
     for (const r of view.runners) {
@@ -420,7 +416,7 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
     }
   }
 
-  /** Stops all that lasts and all that still waits. The next picture starts again what still goes on. */
+  /** Stops all that lasts. The next picture starts again what still goes on. */
   function rest() {
     for (const g of glimpses) g.sound.stop()
     glimpses.length = passing.length = 0

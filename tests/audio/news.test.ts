@@ -29,7 +29,7 @@ function line(rtt: number, fps: number, cut: number, back: number, end: number, 
       ears.runners = f.runners.filter(r => r.slot !== slot).map(r => ({ ...r, alive: true, sliding: true, grounded: true, water: 0, tether: true, vx: 8, surface: 'iron' as const }))
       ears.projectiles = [{ id: 1, owner: 1 - slot, kind: 'puck', index: 0, seq: 0, age: 0, bounces: 0, stuck: -1, x: 0, y: 1, z: 0, vx: 9, vy: 0, vz: 0, ox: 0, oy: 0, oz: 0 }]
       ears.tick = f.tick; ears.news = f.net.serverTick
-      if (now < cut) hearing.cue({ id: 'fly.slug', x: 9, y: 1, z: 9 })
+      if (now < cut) hearing.cue({ id: 'fly.slug', x: 9, y: 1, z: 9 }, ears)
       hearing.frame(ears, (now - before) / 1000)
       before = now
       log.push({ at: now, heard: [...new Set([...active].map(l => l.id))].sort() })

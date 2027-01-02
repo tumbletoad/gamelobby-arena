@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu'
 import * as TSL from 'three/tsl'
 import type { GameSession } from 'gamelobby-sdk'
-import { createAudio, createHearing, silent, type HearingView } from '../audio/index.ts'
+import { createAudio, createHearing, lifeOf, silent, type HearingView } from '../audio/index.ts'
 import { createHud, readable } from '../hud/index.ts'
 import { createNews } from '../hud/news.ts'
 import { simFor } from '../map/modes.ts'
@@ -52,8 +52,9 @@ export async function play(session: GameSession, map: MapPackage, fail: Failure)
   const hearing = createHearing(audio)
   fail.keep(hearing)
   // A page out of sight gets no pictures, so nothing there would end a sound that lasts. The map makes its sounds while it loads, so this comes first.
-  const look = () => { if (fail.over) return; audio.mute(document.hidden); if (document.hidden) hearing.rest() }
+  const look = () => { audio.mute(document.hidden); if (document.hidden) hearing.rest() }
   addEventListener('visibilitychange', look)
+  fail.keep({ dispose() { removeEventListener('visibilitychange', look) } })
   look()
   const sounds = timed('sound', audio.ready)
   sounds.catch(() => {})
@@ -136,7 +137,7 @@ export async function play(session: GameSession, map: MapPackage, fail: Failure)
     input.carry(self)
 
     ears.body = self; ears.runners = shown.runners; ears.items = frame.items; ears.projectiles = frame.projectiles
-    ears.tick = frame.tick; ears.news = frame.net.serverTick
+    ears.tick = frame.tick; ears.news = frame.net.serverTick; ears.life = lifeOf(frame, slot)
     for (const event of frame.events) {
       camera.event(event, preferences.motion)
       if (event.type === 'pickup' && event.slot === slot && preferences.autoSwitch) {
@@ -156,7 +157,7 @@ export async function play(session: GameSession, map: MapPackage, fail: Failure)
     speed.x = self.vx; speed.y = self.vy; speed.z = self.vz
     // The ears turn first. What starts in this picture comes from where it is now.
     audio.listener(view, view.yaw, view.pitch, speed)
-    for (const cue of frame.cues) hearing.cue(cue)
+    for (const cue of frame.cues) hearing.cue(cue, ears)
     for (const event of frame.events) hearing.hear(event, ears)
     // After a death the picture shows only whom the fallen one sees, and nothing that points at anybody else.
     const seen = camera.seen(shown)

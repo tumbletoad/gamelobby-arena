@@ -74,7 +74,7 @@ export async function handoff(headphones) {
   const loadMs = performance.now() - start
   audio.listener(origin, 0, 0)
   const hearing = createHearing(audio)
-  hearing.cue({ ...right, id: 'step.concrete' })
+  hearing.cue({ ...right, id: 'step.concrete' }, { self: 0, ear: origin, runners: [] })
   const first = count
   // Firefox renders offline in one pass. Check two simultaneous reports
   // there and use another direction as the independent contact.

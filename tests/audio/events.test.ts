@@ -235,13 +235,13 @@ test('coarse flight and beam reports expire and visibility starts a new stride',
   runner.x = 1.76
   hearing.frame(view, .21)
   const at = { x: 4, y: .4, z: 0 }
-  hearing.cue({ ...at, id: 'fly.slug' })
+  hearing.cue({ ...at, id: 'fly.slug' }, view)
   for (let i = 0; i < 4; i++) {
-    hearing.cue({ ...at, id: 'arc.fire' })
+    hearing.cue({ ...at, id: 'arc.fire' }, view)
     hearing.frame({ ...view, runners: [] }, .05)
   }
   assert.deepEqual([...active], ['fly.slug', 'beam'])
-  hearing.cue({ ...at, id: 'step.concrete' })
+  hearing.cue({ ...at, id: 'step.concrete' }, view)
   runner.x += .25
   hearing.frame(view, .04)
   runner.x += .99
@@ -281,7 +281,7 @@ test('a far shot has a report of its own, and the Arc carries no further than it
     for (const tool of [Tool.riveter, Tool.piledriver, Tool.arc]) hearing.hear({ slot: 1, tick: x, type: 'fire', tool, alt: false }, view)
     hearing.hear({ slot: 1, tick: x, type: 'explode', kind: 'slug', radius: 3, x, y: 0, z: 0 }, view)
     hearing.frame({ ...view, runners: [] }, .2)
-    hearing.cue({ id: 'plumbline.fire', x, y: 1, z: 0 })
+    hearing.cue({ id: 'plumbline.fire', x, y: 1, z: 0 }, view)
   }
   assert.deepEqual(calls.map(c => c.id), ['riveter.fire', 'piledriver.fire', 'arc.fire', 'explode.slug', 'plumbline.fire',
     'riveter.far', 'piledriver.far', 'arc.fire', 'explode.slug.far', 'plumbline.far'])
@@ -293,7 +293,7 @@ const shot = { tick: 1, slot: 1, type: 'shot', tool: Tool.riveter, x: -20, y: 1.
 test('a shot past the head is a near miss at the closest point, a hit or an own shot is not', () => {
   const { hearing, view, calls } = recorder()
   view.ear = { x: 0, y: 1.6, z: 0 }
-  const wait = () => { for (let i = 0; i < 6; i++) hearing.frame(view, 1 / 60) }
+  const wait = () => hearing.frame(view, 1 / 60)
   hearing.hear(shot, view)
   wait()
   assert.equal(calls[0].id, 'miss.rivet')
@@ -306,74 +306,60 @@ test('a shot past the head is a near miss at the closest point, a hit or an own 
   assert.deepEqual(calls.slice(1).map(c => c.id), ['breach.iron', 'miss.rail'])
 })
 
-test('a near miss that still waits is not heard after the page was away, nor in the next life', () => {
-  for (const end of ['rest', 'death', 'spawn', 'nothing'] as const) {
+test('a near miss is heard in the picture that tells of the shot, or never', () => {
+  for (const dt of [1 / 144, 1 / 30, 4]) for (const away of [false, true]) {
     const { hearing, view, calls } = recorder()
     view.ear = { x: 0, y: 1.6, z: 0 }
     hearing.hear(shot, view)
-    hearing.frame(view, 1 / 60)
-    if (end === 'rest') hearing.rest()
-    if (end === 'death') hearing.hear({ slot: 0, tick: 2, type: 'death', attacker: 1, cause: 'plumbline', vx: 0, vy: 0, vz: 0, feat: null, run: 1 }, view)
-    if (end === 'spawn') hearing.hear({ slot: 0, tick: 2, type: 'spawn', yaw: 0 }, view)
-    for (let i = 0; i < 20; i++) hearing.frame(view, i ? 1 / 60 : 4)
-    assert.equal(calls.filter(c => c.id === 'miss.rivet').length, end === 'nothing' ? 1 : 0, end)
-  }
-})
-
-test('a shot passes the life in which it was fired, in whatever order the news of both comes', () => {
-  const end = { slot: 0, tick: 600, type: 'death', attacker: 1, cause: 'plumbline', vx: 0, vy: 0, vz: 0, feat: null, run: 1 } as const
-  const start = { slot: 0, tick: 600, type: 'spawn', yaw: 0 } as const, { tick: _, ...bare } = shot
-  for (const turn of [end, start]) for (const pause of [0, 1, 2]) for (const late of [true, false]) {
-    const { hearing, view, calls } = recorder()
-    view.ear = { x: 0, y: 1.6, z: 0 }
-    const fire = (tick: number) => hearing.hear({ ...bare, tick }, view), count = () => calls.filter(c => c.id === 'miss.rivet').length
-    const play = (pictures: number) => { for (let i = 0; i < pictures; i++) hearing.frame(view, 1 / 120) }
-    if (late) { hearing.hear(turn, view); play(pause) }
-    for (const tick of [597, 603, 600, 599, 601]) fire(tick)
-    if (!late) { play(pause); hearing.hear(turn, view) }
-    play(20)
-    assert.equal(count(), 2, `${turn.type}, ${late ? 'shots' : 'life'} last, ${pause} pictures apart`)
-    // News of an earlier change that was lost on its way takes nothing back.
-    fire(620)
-    hearing.hear({ ...turn, tick: 590 }, view)
-    fire(595)
-    play(20)
-    assert.equal(count(), 3)
-  }
-})
-
-test('a near miss gives the hit forty milliseconds from the picture that heard the shot, however long a picture lasts', () => {
-  for (const dt of [1 / 144, 1 / 60, 1 / 30, .05, .2]) {
-    const { hearing, view, calls } = recorder()
-    view.ear = { x: 0, y: 1.6, z: 0 }
-    hearing.hear(shot, view)
+    if (away) hearing.rest()
     hearing.frame(view, dt)
-    assert.equal(calls.length, 0, `${dt} s: the time before the shot does not count`)
-    let waited = 0
-    while (!calls.length) { hearing.frame(view, dt); waited += dt }
-    assert.equal(calls[0].id, 'miss.rivet')
-    assert.ok(waited > .04 - 1e-9 && waited < .04 + dt + 1e-9, `${dt} s: ${waited}`)
+    const heard = calls.length
+    hearing.frame(view, dt)
+    assert.deepEqual([heard, calls.length], away ? [0, 0] : [1, 1])
   }
 })
 
-test('a rod through somebody else into the listener is a hit, in whatever order and picture the news comes', () => {
+test('a shot passes only the life that the picture shows, and only if it was fired in it', () => {
+  const { hearing, view, calls } = recorder(), { tick: _, ...bare } = shot
+  view.ear = { x: 0, y: 1.6, z: 0 }
+  const heard = (life: number, news: number, ...ticks: number[]) => ticks.filter(tick => {
+    Object.assign(view, { life, news })
+    calls.length = 0
+    hearing.hear({ ...bare, tick }, view)
+    hearing.frame(view, 1 / 60)
+    return calls.length
+  })
+  assert.deepEqual(heard(0, 100, 99, 100, 101), [101])
+  assert.deepEqual(heard(0, 110, 99, 105, 111), [105, 111])
+  // Dead, whether or not anybody said so. Then the next life, in which late news of the one before arrives.
+  assert.deepEqual(heard(-1, 120, 112, 119, 121), [])
+  assert.deepEqual(heard(1, 300, 119, 299, 300, 301), [301])
+  // One life passed unseen between two pictures.
+  assert.deepEqual(heard(3, 900, 301, 600, 900, 902), [902])
+})
+
+test('a rod through somebody else into the listener is a hit, whichever of the two is told first', () => {
   const rod = { ...shot, tool: Tool.plumbline, victim: 2 } as const
   const hit = { slot: 0, tick: 1, type: 'hit', cause: 'plumbline', amount: 80, attacker: 1, broke: false, head: false, shield: true, x: 0, y: 1.2, z: 0 } as const
-  for (const pause of [0, 1 / 60, .03]) for (const first of [rod, hit]) {
+  for (const order of [[rod, hit], [hit, rod], [hit, null, null, rod]]) {
     const { hearing, view, calls } = recorder()
     view.ear = { x: 0, y: 1.6, z: 0 }
-    const play = (seconds: number) => { for (let i = 0; i < Math.round(seconds * 120); i++) hearing.frame(view, 1 / 120) }
-    hearing.hear(first, view)
-    play(pause)
-    hearing.hear(first === rod ? hit : rod, view)
-    play(.1)
-    assert.deepEqual(calls.map(c => c.id), ['shield.hit'], `${first.type} first, ${pause} s apart`)
+    for (const event of order) event ? hearing.hear(event, view) : hearing.frame(view, 1 / 60)
+    hearing.frame(view, 1 / 60)
+    assert.deepEqual(calls.map(c => c.id), ['shield.hit'])
     // Another shooter in the same step, and the next rod of the same one, do miss.
     hearing.hear({ ...rod, slot: 3 }, view)
     hearing.hear({ ...rod, tick: 2 }, view)
-    play(.1)
+    hearing.frame(view, 1 / 60)
     assert.deepEqual(calls.slice(1).map(c => c.id), ['miss.rail', 'miss.rail'])
   }
+})
+
+test('the first sound of somebody unseen already knows how far away it is', () => {
+  const { hearing, view, calls } = recorder()
+  view.ear = { x: 0, y: 1.6, z: 0 }
+  for (let i = 0; i < 2; i++) { hearing.cue({ id: 'riveter.fire', x: 36, y: 1, z: 0 }, view); hearing.frame(view, 1 / 60) }
+  assert.deepEqual(calls.map(c => c.id), ['riveter.far', 'riveter.far'])
 })
 
 test('armour moves with the own steps and those close by, and slow steps are softer', () => {
@@ -471,7 +457,7 @@ test('a page that is put away is silent, and hears on what still lasts', () => {
   const own = { ...runner, slot: 0, sliding: false, tether: false }
   view.runners = [runner, own]
   view.projectiles = [{ id: 1, owner: 1, kind: 'puck', index: 0, seq: 0, age: 0, bounces: 0, stuck: -1, x: 0, y: 1, z: 0, vx: 9, vy: 0, vz: 0, ox: 0, oy: 0, oz: 0 }]
-  hearing.cue({ id: 'fly.slug', x: 30, y: 1, z: 0 })
+  hearing.cue({ id: 'fly.slug', x: 30, y: 1, z: 0 }, view)
   hearing.hear({ slot: 1, tick: 1, type: 'fire', tool: Tool.arc, alt: false }, view)
   hearing.frame(view, 1 / 60)
   const all = ['fly.slug', 'beam', 'grind.grate', 'tether', 'rush', 'fly.puck']

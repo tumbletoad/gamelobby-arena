@@ -160,7 +160,7 @@ export async function render({ scene, seconds, frames, mapId }) {
       Object.assign(space.machine, f.machine)
       const view = { ...f, dt, self: r }, ears = { ...f, items, self: 0, body: r, ear: { x: r.x, y: r.y + r.eye, z: r.z } }
       for (const cue of f.cues) {
-        if (hearing.cue) hearing.cue(cue)
+        if (hearing.cue) hearing.cue(cue, ears)
         else audio.play(cue.id, { position: cue })
       }
       for (const e of f.events) { hearing.hear(e, ears); place.event(e, view) }
@@ -210,7 +210,7 @@ export async function render({ scene, seconds, frames, mapId }) {
     if (scene === 'wall' && n < 144 && n % 18 === 3) {
       const i = Math.floor(n / 18), d = 4 + 8 * (i % 4), a = (i < 4 ? -1 : 1) * Math.PI / 4
       const cue = { id: 'step.concrete', x: Math.sin(a) * d, y: .4, z: -Math.cos(a) * d }
-      if (hearing.cue) hearing.cue(cue)
+      if (hearing.cue) hearing.cue(cue, { self: 0, ear: origin, runners: [] })
       else audio.play(cue.id, { position: cue })
     }
     if (!place) return
