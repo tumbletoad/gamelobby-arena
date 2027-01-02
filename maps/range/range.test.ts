@@ -227,17 +227,18 @@ test('a hot rivet stays where it was when its target goes back to its post, by i
 
 test('the ledge takes a kick off the wall, from both sides, and no jump alone', () => {
   const { me, world, rules } = begin()
-  /** Runs along the west wall, jumps so many metres before the ledge and kicks after so many steps. Answers where one comes down. */
+  /** Runs along the west wall, jumps so many metres before the ledge and kicks after so many steps. Answers how high one stands a second after the landing, without a key. */
   const go = (way: number, before: number, kick: number, low: boolean) => {
     const from = way < 0 ? perch.south : perch.north, yaw = Math.round((way < 0 ? 15 : 165) / 360 * ANGLE_STEPS)
     Object.assign(me, { x: -13.3, y: 0.02, z: from - way * (before + 3), vx: 0, vy: 0, vz: 0, grounded: true, kicks: 0, low: false })
-    let jumped = -1
+    let jumped = -1, landed = -1
     for (let i = 0; i < 400; i++) {
       if (jumped < 0 && (me.z - from) * -way <= before) jumped = i
       const since = jumped < 0 ? -1 : i - jumped
       const buttons = (since >= 0 && since < 8 || since >= kick && since < kick + 8 ? Button.jump : 0) | (low && since > 50 ? Button.slide : 0)
-      world.step(world.runners.map(r => r === me ? { ...idle(world.tick, yaw), forward: 1, buttons } : rules.steer!(r, world)))
-      if (since > 20 && me.grounded) return me.y
+      world.step(world.runners.map(r => r === me ? { ...idle(world.tick, yaw), forward: landed < 0 ? 1 : 0, buttons } : rules.steer!(r, world)))
+      if (landed < 0 && since > 20 && me.grounded) landed = i
+      if (landed >= 0 && i === landed + 120) return me.y
     }
     return -1
   }
