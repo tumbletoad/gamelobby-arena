@@ -30,11 +30,12 @@ interface Scene {
   walk?: (slot: number, ms: number) => number
   /** The others stand where they are and take no harm. */
   still?: boolean
+  seed?: number
 }
 const lines = [0, 60, 150].flatMap((rtt): Path[] => [{ rtt }, { rtt, jitter: 20, loss: .03 }])
 
 /** Runner 0 stands at the origin and uses a tool, once or for a while. Returns what the host knows of it, and what each screen is told and plays. */
-function scene({ walls, pillars = [], others, button, until = 606, tap = 0, yaw = 0, pitch = 0, walk, still }: Scene, path: Path) {
+function scene({ walls, pillars = [], others, button, until = 606, tap = 0, yaw = 0, pitch = 0, walk, still, seed }: Scene, path: Path) {
   const b = new LevelBuilder()
   b.box([-60, -1, -60], [80, 0, 60], { surface: 'wood' })
   b.box([-60, 0, walls[0] - 1], [80, 20, walls[0]], { surface: 'tile' })
@@ -51,7 +52,7 @@ function scene({ walls, pillars = [], others, button, until = 606, tap = 0, yaw 
     return { calls, events: [] as (Contact & { shown: boolean })[], view: { self, runners: [] } as HearingView, hearing: createHearing({ play: add, loop: () => ({ update() {}, stop() {} }) }) }
   })
   play({
-    map: { ...course, level: b.finish(-20) }, steps: until + 394, paths: screens.map(() => path),
+    map: { ...course, level: b.finish(-20) }, steps: until + 394, seed, paths: screens.map(() => path),
     input: slot => ({ take(ms) {
       const t = Math.round(ms * TICK / 1000)
       const way = typeof yaw === 'number' ? yaw : yaw[Math.max(0, Math.floor((t - 560) / tools.breaker.wait)) % yaw.length]
@@ -151,6 +152,17 @@ test('the shooter hears each wall of each shot once, also when a correction move
     const { told, heard } = scene({ walls: [-2, 1], others: [[12, -.5]], button: Button.fire, until: 1910, tap, yaw: 30 }, path)
     assert.ok(told.length > 20, `${told.length} contacts`)
     for (const calls of heard) assert.deepEqual(pellets(calls), names(told), `${tap}, ${JSON.stringify(path)}`)
+  }
+  // Both at once: the host has the shot one command earlier and one step later.
+  const { told, heard } = scene({ walls: [-2, 1], others: [[4, 0]], button: Button.fire, until: 1910, yaw: 30, seed: 3 }, { rtt: 150, jitter: 20, loss: .03, every: 4 })
+  for (const calls of heard) assert.deepEqual(pellets(calls), names(told))
+})
+
+test('a connection that breaks while pellets fly does not bring back the walls that were heard', () => {
+  for (const rtt of [0, 60, 150]) for (let cut = 616; cut < 640; cut += 4) {
+    const { told, heard } = scene({ walls: [-5, 3], others: [[4, 0]], button: Button.fire, yaw: 30 }, { rtt, cut })
+    assert.equal(told.length, 2)
+    assert.deepEqual(pellets(heard[0]), names(told), `${rtt} ms, at ${cut}`)
   }
 })
 

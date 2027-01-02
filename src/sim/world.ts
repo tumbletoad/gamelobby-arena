@@ -679,7 +679,7 @@ export class World implements Outside {
             // Another one of its shot may have told of it already.
             if (!(this.told.get(p)! & 1 << wall)) {
               this.seq = p.seq < 0 ? undefined : p.seq
-              this.emit(owner, { ...contact, pellets: this.gather(p, wall), shot: this.tick - p.age })
+              this.emit(owner, { ...contact, pellets: this.gather(p, wall), shot: this.tick - p.age + 1 })
               this.seq = undefined
             }
           } else if (!quiet) this.emit(owner, { ...contact, speed, ...(bounced && p.kind === 'puck' && { vx: p.vx, vy: p.vy, vz: p.vz }) })
@@ -694,20 +694,23 @@ export class World implements Outside {
     }
   }
 
-  /** Which pellets of this shot meet a wall here, now or in the next moment. They fly straight, so they can be counted before they arrive. One that somebody stops before the wall is none of them. */
+  /** Which pellets of this shot meet a wall here, now or in the next moment. Each flies ahead on its own, also around its first wall. One that somebody stops before is none of them. */
   private gather(p: Projectile, wall: number): number {
     let found = 1 << p.index
     const { radius, life } = flight.fragment
     for (const q of this.projectiles) {
-      if (q === p || q.kind !== 'fragment' || q.owner !== p.owner || q.seq !== p.seq || q.bounces !== wall || this.told.get(q)! & 1 << wall) continue
-      const time = Math.min(soon, life - q.age) * DT, { x, y, z } = q
-      const { t, inside } = this.space.sweep(this.wall, x, y, z, x + q.vx * time, y + q.vy * time, z + q.vz * time, radius, radius, radius, Blocks.shots)
-      const dx = q.vx * time * t, dy = q.vy * time * t, dz = q.vz * time * t
-      if (t === 1 || inside || (x + dx - p.x) ** 2 + (y + dy - p.y) ** 2 + (z + dz - p.z) ** 2 > together * together) continue
-      const owner = this.runners[q.owner]
-      if (this.runners.some(r => this.contact(r) && this.enemies(owner, r) && meetRunner(x, y, z, dx, dy, dz, r, radius, this.meeting))) continue
-      this.told.set(q, this.told.get(q)! | 1 << wall)
-      found |= 1 << q.index
+      if (q === p || q.kind !== 'fragment' || q.owner !== p.owner || q.seq !== p.seq || q.bounces > wall || this.told.get(q)! & 1 << wall) continue
+      const ahead = { ...q }, owner = this.runners[q.owner]
+      while (ahead.age < Math.min(p.age + soon, life)) {
+        const met = fly(ahead, this.space, this.from), { x, y, z } = this.from
+        if (this.runners.some(r => this.contact(r) && this.enemies(owner, r) && meetRunner(x, y, z, ahead.x - x, ahead.y - y, ahead.z - z, r, radius, this.meeting))) break
+        if (!met || ahead.bounces < wall && bounce(ahead, met.nx, met.ny, met.nz)) continue
+        if (Math.hypot(ahead.x - p.x, ahead.y - p.y, ahead.z - p.z) <= together) {
+          this.told.set(q, this.told.get(q)! | 1 << wall)
+          found |= 1 << q.index
+        }
+        break
+      }
     }
     return found
   }

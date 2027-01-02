@@ -18,18 +18,22 @@ interface Path {
   /** Steps that what the host sends in this step takes longer, Infinity when it is lost. */
   held?: (step: number) => number
   drift?: number
+  /** The step in which the connection breaks and comes back. */
+  cut?: number
 }
 interface Options {
   map: MapSim
   paths: Path[]
   steps: number
+  /** Of what the lines lose and delay. */
+  seed?: number
   input?: (slot: number) => Controls
   afterTick?: (w: World) => void
   picture?: (slot: number, f: Frame, tick: number) => void
 }
 
-export function play({ map, steps, paths, input, afterTick, picture }: Options) {
-  const random = createRandom(811)
+export function play({ map, steps, seed = 811, paths, input, afterTick, picture }: Options) {
+  const random = createRandom(seed)
   const m = match(paths.length, map.id)
   const packets = new Map<number, (() => void)[]>()
   const traffic = paths.map(() => ({ up: 0, down: 0, largest: 0, sends: 0, snapshots: 0, drops: 0, duplicates: 0 }))
@@ -71,6 +75,7 @@ export function play({ map, steps, paths, input, afterTick, picture }: Options) 
   for (now = 1; now <= steps; now++) {
     for (const deliver of packets.get(now) ?? []) deliver()
     packets.delete(now)
+    for (const [i, { id }] of m.players.entries()) if (paths[i].cut === now) { game.disconnect(id); game.reconnect(id) }
     game.tick(now)
     afterTick?.(game.world)
     clients.forEach((c, i) => {

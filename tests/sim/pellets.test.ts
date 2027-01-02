@@ -21,34 +21,39 @@ function shoot(yaw: number, pitch: number, walls: [number, number], victim?: [nu
   const world = start([-1, -1], { ...course, level: b.finish(-20) })
   put(world, 0, 0, 0, 0, { owned: 31, tool: Tool.breaker, toolNext: Tool.breaker }).ammo[Tool.breaker] = 9
   put(world, 1, victim?.[0] ?? 50, 0, victim?.[1] ?? 0)
+  let fired = 0
   const told: Told[] = [], met = new Map<string, { tick: number; x: number; y: number; z: number }>()
   let hits = 0, flying: Projectile[] = []
   for (let n = 0; n < steps(.6); n++) {
     world.step([press({ yaw: degrees(yaw), pitch: pitchDegrees(pitch), buttons: n === 1 ? Button.fire : 0 }), press()])
     const struck = world.events.filter(e => e.type === 'hit')
     hits += struck.length
-    for (const e of world.events) if (e.type === 'bounce' || e.type === 'impact') told.push(e)
+    for (const e of world.events) {
+      if (e.type === 'bounce' || e.type === 'impact') told.push(e)
+      if (e.type === 'fire') fired = e.tick
+    }
     for (const old of flying) {
       const p = world.projectiles.find(p => p.id === old.id)
       if (p && p.bounces > old.bounces) met.set('bounce' + p.index, { tick: world.tick, x: p.x, y: p.y, z: p.z })
       // One whose time is up in this step meets a wall too if it has one within reach.
       const { x, y, z, vx, vy, vz } = old, up = old.age + 1 >= tools.breaker.life && !world.space.sweep(wall, x, y, z, x + vx * DT, y + vy * DT, z + vz * DT, .04, .04, .04, Blocks.shots).solid
-      if (!p && !up && !struck.some(e => Math.hypot(e.x - old.x, e.y - old.y, e.z - old.z) < 1)) met.set('impact' + old.index, { tick: world.tick, x: old.x, y: old.y, z: old.z })
+      if (!p && !up && !struck.some(e => Math.hypot(e.x - old.x, e.y - old.y, e.z - old.z) < 1)) met.set((old.bounces ? 'impact' : 'bounce') + old.index, { tick: world.tick, x: old.x, y: old.y, z: old.z })
     }
     flying = world.projectiles.map(p => ({ ...p }))
   }
-  return { told, met, hits }
+  return { told, met, hits, fired }
 }
 const which = (e: Told) => [...Array(9).keys()].filter(i => e.pellets! & 1 << i).map(i => e.type + i)
 
 test('each pellet that turns or ends at a wall is told once, with those of its shot that arrive at about the same time and place', () => {
   let most = 0
   for (const walls of [[-2, 1], [-5, 9], [-13, 20]] as [number, number][]) for (const pitch of [-20, 0, 12]) for (let yaw = 0; yaw < 360; yaw += 15) {
-    const { told, met } = shoot(yaw, pitch, walls), all = told.flatMap(which)
+    const { told, met, fired } = shoot(yaw, pitch, walls), all = told.flatMap(which)
     most = Math.max(most, told.length)
     assert.deepEqual(all.sort(), [...met.keys()].sort(), `${walls}, ${yaw} and ${pitch} degrees`)
     for (const e of told) {
       assert.ok(e.seq !== undefined && e.slot === 0)
+      assert.equal(e.shot, fired)
       for (const key of which(e)) {
         const at = met.get(key)!
         assert.ok(at.tick >= e.tick && at.tick <= e.tick + steps(.06), `${key} ${at.tick - e.tick} steps later`)
@@ -58,6 +63,22 @@ test('each pellet that turns or ends at a wall is told once, with those of its s
     }
   }
   assert.ok(most < 9, `${most} at most for the eighteen contacts of a shot`)
+})
+
+test('no wall tells twice of one shot within 3 m and 60 ms, and only then is it one', () => {
+  let pairs = 0, late = 0
+  for (const walls of [[-2, 1], [-5, 9], [-13, 20]] as [number, number][]) for (const pitch of [-30, -20, -10, 0, 12]) for (let yaw = 0; yaw < 360; yaw += 8) {
+    const { told, met } = shoot(yaw, pitch, walls), what = `${walls}, ${yaw} and ${pitch} degrees`
+    for (const [i, e] of told.entries()) {
+      for (const o of told.slice(i + 1)) if (o.type === e.type) {
+        pairs++
+        assert.ok(o.tick - e.tick > steps(.06) || Math.hypot(o.x - e.x, o.y - e.y, o.z - e.z) > 3, `${what}: ${e.type} at ${e.tick} and ${o.tick}`)
+      }
+      for (const key of which(e)) if (met.get(key)!.tick > e.tick + steps(.03)) late++
+    }
+  }
+  assert.ok(pairs > 100 && late > 20, `${pairs} pairs, ${late} pellets that come late`)
+  assert.deepEqual(shoot(56, -30, [-2, 1]).told.map(e => e.type), ['bounce', 'impact'])
 })
 
 test('a pellet that somebody stops is counted at no wall, also when others of its shot get there', () => {

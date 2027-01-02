@@ -85,7 +85,7 @@ export class Prediction extends World {
     this.items.forEach((item, i) => { item.wait = s.waits[i] < 0 ? Infinity : s.waits[i] })
     // Keep host IDs disjoint from the temporary IDs used during re-simulation.
     this.projectiles = s.projectiles.map(p => ({ ...p, id: -p.id }))
-    if (heard) for (const p of this.projectiles) if (p.kind === 'fragment' && p.owner === this.self.slot && p.seq >= 0) {
+    if (heard) for (const p of this.projectiles) if (p.kind === 'fragment' && p.owner === this.self.slot) {
       this.told.set(p, heard(p))
     }
   }

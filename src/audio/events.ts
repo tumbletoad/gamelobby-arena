@@ -191,7 +191,7 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
     if (kind === 'charge' && speed < rolls) return
     let gain = Math.min(1, (speed / hard[kind]) ** .75)
     if (kind === 'puck') gain = Math.max(.35, gain)
-    if (ear && view.body?.alive !== false && threatens()) gain = .6 + gain
+    if (ear && view.body?.alive !== false && threatens()) gain = .56 + gain
     const at = { position: e, owner: e.slot }, pitch = (1.12 - .12 * Math.min(1, gain)) * loose(.03)
     audio.play(kind === 'charge' && speed < 5 ? 'bounce.charge.soft' : 'bounce.' + kind, { ...at, gain, pitch })
     if (e.surface) audio.play('knock.' + e.surface, { ...at, gain, pitch })

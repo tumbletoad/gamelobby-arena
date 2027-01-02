@@ -158,7 +158,8 @@ test('all of it stays below the step of a rival at the same distance, unless it 
     const near = listen({ ...what, self: 1, ear }), calm = listen({ ...what, self: 1, ear: far }), ally = listen({ ...what, self: 1, ear, teams: [0, 0] })
     const top = (list: Sound[]) => Math.max(...list.map(s => s.params.gain!))
     assert.ok(top(near) > 1.3 && top(near) <= 1.6 && top(calm) <= 1 && top(ally) <= 1, `${top(near)} ${top(calm)} ${top(ally)}`)
-    assert.ok(Math.abs(loudest(near, 3) - quietest(3)) < 4.5, 'as loud as a step, not more')
+    const over = loudest(near, 3) - quietest(3)
+    assert.ok(over <= 0 && over > -4.5, `as loud as a step, not more: ${over.toFixed(2)} dB`)
   }
   assert.ok(tools.charge.radius < 4)
 })
