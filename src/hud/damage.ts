@@ -66,7 +66,7 @@ export function createDamage(parent: HTMLElement, rival: (slot: number) => boole
   /** The step in which each rival fell last. What comes later from before it, because its packet was lost, belongs to that life. */
   const falls: number[] = []
   /** What one did to each rival in this life in the order of the host, seen or not. Only what the host took away counts. */
-  const blows: { tick: number; amount: number }[][] = []
+  const blows: { tick: number; amount: number; kind: Kind }[][] = []
   /** The step in which the own life began. Nothing from before it counts any more, because a new round begins with a new life for everybody. */
   let since = -1
   let on = true, motion = true
@@ -95,6 +95,16 @@ export function createDamage(parent: HTMLElement, rival: (slot: number) => boole
     })
   }
 
+  /** In each picture before anything new counts, also while something else has the screen. A number goes along as long as the eyes follow its rival, and never tells
+   *  where somebody runs behind a wall or beside the picture. Whoever the host no longer shows is out of sight too. */
+  function watch(mark: Mark, scene: Scene, view: View) {
+    const now = scene.time, r = scene.runners.find(r => r.slot === mark.slot), seen = mark.died === Infinity && !!r && sees(r, scene, view)
+    // Once it goes it stands still, and neither a kill out of sight nor somebody who is back keeps it there. Only the next hit in sight does.
+    if (now >= mark.lost) mark.until = Math.min(mark.until, mark.lost)
+    else if (seen || mark.rests && scene.space.sees(view.x, view.y, view.z, mark.x, mark.y, mark.z)) { if (seen) follow(mark, r!); mark.lost = Infinity }
+    else if (mark.lost === Infinity) mark.lost = now + linger
+  }
+
   /** What came since the last picture. It waits for the eyes of this one. */
   const came: Hit[] = [], fell: { slot: number; tick: number; mine: boolean }[] = []
 
@@ -110,32 +120,31 @@ export function createDamage(parent: HTMLElement, rival: (slot: number) => boole
     let mark = stands && e.tick <= stands.died ? stands : undefined
     // A hit of an earlier life came late. Its number is gone.
     if (e.tick <= (mark?.from ?? from)) return
-    const list = blows[e.slot] = [...(blows[e.slot] ?? []).filter(blow => blow.tick > (stands?.from ?? from)), { tick: e.tick, amount: e.amount - (e.spare ?? 0) }].sort((a, b) => a.tick - b.tick)
+    const list = blows[e.slot] = [...(blows[e.slot] ?? []).filter(blow => blow.tick > (stands?.from ?? from)), { tick: e.tick, amount: e.amount - (e.spare ?? 0), kind }].sort((a, b) => a.tick - b.tick)
     // Nothing comes so late that it belongs before the oldest of so many. So that one goes into the next, or away when it was another burst.
     if (list.length > 64) { const old = list.shift()!; if (list[0]!.tick - old.tick <= stay * TICK) list[0]!.amount += old.amount }
-    const r = scene.runners.find(r => r.slot === e.slot), seen = !!r && sees(r, scene, view)
+    const r = scene.runners.find(r => r.slot === e.slot), seen = !!r && sees(r, scene, view), fresh = !mark
     if (!mark) {
       // A number never tells where somebody is whom one does not see.
       if (!seen) return
       mark = marks.find(m => m.slot === e.slot) ?? marks.find(m => now >= m.until + fade) ?? marks[marks.push(make()) - 1]!
       const up = e.y - r.y
       // On the wire the place is that of the blow, and the picture shows its rival a moment earlier. So only the height counts, if it can be true.
-      Object.assign(mark, { slot: e.slot, held: 0, side: 1, pushed: false, tick: -1, from, died: Infinity, up: up > 0.2 && up < r.eye + 0.3 ? up : r.eye * 0.72, px: NaN })
-      follow(mark, r)
-      look(mark, kind)
+      Object.assign(mark, { slot: e.slot, held: 0, side: 1, pushed: false, tick: -1, from, died: Infinity, rests: false, up: up > 0.2 && up < r.eye + 0.3 ? up : r.eye * 0.72, px: NaN })
     }
-    const all = burst(mark)
+    const all = burst(mark), last = all.at(-1)!
     mark.sum = all.reduce((sum, blow) => sum + blow.amount, 0)
     mark.number(Math.max(1, Math.round(mark.sum)))
-    // One that comes late only adds. The sign is that of the last blow, and that of a kill stays.
-    if (mark.kind === 'kill' || e.tick < mark.tick) return
-    mark.tick = e.tick
+    // One that comes late only adds. The sign is that of the last blow, also when that came before its rival was in sight, and that of a kill stays.
+    if (mark.kind === 'kill' && !fresh || e.tick < mark.tick) return
+    mark.tick = last.tick
     // Out of sight it counts on where it stands, but that does not keep it there. Where somebody fell it may stay, because it tells of no place.
-    if (mark.died < Infinity ? mark.lost === Infinity : seen) { mark.until = now + stay; mark.lost = Infinity }
+    if (mark.died < Infinity ? mark.lost === Infinity : seen) { mark.until = now + stay; mark.lost = Infinity; if (mark.died === Infinity) follow(mark, r!) }
     // The sign of the total before says nothing about a new one.
     if (all.length === 1) mark.held = 0
-    if (kinds.indexOf(kind) >= kinds.indexOf(mark.kind) || now >= mark.held) { look(mark, kind); mark.held = kind === 'head' || kind === 'broke' ? now + hold : 0 }
-    else mark.next = kind
+    const sign = fresh ? kinds[Math.max(...all.filter(blow => blow.tick === last.tick).map(blow => kinds.indexOf(blow.kind)))]! : kind
+    if (fresh || kinds.indexOf(sign) >= kinds.indexOf(mark.kind) || now >= mark.held) { look(mark, sign); mark.held = sign === 'head' || sign === 'broke' ? now + hold : 0 }
+    else mark.next = sign
     // A steady stream only counts up. It would shake otherwise.
     if (motion && (now - mark.popped > 0.12 || kind === 'broke')) mark.line.animate([{ transform: 'scale(1.18)' }, { transform: 'none' }], { duration: 110, easing: 'ease-out' })
     mark.popped = now
@@ -146,8 +155,11 @@ export function createDamage(parent: HTMLElement, rival: (slot: number) => boole
     const mark = marks.find(m => m.slot === slot && now < m.until + fade && m.from < tick && m.died === Infinity)
     if (!mark) return
     mark.died = tick
+    // Where somebody fell in sight it stays at the place without them. A kill out of sight gives it no longer than it had.
+    mark.rests = mark.lost === Infinity
     if (!mine) return
-    look(mark, 'kill'); mark.until = now + stay
+    look(mark, 'kill')
+    if (mark.rests) mark.until = now + stay
     if (motion) mark.line.animate([{ transform: 'scale(1.3)' }, { transform: 'none' }], { duration: 160, easing: 'ease-out' })
   }
 
@@ -186,21 +198,12 @@ export function createDamage(parent: HTMLElement, rival: (slot: number) => boole
     update(scene: Scene, view: View, shown: boolean) {
       if (on && looks <= 6 * kinds.length * 2) rehearse()
       const now = scene.time
+      for (const mark of marks) if (now < mark.until + fade) watch(mark, scene, view)
       for (const e of came) add(e, scene, view)
       for (const fall of fell) end(fall, now)
       came.length = fell.length = taken.length = 0
       for (const mark of marks) {
-        if (shown && now < mark.until + fade) {
-          if (mark.next !== mark.kind && now >= mark.held) look(mark, mark.next)
-          const r = scene.runners.find(r => r.slot === mark.slot)
-          // It goes along as long as the eyes follow, and never tells where somebody runs behind a wall or beside the picture. Whoever the host no longer shows is out of sight too. After a fall in sight it stays at the place.
-          const down = mark.died < Infinity || !!r && !r.alive, seen = !down && !!r && sees(r, scene, view)
-          mark.rests = down && (mark.rests || mark.lost === Infinity)
-          // Once it goes it stands still, and neither a kill out of sight nor somebody who is back keeps it there. Only the next hit in sight does.
-          if (now >= mark.lost) mark.until = Math.min(mark.until, mark.lost)
-          else if (seen || mark.rests && scene.space.sees(view.x, view.y, view.z, mark.x, mark.y, mark.z)) { if (seen) follow(mark, r!); mark.lost = Infinity }
-          else if (mark.lost === Infinity) mark.lost = now + linger
-        }
+        if (mark.next !== mark.kind && now >= mark.held) look(mark, mark.next)
         const light = shown ? clamp((mark.until + fade - now) / fade, 0, 1) : 0
         const edge = wide / half, { x, y, far, out } = project(mark, view, edge, 1, spot), inside = light > 0 && !out
         if (inside) {
