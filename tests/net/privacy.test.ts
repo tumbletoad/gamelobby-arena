@@ -13,7 +13,7 @@ import { meetRunner } from '../../src/sim/shapes.ts'
 import { createTrace } from '../../src/sim/solids.ts'
 import { body } from '../../src/sim/tuning.ts'
 import type { World } from '../../src/sim/world.ts'
-import { course, degrees, put, start } from '../sim/yard.ts'
+import { course, degrees, pitchDegrees, put, start } from '../sim/yard.ts'
 import { match } from './match.ts'
 
 function behind() {
@@ -137,6 +137,18 @@ test('whoever can be hit in the helmet over low cover or beside it is seen, and 
     assert.equal(open(w), seen, `a shot past the edge at ${edge}`)
     assert.equal(visibleSlots(w, w.runners[0], 0), seen ? 3 : 1, `the rival past the edge at ${edge}`)
   }
+})
+
+test('nobody is seen by the empty air above a helmet that leans', () => {
+  // Over the edge of the Field one looks down at where the helmet would be if it did not lean.
+  const w = start([-1, -1], heliostat)
+  const a = put(w, 0, -13.4, 4.504, 19.565, { yaw: 0, pitch: pitchDegrees(-75) }), b = put(w, 1, -13.4, .004, 13, { yaw: 0, pitch: pitchDegrees(-75) })
+  const met = { t: 2, head: false }, trace = createTrace(), y = a.y + a.eye
+  for (let side = -.4; side <= .4; side += .02) for (let up = 0; up < 1.9; up += .01) for (const deep of [-.2, 0, .2]) {
+    const dx = (b.x + side - a.x) * 1.2, dy = (b.y + up - y) * 1.2, dz = (b.z + deep - a.z) * 1.2
+    if (meetRunner(a.x, y, a.z, dx, dy, dz, b, 0, met)) assert.ok(w.space.ray(trace, a.x, y, a.z, a.x + dx * met.t, y + dy * met.t, a.z + dz * met.t).t < 1)
+  }
+  assert.equal(visibleSlots(w, a, 0), 1)
 })
 
 test('at 250 ms RTT a crossing arrives before the first visible frame, even losing the first packet', t => {

@@ -54,10 +54,10 @@ function clear(w: World, walls: (Solid | null)[], key: number,
 
 /** Full circle because look direction can change between any two steps. */
 function sight(w: World, a: Runner, b: Runner, seconds: number, walls: (Solid | null)[], base: number) {
-  const key = base + b.slot * 9, y = a.y + eyeHeight(a), top = b.y + b.eye + body.crown + .01
-  const chest = top - .53, h = helmetAt(b, head)
+  const key = base + b.slot * 9, y = a.y + eyeHeight(a), h = helmetAt(b, head)
+  const chest = b.y + b.eye + body.crown - .52
   if (clear(w, walls, key, a.x, y, a.z, b.x, chest, b.z) ||
-      clear(w, walls, key + 1, a.x, y, a.z, h.x, Math.max(top, h.y + helmet[1]), h.z) ||
+      clear(w, walls, key + 1, a.x, y, a.z, h.x, h.y + helmet[1], h.z) ||
       clear(w, walls, key + 2, a.x, y, a.z, b.x, b.y + .15, b.z)) return true
   const dx = b.x - a.x, dz = b.z - a.z, apart = Math.sqrt(dx * dx + dz * dz) || 1
   const sx = dz * body.half / apart, sz = -dx * body.half / apart, hx = dz * helmet[0] / apart, hz = -dx * helmet[0] / apart
