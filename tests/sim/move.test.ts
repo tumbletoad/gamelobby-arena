@@ -5,7 +5,7 @@ import { fits } from '../../src/sim/move.ts'
 import { Space } from '../../src/sim/space.ts'
 import { Blocks, createTrace } from '../../src/sim/solids.ts'
 import { createRandom } from '../../src/sim/random.ts'
-import { body, kick, leap, move, slide, stance } from '../../src/sim/tuning.ts'
+import { body, kick, leap, move, slide, stance, swim } from '../../src/sim/tuning.ts'
 import { LevelBuilder } from '../../src/map/build.ts'
 import type { Point } from '../../src/map/contract.ts'
 import { course, degrees, flat, pitchDegrees, plainRules, press, put, start } from './yard.ts'
@@ -359,6 +359,46 @@ test('water slows, floats and lets a runner out at the edge', () => {
   for (let i = 0; i < 240; i++) world.step([press({ buttons: Button.jump })])
   assert.ok(r.y > 1.2 && r.y < 3.2, 'swims near the surface ' + r.y)
   assert.ok(r.water >= 1)
+})
+
+/** A pool whose surface is at 3 m, as deep as `deep` says for each place along it. A wall stands on its left. */
+const pool = (deep: number, slope = 0) => {
+  const b = new LevelBuilder(), floor = 3 - deep
+  b.box([-20, -9, -300], [60, -8, 20])
+  if (slope) b.ramp([0, floor - slope, -60], [0, floor, 0], 20, 2)
+  else b.box([-20, -8, -300], [60, floor, 0])
+  b.box([-20, -8, 0], [60, 3.1, 20]); b.box([-3, -8, -300], [-2, 9, 0])
+  b.water('pool', [-20, -8, -300], [60, 6, 0])
+  b.mover('lift', () => b.box([-2, -0.25, -2], [2, 0, 2])); b.spawn([0, 3.1, 9], 0)
+  return start([-1], { id: 'pool', teams: 0, level: b.finish(-30), rules: plainRules })
+}
+
+test('no way of swimming is faster than swimming, on the floor, along a wall, on a slope, while turning or leaping', () => {
+  const ways: [string, (i: number) => object][] = [
+    ['ahead', () => ({})], ['low', () => ({ buttons: Button.slide })], ['looking down', () => ({ pitch: pitchDegrees(-45) })],
+    ['low into the wall', () => ({ yaw: degrees(45), buttons: Button.slide })], ['leaping', () => ({ buttons: Button.jump })], ['leaping low', () => ({ buttons: Button.jump | Button.slide })],
+    ['turning', i => ({ yaw: degrees(i) })], ['turning with a strafe key', i => ({ forward: 0, right: 1, yaw: degrees(-i * 0.9) })],
+    ['leaping and turning', i => ({ forward: 0, right: 1, yaw: degrees(-i * 1.2), buttons: Button.jump })], ['low and up the slope', () => ({ yaw: degrees(180), buttons: Button.slide })],
+  ]
+  for (const [deep, slope] of [[0.9, 0], [1.4, 0], [5, 0], [1.5, 6]]) for (const [way, keys] of ways) {
+    const world = pool(deep, slope), r = put(world, 0, -1.5, 3 - deep - (slope ? 5.5 : 0) + 0.02, slope ? -55 : -40, { vz: -swim.speed })
+    let quick = 0
+    for (let i = 0; i < 480; i++) {
+      world.step([press({ forward: 1, ...keys(i) })])
+      // A run through shallow water is no swimming, and a leap also goes up. What one brought in has faded after two seconds.
+      if (i > 240 && (r.water >= 2 || r.airborne > 50000)) quick = Math.max(quick, r.water === 3 && r.vy <= 0 ? Math.hypot(r.vx, r.vy, r.vz) : flat(r))
+    }
+    assert.ok((deep < 1 || quick > swim.speed * 0.7) && quick < swim.speed + 0.15, `${way} in ${deep} m of water: ${quick.toFixed(2)} m/s`)
+  }
+})
+
+test('speed that somebody brings into the water fades within about two seconds, and not at once', () => {
+  for (const [way, keys] of [['low', { buttons: Button.slide }], ['ahead', {}], ['leaping', { buttons: Button.jump }]] as const) {
+    const world = pool(5), r = put(world, 0, 0, 3.12, 1, { vz: -10.4, grounded: true }), speeds: number[] = []
+    for (let i = 0; i < 420; i++) { world.step([press({ forward: 1, ...keys })]); if (r.water || speeds.length) speeds.push(flat(r)) }
+    assert.ok(speeds[30] > 6.5, `${way}: ${speeds[30]} m/s after a quarter second`)
+    assert.ok(speeds[240] < swim.speed + 0.1, `${way}: ${speeds[240]} m/s after two seconds`)
+  }
 })
 
 test('feet that drop off a kerb tell it, so the picture can follow gently', () => {

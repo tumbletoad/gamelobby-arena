@@ -44,7 +44,7 @@ export function moveRunner(r: Runner, cmd: Command, space: Space, emit: Emit): v
     land(r, r.vx, r.vy, r.vz, emit)
     if (r.jumped) touchDown(r)
   }
-  r.airborne = r.grounded ? 0 : Math.min(r.airborne + 1, 60000)
+  r.airborne = r.grounded ? 0 : Math.min(r.airborne + 1, afloat)
   // Only time on the feet gives the legs the strength for the next push.
   if (r.slideRest > 0 && r.grounded && !r.low) r.slideRest--
   if (r.loose > 0) r.loose--
@@ -315,7 +315,7 @@ function turnTowards(r: Runner, rate: number) {
 
 function inAir(r: Runner, cmd: Command) {
   r.sliding = false
-  const before = Math.sqrt(r.vx * r.vx + r.vz * r.vz)
+  const before = Math.sqrt(r.vx * r.vx + r.vz * r.vz), swam = r.airborne === afloat, soft = swam ? swim.speed : move.softLimit
   if (wish.speed) {
     const size = Math.sqrt(wish.x * wish.x + wish.z * wish.z)
     const x = wish.x / size, z = wish.z / size
@@ -336,16 +336,20 @@ function inAir(r: Runner, cmd: Command) {
       }
     }
     const after = Math.sqrt(r.vx * r.vx + r.vz * r.vz)
-    if (after > before && after > move.softLimit) {
+    if (after > before && after > soft) {
       // Turning still works at high speed. It only stops adding more of it.
-      const room = Math.max(0, Math.min(1, (move.hardLimit - before) / (move.hardLimit - move.softLimit)))
-      const k = Math.max(before, move.softLimit) + (after - Math.max(before, move.softLimit)) * room
+      const room = swam ? 0 : Math.max(0, Math.min(1, (move.hardLimit - before) / (move.hardLimit - soft)))
+      const k = Math.max(before, soft) + (after - Math.max(before, soft)) * room
       r.vx *= k / after; r.vz *= k / after
     }
   }
   r.vy -= move.gravity * (r.tether ? tools.arc.alt.gravity : 1) * DT
   if (r.vy < -move.terminal) r.vy = -move.terminal
 }
+
+/** Steps in the air of whoever swam since the last floor. Leaping out of the water again and again is no quicker than swimming. */
+const afloat = 60000
+const fast = (r: Runner) => Math.sqrt(r.vx * r.vx + r.vy * r.vy + r.vz * r.vz)
 
 function swimming(r: Runner, cmd: Command, rise: boolean) {
   aim(cmd.yaw, cmd.pitch, look)
@@ -356,20 +360,27 @@ function swimming(r: Runner, cmd: Command, rise: boolean) {
   let z = look.z * cmd.forward + side.z * cmd.right
   if (cmd.buttons & Button.slide) y -= 1
   const size = Math.sqrt(x * x + y * y + z * z)
-  const speed = Math.sqrt(r.vx * r.vx + r.vy * r.vy + r.vz * r.vz)
+  let speed = fast(r)
   if (speed > 0.01) {
     const k = Math.max(0, 1 - (speed > swim.speed ? swim.skim : swim.friction) * DT)
-    r.vx *= k; r.vy *= k; r.vz *= k
+    r.vx *= k; r.vy *= k; r.vz *= k; speed *= k
   }
   if (size > 0.01) accelerate(r, x / size, y / size, z / size, swim.speed * Math.min(1, size), swim.acceleration)
-  if (rise) {
-    // At the surface a stroke lifts the chest over an edge.
-    if (r.water === 2) r.vy = Math.max(r.vy, swim.rise)
-    else accelerate(r, 0, 1, 0, swim.speed, swim.acceleration * 1.6)
+  if (rise && r.water === 3) accelerate(r, 0, 1, 0, swim.speed, swim.acceleration * 1.6)
+  // No stroke makes anybody faster than a swimmer. A floor, a wall or a turn that takes a part of it away would otherwise leave room for more, again and again.
+  const most = Math.max(speed, swim.speed), now = fast(r)
+  if (now > most) { const k = most / now; r.vx *= k; r.vy *= k; r.vz *= k }
+  // At the surface a stroke lifts the chest over an edge.
+  if (rise && r.water === 2) {
+    // The water takes its part of a higher speed for the whole leap at once.
+    const flat = Math.sqrt(r.vx * r.vx + r.vz * r.vz)
+    if (r.vy <= 0 && flat > swim.speed) { const k = Math.max(swim.speed / flat, 1 - swim.skim * 2 * swim.rise / move.gravity); r.vx *= k; r.vz *= k }
+    r.vy = Math.max(r.vy, swim.rise)
   }
   r.vy -= move.gravity * (1 - swim.buoyancy) * (r.water === 3 ? 0.2 : 1) * DT
   r.grounded = false
   r.ride = -1
+  r.airborne = afloat
 }
 
 /** The Arc holds on to a point and pulls. */
