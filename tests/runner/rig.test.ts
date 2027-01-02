@@ -7,6 +7,9 @@ import { input, play, scenes, swimming } from './play.ts'
 import { spin } from '../../src/render/runner/pose.ts'
 import { lay } from '../../src/sim/shapes.ts'
 import { move } from '../../src/sim/tuning.ts'
+import { ANGLE } from '../../src/sim/math.ts'
+import { Button, Tool } from '../../src/sim/types.ts'
+import { degrees, pitchDegrees, press, put, start } from '../sim/yard.ts'
 
 const { source } = await load('runner'), anatomy = anatomyOf(source), id = (name: string) => anatomy.bones.id(name)
 /** Place of a bone in the world. */
@@ -93,6 +96,28 @@ test('no bone turns over within one frame', () => {
     assert.ok(worst < 75, at)
   }
   console.log('fast turns in one frame:', seen.join(', ') || 'none')
+})
+
+test('no leg turns over when the Arc lifts somebody out of a slide', () => {
+  const { names } = anatomy.bones, legs = names.flatMap((name, i) => /^(thigh|shin)/.test(name) ? [i] : [])
+  for (const pitch of [20, 30, 45]) {
+    const world = start(), rig = new RunnerRig(anatomy), was = new Float64Array(rig.turn.length)
+    world.step([])
+    const r = put(world, 0, 10, 0, 0, { owned: 1 | 1 << Tool.arc, tool: Tool.arc, toolNext: Tool.arc })
+    r.ammo[Tool.arc] = 140
+    let hung = 0, most = 0
+    for (let i = 0; i < 100 && hung < 5; i++) {
+      world.step([press({ forward: 1, yaw: degrees(-90), pitch: pitchDegrees(pitch), tool: Tool.arc, buttons: (i > 60 ? Button.slide : 0) | (i > 88 ? Button.alt : 0) })])
+      if (i % 2) continue
+      rig.update({ ...r, yaw: r.yaw * ANGLE, pitch: r.pitch * ANGLE }, 1 / 60)
+      const hangs = r.tether && !r.grounded, turned = Math.max(...legs.map(b => 2 * Math.acos(Math.min(1, Math.abs([0, 1, 2, 3].reduce((sum, k) => sum + was[b * 4 + k]! * rig.turn[b * 4 + k]!, 0)))) * 180 / Math.PI))
+      if (hangs) { hung++; most = Math.max(most, turned) }
+      was.set(rig.turn)
+    }
+    assert.equal(hung, 5, 'the Arc lifts')
+    // Going into a slide turns them by up to 62.
+    assert.ok(most < 70, `${most.toFixed(0)} degrees within one picture, looking ${pitch} degrees up`)
+  }
 })
 
 test('a body falls once, lies flat and stays', () => {

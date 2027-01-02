@@ -338,7 +338,7 @@ export class RunnerRig {
 
     // How it moves: a share for every state, all of them ease toward the one that holds now.
     const now = r.tether && !r.grounded ? Hang : r.sliding && r.water < 2 ? Slide : r.water >= 2 && !r.grounded ? (Math.hypot(speed, r.vy) > 1.5 ? Swim : Tread) : r.grounded ? Ground_ : Air
-    const pull = ease(dt, now === Slide ? 0.075 : now === Air ? 0.05 : now === Ground_ ? 0.055 + 0.03 * this.state[Slide] : 0.11 - 0.06 * this.state[Slide])
+    const pull = ease(dt, now === Slide ? 0.075 : now === Air ? 0.05 : now === Ground_ ? 0.055 + 0.03 * this.state[Slide] : now === Hang ? 0.11 : 0.11 - 0.06 * this.state[Slide])
     let sum = 0
     for (let i = 0; i < 6; i++) sum += this.state[i] += ((i === now ? 1 : 0) - this.state[i]) * pull
     for (let i = 0; i < 6; i++) this.state[i] /= sum
