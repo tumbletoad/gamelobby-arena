@@ -238,8 +238,9 @@ function wallKick(r: Runner, space: Space, emit: Emit): boolean {
     best = hit.t; nx = x; nz = z
   }
   if (best === 1) return false
-  // The legs push off equally hard, however fast the wall was met. They turn a run and add nothing to it, so what they push off takes from the speed along the wall.
-  const out = Math.max(kick.out, r.vx * nx + r.vz * nz), most = Math.max(move.run * move.run, r.vx * r.vx + r.vz * r.vz)
+  // The legs push off equally hard, however fast the wall was met. They turn a run and add nothing to it, so what they push off takes from the speed along the wall. Out of the water it is a swim that they turn.
+  const own = r.airborne === afloat ? swim.speed : move.run
+  const out = Math.max(kick.out, r.vx * nx + r.vz * nz), most = Math.max(own * own, r.vx * r.vx + r.vz * r.vz)
   const side = r.vz * nx - r.vx * nz, along = Math.sqrt(Math.min(side * side, Math.max(0, most - out * out))) * (side < 0 ? -1 : 1)
   r.vx = nx * out - nz * along
   r.vz = nz * out + nx * along

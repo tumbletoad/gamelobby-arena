@@ -5,7 +5,7 @@ import { fits } from '../../src/sim/move.ts'
 import { Space } from '../../src/sim/space.ts'
 import { Blocks, createTrace } from '../../src/sim/solids.ts'
 import { createRandom } from '../../src/sim/random.ts'
-import { body, kick, leap, move, rise, slide, stance, swim } from '../../src/sim/tuning.ts'
+import { body, energy, kick, leap, move, rise, slide, stance, swim } from '../../src/sim/tuning.ts'
 import { LevelBuilder } from '../../src/map/build.ts'
 import type { Point } from '../../src/map/contract.ts'
 import { course, degrees, flat, pitchDegrees, plainRules, press, put, start } from './yard.ts'
@@ -587,6 +587,36 @@ test('no rhythm of jumps makes a swimmer faster over the ground, whichever way t
     console.log(`${place}: ${most.mean.toFixed(2)} m/s on average, ${most.peak.toFixed(2)} at most, ${most.what}`)
     assert.ok(most.peak > 5 && most.peak < swim.speed + 0.02, `${place}: ${most.peak.toFixed(2)} m/s, ${most.what}`)
   }
+})
+
+test('no kick, leap or turn beside a wall, in a corner or in a channel makes a swimmer faster over the ground', () => {
+  const ways: [string, (i: number, turn: number) => object][] = [
+    ['ahead', () => ({})], ['with a strafe key', (_, turn) => ({ forward: 0, right: 1, yaw: degrees(90 - turn) })], ['ahead with both strafe keys in turn', i => ({ right: i % 100 < 50 ? 1 : -1 })],
+    ['to and from the wall', (i, turn) => ({ yaw: degrees(i % 100 < 50 ? turn : -turn) })], ['low now and then', i => ({ slide: i % 120 < 60 })], ['looking up', () => ({ pitch: pitchDegrees(40) })],
+  ]
+  let all = 0
+  // A little deeper than where somebody stands, and on both sides of where the head goes under.
+  for (const deep of [1.1, 1.3, 1.6, 1.75, 3]) {
+    const b = new LevelBuilder(), y = 3 - deep, wall = (x: number, z: number, x1: number, z1: number) => b.box([x, y, z], [x1, 8, z1])
+    b.box([-60, y - 1, -60], [60, y, 60]); wall(0, -60, 1, 20); wall(-20, -61, 0, -60); wall(20, -60, 21, 20); wall(22, -60, 23, 20); wall(30, -60, 31, 20); wall(33.2, -60, 34, 20)
+    b.water('pool', [-60, -5, -60], [60, 6, 60]); b.mover('lift', () => b.box([-2, -0.25, -2], [2, 0, 2])); b.spawn([-50, 5, 50], 0)
+    const world = start([-1], { id: 'walls', teams: 0, level: b.finish(-30), rules: plainRules })
+    for (const [place, x, z] of [['a wall', -0.45, 0], ['a corner', -0.5, -59.4], ['a channel of 1 m', 21.5, 0], ['a channel of 2.2 m', 32.1, 0]] as const) {
+      let peak = 0, kicks = 0, what = ''
+      for (const turn of [0, 15, 30, 45, 60, 75, 90]) for (const every of [20, 31, 59, 120, 240]) for (const [way, keys] of ways) {
+        const r = put(world, 0, x, y + 0.05, z, { airborne: 0, kicks: 0, spent: 0, energy: energy.full, eye: body.eye, low: false, water: 0, hop: 0, jumped: false })
+        for (let i = 0; i < 300; i++) {
+          const { slide, ...more } = keys(i, -turn) as { slide?: boolean }
+          world.step([press({ forward: 1, yaw: degrees(-turn), ...more, buttons: (i % every < 2 ? Button.jump : 0) | (slide ? Button.slide : 0) })])
+          for (const e of world.events) if (e.type === 'kick') kicks++
+          if (flat(r) > peak) { peak = flat(r); what = `${way}, ${turn} degrees to the wall, a press every ${every} steps, in ${deep} m` }
+        }
+      }
+      all += kicks
+      assert.ok(peak > 5 && peak < swim.speed + 0.02, `${place}: ${peak.toFixed(2)} m/s ${what}`)
+    }
+  }
+  assert.ok(all > 1000, `${all} kicks`)
 })
 
 test('speed that somebody brings into the water fades within about two seconds, and not at once', () => {
