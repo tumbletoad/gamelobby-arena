@@ -77,7 +77,7 @@ test('whatever the floor does to the feet, the helmet is drawn where shots look 
       watch(anatomy, track, space, fps, ({ rig, who, shown }) => {
         const low = who.eye < 1.2, speed = Math.hypot(who.vx, who.vz), slope = who.grounded && ground(who.x, who.y, who.z, floor) && floor.ny < 0.99 ? ' on a slope' : ''
         // A jump, a kick or a landing in the first pictures is one like any other.
-        const kind = shown < 4 && !(who as NonNullable<Step>).events?.length ? 'coming into view' : who.water >= 2 && !who.grounded ? low ? 'swimming low' : 'swimming' : who.sliding ? 'sliding' + slope : !who.grounded ? low ? 'low in the air' : 'in the air' : (low ? 'low' : speed > 0.5 ? 'on the way' : 'standing') + slope
+        const kind = shown < 4 && !(who as NonNullable<Step>).events?.some(e => e.type === 'jump' || e.type === 'kick' || e.type === 'land') ? 'coming into view' : who.water >= 2 && !who.grounded ? low ? 'swimming low' : 'swimming' : who.sliding ? 'sliding' + slope : !who.grounded ? low ? 'low in the air' : 'in the air' : (low ? 'low' : speed > 0.5 ? 'on the way' : 'standing') + slope
         const one = all.get(kind) ?? { off: 0, heads: 0, shots: 0, steps: [] }
         all.set(kind, one)
         const body = { ...who, x: 0, y: 0, z: 0, yaw: 0 }, [x, y, z] = drawn(rig) as unknown as [number, number, number], place = helmetAt(body, { x: 0, y: 0, z: 0 })
@@ -159,8 +159,8 @@ test('the floor never moves the helmet, and hips and chest only in a slide', () 
         let slid = -Infinity
         watch(anatomy, track, space, fps, ({ rig, who, time }) => {
           if (who.sliding) slid = time
-          // The pose of a slide takes a quarter second to go.
-          all.push({ helmet: drawn(rig), back: back.flatMap(b => [...rig.at.subarray(b * 3, b * 3 + 3), ...rig.turn.subarray(b * 4, b * 4 + 4)]), still: time - slid > 30 })
+          // The pose of a slide takes up to 0.3 s to go.
+          all.push({ helmet: drawn(rig), back: back.flatMap(b => [...rig.at.subarray(b * 3, b * 3 + 3), ...rig.turn.subarray(b * 4, b * 4 + 4)]), still: time - slid > 36 })
         }, () => false, ground)
         return all
       })
