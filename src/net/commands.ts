@@ -73,11 +73,13 @@ function read(b: Bits): Batch | null {
   return { epoch, tick, mask, commands }
 }
 
-/** Notes between which two pictures a command saw the others. `known` tells which ones arrived before the newest. */
-export function between(c: Command, newest: number, known: (tick: number) => boolean): void {
-  for (let from = newest - 2, to = newest; c.view < to && from >= newest - 64; from -= 2) {
-    if (!known(from)) continue
-    if (from <= c.view) { if (to - from <= mixed) { c.from = from; c.to = to }; return }
+interface Picture { tick: number; visible: number }
+/** Notes between which two pictures a command saw the others. `known` gives those that arrived before the newest. */
+export function between(c: Command, newest: Picture, known: (tick: number) => Picture | undefined): void {
+  for (let tick = newest.tick - 2, to = newest; c.view < to.tick && tick >= newest.tick - 64; tick -= 2) {
+    const from = known(tick)
+    if (!from) continue
+    if (tick <= c.view) { if (to.tick - tick <= mixed) { c.from = tick; c.to = to.tick; c.visible = to.visible }; return }
     to = from
   }
 }

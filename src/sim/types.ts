@@ -21,6 +21,8 @@ export interface Command {
   /** The steps of the two pictures that were mixed for it, where pictures come over a line. */
   from?: number
   to?: number
+  /** Whom the later one of them shows, a bit for each slot. The others still stand as in the earlier one. */
+  visible?: number
 }
 
 export const Tool = { riveter: 0, breaker: 1, arc: 2, piledriver: 3, plumbline: 4 } as const

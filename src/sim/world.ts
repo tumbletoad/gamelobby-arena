@@ -307,16 +307,16 @@ export class World implements Outside {
 
   private readonly was = nowhere()
 
-  /** Where a runner was at an earlier step, as its opponent saw it: between the steps of two pictures, or else between two steps. */
-  at(slot: number, view: number, from = -1, to = -1): Past {
+  /** Where a runner was at an earlier step, as its opponent saw it: between the steps of two pictures, or else between two steps. Somebody whom the later picture hides still stands as in the earlier one. */
+  at(slot: number, view: number, from = -1, to = -1, visible = -1): Past {
     const r = this.runners[slot], history = this.past[slot], was = this.was
     if (view >= this.tick || !history.length) { blend(was, r, r, 0); return was }
     // During step() the newest record is the previous step. Between steps it is this one.
     const time = Math.max(view, this.tick - rewind), first = this.lastRemembered + 1 - history.length
-    if (from < first || from > time || to <= time) { from = Math.max(first, Math.floor(time)); to = from + 1 }
+    if (from < first || from > time || to <= time) { from = Math.max(first, Math.floor(time)); to = from + 1; visible = -1 }
     const a = history[from - first], b = history[to - first] ?? r
-    const jumped = Math.abs(b.x - a.x) + Math.abs(b.y - a.y) + Math.abs(b.z - a.z) > 3
-    const f = jumped ? 0 : Math.max(0, time - from) / (to - from)
+    const still = !(visible & 1 << slot) || Math.abs(b.x - a.x) + Math.abs(b.y - a.y) + Math.abs(b.z - a.z) > 3
+    const f = still ? 0 : Math.max(0, time - from) / (to - from)
     blend(was, a, b, f)
     was.alive &&= time <= from || b.alive
     return was
@@ -336,7 +336,7 @@ export class World implements Outside {
     const found: { slot: number; t: number; head: boolean }[] = []
     for (const other of this.runners) {
       if (other === r || !this.contact(other)) continue
-      const was = this.at(other.slot, cmd.view, cmd.from, cmd.to)
+      const was = this.at(other.slot, cmd.view, cmd.from, cmd.to, cmd.visible)
       if (!was.alive) continue
       if (meetRunner(ex, ey, ez, dx, dy, dz, was, tool === Tool.arc ? 0.06 : 0, this.meeting) && this.meeting.t < wall.t) {
         // Runners walk through each other. An eye inside a rival meets only one who stands before it, and never the head.
@@ -437,7 +437,7 @@ export class World implements Outside {
     }
     for (const other of this.runners) {
       if (other === r || !this.contact(other)) continue
-      const was = this.at(other.slot, cmd.view, cmd.from, cmd.to)
+      const was = this.at(other.slot, cmd.view, cmd.from, cmd.to, cmd.visible)
       if (!was.alive || !facing(was.x, was.y + was.eye * 0.6, was.z, ram.reach + 0.35)) continue
       if (!this.space.open(ex, ey, ez, other.x, other.y + 0.8, other.z, 0)) continue
       const lift = ram.lift + Math.max(0, y) * 5

@@ -23,7 +23,7 @@ class Peer {
   private readonly history: Snapshot[] = []
   /** The pictures that arrived, by their own words. They cannot take one back, or a cheat could choose between which two pictures a shot looks back. */
   private readonly arrived = new Int32Array(retention >> 1).fill(-1)
-  private readonly known = (tick: number) => this.arrived[(tick % retention) >> 1] === tick
+  private readonly known = (tick: number) => this.arrived[(tick % retention) >> 1] === tick ? this.sample(tick) : undefined
   baseline?: Snapshot
   pending = new Map<number, Notice>()
   serial = 0
@@ -83,7 +83,7 @@ class Peer {
       for (const n of record.notices) this.pending.delete(n.id)
       record.notices.length = 0
     }
-    for (const c of batch.commands) between(c, this.baseline.tick, this.known)
+    for (const c of batch.commands) between(c, this.baseline, this.known)
   }
 
   snapshot(w: World, common: Snapshot, events: GameEvent[]) {
