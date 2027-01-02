@@ -96,6 +96,8 @@ function posture(r: Runner, cmd: Command, space: Space) {
   const wants = (cmd.buttons & Button.slide) !== 0
   if (wants && !r.low && !r.lowRest) { r.low = true; r.lowRest = stance.rest }
   else if (!wants && r.low && room(r, space)) r.low = false
+  // Whoever comes up on the way in under a low roof stays low.
+  else if (!r.low && r.grounded && r.eye < body.eye && !room(r, space)) r.low = true
   if (!r.low) r.sliding = false
   const target = r.low ? body.eyeLow : body.eye, left = target - r.eye
   if (!left) return

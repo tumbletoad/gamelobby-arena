@@ -120,9 +120,10 @@ for (const { id } of game.maps) test(`random play on ${id}: no early jump, no ey
         // A step of steering can add a little.
         if (flat(r) > Math.max(speed[r.slot], move.run) + 0.15) count.faster++
       }
-      // Coming up where there is no room for it, for longer than the step that finds out.
-      const h = body.tall / 2, still = r.grounded && !r.low && r.eye < body.eye && world.space.sweep(trace, r.x, r.y + h, r.z, r.x, r.y + h, r.z, body.half, h, body.half, Blocks.runners).inside
-      if (still && blocked[r.slot] && !fits(world.space, r, r.x, r.y, r.z, r.eye + body.crown + 0.05)) count.upright++
+      // Coming up where there is no room for it, for longer than the step that finds out. A wall that the body only touches is no roof.
+      const up = (tall: number) => world.space.sweep(trace, r.x, r.y + tall / 2, r.z, r.x, r.y + tall / 2, r.z, body.half - 0.01, tall / 2, body.half - 0.01, Blocks.runners).inside
+      const still = r.grounded && !r.low && r.eye < body.eye && up(body.tall)
+      if (still && blocked[r.slot] && up(r.eye + body.crown + 0.05)) count.upright++
       blocked[r.slot] = still
     }
   }
