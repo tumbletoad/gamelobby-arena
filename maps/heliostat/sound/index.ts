@@ -21,12 +21,14 @@ export function createMachineSound(audio: ArenaAudio, level: Level, _team: numbe
     const [x, y, z] = level.marks[name].at
     return { x, y: y + above, z }
   })
+  // Beside the mast of a shutter, which turns with it.
+  const by = (above: number, ...names: string[]) => on(above, ...names).map(p => ({ ...p, x: p.x + .7 }))
   const scene = audio.scene([
     { id: 'gust', at: on(4, 'mirror/0', 'mirror/2', 'mirror/3', 'mirror/4', 'mirror/5', 'station/lip', 'station/crown'), every: [8, 24] },
     { id: 'gust', pitch: .6, at: on(3, 'station/throat', 'track/draught top', 'track/tower/west'), every: [12, 34], reach: 24 },
-    { id: 'tick', at: [...on(3, 'station/kiln', 'track/kiln/north', 'track/kiln/south', 'station/throat'), ...on(2, 'mirror/3', 'mirror/4', 'mirror/5')], every: [.7, 6], gain: .8, reach: 16 },
-    { id: 'pop', at: on(5, 'station/kiln', 'shutter/kiln 0', 'shutter/lip 1', 'shutter/throat 0', 'shutter/dish 1'), every: [14, 45] },
-    { id: 'grit', at: on(.1, 'track/yard/west', 'track/lane', 'station/dish', 'station/lip', 'shutter/crown 0'), every: [7, 22], gain: .8, reach: 20 },
+    { id: 'tick', at: [...on(3, 'station/kiln', 'track/kiln/north', 'track/kiln/south', 'station/throat'), ...on(4, 'mirror/3', 'mirror/4', 'mirror/5')], every: [.7, 6], gain: .8, reach: 16 },
+    { id: 'pop', at: [...on(5, 'station/kiln'), ...by(5, 'shutter/kiln 0', 'shutter/lip 1', 'shutter/throat 0', 'shutter/dish 1')], every: [14, 45] },
+    { id: 'grit', at: [...on(.1, 'track/yard/west', 'track/lane', 'station/dish', 'station/lip'), ...by(.1, 'shutter/crown 0')], every: [7, 22], gain: .8, reach: 20 },
   ])
   let light: Loop | undefined
 

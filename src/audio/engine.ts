@@ -492,7 +492,7 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
 
   /** What a map sounds like by itself. It follows the ear on its own. */
   function scene(bits: readonly Bit[]) {
-    const one = createScene({ play }, bits, options.machine, chance)
+    const one = createScene({ play }, bits, shape && (place => shape.free(place)), chance)
     scenes.add(one)
     return { stop() { scenes.delete(one) } }
   }

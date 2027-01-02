@@ -28,7 +28,7 @@ arena({
     // What the place sounds like when nobody fights: single things, each where it hangs or falls.
     const quiet = audio.scene([
       { id: 'links', at: wheels.map(([x, y, z]) => ({ x, y, z })), every: [10, 30] },
-      { id: 'gust', at: { x: 0, y: 9, z: 0 }, every: [12, 36] },
+      { id: 'gust', at: { x: 0, y: 12, z: 0 }, every: [12, 36] },
     ])
 
     return {
