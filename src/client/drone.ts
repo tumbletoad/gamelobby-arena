@@ -28,6 +28,15 @@ const feel = {
   settle: 0.055, zoom: 0.035,
 }
 const whole = Math.PI * 2
+const place = () => ({ x: 0, y: 0, z: 0 })
+/** What it knows of each runner, also of those whom nobody picked yet: one who is picked in the air or after a fall has a place where a flight may go on. */
+const follow = () => ({
+  /** Their eyes. `lies`: they fell, on this part of the machine or on -1, and there. */
+  head: place(), there: place(), lies: false, carrier: -1,
+  /** The last place of these eyes where a flight may go on, if there is one. */
+  safe: place(), known: false,
+})
+type Follow = ReturnType<typeof follow>
 
 /** Mouse and keys of a viewer. Flying uses the keys of a runner. Numbers pick one, and H stands for nothing in the settings. */
 export class DroneInput extends Input {
@@ -61,12 +70,9 @@ export function createDrone(level: Level, input: DroneInput, start: { x: number;
   const still = new SolidSet([...level.solids, ...level.limits ?? []]), { room, sky } = feel, { min, max } = level
   const floor = Math.min(...[...level.spawns, ...level.items].map(({ at }) => at[1])) - feel.under
   let speed = feel.speed, watching = -1, inside = true, moved = true, back = 0, offset = 0
-  /** The eyes of whoever it goes along with. `lies`: they fell, on this part of the machine or on -1, and there. */
-  const head = { x: 0, y: 0, z: 0 }, there = { x: 0, y: 0, z: 0 }
-  let lies = false, carrier = -1
-  /** The last place where a flight may go on: the eyes of that runner (`along`), or else where the last flight ended. */
-  const anchor = { x: 0, y: 0, z: 0 }
-  let along = false
+  const all: Follow[] = []
+  /** Where the last flight ended, or whoever it went along with before was last in a good place. */
+  const left = place()
   const look = () => input.face(Math.round(view.yaw / ANGLE), Math.round(view.pitch / ANGLE))
   look()
   begin()
@@ -119,27 +125,28 @@ export function createDrone(level: Level, input: DroneInput, start: { x: number;
   }
   function watch(slot: number) {
     if (slot < 0 || slot === watching) return
-    if (watching < 0) { anchor.x = view.x; anchor.y = view.y; anchor.z = view.z }
+    const { x, y, z } = watching >= 0 && all[watching].known ? all[watching].safe : watching < 0 ? view : left
+    left.x = x; left.y = y; left.z = z
     watching = slot
     back = offset = 0
-    lies = along = false
   }
 
   /** Finds the eyes of this runner. Whoever fell on a part of the machine goes along with it, and one that comes down on them lifts the picture over itself. */
-  function find(r: Runner, { space }: Frame) {
+  function find(r: Frame['runners'][number], { space }: Frame) {
+    const f = all[r.slot] ??= follow(), { head, there, safe } = f, was = { x: head.x, y: head.y, z: head.z }
     head.x = r.x; head.y = r.y + r.eye; head.z = r.z
-    if (r.alive) lies = false
+    if (r.alive) f.lies = false
     else {
-      if (!lies) {
+      if (!f.lies) {
         space.sweep(hit, r.x, r.y + 0.5, r.z, r.x, r.y - 0.6, r.z, 0.2, 0.2, 0.2, Blocks.runners)
-        carrier = hit.inside ? -1 : hit.mover
+        f.carrier = hit.inside ? -1 : hit.mover
       }
-      if (carrier >= 0) {
-        const pose = space.machine.poses[carrier], c = Math.cos(pose.yaw), s = Math.sin(pose.yaw)
-        if (!lies) { const x = head.x - pose.x, z = head.z - pose.z; there.x = c * x - s * z; there.y = head.y - pose.y; there.z = c * z + s * x }
+      if (f.carrier >= 0) {
+        const pose = space.machine.poses[f.carrier], c = Math.cos(pose.yaw), s = Math.sin(pose.yaw)
+        if (!f.lies) { const x = head.x - pose.x, z = head.z - pose.z; there.x = c * x - s * z; there.y = head.y - pose.y; there.z = c * z + s * x }
         head.x = pose.x + c * there.x + s * there.z; head.y = pose.y + there.y; head.z = pose.z + c * there.z - s * there.x
       }
-      lies = true
+      f.lies = true
       const full = (y: number) => space.sweep(hit, head.x, y, head.z, head.x, y, head.z, room, room, room, Blocks.all).inside
       let low = head.y, high = low
       while (full(high) && hit.mover >= 0 && high < sky) high += 0.25
@@ -153,12 +160,13 @@ export function createDrone(level: Level, input: DroneInput, start: { x: number;
     const { x, y, z } = head
     if (x < min[0] || x > max[0] || y < floor || y > sky || z < min[2] || z > max[2] || stuck(head)) return
     if (!r.grounded) {
-      // In the air only on a free way from the last place, or over a floor at the start.
-      if (along) still.sweep(clearTrace(hit), anchor.x, anchor.y, anchor.z, x, y, z, room, room, room, Blocks.all)
-      else still.sweep(clearTrace(hit), x, y, z, x, y - 6, z, room, room, room, Blocks.all)
-      if (along !== (hit.t === 1)) return
+      // In the air only on a free way from the last place. At the start, and after a leap to another life or round, over a floor or a deck, or as the game just put them there.
+      hit.t = 0
+      if (f.known) still.sweep(clearTrace(hit), safe.x, safe.y, safe.z, x, y, z, room, room, room, Blocks.all)
+      const way = hit.t === 1, here = !f.known || Math.hypot(x - was.x, y - was.y, z - was.z) > 3
+      if (!way && !(here && (!r.vy || space.sweep(hit, x, y, z, x, y - 6, z, room, room, room, Blocks.all).t < 1))) return
     }
-    anchor.x = x; anchor.y = y; anchor.z = z; along = true
+    safe.x = x; safe.y = y; safe.z = z; f.known = true
   }
 
   function fly(wish: { yaw: number; pitch: number; forward: number; right: number; buttons: number }, dt: number) {
@@ -177,6 +185,7 @@ export function createDrone(level: Level, input: DroneInput, start: { x: number;
 
   /** From behind, and around the body of whoever fell. A wall brings the picture closer at once, and it goes back slowly. */
   function trail(r: Runner, { space }: Frame, dt: number) {
+    const { head } = all[r.slot]
     const part = back ? 1 - Math.exp(-feel.turn * dt) : 1, angle = r.yaw * ANGLE - view.yaw
     if (r.alive) {
       view.yaw += (angle - Math.round(angle / whole) * whole) * part
@@ -206,13 +215,15 @@ export function createDrone(level: Level, input: DroneInput, start: { x: number;
       // A key that was down before does not count, or nobody could pick a runner in flight.
       const moves = !!(wish.forward || wish.right), leaves = moves && !moved && watching >= 0
       moved = moves
+      for (const r of frame.runners) find(r, frame)
       if (leaves) {
+        const { known, safe } = all[watching]
         watching = -1
         velocity.x = velocity.y = velocity.z = 0
         // As near to the picture as a flight gets from the last good place.
         const { x, y, z } = view
-        Object.assign(view, anchor)
-        if (along) move(x - anchor.x, y - anchor.y, z - anchor.z)
+        Object.assign(view, known ? safe : left)
+        if (known) move(x - safe.x, y - safe.y, z - safe.z)
         look()
         Object.assign(wish, input.aim())
       } else if (watching >= 0 && pressed & Button.jump) { inside = !inside; back = 0 }
@@ -222,7 +233,6 @@ export function createDrone(level: Level, input: DroneInput, start: { x: number;
       view.zoom += ((eyes ? zoomOf(r) : 1) - view.zoom) * (1 - Math.exp(-dt / feel.zoom))
       if (!r) fly(wish, dt)
       else {
-        find(r, frame)
         if (eyes) { view.x = r.x; view.y = r.y + r.eye + offset; view.z = r.z; view.yaw = r.yaw * ANGLE; view.pitch = r.pitch * ANGLE; back = 0 }
         else trail(r, frame, dt)
         velocity.x = r.vx; velocity.y = r.vy; velocity.z = r.vz

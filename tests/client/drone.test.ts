@@ -15,6 +15,7 @@ import { Blocks, createTrace } from '../../src/sim/solids.ts'
 import { body, TICK, tools } from '../../src/sim/tuning.ts'
 import { Button, Tool, type Command } from '../../src/sim/types.ts'
 import { match } from '../net/match.ts'
+import type { World } from '../../src/sim/world.ts'
 import { course, degrees, press, put, start } from '../sim/yard.ts'
 
 const game = JSON.parse(readFileSync(new URL('../../game.json', import.meta.url), 'utf8'))
@@ -389,6 +390,36 @@ test('Whoever goes along with a runner over the edge of Heliostat flies on insid
   }
 })
 
+test('Whoever is picked in the air, after a fall or in a new life is left where the picture is, on every deck and over a vent', () => {
+  const [{ sim: sluice }, { sim: heliostat }, { sim: counterweight }] = maps, jump = (i: number) => i < 4 ? { buttons: Button.jump } : {}
+  const ways: [string, MapSim, { at?: [number, number, number]; hand?: typeof jump; kill?: number; pick(world: World, step: number): boolean }][] = [
+    ['a jump on a deck', counterweight, { hand: jump, pick: (_, step) => step === 40 }],
+    ['a fall on a deck that went on', counterweight, { hand: jump, kill: 54, pick: (_, step) => step === 140 }],
+    ['a ride on the draught', heliostat, { at: [10.5, 0, 12.6], pick: ({ runners: [r] }) => r.y > 7 }],
+    ['a new life', sluice, { kill: 60, pick: ({ runners: [r] }, step) => step > 61 && r.alive }],
+  ]
+  for (const [what, sim, { at, hand, kill, pick }] of ways) for (const rate of [20, 60, 144]) for (const behind of [false, true]) {
+    const world = start(sim.teams ? [0, 1] : [-1, -1], sim), [r, rival] = world.runners, f = flight({ world, level: world.space.level, rate, at: { x: -r.x, y: 3, z: -r.z, yaw: 0 } })
+    const until = (step: number) => { for (; f.now * 0.12 <= step;) f.run() }
+    if (behind) { f.tap('Digit1'); f.tap('Space'); f.hold('KeyD', 0.1); until(0) }
+    for (let i = 0; i < 120; i++) world.step([null, null])
+    if (at) put(world, 0, ...at)
+    const first = f.now * 0.12
+    let step = 0
+    for (; !pick(world, step) && step < 900; step++) {
+      world.step([press(hand?.(step)), null])
+      if (step === kill) world.kill(r, rival, 'riveter')
+      until(first + step)
+    }
+    assert.ok(step < 900 && !r.grounded, `${what}: nobody in the air`)
+    f.tap('Digit1')
+    const last = f.place(), far = apart(last, [r.x, r.y + r.eye, r.z])
+    f.key('KeyD', true); f.run()
+    assert.equal(f.drone.watching, -1)
+    assert.ok(far < 6 && apart(f.place(), last) < 0.3, `${what} at ${rate}${behind ? ' from behind' : ''}: from ${last} to ${f.place()}`)
+  }
+})
+
 test('Somebody who falls on a deck of Counterweight is never seen from inside the iron, wherever the deck goes', () => {
   const [, , { sim }] = maps, hit = createTrace()
   for (const fast of [144, 60]) for (const behind of [false, true]) {
@@ -423,6 +454,8 @@ test('What comes down on somebody who fell lifts the picture over itself and let
     const [x, y, z] = f.place()
     assert.ok(!space.sweep(hit, x, y, z, x, y, z, 0.1, 0.1, 0.1, Blocks.all).inside, `in ${hit.solid?.name} with the lift at ${world.rules.state.lift}`)
     most = Math.max(most, y)
+    // It lies under the picture and not around it.
+    if (i === -120) assert.ok(y > world.rules.state.lift + 1, `${y} with the lift at ${world.rules.state.lift}`)
   }
   assert.ok(most > was + 0.3 && Math.abs(f.view.y - was) < 0.3, `${most}, then ${f.view.y} and before ${was}`)
 })
