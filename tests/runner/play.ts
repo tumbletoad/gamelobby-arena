@@ -58,6 +58,11 @@ const flats = (list: [number, number, number, number][], water = -Infinity): Wor
   },
   surface: () => water,
 })
+/** More ways to swim. They come last among the moments, so the others keep the sides from which they are looked at. */
+export const swimming: Scene[] = [
+  { name: 'swim_low', seconds: 1.3, start: { tool: 1, grounded: false, water: 3, y: -3, eye: 0.82, ...way(30, 5) } },
+  { name: 'dive', seconds: 1.3, start: { tool: 3, grounded: false, water: 3, y: -3, pitch: -0.9, vy: -4, ...way(0, 3) } },
+]
 /** Deaths of every kind: shot down, thrown by a blast, against a wall, drowned, and into a drop without an end. Another `seed` gives others. */
 function* deaths(anatomy: Anatomy, seed: number, count = 30): Generator<[string, RunnerRig, RunnerInput]> {
   for (let i = 0; i < count; i++) {
@@ -95,6 +100,12 @@ export function* moments(anatomy: Anatomy, step: number, seed = 0): Generator<[n
   for (const [name, rig, r] of deaths(anatomy, seed)) {
     const at = first(i++)
     for (let k = 0; k < 170; k++) { rig.update(r, 1 / 60); if (k % step === at) yield [`${name}, ${(k / 60).toFixed(2)} s dead`, skin(rig)] }
+  }
+  for (const scene of swimming) {
+    const some: [string, Float32Array][] = [], at = first(i++)
+    let k = 0
+    play(anatomy, scene, (rig, _, t) => { if (k++ % step === at) some.push([`${scene.name} at ${t.toFixed(2)} s`, skin(rig)]) })
+    yield* some
   }
 }
 
