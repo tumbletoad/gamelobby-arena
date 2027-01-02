@@ -95,7 +95,7 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
   const ear = { ...zero }, speed = { ...zero }, end = { ...zero }
   const voices: Voice[] = []
   const loops: { tick(): void }[] = []
-  let headphones = options.headphones ?? true, readyToPlay = false, disposed = false
+  let headphones = options.headphones ?? true, readyToPlay = false, disposed = false, volume = 1, away = false
   let zone: Zone = 'open', submerged = false, traceBudget = 12
   let reportsUntil = -Infinity
   let lead = 0, lastMinute = false, lastLead = -Infinity
@@ -119,9 +119,11 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
     window.addEventListener('click', unlock, true)
     window.addEventListener('keydown', unlock, true)
   }
+  const output = (tau: number) => approach(mix.master.gain, away ? 0 : .68 * volume, ctx.currentTime, tau)
   function settings(s: Settings) {
     if (s.volume !== undefined) {
-      approach(mix.master.gain, .68 * Math.max(0, Math.min(1, s.volume)), ctx.currentTime, readyToPlay ? .014 : 0)
+      volume = Math.max(0, Math.min(1, s.volume))
+      output(readyToPlay ? .014 : 0)
     }
     if (s.headphones !== undefined && s.headphones !== headphones) {
       headphones = s.headphones
@@ -129,6 +131,12 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
     }
   }
   settings({ volume: options.volume ?? 1 })
+  /** Nothing at all is heard while the page is put away, whoever owns the sound. What still lasts is there again with the page. */
+  function mute(on: boolean) {
+    if (on === away) return
+    away = on
+    output(on ? .014 : .06)
+  }
 
   function move(v: Voice, initial: boolean) {
     const { position: p, velocity, pitch = 1, gain = 1 } = v.params
@@ -355,7 +363,7 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
     mix.disconnect()
     if (live && !options.context) void live.close()
   }
-  return { ready, listener, play, loop, state, settings, room, score, unlock, dispose }
+  return { ready, listener, play, loop, state, settings, mute, room, score, unlock, dispose }
 }
 
 export type ArenaAudio = ReturnType<typeof connect>

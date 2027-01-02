@@ -51,7 +51,7 @@ async function match(page, host) {
   assert.ok(loudness.includes('LUFS') && loudness.includes('True peak'))
   const report = { maxRays, mix: measure(full), loudness }
   const masks = [
-    ['step.concrete', 'Approach from the right', [[1.66, 1.74], [2.22, 2.3], [2.76, 2.84], [3.32, 3.4]], 3100, 4200],
+    ['step.concrete.soft', 'Slow approach from the right', [[1.66, 1.74], [2.22, 2.3], [2.76, 2.84], [3.32, 3.4]], 3100, 4200],
     ['shield.low', 'Pressure warning', [[2.15, 2.25], [2.31, 2.41]], 1180, 1460],
     ['valve.1.tide', 'Centre pump changes owner', [[2.59, 2.72], [2.84, 2.94], [2.95, 3.06]], 760, 920],
   ]
@@ -74,7 +74,7 @@ for (const [name, engine] of Object.entries(engines)) {
   if (selected.length && !selected.includes(name)) continue
   const browser = await engine.launch(name === 'firefox'
     ? { headless: true, executablePath: process.env.ARENA_FIREFOX, firefoxUserPrefs: { 'media.volume_scale': '0.0' } }
-    : { channel: name, headless: true, args: ['--disable-gpu', '--mute-audio'] })
+    : { channel: name === 'chrome' && process.env.BROWSER_CHANNEL || name, headless: true, args: ['--disable-gpu', '--mute-audio'] })
   try {
     const page = await browser.newPage()
     page.on('pageerror', e => console.error(e.message))
@@ -117,6 +117,11 @@ for (const [name, engine] of Object.entries(engines)) {
       assert.deepEqual([handoff.first, handoff.reveal, handoff.stride], [1, 1, 2])
       assert.equal(handoff.simultaneous, 3)
       assert.ok(handoff.energy[1] > handoff.energy[0])
+      const away = await side.evaluate(() => drill.away())
+      if (away) {
+        const [gone, there] = away, same = k => Math.abs(gone[k] / there[k] - 1) < .02
+        assert.ok(there.every(level => level > .001) && same(0) && gone[1] < 1e-6 && gone[2] < 1e-6 && same(3), 'a page put away is heard, or comes back at another volume: ' + away.join(' | '))
+      }
       report.sides.push({ host, latency, ownership, probes, handoff })
     }
     writeFileSync(output + '/' + name + '.json', JSON.stringify(report, null, 2))

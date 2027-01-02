@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { strict as assert } from 'node:assert'
-import { rate } from './forge.mjs'
+import { rate } from './desk.mjs'
 
 const db = power => 10 * Math.log10(Math.max(1e-14, power))
 const rounded = n => Math.round(n * 10) / 10
@@ -53,7 +53,7 @@ export function band(data, first, last, lo, hi) {
 }
 
 export function measure(data) {
-  let peak = 0, power = 0, onset = Infinity, peakAt = 0
+  let peak = 0, power = 0, onset = Infinity, peakAt = 0, front = Infinity
   for (const ch of data) {
     for (let i = 0; i < ch.length; i++) {
       const value = Math.abs(ch[i])
@@ -64,8 +64,13 @@ export function measure(data) {
   }
   assert.ok(Number.isFinite(power) && power > 0 && peak < 1, 'Silent or clipped')
   const rms = db(power / (data.length * data[0].length))
+  // Time from a twentieth to half of the peak. A blow or a shot needs less than 2 ms.
+  for (const ch of data) {
+    const rise = ch.findIndex(x => Math.abs(x) >= peak * .5)
+    if (rise >= 0) front = Math.min(front, rise - ch.findIndex(x => Math.abs(x) >= peak * .05))
+  }
   return { peak: rounded(db(peak * peak)), rms: rounded(rms), crest: rounded(db(peak * peak) - rms),
-    onset: rounded(1000 * onset / rate), peakAt: rounded(1000 * peakAt / rate) }
+    onset: rounded(1000 * onset / rate), front: rounded(1000 * front / rate), peakAt: rounded(1000 * peakAt / rate) }
 }
 
 export const output = '.audit/sound'
@@ -73,26 +78,61 @@ export const shortlist = ['riveter.fire', 'breaker.fire', 'arc.fire', 'piledrive
   'confirm', 'head', 'step.concrete', 'step.grate', 'land.concrete', 'ram.surface', 'ram.runner',
   'shield.break', 'shield.return', 'explode.slug', 'eliminate']
 
-export function inspect() {
+/** The first 50 ms in 20 bands from 60 Hz to 16 kHz, as an ear would compare them. */
+function print(pcm) {
+  const first = Math.max(0, pcm.findIndex(x => Math.abs(x) >= .01))
+  const attack = [pcm.subarray(first, first + Math.round(.05 * rate))], edge = k => 60 * (16000 / 60) ** (k / 20)
+  const bands = Array.from({ length: 20 }, (_, k) => db(band(attack, 0, .05, edge(k) - (k < 4 ? 20 : 0), edge(k + 1)) + 1e-9))
+  const middle = bands.reduce((a, b) => a + b, 0) / 20
+  return bands.map(x => x - middle)
+}
+/** Hold one take out. Does its first 50 ms still find its own family, and how far is it from the nearest other take? */
+function tell(name, takes) {
+  const far = (a, b) => a.reduce((sum, x, i) => sum + Math.abs(x - b[i]), 0) / a.length
+  const wrong = [], alike = {}
+  for (const [id, prints] of Object.entries(takes)) {
+    prints.forEach((own, n) => {
+      const found = Object.entries(takes).map(([other, all]) => {
+        const rest = all.filter(p => p !== own)
+        return [other, far(own, own.map((_, i) => rest.reduce((sum, p) => sum + p[i], 0) / rest.length))]
+      }).sort((a, b) => a[1] - b[1])[0][0]
+      if (found !== id) wrong.push(id + '/' + n + ' sounds like ' + found)
+    })
+    alike[id] = rounded(Math.min(...prints.flatMap((a, i) => prints.slice(i + 1).map(b => far(a, b)))))
+  }
+  console.log(name, Object.values(takes).flat().length - wrong.length, 'of', Object.values(takes).flat().length, 'takes told apart.', wrong.join(', '))
+  console.log('  nearest pair of takes, dB per band:', JSON.stringify(alike))
+  return { wrong, alike }
+}
+
+/** Every take of a bank as it is after Opus, with its name and cue. */
+export function* decoded(root) {
+  const index = JSON.parse(readFileSync(root + '/bank.json')), files = {}
+  for (const [id, cue] of Object.entries(index)) {
+    if (!files[cue.file]) {
+      const { stdout, status, stderr } = spawnSync('ffmpeg', ['-nostdin', '-loglevel', 'error',
+        '-i', root + '/' + cue.file + '.ogg', '-f', 'f32le', '-ar', String(rate), '-ac', '1', 'pipe:1'],
+      { maxBuffer: 96e6, windowsHide: true })
+      assert.equal(status, 0, String(stderr))
+      files[cue.file] = new Float32Array(stdout.buffer, stdout.byteOffset, stdout.byteLength / 4)
+    }
+    const takes = cue.starts.map(start => {
+      const first = Math.round(start * rate)
+      return files[cue.file].subarray(first, first + Math.round(cue.length * rate))
+    })
+    yield { id, cue, takes }
+  }
+}
+
+/** `core` may be an older copy of the bank, to compare with. */
+export function inspect(core = 'assets/sound') {
   mkdirSync(output, { recursive: true })
-  const results = {}, gallery = []
-  for (const root of ['assets/sound', ...readdirSync('maps').map(id => `maps/${id}/sound`).filter(existsSync)]) {
-    const index = JSON.parse(readFileSync(root + '/bank.json'))
-    const files = {}
-    for (const [id, cue] of Object.entries(index)) {
-      if (!files[cue.file]) {
-        const { stdout, status, stderr } = spawnSync('ffmpeg', ['-nostdin', '-loglevel', 'error',
-          '-i', root + '/' + cue.file + '.ogg', '-f', 'f32le', '-ar', String(rate), '-ac', '1', 'pipe:1'],
-        { maxBuffer: 96e6, windowsHide: true })
-        assert.equal(status, 0, String(stderr))
-        files[cue.file] = new Float32Array(stdout.buffer, stdout.byteOffset, stdout.byteLength / 4)
-      }
-      const all = files[cue.file]
+  const results = {}, gallery = [], shots = {}, floors = {}
+  for (const root of [core, ...readdirSync('maps').map(id => `maps/${id}/sound`).filter(existsSync)]) {
+    for (const { id, cue, takes } of decoded(root)) {
       // Map packages can use the same local name, such as overtime.
       const key = root.startsWith('maps/') ? root.split('/')[1] + '/' + id : id
-      results[key] = cue.starts.map(start => {
-        const first = Math.round(start * rate)
-        const pcm = all.subarray(first, first + Math.round(cue.length * rate))
+      results[key] = takes.map((pcm, n) => {
         const data = [pcm]
         const stats = measure(data)
         if (cue.loop) {
@@ -100,6 +140,8 @@ export function inspect() {
           for (let i = 1; i < pcm.length; i++) sum += (pcm[i] - pcm[i - 1]) ** 2
           stats.seamInRmsDeltas = rounded(Math.abs(pcm[0] - pcm.at(-1)) / Math.sqrt(sum / pcm.length))
         }
+        if (id.endsWith('.fire')) (shots[id] ??= []).push(print(pcm))
+        if (/^step\.\w+$/.test(id)) (floors[id] ??= []).push(print(pcm))
         if (shortlist.includes(id)) {
           // Share of the first 50 ms in sub, body, presence and air.
           const lanes = [[0, 210], [210, 900], [900, 3200], [3200, 16000]]
@@ -108,28 +150,14 @@ export function inspect() {
           const total = energy.reduce((a, b) => a + b, 0)
           stats.attack = energy.map(x => rounded(100 * x / total))
           stats.tail = rounded(db(band(data, .085, .135, 0, 16000) / total))
-          if (start === cue.starts[0]) gallery.push({ name: id, data: image(data, 290, .34) })
+          if (!n) gallery.push({ name: id, data: image(data, 290, .34) })
         }
         return stats
       })
     }
   }
   writeFileSync(output + '/takes.json', JSON.stringify(results, null, 2))
-  // Hold one take out. Can a nearest-centroid check distinguish the main
-  // tool attacks using only these four broad energy fractions?
-  const shots = Object.entries(results).filter(([id]) => id.endsWith('.fire'))
-  const classification = {}
-  for (const [id, takes] of shots) {
-    classification[id] = takes.map(take => {
-      const distances = shots.map(([name, all]) => {
-        const rest = all.filter(t => t !== take)
-        const diff = take.attack.map((x, i) => x - rest.reduce((sum, t) => sum + t.attack[i], 0) / rest.length)
-        return { name, distance: Math.hypot(...diff) }
-      })
-      return distances.sort((a, b) => a.distance - b.distance)[0].name
-    })
-  }
-  writeFileSync(output + '/identity.json', JSON.stringify(classification, null, 2))
+  writeFileSync(output + '/identity.json', JSON.stringify({ tools: tell('Tools', shots), floors: tell('Floors', floors) }, null, 2))
   const rows = Object.values(results).flat()
   console.log(rows.length, 'decoded takes. Max peak', Math.max(...rows.map(s => s.peak)), 'dBFS. Largest loop seam',
     Math.max(...rows.map(s => s.seamInRmsDeltas ?? 0)), 'RMS first differences')
@@ -216,3 +244,5 @@ export function chart({ panels, fight, title }) {
   }
   return canvas.toDataURL('image/png').split(',')[1]
 }
+
+if (process.argv[1]?.endsWith('analyse.mjs')) inspect(process.argv[2])

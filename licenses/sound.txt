@@ -1,0 +1,80 @@
+Recordings in Arena
+===================
+
+The sounds of the game are our own mixes. Each is laid together from several
+recordings, cut, filtered and played at other speeds, with synthetic parts
+beneath them. tools/sound holds the recipe and the cuts.
+
+All recordings are dedicated to the public domain under CC0 1.0.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+CC0 asks for no credit. We give it with thanks, by the names the authors use.
+tools/sound/layers/index.json lists every title, address, checksum and cut, and
+where and when its licence was checked.
+
+Packs from OpenGameArt
+----------------------
+
+The Free Firearm Sound Library, by Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney
+https://opengameart.org/content/the-free-firearm-sound-library
+
+Metal footsteps on concrete, by Thimras
+https://opengameart.org/content/metal-footsteps-on-concrete
+
+Recordings from Freesound
+-------------------------
+
+Taken from the FSD50K dataset, which names the licence of every recording.
+https://zenodo.org/records/4060432
+A recording with number N is found at https://freesound.org/s/N/.
+
+13GPanska_Langerova_Lucie: 378285
+Alhoon: 321543
+Anthousai: 398778, 406271, 406272, 406273, 406274, 406275, 406276, 406277,
+  406278
+Bini_trns: 354097
+blukotek: 254871
+Brokenphono: 343756
+CastIronCarousel: 216872
+djtiii: 218821
+drewkelly: 172000
+Ephisus: 391882
+EpicWizard: 316579
+GiocoSound: 401346
+gpag1: 392483
+hello_flowers: 39473
+Jamsponge: 411761
+jsbarrett: 393943
+KieranKeegan: 418850, 422743, 422756, 422758, 422762
+kingsrow: 194682, 194684, 194698
+ldezem: 386108, 386111, 386116, 386117, 386120, 386122, 386129, 386145, 386162,
+  386163, 386164, 386173, 386182, 386185, 386195, 386196, 386203, 386208,
+  386213, 386214, 386215, 386218, 386222, 386223, 386303, 386304, 386330,
+  386331, 386352, 386354, 386365, 386379, 386380, 386403, 386404, 386406
+mickyman5000: 340493, 340494, 340495, 340498, 340504, 340510, 340512, 340521,
+  340522, 340523, 340533, 340534, 340552, 340564, 340567, 340576, 340577,
+  340583, 340606, 340608, 340611
+misosound: 251759
+monte32: 353799
+newagesoup: 369114
+nicktermer: 259553
+nilbul: 404829
+Ownederd: 208689
+Planet-Leader: 155516
+Polytest: 271979
+Roxis_Boy: 401619
+RutgerMuller: 50724
+scarfield: 52004
+SilentStrikeZ: 389621, 389622
+Snake16547: 433998
+sturmankin: 272556, 272557, 273116, 273117, 273399, 273409, 278930, 278931
+swordofkings128: 398032, 398038
+TicAshfield: 245674, 245681
+tlcolbe: 406664, 406667, 406668, 406669, 406671, 406672
+Tumbleweed3288: 381636
+uwesoundboiz: 60381
+vibe_crc: 50620
+VithorMoraes: 391355
+weaveofkev: 396240
+wormer2: 415670, 416496, 417752
+Yoyodaman234: 334683

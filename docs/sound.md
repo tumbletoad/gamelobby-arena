@@ -4,7 +4,7 @@ A runner crosses a grate above you. The studs touch twice. The hollow bars keep 
 
 ## The works
 
-Everything has weight. Concrete crumbles, tile squeaks, stone chips and iron rings. A boot on sand pushes grains ahead of the toe. The heel loads the sole before it drags. Your own left and right steps differ slightly in pressure and stride. The first plunge lands with a broad slap. Repeated entries displace less spray. Beneath the surface, bubbles rise in pitch as they shrink. Water runs off steel at the culverts.
+Everything has weight. A runner is a person in heavy armour: boot, plate and strap, and a floor that answers. Concrete gives a dull knock with grit in it, tile a clean one, iron rings low, a grate buzzes and wood is hollow. The heel lands first, the tip of the sole 50 to 90 ms later. Slow steps are put down instead of dropped. Your own left and right steps differ slightly in pressure and stride, and your plates move with you. You hear those of others within 9 m. A landing grows evenly with the speed of the fall: a plain jump already sets down the armour, a deep fall brings down all of it. A slide grinds on for as long as it lasts, faster and higher with speed. The first plunge lands with a broad slap. Repeated entries displace less spray. Who climbs out drips. Water runs off steel at the culverts.
 
 Sluice has three pumps. Their pilot pipes sound at 734, 842 and 961 Hz. One stroke means idle. Ember adds a quick second stroke. Tide answers with two late strokes. A closing valve rings out across the map. Each surge speeds up the pumps and adds a faster drive beneath them until the flood ends. Three blasts warn of a flood at half, three quarters and nine tenths full. Both teams hear the same pressure front as the chamber fills. The winner's horn opens a second reed. The loser's reed chokes and sags. Water runs back through the countdown.
 
@@ -20,16 +20,20 @@ A strained creak gives up to eight seconds of warning. The wheel lets go overhea
 
 | Tool | First contact | Second action |
 | --- | --- | --- |
-| Riveter | Piston crack, then a damped catch 13–24 ms later | Lower strike with a hot, sustained hiss |
-| Breaker | Nine staggered fractures over one heavy pressure front | A single ringing puck |
-| Arc | Dry crackle that feeds a continuous beam | Downward sweep and a ratchet as the tether bites |
-| Piledriver | Deep cylinder stroke followed by exhaust | Short firing pin as the slug bursts |
-| Plumbline | Tight treble crack with a delayed low report | Two quiet lens stops |
-| Ram | Air first, contact about 22 ms later | Stone fractures, a chest plate buckles, a returned projectile climbs, a wheel spins |
+| Riveter | Short hard crack with a riveting hammer in it, the bolt back at 50 and 80 ms | Lower and slower, with a torch burning behind it |
+| Breaker | One broad blast with a chisel in its front, then the pump at 0.2 s | No crack, a hollow blow on a drum and the ring of a rim |
+| Arc | The snap of a contactor and dry crackle that feeds the beam | A contactor slams and a pawl runs over its teeth |
+| Piledriver | A blow on an anvil over a deep column of steam, the ram back at 0.4 s | Two plates that meet |
+| Plumbline | A whip crack with a low report 9 ms behind it | Two quiet stops of a lens |
+| Ram | Gas first, contact 10 to 14 ms later, the pawl back at 0.3 s | Masonry, a chest plate, struck steel or the teeth of a machine |
+
+A report has three parts that real ones have and a toy has not: a front of less than 2 ms, a push of air below 150 Hz that is gone within a tenth of a second, and silence in which the parts of the machine fall back into place. From 30 m the same tool has another report, without mechanics and with more weight. The Plumbline is faster than sound, so its crack arrives there before its blow. A rivet or rod that passes within 2.4 m of your head snaps and tears the air at its closest point.
+
+A rivet chips a wall. The rod of the Plumbline breaks pieces out of it, and you hear them come down.
 
 ## Danger and relief
 
-At 30 shield or less the seal gasps twice per breath. A rupture drops through the register and scatters glass. The gasps stop. Four quiet seconds let you listen for pursuit. Refill draws air for 1.6 seconds and latches shut. Damage cuts it short.
+At 30 shield or less the seal gasps twice per breath. A rupture is a pop with a falling body, a short hole, and then the plates that land. The gasps stop. Four quiet seconds let you listen for pursuit. Refill draws air for as long as it lasts and latches shut. Damage cuts it short.
 
 The attacker hears one confirmation for a volley. Pitch steps up at 25 and 60 damage. A head hit has a second bright tap. A low hammer confirms a kill. Each quick follow-up increases its pitch and weight up to the sixth kill. A trick changes what the hammer strikes. Its one short accent stays below the next hit. The held Breaker, Piledriver and Plumbline seat their catches after 0.95, 1.15 and 1.8 seconds. Their last 100 ms of travel follow the runner's ready counter. Switching away or running out of ammunition suppresses the warning.
 
@@ -53,11 +57,15 @@ Use headphones for HRTF. Speakers use equal-power panning. The hall and culvert 
 
 Behind a wall, the host sends an anonymous sound on one of 16 bearings, in 8 m distance bands. The mixer keeps that cue muffled even when the rounded point falls in the open. Footsteps retain more upper frequencies than gunfire. For 220 ms after nearby fire, a hidden step within 16 m recovers 3 dB and the wall filter opens by 900 Hz, up to 3.44 kHz. The outermost partial band fades without falling silent.
 
-On a reveal the visible stride starts afresh. For 90 ms the mixer rejects an overlapping footfall from the other path within 6 m. That can merge two nearby runners at the same instant. Friendly boots are quieter. Own landings are 2.85 dB quieter than a nearby runner's at the same impact speed.
+A page that is put away is silent as a whole, the machines and the warnings of the shield too, also while the map still loads. Its volume comes back with the page. A near miss belongs to the life in which the shot was fired. Every snapshot tells whether the listener lives, the count of deaths and the start of the round. So no near miss crosses a death, a return or a new round, also when the news of it is lost on its way.
+
+On a reveal the visible stride starts afresh. For 90 ms the mixer rejects an overlapping footfall from the other path within 6 m. That can merge two nearby runners at the same instant. Friendly boots are quieter. Own landings are 4.2 dB quieter than a nearby runner's at the same impact speed. A slide, a beam, a tether or a flight of somebody else stops when no snapshot has arrived for a tenth of a second, also an anonymous one. With the next snapshot it takes up again if the source is in view. An anonymous one waits for the next report of the host. Your own slide, wind, steps and charges stop when your own step has stood still that long. A near miss sounds in the picture that tells of the shot. The host puts the shot and its hits into the same snapshot, so a shot that hit you never also passes by. Only if that snapshot is full can a hit follow one later, and then it cannot take the near miss back. Whatever comes from a runner sounds from where the picture shows that runner. Who has left the picture by then is silent, because a sound without a place would be your own.
 
 ## Production and checks
 
-All recordings are original synthesis. [The recipes](../tools/sound/build.mjs) use seeded noise, resonant modes, grains and pressure envelopes. Each package carries mono 48 kHz Opus banks with a time index. The [event adapter](../src/audio/events.ts) handles runners and projectiles. Each map handles its own machine.
+The sounds of the core are laid together on [a desk](../tools/sound/desk.mjs) from 48 layers of real recordings: shots, hammers, presses, plates, boots, water. [The index](../tools/sound/layers/index.json) holds the source, licence, address and checksum of each one and the place of every cut. All are in the public domain, and [the credits](../licenses/sound.txt) name who made them. Synthetic parts add the push of air, gas and the few notes. A strike that is meant to sound big blends two takes at different speeds. A small click, a slide or running water is often one recording, under other parts. No single recording of a firearm makes up more than about half of a sound above 300 Hz, so no weapon sounds like a free pack that other games use too.
+
+The recipes are [tools](../tools/sound/tools.mjs), [impacts, blasts and the Ram](../tools/sound/impacts.mjs), [the runner](../tools/sound/runner.mjs), [shield and body](../tools/sound/body.mjs) and [signals](../tools/sound/signals.mjs). All of them are dry, because the map adds the room. The cuts are in the repository, so [the build](../tools/sound/build.mjs) needs no network and gives the same bytes each time. Only after a change to the index, `node tools/sound/cut.mjs <folder>` fetches the originals, checks them and cuts them again. A source belongs in the index only when its author says that the recording is their own. The machines of the maps are [pure synthesis](../tools/sound/forge.mjs). Every take rises out of silence within half a millisecond, which is too short to soften a blow and long enough not to click. Each package carries mono 48 kHz Opus banks with a time index. The [event adapter](../src/audio/events.ts) handles runners and projectiles. Each map handles its own machine.
 
 Run from the root with Node 22.19 or later, FFmpeg with libopus and the project dependencies. The browser check uses installed Chrome, Edge and Playwright Firefox. Set `ARENA_FIREFOX` for another compatible Firefox executable. Select one browser by appending `chrome`, `msedge` or `firefox`.
 
@@ -67,9 +75,12 @@ The loader requests every file as soon as its index arrives. Two decoders work o
 
 ```sh
 node tools/heavy.mjs --light 2 -- node tools/sound/build.mjs
+node tools/sound/analyse.mjs
 node --test "tests/audio/*.test.ts" tests/client/silent.test.ts
 node tools/heavy.mjs 3 -- node tests/audio/check.mjs
 ```
+
+`analyse.mjs` measures every take after Opus. It holds one take out and asks whether its first 50 ms still find their own tool or floor, and how far the two most similar takes are apart. Give it the folder of an older bank to compare.
 
 Chrome writes the eight-runner render, spectrograms and measurements under `.audit/sound/`. Muted repeats preserve source timing and ducking. Subtracting each from the full mix estimates that cue's contribution. These are band-energy checks. A listener still has to judge timbre and front-to-back localisation.
 

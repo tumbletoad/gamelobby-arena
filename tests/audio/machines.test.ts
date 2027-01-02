@@ -22,7 +22,7 @@ function fixture(map: MapSim) {
   const pitch = new Map<string, number>()
   let serial = 0, lightX = NaN, lightY = NaN
   const audio: ArenaAudio = {
-    ready: Promise.resolve(), state() {}, settings() {}, unlock() {}, dispose() {}, listener() {}, room() {}, score() {},
+    ready: Promise.resolve(), state() {}, settings() {}, mute() {}, unlock() {}, dispose() {}, listener() {}, room() {}, score() {},
     play(id, params) {
       assert.equal(bank[id]?.loop, false, id)
       heard.set(id, params)

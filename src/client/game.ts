@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu'
 import * as TSL from 'three/tsl'
 import type { GameSession } from 'gamelobby-sdk'
-import { createAudio, createHearing, silent, type HearingView } from '../audio/index.ts'
+import { createAudio, createHearing, lifeOf, silent, type HearingView } from '../audio/index.ts'
 import { createHud, readable } from '../hud/index.ts'
 import { createNews } from '../hud/news.ts'
 import { simFor } from '../map/modes.ts'
@@ -49,6 +49,13 @@ export async function play(session: GameSession, map: MapPackage, fail: Failure)
   })
   // Sounds are the last files to arrive. The place gets built meanwhile, and nobody plays before both are there.
   fail.keep(audio)
+  const hearing = createHearing(audio)
+  fail.keep(hearing)
+  // A page out of sight gets no pictures, so nothing there would end a sound that lasts. The map makes its sounds while it loads, so this comes first.
+  const look = () => { audio.mute(document.hidden); if (document.hidden) hearing.rest() }
+  addEventListener('visibilitychange', look)
+  fail.keep({ dispose() { removeEventListener('visibilitychange', look) } })
+  look()
   const sounds = timed('sound', audio.ready)
   sounds.catch(() => {})
   const engine = await timed('engine', createEngine(canvas, {
@@ -83,9 +90,8 @@ export async function play(session: GameSession, map: MapPackage, fail: Failure)
   const place: MapView = kills ? { goal: kills.goal, update: frame => scene.update(frame), event: (e, frame) => scene.event?.(e, frame), dispose: () => scene.dispose() } : scene
   hud.earns = place.earns ?? ''
   hud.teamScoreLabel = place.teamScoreLabel ?? ''
-  const hearing = createHearing(audio), camera = createCamera(slot), steady = createSteady()
-  fail.keep(hearing)
-  const ears: HearingView = { self: slot, runners: [] }
+  const camera = createCamera(slot), steady = createSteady()
+  const ears: HearingView = { self: slot, runners: [], ear: camera.view }
 
   // Also calls at once when somebody changed them in the lobby while the map was loading.
   session.onLocalSettings(next => {
@@ -131,9 +137,8 @@ export async function play(session: GameSession, map: MapPackage, fail: Failure)
     input.carry(self)
 
     ears.body = self; ears.runners = shown.runners; ears.items = frame.items; ears.projectiles = frame.projectiles
-    for (const cue of frame.cues) hearing.cue(cue)
+    ears.tick = frame.tick; ears.news = frame.net.serverTick; ears.life = lifeOf(frame, slot)
     for (const event of frame.events) {
-      hearing.hear(event, ears)
       camera.event(event, preferences.motion)
       if (event.type === 'pickup' && event.slot === slot && preferences.autoSwitch) {
         const tool = toolNames.indexOf(event.kind as typeof toolNames[number])
@@ -149,6 +154,11 @@ export async function play(session: GameSession, map: MapPackage, fail: Failure)
     if (camera.watching >= 0 && firing && !fired) camera.next(frame)
     fired = firing
     const view = camera.update(frame, input.aim(), preferences)
+    speed.x = self.vx; speed.y = self.vy; speed.z = self.vz
+    // The ears turn first. What starts in this picture comes from where it is now.
+    audio.listener(view, view.yaw, view.pitch, speed)
+    for (const cue of frame.cues) hearing.cue(cue, ears)
+    for (const event of frame.events) hearing.hear(event, ears)
     // After a death the picture shows only whom the fallen one sees, and nothing that points at anybody else.
     const seen = camera.seen(shown)
     for (const event of frame.events) {
@@ -160,8 +170,6 @@ export async function play(session: GameSession, map: MapPackage, fail: Failure)
     place.update({ ...seen, sees: runner => camera.shows(seen, runner) })
     kills?.update(seen, seen.score?.goal ?? 0)
     cast.update(seen, view, preferences, camera.watching)
-    speed.x = self.vx; speed.y = self.vy; speed.z = self.vz
-    audio.listener(view, view.yaw, view.pitch, speed)
     body.health = self.alive ? self.health : 0; body.shield = self.shield; body.water = self.water
     body.shieldReturning = self.shieldWait === 0 && self.shield < 100; body.ramReady = ramReady(self) === 1
     audio.state(body)
