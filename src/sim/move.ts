@@ -350,7 +350,10 @@ function turnTowards(r: Runner, rate: number) {
 
 function inAir(r: Runner, cmd: Command) {
   r.sliding = false
-  const { vx, vz } = r, before = Math.sqrt(vx * vx + vz * vz), swam = r.airborne === afloat, soft = swam ? swim.speed : move.softLimit
+  const swam = r.airborne === afloat, soft = swam ? swim.speed : move.softLimit
+  // A leap out of the water takes as much of a higher speed as the water itself, or leaping would save it.
+  if (swam) limit(r, Math.max(swim.speed, Math.sqrt(r.vx * r.vx + r.vz * r.vz) * (1 - swim.skim * DT)))
+  const { vx, vz } = r, before = Math.sqrt(vx * vx + vz * vz)
   if (wish.speed) {
     const size = Math.sqrt(wish.x * wish.x + wish.z * wish.z)
     const x = wish.x / size, z = wish.z / size
@@ -394,7 +397,6 @@ function inAir(r: Runner, cmd: Command) {
 
 /** Steps in the air of whoever swam since the last floor. Leaping out of the water again and again is no quicker than swimming. */
 export const afloat = 60000
-const fast = (r: Runner) => Math.sqrt(r.vx * r.vx + r.vy * r.vy + r.vz * r.vz)
 
 function swimming(r: Runner, cmd: Command, rise: boolean) {
   aim(cmd.yaw, cmd.pitch, look)
@@ -405,22 +407,21 @@ function swimming(r: Runner, cmd: Command, rise: boolean) {
   let z = look.z * cmd.forward + side.z * cmd.right
   if (cmd.buttons & Button.slide) y -= 1
   const size = Math.sqrt(x * x + y * y + z * z)
-  let speed = fast(r)
+  const speed = Math.sqrt(r.vx * r.vx + r.vy * r.vy + r.vz * r.vz)
   if (speed > 0.01) {
     const k = Math.max(0, 1 - (speed > swim.speed ? swim.skim : swim.friction) * DT)
-    r.vx *= k; r.vy *= k; r.vz *= k; speed *= k
+    r.vx *= k; r.vy *= k; r.vz *= k
   }
+  const before = r.vx * r.vx + r.vz * r.vz, most = Math.max(before + r.vy * r.vy, swim.speed * swim.speed)
   if (size > 0.01) accelerate(r, x / size, y / size, z / size, swim.speed * Math.min(1, size), swim.acceleration)
-  if (rise && r.water === 3) accelerate(r, 0, 1, 0, swim.speed, swim.acceleration * 1.6)
-  // No stroke makes anybody faster than a swimmer. A floor, a wall or a turn that takes a part of it away would otherwise leave room for more, again and again.
-  const most = Math.max(speed, swim.speed), now = fast(r)
-  if (now > most) { const k = most / now; r.vx *= k; r.vy *= k; r.vz *= k }
+  // No stroke makes anybody faster than a swimmer, over the ground or up and down. What a floor, a wall, a turn or the way up takes from it would otherwise leave room for more, again and again.
+  limit(r, Math.max(Math.sqrt(before), swim.speed))
+  const room = Math.sqrt(Math.max(0, most - r.vx * r.vx - r.vz * r.vz))
+  r.vy = Math.max(-room, Math.min(room, r.vy))
   // At the surface a stroke lifts the chest over an edge.
-  if (rise && r.water === 2) {
-    // The water takes its part of a higher speed for the whole leap at once.
-    const flat = Math.sqrt(r.vx * r.vx + r.vz * r.vz)
-    if (r.vy <= 0 && flat > swim.speed) { const k = Math.max(swim.speed / flat, 1 - swim.skim * 2 * swim.rise / move.gravity); r.vx *= k; r.vz *= k }
-    r.vy = Math.max(r.vy, swim.rise)
+  if (rise) {
+    if (r.water === 2) r.vy = Math.max(r.vy, swim.rise)
+    else accelerate(r, 0, 1, 0, swim.speed, swim.acceleration * 1.6)
   }
   r.vy -= move.gravity * (1 - swim.buoyancy) * (r.water === 3 ? 0.2 : 1) * DT
   r.grounded = false

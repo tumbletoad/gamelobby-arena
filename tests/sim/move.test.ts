@@ -6,8 +6,10 @@ import { Space } from '../../src/sim/space.ts'
 import { Blocks, createTrace } from '../../src/sim/solids.ts'
 import { createRandom } from '../../src/sim/random.ts'
 import { body, energy, kick, leap, move, rise, slide, stance, swim } from '../../src/sim/tuning.ts'
+import { sim as sluice } from '../../maps/sluice/sim.ts'
 import { LevelBuilder } from '../../src/map/build.ts'
 import type { Point } from '../../src/map/contract.ts'
+import { World } from '../../src/sim/world.ts'
 import { course, degrees, flat, pitchDegrees, plainRules, press, put, start } from './yard.ts'
 
 const near = (actual: number, expected: number, slack: number, what: string) =>
@@ -625,6 +627,94 @@ test('speed that somebody brings into the water fades within about two seconds, 
     for (let i = 0; i < 420; i++) { world.step([press({ forward: 1, ...keys })]); if (r.water || speeds.length) speeds.push(flat(r)) }
     assert.ok(speeds[30] > 6.5, `${way}: ${speeds[30]} m/s after a quarter second`)
     assert.ok(speeds[240] < swim.speed + 0.1, `${way}: ${speeds[240]} m/s after two seconds`)
+  }
+})
+
+test('no quick change of keys and view makes a swimmer faster, over the ground or up and down', () => {
+  const world = pool(9), random = createRandom(4)
+  let over = 0, all = 0
+  for (let n = 0; n < 300; n++) {
+    const r = put(world, 0, 20, -5.9 + random() * 7, -150, { airborne: 0, low: false, eye: body.eye, water: 0 })
+    let keys = {}, left = 0, yaw = 0, turn = 0
+    for (let i = 0; i < 600; i++) {
+      if (left-- <= 0) {
+        left = 2 + random() * 60; turn = (random() - 0.5) * 6
+        keys = { forward: random() < 0.8 ? 1 : 0, right: Math.floor(random() * 3) - 1, pitch: pitchDegrees((random() * 2 - 1) * 89), buttons: (random() < 0.5 ? Button.jump : 0) | (random() < 0.4 ? Button.slide : 0) }
+      }
+      world.step([press({ ...keys, yaw: degrees(yaw += turn) })])
+      if (i < 60 || r.airborne < 50000) continue
+      over = Math.max(over, flat(r))
+      if (r.water === 3) all = Math.max(all, Math.hypot(r.vx, r.vy, r.vz))
+    }
+  }
+  console.log(`${over.toFixed(2)} m/s over the ground, ${all.toFixed(2)} in every direction together`)
+  // Space lifts a swimmer on top of the stroke, and a fall after a leap adds its own.
+  assert.ok(over > 5 && over < swim.speed + 0.02 && all < 8.5, `${over.toFixed(2)} m/s over the ground, ${all.toFixed(2)} in every direction together`)
+})
+
+/** Somebody who runs and slides into the sea from a quay, over a floor as deep as `deep` or one that falls away, and holds Space from a step on. Gives their speed after every step. */
+function dive(random: () => number, world: World) {
+  const high = random() < 0.5 ? 0 : random() * 6, way = { vx: (random() - 0.5) * 6, vz: -4 - random() * 10 }, pitch = pitchDegrees((random() + random() - 1) * 60), turn = random() < 0.5 ? 0 : (random() - 0.5) * 0.6
+  const low = random() < 0.5 ? 0 : 1 + Math.floor(random() * 60), hold = random() < 0.5 ? 400 : 4 + Math.floor(random() * 40)
+  return (space: number, steps: number, each: (r: Runner, before: { grounded: boolean; water: number; speed: number }) => void) => {
+    const r = put(world, 0, 20, 3.1 + high, 1, { ...way, vy: 0, grounded: !high, airborne: 0, kicks: 0, spent: 0, energy: energy.full, eye: body.eye, low: false, sliding: false, water: 0, hop: 0, jumped: false, landRest: 0, lowRest: 0, slideRest: 0, held: 0 })
+    let jumps = 0
+    for (let i = 0; i < steps; i++) {
+      const before = { grounded: r.grounded, water: r.water, speed: flat(r) }
+      world.step([press({ forward: 1, yaw: degrees(360 + turn * i), pitch, buttons: (low && i >= low ? Button.slide : 0) | (i >= space && i < space + hold ? Button.jump : 0) })])
+      jumps += world.events.filter(e => e.type === 'jump').length
+      each(r, before)
+    }
+    return { speed: flat(r), jumps }
+  }
+}
+
+test('no speed goes at once on the way into the water, in it and out of it, and the moment of a leap does not decide how much is left', () => {
+  const random = createRandom(9), places = [[5, 0], [1.5, 6], [2.2, 4]].map(([deep, slope]) => ({ deep, world: pool(deep!, slope) }))
+  let loss = 0, where = '', leaps = 0, uneven = 0, most = 0
+  for (let n = 0; n < 600; n++) {
+    const { deep, world } = places[n % 3]!, play = dive(random, world), moment = 20 + Math.floor(random() * 90)
+    let was: { speed: number; jumps: number } | undefined
+    for (let space = moment - 12; space <= moment + 12; space++) {
+      const now = play(space, moment + 72, (r, before) => {
+        // A floor brakes on its own.
+        if (before.grounded || r.grounded || before.water < 2 && r.airborne < 50000) return
+        const part = 1 - flat(r) / before.speed
+        if (part > loss) { loss = part; where = `${before.speed.toFixed(2)} to ${flat(r).toFixed(2)} m/s in ${deep} m, play ${n}` }
+      })
+      // A jump off the floor just before the water is another move than a leap out of it.
+      if (was && !was.jumps && !now.jumps) {
+        const apart = Math.abs(now.speed - was.speed)
+        leaps++; most = Math.max(most, apart)
+        if (apart > 0.3) uneven++
+        assert.ok(apart < 0.7, `play ${n} in ${deep} m, Space from ${space}: ${was.speed.toFixed(2)} and ${now.speed.toFixed(2)} m/s`)
+      }
+      was = now
+    }
+  }
+  console.log(`the most that one step takes: ${(loss * 100).toFixed(2)} %, ${where}. One step of Space makes ${most.toFixed(2)} m/s at most, and more than 0.3 in ${uneven} of ${leaps}`)
+  // Water takes 1.8 % in a step from whoever swims, and 0.4 % from whoever is faster.
+  assert.ok(loss < 0.02, `${(loss * 100).toFixed(1)} %, ${where}`)
+  assert.ok(leaps > 10000 && uneven < leaps / 500, `${uneven} of ${leaps}`)
+})
+
+test('a slide into the sea of Sluice and a leap at once keep the speed, whenever Space comes', () => {
+  // Down the ramp the water holds them from step 118 on. Before it Space is a jump off the ramp.
+  for (const [place, x, z, shift, first, last] of [['the ramp', -36, -23, 34, 118, 130], ['the quay', -38, -4, 30, 80, 104]] as const) {
+    let left: number | undefined
+    for (let space = first; space <= last; space++) {
+      const world = new World(sluice, { teams: [0, 1], settings: {}, random: createRandom(3), countdown: 0 })
+      world.step([])
+      const r = put(world, 0, x, 0, z)
+      let was = 0
+      for (let i = 0; i < space + 60; i++) {
+        world.step([press({ forward: 1, yaw: degrees(270), buttons: (i >= shift ? Button.slide : 0) | (i >= space ? Button.jump : 0) })])
+        assert.ok(i < 60 || flat(r) > was * 0.98, `${place}, Space from ${space}: ${was.toFixed(2)} to ${flat(r).toFixed(2)} m/s in step ${i}`)
+        was = flat(r)
+      }
+      assert.ok(was > 7 && Math.abs(was - (left ?? was)) < 0.3, `${place}, Space from ${space}: ${was.toFixed(2)} m/s, and ${left?.toFixed(2)} a step earlier`)
+      left = was
+    }
   }
 })
 
