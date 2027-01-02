@@ -52,7 +52,7 @@ function slides(path: Path) {
 
 
 test('the host looks back to the very body that a guest saw between two pictures', t => {
-  for (const path of [{ rtt: 0 }, { rtt: 50 }, { rtt: 50, every: 1 }, { rtt: 90, jitter: 8, loss: 0.1 }]) {
+  for (const path of [{ rtt: 0 }, { rtt: 50 }, { rtt: 50, every: 1 }, { rtt: 90, jitter: 8, loss: 0.1 }, { rtt: 60, jitter: 16 }, { rtt: 80, jitter: 20, loss: 0.02 }]) {
     const count = slides(path)
     t.diagnostic(JSON.stringify({ path, ...count }))
     assert.ok(count.even > 3 && count.odd > 3, 'the head comes down on both kinds of steps')

@@ -163,6 +163,8 @@ export function createClient(options: ClientOptions): Client {
   const triggers = Button.fire | Button.alt
   const presses = Button.alt | Button.ram | Button.charge
   let drawn = -Infinity, advanced = 0, confirm = 0, muted = 0, shownTo = 0, released = false
+  /** The later one of the two snapshots that the newest picture lies between. */
+  let between = 0
 
   // Zoom is part of aiming. Keep pulling on an attached cable too.
   const scope = () => world.self.tool === Tool.plumbline ? Button.alt : 0
@@ -209,7 +211,7 @@ export function createClient(options: ClientOptions): Client {
       arrived.clear()
       predicted.clear()
       history.clear()
-      mask = seq = fraction = ramThrough = shownTo = 0
+      mask = seq = fraction = ramThrough = shownTo = between = 0
       correction = { x: 0, y: 0, z: 0, left: 0 }
       nextSend = now
       sentSeq = 0
@@ -218,7 +220,9 @@ export function createClient(options: ClientOptions): Client {
     }
     if (history.has(s.tick) || s.ack > seq) return
     net.received += data.length
-    history.set(s.tick, s)
+    // A picture already went past its place. The host mixes what the guest drew, so this one counts as lost, here and there. Its news still counts.
+    const late = s.tick < between
+    if (!late) history.set(s.tick, s)
     for (const { id, event } of s.notices) {
       if (id <= delivered || arrived.has(id)) continue
       arrived.add(id)
@@ -238,6 +242,7 @@ export function createClient(options: ClientOptions): Client {
       due.push(event)
     }
     while (arrived.delete(delivered + 1)) delivered++
+    if (late) return
     if (latest && s.tick < latest.tick) {
       const age = (latest.tick - s.tick) / 2
       if (age <= 32) mask = (mask | (1 << (age - 1))) >>> 0
@@ -443,6 +448,9 @@ export function createClient(options: ClientOptions): Client {
     if (aim) { self.yaw = aim.yaw; self.pitch = aim.pitch }
     net.error = Math.hypot(correction.x, correction.y, correction.z)
     self.x += correction.x; self.y += correction.y; self.z += correction.z
+    let after = s.tick
+    for (const t of history.keys()) if (t > view && t < after) after = t
+    between = Math.max(between, after)
     const runners = playback(self, view, history, s, space)
     contacts.draw(s, self, picture.projectiles, runners, space)
     lastRunners = runners
