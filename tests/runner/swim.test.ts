@@ -91,30 +91,43 @@ for (const [name, way] of Object.entries(ways)) test(`the boots of somebody who 
   }
 })
 
-test('a slide down a dry ramp after a swim has the legs as before the floor of a swimmer counted', () => {
-  const { track, space } = travel({ from: [-25, -3.3, -23.25], steps: 420, plain: true, keys: i => ({ forward: i < 230 || i >= 254 ? 1 : 0, yaw: i < 238 ? west : east, buttons: i >= 296 ? low : 0 }) })
-  const ankles = ['footL', 'footR'].map(name => names.indexOf(name) * 3), under = createTrace()
-  assert.ok(track[330]!.sliding && track[330]!.water === 0 && track[419]!.y < track[300]!.y - 1, 'slides down in the dry')
-  for (const [fps, limit] of [[60, 0.33], [144, 0.33]] as const) {
-    const rig = new RunnerRig(anatomy)
-    // As in the game, where the floor is felt with a little box.
-    rig.ground = (x, y, z, floor) => {
-      space.sweep(under, x, y + 0.55, z, x, y - 0.6, z, 0.05, 0.05, 0.05, Blocks.runners)
-      if (under.t >= 1 || under.inside) return false
-      floor.y = y + 0.5 - 1.15 * under.t; floor.nx = under.nx; floor.ny = under.ny; floor.nz = under.nz
-      return true
-    }
-    let most = 0, was: number[] | undefined
-    for (let k = 0; ; k++) {
-      const time = k * 120 / fps, i = Math.floor(time), f = time - i, a = track[i], b = track[i + 1]
-      if (!b || i > 380) break
-      const near = f < 0.5 ? a! : b, mix = (key: 'x' | 'y' | 'z' | 'vx' | 'vy' | 'vz' | 'eye') => a![key] + (b[key] - a![key]) * f
-      rig.update({ ...near, x: mix('x'), y: mix('y'), z: mix('z'), vx: mix('vx'), vy: mix('vy'), vz: mix('vz'), eye: mix('eye'), yaw: near.yaw * ANGLE, pitch: 0 }, 1 / fps)
-      const now = ankles.flatMap(i => Array.from(rig.at.subarray(i, i + 3)))
-      if (was && i > 312) for (const j of [0, 3]) most = Math.max(most, Math.hypot(now[j]! - was[j]!, now[j + 1]! - was[j + 1]!, now[j + 2]! - was[j + 2]!))
-      was = now
-    }
-    console.log(`slide after a swim, ${fps} pictures: ${(most * 100).toFixed(1)} cm`)
-    assert.ok(most < limit, `${(most * 100).toFixed(1)} cm in one of ${fps} pictures`)
+/** Somebody in Sluice, with the floor felt by a little box as in the game: how far the ankles move in each picture, and how deep they are in the floor. */
+function ankles(way: Way, fps: number) {
+  const { track, space } = travel({ ...way, plain: true }), feet = ['footL', 'footR'].map(name => names.indexOf(name) * 3), under = createTrace(), rig = new RunnerRig(anatomy), floor = { y: 0, nx: 0, ny: 1, nz: 0 }
+  const ground: Ground = (x, y, z, floor) => {
+    space.sweep(under, x, y + 0.55, z, x, y - 0.6, z, 0.05, 0.05, 0.05, Blocks.runners)
+    if (under.t >= 1 || under.inside) return false
+    floor.y = y + 0.5 - 1.15 * under.t; floor.nx = under.nx; floor.ny = under.ny; floor.nz = under.nz
+    return true
+  }
+  rig.ground = ground
+  const pictures: { step: number; far: number; deep: number }[] = []
+  let was: number[][] | undefined
+  for (let k = 0; ; k++) {
+    const time = k * 120 / fps, step = Math.floor(time), f = time - step, a = track[step], b = track[step + 1]
+    if (!a || !b) return { track, pictures }
+    const near = f < 0.5 ? a : b, mix = (key: 'x' | 'y' | 'z' | 'vx' | 'vy' | 'vz' | 'eye') => a[key] + (b[key] - a[key]) * f
+    const at = { x: mix('x'), y: mix('y'), z: mix('z'), vx: mix('vx'), vy: mix('vy'), vz: mix('vz'), eye: mix('eye') }, s = Math.sin(near.yaw * ANGLE), c = Math.cos(near.yaw * ANGLE)
+    rig.update({ ...near, ...at, yaw: near.yaw * ANGLE, pitch: 0 }, 1 / fps)
+    const now = feet.map(i => Array.from(rig.at.subarray(i, i + 3)))
+    // The sole is a tenth of a metre under the ankle.
+    const deep = Math.max(...now.map(([x, y, z]) => ground(at.x + x! * c + z! * s, at.y, at.z - x! * s + z! * c, floor) ? floor.y + 0.1 * floor.ny - at.y - y! : 0))
+    pictures.push({ step, far: was ? Math.max(...now.map((foot, j) => Math.hypot(...foot.map((v, k) => v - was![j]![k]!)))) : 0, deep })
+    was = now
+  }
+}
+const down: Way = { from: [-25, -3.3, -23.25], steps: 420, keys: i => ({ forward: i < 230 || i >= 254 ? 1 : 0, yaw: i < 238 ? west : east, buttons: i >= 296 ? low : 0 }) }
+const up: Way = { from: [-22, -4.098, -6.7], steps: 175, keys: () => ({ forward: 1, yaw: west, buttons: low }) }
+
+test('a slide on a ramp after a swim moves the boots no more than the slide itself, also where it meets the water or the last of the swim ends', () => {
+  for (const fps of [20, 60, 144]) for (const [what, way, from, to, limit] of [
+    ['down a dry ramp', down, 313, 365, 0.33], ['on into the shallows', down, 366, 380, 0.04], ['up out of the water', up, 118, 166, 0.06],
+  ] as const) {
+    const { track, pictures } = ankles(way, fps), part = pictures.filter(p => p.step >= from && p.step <= to)
+    assert.ok(track.slice(from, to).every(r => r.sliding) && track[from]!.water === 0 && (way === up) === track[to]!.y > track[from]!.y, what)
+    const far = Math.max(...part.map(p => p.far)), deep = Math.max(...part.map(p => p.deep)), says = `${what}, ${fps} pictures: ${(far * 100).toFixed(1)} cm from one picture to the next, ${(deep * 100).toFixed(1)} cm in the floor`
+    console.log(says)
+    assert.ok(far < limit * Math.max(1, 60 / fps), says)
+    assert.ok(deep < 0.02, says)
   }
 })
