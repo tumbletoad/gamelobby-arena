@@ -47,20 +47,24 @@ export interface Loop {
   update(params: Params): void
   stop(): void
 }
+/** A look at somebody or something: when it was, for how long it holds, and where both ends were. */
+interface Look { at: number; holds: number; ear: Vec; place: Vec }
 interface Voice {
   id: string
   params: Params
   clip: Sample
   source: AudioBufferSourceNode
-  /** Of a loose loop: what it plays now and how loud, the place in its round where that began, and when that was and when it ends. */
-  part?: { gain: GainNode; from: number; since: number; until: number }
+  /** Of a loose loop: what it plays now and how loud, the place in its round where that was at `since`, how much of the round it still plays, and when it may end at the earliest. */
+  part?: { gain: GainNode; from: number; since: number; left: number; least: number }
   pan?: PannerNode
   filter?: BiquadFilterNode
   /** Around the corner, as of the last look. */
   way?: Way
   volume: GainNode
   fade: GainNode
-  nextLook: number
+  look: Look
+  /** How overdue the next look is, from 1 on. */
+  due: number
   blocked: boolean
   score: number
   started: number
@@ -96,6 +100,12 @@ const zero = { x: 0, y: 0, z: 0 }
 const empty: Params = {}
 /** Both halves of a change from one place of a loop to another. The two have nothing in common, so their power adds up. */
 const turnover = .3, [falls, rises] = [Math.cos, Math.sin].map(f => Float32Array.from({ length: 33 }, (_, i) => f(Math.PI * i / 64)))
+/** So many metres of the ear and of what it hears, together, and another wall may stand between them. Time alone would leave somebody who comes into view on the wrong side for many pictures. */
+const stride = .12
+/** The ear never moves so far in one picture. It is somebody else's now, or a camera elsewhere. */
+const cut = 2
+const unseen = (): Look => ({ at: -Infinity, holds: 1, ear: { ...zero }, place: { ...zero } })
+const apart = (a: Vec, x: number, y: number, z: number) => Math.hypot(a.x - x, a.y - y, a.z - z)
 /** A blast or a signal is as good as in view when the eye sees this many metres above it. */
 const above = .6
 function copy(to: Vec, from: Vec) { to.x = from.x; to.y = from.y; to.z = from.z }
@@ -142,10 +152,12 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
   let scenesAt = 0
   let headphones = options.headphones ?? true, readyToPlay = false, disposed = false, listening = false, volume = 1, away = false
   const shape = options.map && new Shape(options.map.level), echo = createEcho(ctx, mix.back, headphones)
-  const found = new WeakMap<Somebody, { seen: boolean; way: Way | undefined; at: number; next: number; points: Float64Array }>()
+  const found = new WeakMap<Somebody, { seen: boolean; way: Way | undefined; look: Look; points: Float64Array }>()
   let ways: Ways | undefined, looks = 0, turnOf = 0, gaps = 0, nextCount = 0
   /** Where the ear was when it last looked around. */
   const heard = { x: Infinity, y: 0, z: 0 }
+  let elsewhere = false
+  const order: Voice[] = []
   let reportsUntil = -Infinity
   let lead = 0, lastMinute = false, lastLead = -Infinity
   const turn: Turn = { cy: 1, sy: 0, cp: 1, sp: 0 }, at = { ...zero }
@@ -204,15 +216,26 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
     output(on ? .014 : .06)
   }
 
+  /** How overdue the next look is, from 1 on: by time, or because the two have moved. */
+  const overdue = ({ at, holds, ear: e, place }: Look, x: number, y: number, z: number, t: number) => Math.max((t - at) / holds, (apart(e, ear.x, ear.y, ear.z) + apart(place, x, y, z)) / stride)
+  function looked(look: Look, x: number, y: number, z: number, t: number) {
+    looks--
+    look.at = t
+    look.holds = apart(ear, x, y, z) < 12 ? .079 : .152
+    copy(look.ear, ear)
+    look.place.x = x; look.place.y = y; look.place.z = z
+  }
+
   /** From where the ear has a runner, for all that they do, or a shot and a step of one of them would come from two sides. In view they are heard where they are. Otherwise they come the way that leads to them. */
   function find(who: Somebody, t: number, first: boolean) {
     let it = found.get(who)
-    if (!it) found.set(who, it = { seen: true, way: undefined, at: -1, next: 0, points: new Float64Array(21) })
-    if (!looks || (!first && t < it.next)) return it
-    const { points } = it, p = pointsOf(ear, who)
+    if (!it) found.set(who, it = { seen: true, way: undefined, look: unseen(), points: new Float64Array(21) })
+    const { points, look } = it, due = overdue(look, who.x, who.y + who.eye, who.z, t) >= 1
+    if (!looks || !(first || due)) return it
+    const p = pointsOf(ear, who)
     // The ear may have looked in this same moment, before the picture moved them on. What starts now needs the place they have now.
-    if (t >= it.next || t > it.at || p.some((v, i) => v !== points[i])) {
-      looks--
+    if (due || t > look.at || p.some((v, i) => v !== points[i])) {
+      looked(look, who.x, who.y + who.eye, who.z, t)
       points.set(p)
       const { x, y, z } = ear, chest = { x: who.x, y: p[1], z: who.z }
       it.seen = false
@@ -220,8 +243,6 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
       // Bars that stop the eye let a sound straight through.
       it.seen ||= shape!.open(x, y, z, chest.x, chest.y, chest.z)
       it.way = it.seen ? undefined : ways?.way(chest)
-      it.at = t
-      it.next = t + (Math.hypot(who.x - x, who.y - y, who.z - z) < 12 ? .079 : .152)
     }
     return it
   }
@@ -238,17 +259,16 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
       // beneath a boot must never be treated as a wall in front of it.
       const clearance = bus === 'machine' || bus === 'objective' ? 1.55 : .1, hidden = v.params.obscured
       const who = shape && v.params.runner && find(v.params.runner, t, initial)
-      if (who && !who.seen) { v.blocked = true; v.way = who.way; v.nextLook = t }
+      if (who && !who.seen) { v.blocked = true; v.way = who.way; v.look.at = -Infinity }
       else if (d < clearance + .3 && !hidden) { v.blocked = false; v.way = undefined; v.seen = true }
       else if (hidden && !shape) v.blocked = true
-      else if (shape && looks > 0 && t >= v.nextLook) {
-        looks--
+      else if (shape && looks > 0 && overdue(v.look, p.x, p.y, p.z, t) >= 1) {
+        looked(v.look, p.x, p.y, p.z, t)
         const k = clearance / d, { x, y, z } = ear
         v.blocked = hidden || !shape.open(x, y, z, p.x - dx * k, p.y - dy * k, p.z - dz * k)
         v.way = v.blocked ? ways?.way(p, hidden) : undefined
         // A place has no shoulders, but what happens on it comes over a low edge.
         v.seen = !v.blocked || (!hidden && (shape.sees(x, y, z, p.x - dx * k, p.y - dy * k, p.z - dz * k) || shape.sees(x, y, z, p.x, p.y + above, p.z)))
-        v.nextLook = t + (d < 12 ? .079 : .152)
       }
       if (who) v.seen = who.seen
       const pan = v.pan
@@ -284,6 +304,7 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
       // Another way takes a moment, in the map. The turn of the head does not, or a step would stay on the side where it was, and neither does somebody who runs by.
       const { to, from, rest } = v, straightOn = !v.way || v.seen, k = Math.exp((v.moved - t) / .04), tau = initial ? 0 : glide(headphones)
       if (!initial && !(straightOn && v.straightOn)) { rest.x += to.x - ux; rest.y += to.y - uy; rest.z += to.z - uz }
+      if (elsewhere) copy(rest, zero)
       rest.x *= k; rest.y *= k; rest.z *= k
       v.straightOn = straightOn; v.moved = t
       to.x = ux; to.y = uy; to.z = uz
@@ -297,23 +318,25 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
       if (velocity) rate *= doppler(dx, dy, dz, d, velocity, speed)
     } else v.score = importance(bus, level, true)
     if (level !== v.gain) approach(v.volume.gain, v.gain = level, t, initial ? 0 : .018)
+    const { part } = v
+    if (part && !initial) { const played = (t - part.since) * pace(v.pitch); part.from += played; part.left -= played; part.since = t }
     if (rate !== v.pitch) {
       v.pitch = rate
       approach(v.source.playbackRate, pace(rate), t, initial ? 0 : .012)
     }
-    if (v.part && !initial && !v.ended && t >= v.part.until) wander(v, t)
+    if (part && !initial && !v.ended && part.left <= 0 && t >= part.least) wander(v, t)
     if (v.lasts && !initial && t >= v.nextRing) ring(v)
     if (gain !== v.sent) { v.sent = gain; for (const s of v.sends) approach(s.node.gain, s.scale * gain, t, initial ? 0 : .03) }
     if (!initial && v.clip.loop && level < .003) silence(v, t)
   }
 
-  /** Seconds until a loose loop goes on elsewhere: more than the change itself takes, and never a whole round. */
-  const after = (v: Voice) => Math.max(turnover * 1.5, v.clip.length * (.35 + .5 * chance()) / v.pitch)
+  /** A loose loop goes on elsewhere before a whole round is over, and not before the last change is done. */
+  const lot = ({ length }: Sample, t: number) => ({ left: length * (.35 + .5 * chance()), least: t + turnover * 1.5 })
   /** Water, wind, a beam or a slide goes on at another place of its round, or its loudest drop would come back like a clock. */
   function wander(v: Voice, t: number) {
-    const { clip: { buffer, length }, source: old, part } = v, was = part!, source = ctx.createBufferSource(), gain = ctx.createGain()
+    const { clip, clip: { buffer, length }, source: old, part } = v, was = part!, source = ctx.createBufferSource(), gain = ctx.createGain()
     // Not near the place where it is, or both would sound like one in a pipe.
-    const from = (was.from + (t - was.since) * v.pitch + length * (.25 + .5 * chance())) % length
+    const from = (was.from + length * (.25 + .5 * chance())) % length
     source.buffer = buffer
     source.loop = true
     source.loopStart = old.loopStart; source.loopEnd = old.loopEnd
@@ -327,7 +350,7 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
     old.stop(t + turnover)
     source.start(t, source.loopStart + from)
     v.source = source
-    v.part = { gain, from, since: t, until: t + after(v) }
+    v.part = { gain, from, since: t, ...lot(clip, t) }
   }
 
   /** Behind a wall, and not even partly in view. */
@@ -421,10 +444,10 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
     }
     const source = ctx.createBufferSource(), fade = ctx.createGain(), volume = ctx.createGain()
     const v: Voice = { id, params: looped ? params : parameters(params), clip, source, volume, fade,
-      floor: 0, nextLook: 0, nextRing: 0, lasts: looped || (clip.length > .9 && bus !== 'tool' && bus !== 'blast'), blocked: !!params.obscured, sends: [], sent: NaN, score, started: t, ended: false,
+      floor: 0, look: unseen(), due: 0, nextRing: 0, lasts: looped || (clip.length > .9 && bus !== 'tool' && bus !== 'blast'), blocked: !!params.obscured, sends: [], sent: NaN, score, started: t, ended: false,
       x: NaN, y: NaN, z: NaN, seen: false, to: { ...zero }, from: { ...zero }, rest: { ...zero }, moved: t, straightOn: true, gain: NaN, pitch: NaN, cutoff: NaN }
     source.buffer = clip.buffer
-    if (looped && clip.loose) { v.part = { gain: ctx.createGain(), from: chance() * clip.length, since: t, until: 0 }; source.connect(v.part.gain).connect(fade) }
+    if (looped && clip.loose) { v.part = { gain: ctx.createGain(), from: chance() * clip.length, since: t, ...lot(clip, t) }; source.connect(v.part.gain).connect(fade) }
     else source.connect(fade)
     fade.connect(volume)
     let last: AudioNode = volume
@@ -474,7 +497,6 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
       // Re-enter wind and runoff where their clock would be now. Starting
       // from zero on every stolen voice repeats the beginning of the bed.
       const phase = v.part ? v.part.from : bus === 'bed' ? (t - born) * v.pitch % clip.length : 0
-      if (v.part) v.part.until = t + after(v)
       source.start(t, offset + phase)
     } else source.start(t + late, offset, clip.length)
     voices.push(v)
@@ -570,13 +592,21 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
       gaps = now
       nextCount = ctx.currentTime + 2
     }
-    place(heard.x === Infinity || Math.hypot(ear.x - heard.x, ear.y - heard.y, ear.z - heard.z) > 4)
+    elsewhere = apart(heard, ear.x, ear.y, ear.z) > cut
+    place(elsewhere)
     echo.turn(turn)
     for (let i = voices.length - 1; i >= 0; i--) {
       const v = voices[i]
       if (v.ended) { voices.splice(i, 1); continue }
-      if (v.pan || v.clip.loop) move(v, false)
+      if (!v.pan && !v.clip.loop) continue
+      const { runner: who, position: p } = v.params, t = ctx.currentTime, it = who && found.get(who)
+      // There are only so many looks for one picture. Whoever moved most or waits longest goes first.
+      v.due = Math.max(it ? overdue(it.look, who!.x, who!.y + who!.eye, who!.z, t) : 0, p && it?.seen !== false ? overdue(v.look, p.x, p.y, p.z, t) : 0)
+      order.push(v)
     }
+    for (const v of order.sort((a, b) => b.due - a.due)) move(v, false)
+    order.length = 0
+    elsewhere = false
     for (let i = 0; i < loops.length; i++) loops[i].tick()
     for (const one of scenes) one.update(ear, ctx.currentTime - scenesAt)
     scenesAt = ctx.currentTime
