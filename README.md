@@ -23,7 +23,7 @@ Every key can be changed in the lobby under Preferences, also during a round. Mo
 |---|---|
 | Mouse | Look |
 | W A S D | Run |
-| Space | Jump, once for each press. In the air beside a wall it kicks you off. |
+| Space | Jump, once for each press. Jumps in a row get lower, and a moment of rest brings the height back. In the air beside a wall it kicks you off. |
 | Left Shift | Slide. Hold it while running, best down stairs and slopes. In a jump it draws up your feet, so you get onto higher edges. In water it dives. |
 | Left button | Fire |
 | Right button | Second fire of the tool |

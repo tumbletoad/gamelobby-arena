@@ -156,7 +156,7 @@
       "entries": [
         {
           "name": "Jump",
-          "text": "One press is one high jump. Beside a wall in the air it kicks you off, up to three times before you land.",
+          "text": "One press is one jump. Jumps in a row get lower, and a moment of rest brings the full height back. Beside a wall in the air it kicks you off.",
           "uses": [
             {
               "key": "jump",
