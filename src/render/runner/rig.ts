@@ -596,8 +596,8 @@ export class RunnerRig {
   /** The trunk carries the helmet to the place where the host looks for it, so others hit the head where they see it. */
   private level(r: RunnerInput, pitch: number, speed: number, free: number, dt: number) {
     const a = this.anatomy, { at, turn } = this, h = a.head, { as } = this
-    // What the host goes by, in a few hundredths of a second. The pose takes longer to get there.
-    const soon = this.fresh ? 1 : ease(dt, FOLLOW)
+    // What the host goes by, in a few hundredths of a second. The pose takes longer to get there. A slide puts the helmet somewhere else at once, so most of that way goes in its first picture.
+    const soon = this.fresh ? 1 : Math.max(ease(dt, FOLLOW), r.sliding && !this.was.sliding ? 0.6 : 0)
     as.air += ((r.grounded ? 0 : 1) - as.air) * soon; as.slide += ((r.sliding && r.water < 2 ? 1 : 0) - as.slide) * soon
     const p = lay(r.eye, pitch, (1 - as.air) * Math.min(1, speed / pace.run), as.air, as.slide)
     spin(v0, 0, turn, h * 4, 0, 0.077, 0, at[h * 3], at[h * 3 + 1], at[h * 3 + 2])

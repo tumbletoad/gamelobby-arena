@@ -60,7 +60,7 @@ function wander(map: typeof course, seed: number, steps: number) {
 }
 
 /** The drawn helmet is never further from the one that is hit, in cm, and at least so many of a hundred shots at it count as the head. Shots that meet the body before the helmet do not count. */
-const OFF = 18, HEADS = 98
+const OFF = 17, HEADS = 98
 /** The most that an ankle moved from one picture to the next at 144 a second, in cm, in the same plays when the body was still raised and lowered for the feet. A centimetre more is no difference. */
 const STEP: Record<string, number> = {
   'coming into view': 22.7, 'in the air': 54.3, 'low in the air': 53, 'low on a slope': 94.5, low: 109.7, 'on the way on a slope': 37.1, 'on the way': 70.4,
@@ -120,6 +120,23 @@ function shots(from: [number, number, number], start: [number, number, number], 
   })
   return out
 }
+
+test('whoever lands into a slide and looks up is hit in the head from the side in every picture', () => {
+  for (const look of [60, 30, 0]) for (const high of [0.7, 1.2, 3]) for (const speed of [7.3, 12]) for (let wait = 0; wait < 4; wait++) {
+    const world = open(course), track: Step[] = []
+    world.step([])
+    const r = put(world, 0, 0, high, 20, { vz: -speed, grounded: false })
+    for (let i = 0; i < wait; i++) track.push({ ...r })
+    for (let i = 0; i < 130; i++) { world.step([press({ forward: 1, pitch: pitchDegrees(look), buttons: Button.slide })]); track.push({ ...r, events: world.events.filter(e => e.slot === 0) }) }
+    const from = track.findIndex(s => s!.sliding)
+    assert.ok(from > 0)
+    for (const fps of [60, 144, 240]) watch(anatomy, track, world.space, fps, ({ rig, who, time }) => {
+      if (time < from - 1 || time > from + 30) return
+      const body = { ...who, x: 0, y: 0, z: 0, yaw: 0 }, [x, y, z] = drawn(rig) as unknown as [number, number, number]
+      for (const side of [-1, 1]) assert.ok(isHead(body, x, y, z, side, 0, 0), `looks ${look} degrees up, from ${high} m, ${fps} pictures, step ${(time - from).toFixed(1)}`)
+    })
+  }
+})
 
 test('whoever slides down a dry ramp after a swim is hit in the head where others see it', () => {
   const some = shots([-36, 1.62, -23.25], [-25, -3.3, -23.25], 420, i => ({ forward: i < 230 || i >= 254 ? 1 : 0, yaw: degrees(i < 238 ? 90 : -90), buttons: i >= 296 ? Button.slide : 0 })).filter(p => p.step >= 320 && p.step <= 384)
