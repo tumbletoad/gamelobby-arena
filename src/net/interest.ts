@@ -2,7 +2,7 @@ import type { GameEvent, Projectile, Runner } from '../sim/types.ts'
 import type { World } from '../sim/world.ts'
 import type { Vec } from '../sim/math.ts'
 import { eyeHeight } from '../sim/move.ts'
-import { helmet, helmetAt } from '../sim/shapes.ts'
+import { pointsOf } from '../sim/shapes.ts'
 import { Blocks, createTrace, type Solid } from '../sim/solids.ts'
 import { body, steps, TICK } from '../sim/tuning.ts'
 import { cue, sound, type Cue } from './cues.ts'
@@ -14,7 +14,7 @@ export function distance2(a: Vec, b: Vec) {
 }
 
 const trace = createTrace()
-const observer = { x: 0, y: 0, z: 0 }, target = { x: 0, y: 0, z: 0 }, head = { x: 0, y: 0, z: 0 }
+const observer = { x: 0, y: 0, z: 0 }, target = { x: 0, y: 0, z: 0 }
 
 /** Leave room for both shoulders. Clipping only the centre could put the
  * projected shoulder through a thin wall and expose the whole runner. */
@@ -54,19 +54,10 @@ function clear(w: World, walls: (Solid | null)[], key: number,
 
 /** Full circle because look direction can change between any two steps. */
 function sight(w: World, a: Runner, b: Runner, seconds: number, walls: (Solid | null)[], base: number) {
-  const key = base + b.slot * 9, y = a.y + eyeHeight(a), h = helmetAt(b, head)
-  const chest = b.y + b.eye + body.crown - .52
-  if (clear(w, walls, key, a.x, y, a.z, b.x, chest, b.z) ||
-      clear(w, walls, key + 1, a.x, y, a.z, h.x, h.y + helmet[1], h.z) ||
-      clear(w, walls, key + 2, a.x, y, a.z, b.x, b.y + .15, b.z)) return true
-  const dx = b.x - a.x, dz = b.z - a.z, apart = Math.sqrt(dx * dx + dz * dz) || 1
-  const sx = dz * body.half / apart, sz = -dx * body.half / apart, hx = dz * helmet[0] / apart, hz = -dx * helmet[0] / apart
-  if (clear(w, walls, key + 3, a.x, y, a.z, b.x + sx, chest, b.z + sz) ||
-      clear(w, walls, key + 4, a.x, y, a.z, b.x - sx, chest, b.z - sz) ||
-      clear(w, walls, key + 5, a.x, y, a.z, h.x + hx, h.y, h.z + hz) ||
-      clear(w, walls, key + 6, a.x, y, a.z, h.x - hx, h.y, h.z - hz)) return true
+  const key = base + b.slot * 9, y = a.y + eyeHeight(a), at = pointsOf(a, b)
+  for (let i = 0; i < 7; i++) if (clear(w, walls, key + i, a.x, y, a.z, at[i * 3], at[i * 3 + 1], at[i * 3 + 2])) return true
   if (a.vx === 0 && a.vy === 0 && a.vz === 0 && b.vx === 0 && b.vy === 0 && b.vz === 0) return false
-  const p = observer, q = target
+  const p = observer, q = target, sx = at[9] - b.x, sz = at[11] - b.z
   if (Number.isNaN(p.y)) lead(w, a, seconds, p)
   lead(w, b, seconds, q)
   return clear(w, walls, key + 7, p.x, p.y, p.z, q.x + sx, q.y, q.z + sz) ||

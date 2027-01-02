@@ -3,9 +3,9 @@ import type { SoundCue } from '../net/cues.ts'
 import { move, steps, TICK } from '../sim/tuning.ts'
 import type { Surface } from '../sim/solids.ts'
 import { Button, Tool, toolNames, type GameEvent, type Projectile, type Runner } from '../sim/types.ts'
-import type { ArenaAudio, Loop, Params } from './engine.ts'
+import type { ArenaAudio, Loop, Params, Somebody } from './engine.ts'
 
-type HeardRunner = Pick<Runner, 'slot' | 'alive' | 'x' | 'y' | 'z' | 'vx' | 'vy' | 'vz' |
+type HeardRunner = Pick<Runner, 'slot' | 'alive' | 'x' | 'y' | 'z' | 'vx' | 'vy' | 'vz' | 'eye' | 'yaw' | 'pitch' |
   'grounded' | 'sliding' | 'water' | 'tether'> & {
     surface?: Surface | null
     team?: number
@@ -42,6 +42,8 @@ interface Stride {
   distance: number
   right: boolean
   last: number
+  /** The same for all sounds of this runner. Those that still ring when the runner is gone keep it. */
+  body: Somebody
   beamLeft: number
   beam?: Loop
   tether?: Loop
@@ -151,7 +153,7 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
       // Repeated damage ticks belong to one discharge. Keep only the
       // coarsely located beam alive while reports continue.
       const beam = glimpses.find(g => g.at.id === at.id && Math.hypot(g.at.x - at.x, g.at.z - at.z) < 5)
-      if (beam) { beam.left = .126; return }
+      if (beam) { beam.left = .126; beam.sound.update({ position: beam.at = at }); return }
       glimpses.push({ sound: audio.loop('beam', params), left: .126, at })
       audio.play(at.id, params)
     } else if (at.id.startsWith('fly.')) {
@@ -159,12 +161,13 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
     } else audio.play(report(at.id, at), params)
   }
 
-  function stride(slot: number) {
+  function stride(slot: number, r?: HeardRunner) {
     let state = strides.get(slot)
     if (!state) {
-      state = { x: 0, z: 0, distance: 0, right: false, last: -1, beamLeft: 0, ground: '', floor: 'concrete', swam: false, zoom: false, detonating: false }
+      state = { x: 0, z: 0, distance: 0, right: false, last: -1, body: { x: 0, y: 0, z: 0, vx: 0, vz: 0, eye: 0, yaw: 0, pitch: 0, grounded: true, sliding: false }, beamLeft: 0, ground: '', floor: surface(r), swam: false, zoom: false, detonating: false }
       strides.set(slot, state)
     }
+    if (r) { const { body } = state; body.x = r.x; body.y = r.y; body.z = r.z; body.vx = r.vx; body.vz = r.vz; body.eye = r.eye; body.yaw = r.yaw; body.pitch = r.pitch; body.grounded = r.grounded; body.sliding = r.sliding }
     return state
   }
   function hush(s: Stride) {
@@ -177,14 +180,19 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
     const owner = event.slot, own = owner === view.self
     const runner = view.runners.find(r => r.slot === owner)
     const foot = event.type === 'land' || event.type === 'slide' || event.type === 'kick' || event.type === 'jump'
+    if (event.type === 'spawn') {
+      // A new life brings no water, floor or stride along.
+      const s = strides.get(owner)
+      if (s) { hush(s); strides.delete(owner) }
+    }
     const position = own || !runner ? undefined : anchor(runner, foot ? .14 : 1.12)
-    const at = { owner, position }
+    const at = { owner, position, runner: position && stride(owner, runner).body }
     /** What comes from a runner. One whom this picture does not show has no place to sound from, and without one it would be the listener's own. */
     function voice(id: string, more?: Params) { if (own || runner) audio.play(id, { ...at, ...more }) }
     switch (event.type) {
       case 'fire': {
         if (event.tool === Tool.arc && !event.alt && (own || runner)) {
-          const s = stride(owner)
+          const s = stride(owner, runner)
           s.beamLeft = .126
           if (s.beam) break
           s.beam = audio.loop('beam', at)
@@ -255,18 +263,12 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
         voice('step.' + (strides.get(owner)?.floor ?? surface(runner)), { gain: own ? .32 : .8, pitch: loose(.04) })
         voice('jump', { pitch: loose(.04) })
         break
-      case 'spawn': {
-        // A new life brings no water, floor or stride along.
-        const s = strides.get(owner)
-        if (s) { hush(s); strides.delete(owner) }
-        voice('spawn')
-        break
-      }
+      case 'spawn': voice('spawn'); break
       case 'throw': voice('throw'); break
       case 'land': {
         const { speed } = event, gain = landingGain(speed, own), floor = runner?.water ? 'water' : event.surface ?? surface(runner)
         // Who jumps on at once leaves this floor, also when no picture showed the runner on it. The next step is a whole one.
-        if (runner) { const s = stride(owner); s.floor = floor; s.distance = 0 }
+        if (runner) { const s = stride(owner, runner); s.floor = floor; s.distance = 0 }
         voice('land.' + floor, { gain, pitch: loose(.04) })
         // All the plates come down after a deep fall. They begin no louder than the few of a light one.
         if (speed < 11) gear('gear', own, at, gain)
@@ -322,8 +324,8 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
     let fast = 0
     for (const r of view.runners) {
       if (!r.alive) continue
-      const s = stride(r.slot)
-      const own = r.slot === view.self, quiet = own ? mute : lost
+      const s = stride(r.slot, r)
+      const own = r.slot === view.self, runner = own ? undefined : s.body, quiet = own ? mute : lost
       const speed = Math.sqrt(r.vx * r.vx + r.vz * r.vz)
       const swim = r.water >= 2
       if (own && !swim && !quiet) fast = speed
@@ -339,7 +341,7 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
           s.right = !s.right
           const id = swim ? 'swim' : r.water ? 'wade' : 'step.' + surface(r) + (speed < 4.6 ? '.soft' : '')
           const ally = r.team !== undefined && r.team >= 0 && r.team === body?.team
-          const at = { position: own ? undefined : anchor(r, .14), owner: r.slot }
+          const at = { position: own ? undefined : anchor(r, .14), owner: r.slot, runner }
           audio.play(id, { ...at, gain: own ? (s.right ? .42 : .36) : ally ? .51 : 1.15,
             pitch: (.94 + Math.min(.13, speed * .008) + (own && !swim ? (s.right ? -.024 : .017) : 0)) * loose(.025) })
           if (!swim) gear('gear', own, at, own ? .36 : .5)
@@ -349,12 +351,12 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
       if (swim) s.swam = true
       else if (s.swam && !r.water) {
         s.swam = false
-        audio.play('emerge', { owner: r.slot, position: own ? undefined : anchor(r, .8), gain: own ? .6 : 1 })
+        audio.play('emerge', { owner: r.slot, runner, position: own ? undefined : anchor(r, .8), gain: own ? .6 : 1 })
       }
       const grinds = r.sliding && r.grounded && !swim && speed > 3 && !quiet
       if (s.grind && (!grinds || s.ground !== floor)) { s.grind.stop(); s.grind = undefined }
       if (grinds) {
-        skid.owner = r.slot
+        skid.owner = r.slot; skid.runner = runner
         hip.x = r.x; hip.y = r.y + .14; hip.z = r.z
         skid.position = own ? undefined : hip
         skid.gain = Math.min(1, (speed - 2) / 8) * (own ? .5 : 1)
@@ -366,7 +368,7 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
       s.last = sequence
       s.x = r.x
       s.z = r.z
-      runnerLoop.owner = r.slot
+      runnerLoop.owner = r.slot; runnerLoop.runner = runner
       hand.x = r.x; hand.y = r.y + 1.12; hand.z = r.z
       runnerLoop.position = own ? undefined : hand
       s.beamLeft -= dt

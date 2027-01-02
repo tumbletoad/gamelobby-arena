@@ -1,7 +1,7 @@
 // Plays rivals in random places through this engine and through others, and counts on which side both ears hear them, echo and all:
 // node tests/audio/side.mjs [--with folder of another engine]... [--pairs 60] [--seeds 77,5,23] [--maps sluice,heliostat] [--sounds step,shot,signal,beam,machine,explode.slug] [--pages 2] [--out file.json]
 // Hidden rivals, and those in view whose feet are behind cover. Each with a still head, with one that turns from the other side in the picture of the sound, and with one that does so a picture later. The head looks level, down and up in turn.
-// The right side is the one where the way of the sound comes in, or that of a rival in view. The side heard is that of the first 100 ms of the finished sound, or of the first second of one that goes on, and counts from 1 dB between the ears. The beam comes with its opening crack.
+// The right side is the one where the way of the sound comes in, or that of a rival in view. Signals, machines and blasts belong to nobody, and are in view when the eye sees them or a little above them. The side heard is that of the first 100 ms of the finished sound, or of the first second of one that goes on, and counts from 1 dB between the ears. The beam comes with its opening crack.
 // Prints the furthest on the wrong side, and how far a hidden rival leans at least who is 30 degrees or more aside.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
@@ -22,20 +22,20 @@ const machines = { sluice: 'pump.0.ember', heliostat: 'light', counterweight: 'c
 const roots = [...o.with, '.'], jobs = []
 for (const map of o.maps.split(',')) {
   const bank = Object.assign({}, ...['assets', 'maps/' + map].map(folder => JSON.parse(readFileSync(folder + '/sound/bank.json'))))
-  const { sim } = await import(`../../maps/${map}/sim.ts`), { pair, pairs, comes } = hide(sim, 'maps/' + map)
+  const { sim } = await import(`../../maps/${map}/sim.ts`), { pair, pairs, comes, sees } = hide(sim, 'maps/' + map)
   for (const kind of o.kinds.split(',')) {
     const shown = kind === 'shown', first = known[map]?.[kind] ?? [], flat = ([x, z, y = 0]) => ({ x, y, z })
     const some = o.seeds.split(',').flatMap(seed => [...pairs(+o.pairs, shown, +seed)]), list = [...first.map(([ear, feet, yaw, pitch = 0]) => ({ ...pair(flat(ear), flat(feet), yaw, shown), pitch })), ...some.map((p, i) => ({ ...p, pitch: [0, -48, 30][i % 3] }))]
     if (some.length < +o.pairs * o.seeds.split(',').length) console.log(`${map} has only ${some.length} places for a rival who is ${kind}`)
-    for (const sound of o.sounds.split(',')) { const id = { step: 'step.concrete', shot: 'riveter.fire', signal: signals[map], machine: machines[map] }[sound] ?? sound; if (bank[id]) for (const headphones of [true, false]) for (const turns of o.turns.split(',')) for (const pair of list) { const at = sound === 'shot' || bank[id].loop ? pair.shot : pair.told, obscured = !shown && !['signal', 'machine'].includes(sound); jobs.push({ map, kind, sound, id, loop: bank[id].loop, headphones, turns, pair, at, obscured, from: comes(pair.ear, at, obscured, shown) }) } }
+    for (const sound of o.sounds.split(',')) { const id = { step: 'step.concrete', shot: 'riveter.fire', signal: signals[map], machine: machines[map] }[sound] ?? sound; if (bank[id]) for (const headphones of [true, false]) for (const turns of o.turns.split(',')) for (const pair of list) { const at = sound === 'shot' || bank[id].loop ? pair.shot : pair.told, owned = ['step', 'shot', 'beam'].includes(sound), obscured = !shown && !['signal', 'machine'].includes(sound), runner = owned ? pair.runner : undefined; jobs.push({ map, kind, sound, id, loop: bank[id].loop, headphones, turns, pair, at, obscured, runner, from: comes(pair.ear, at, obscured, runner ? true : !obscured && sees(pair.ear, at)) }) } }
   }
 }
 async function side(engine, job) {
-  const { map, sound, id, loop, headphones, turns, pair: { ear, yaw, pitch }, at, obscured, from: { x: dx, z: dz } } = job, a = yaw * Math.PI / 180, right = job.right = dx * Math.cos(a) - dz * Math.sin(a)
+  const { map, sound, id, loop, headphones, turns, pair: { ear, yaw, pitch }, at, obscured, runner, from: { x: dx, z: dz } } = job, a = yaw * Math.PI / 180, right = job.right = dx * Math.cos(a) - dz * Math.sin(a)
   // The mirror of this direction has the sound as far on the other side.
   const before = turns === 'still' ? yaw : 2 * (Math.atan2(-dx, -dz) * 180 / Math.PI) - yaw, t = .2
   const path = [{ t: 0, ...ear, yaw: before, pitch }, { t, ...ear, yaw: before, pitch }, { t: t + .001, ...ear, yaw, pitch }, { t: 9, ...ear, yaw, pitch }]
-  const from = { t: turns === 'later' ? t : t + .02, at, obscured }
+  const from = { t: turns === 'later' ? t : t + .02, at, obscured, runner }
   const { ears } = await engine.hear({ map, headphones, seconds: loop ? 1.3 : .5, path, sounds: [{ ...from, id, loop }, ...sound === 'beam' ? [{ ...from, id: 'arc.fire' }] : []] })
   const dB = lean(ears, loop ? 1 : .1)
   return dB === null ? null : Math.round(100 * dB * Math.sign(right)) / 100

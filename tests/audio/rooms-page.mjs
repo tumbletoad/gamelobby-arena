@@ -51,7 +51,7 @@ export async function hear({ map: id, path, sounds, seconds, click, tone, headph
   }
   const waiting = [...sounds].sort((a, b) => a.t - b.t), moving = path.length > 1, step = .02
   ears(0)
-  const tell = t => { while (waiting.length && waiting[0].t <= t + 1e-6) { const s = waiting.shift(); audio[s.loop ? 'loop' : 'play'](s.id, { position: s.at, gain: s.gain, owner: s.owner, obscured: s.obscured }) } }
+  const tell = t => { while (waiting.length && waiting[0].t <= t + 1e-6) { const s = waiting.shift(); audio[s.loop ? 'loop' : 'play'](s.id, { position: s.at, gain: s.gain, owner: s.owner, obscured: s.obscured, runner: s.runner }) } }
   tell(0)
   const started = performance.now()
   if (moving || waiting.length) {
@@ -83,7 +83,7 @@ export async function fight({ map: id, seconds, headphones = true }) {
   const loaded = performance.now() - began, hearing = createHearing(audio)
   // Everybody circles between two starts of the map.
   const starts = [...map.level.free ?? [], ...map.level.spawns].map(s => s.at), ways = Array.from({ length: 8 }, (_, i) => [starts[i * 3 % starts.length], starts[(i * 3 + 5) % starts.length]])
-  const runners = ways.map(([a], slot) => ({ slot, x: a[0], y: a[1], z: a[2], vx: 0, vy: 0, vz: 0, alive: true, grounded: true, sliding: false, water: 0, tether: false, surface: 'concrete', team: slot % 2, tool: 0, held: 0 }))
+  const runners = ways.map(([a], slot) => ({ slot, x: a[0], y: a[1], z: a[2], vx: 0, vy: 0, vz: 0, eye: 1.62, yaw: 0, pitch: 0, alive: true, grounded: true, sliding: false, water: 0, tether: false, surface: 'concrete', team: slot % 2, tool: 0, held: 0 }))
   const view = { self: 0, runners, projectiles: [] }, costs = [], before = { underrunEvents: ctx.playbackStats?.underrunEvents ?? 0 }
   const loops = Object.keys(JSON.parse(new TextDecoder().decode(files[id + '/sound/bank.json']))).filter(name => /^pump.*idle|^hall$|^sea$|^desert$|^thermal$|^cw\.shaft$|^light$/.test(name))
     .map((name, i) => audio.loop(name, /sea|desert|shaft/.test(name) ? {} : { position: { x: -8 + 5 * i, y: 2, z: 4 } }))

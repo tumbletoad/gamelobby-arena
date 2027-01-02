@@ -48,12 +48,15 @@ function area(solid: Solid, face: number) {
 /** What sound meets in a level. A pane stops it and a grate lets it through, the other way round than for eyes. */
 export class Shape {
   readonly space: Space
+  /** The same level for eyes. */
+  private readonly eyes: Space
   private readonly faces: Face[] = []
   private readonly line = createTrace()
 
   constructor(level: Level) {
     const solid = (s: Solid) => (s.blocks & ~Blocks.runners) !== 0 && s.surface !== 'grate'
     this.space = new Space({ ...level, solids: level.solids.filter(solid), movers: level.movers.map(m => ({ ...m, solids: m.solids.filter(solid) })) })
+    this.eyes = new Space(level)
     const add = (solids: Solid[], mover: number) => {
       for (const s of solids) for (let i = 0; i < s.faces; i++) {
         if (area(s, i) < 5) continue
@@ -66,7 +69,7 @@ export class Shape {
   }
 
   follow(machine: Machine) {
-    for (let i = 0; i < machine.poses.length; i++) Object.assign(this.space.machine.poses[i], machine.poses[i])
+    for (const { machine: { poses } } of [this.space, this.eyes]) machine.poses.forEach((pose, i) => Object.assign(poses[i], pose))
   }
 
   get moves() { return this.space.level.movers.length > 0 }
@@ -77,9 +80,7 @@ export class Shape {
   }
 
   /** True when the eye sees one point from the other, also through a pane. */
-  sees(ax: number, ay: number, az: number, bx: number, by: number, bz: number) {
-    return this.space.ray(this.line, ax, ay, az, bx, by, bz, Blocks.sight).t === 1
-  }
+  sees(ax: number, ay: number, az: number, bx: number, by: number, bz: number) { return this.eyes.sees(ax, ay, az, bx, by, bz) }
 
   /** The strongest first reflections between two points, each checked against everything that stands in between. Mirrors the source in every large face. `late` leaves out what arrives together with the direct sound. */
   bounces(from: Vec, to: Vec, most: number, reach: number, late = .9): Bounce[] {

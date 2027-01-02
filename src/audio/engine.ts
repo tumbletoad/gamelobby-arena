@@ -4,7 +4,8 @@ import type { Machine, MapSim } from '../map/contract.ts'
 import { check, speed as sound, Ways, type Rooms, type Way } from './rooms.ts'
 import { Shape } from './shape.ts'
 import type { Vec } from '../sim/math.ts'
-import { body, TICK, vitals } from '../sim/tuning.ts'
+import { pointsOf, type Body as Figure } from '../sim/shapes.ts'
+import { TICK, vitals } from '../sim/tuning.ts'
 import { approach, attenuation, doppler, levels, mixer, voiceLimit, type Bus } from './mix.ts'
 import { silent } from './silent.ts'
 
@@ -20,10 +21,14 @@ export interface Options extends Settings {
   context?: AudioContext | OfflineAudioContext
   destination?: AudioNode
 }
+/** Who makes a sound, for as long as the picture shows them. All that says where their chest, helmet and shoulders are. All sounds of one runner hold the same object, which moves on with them. */
+export interface Somebody extends Figure {}
 export interface Params {
   /** Anonymous network cue, already known to be out of sight. */
   obscured?: boolean
   position?: Vec
+  /** Absent for the sound of a place, and for that of somebody unseen. */
+  runner?: Somebody
   velocity?: Vec
   owner?: string | number
   gain?: number
@@ -59,7 +64,7 @@ interface Voice {
   x: number
   y: number
   z: number
-  /** Its maker, or a part of them, is in view. */
+  /** Its maker or its place is in view. */
   seen: boolean
   /** Unit vectors of the map: from the ear to where it comes in, and to where it is heard while another way still takes over. */
   to: Vec
@@ -85,6 +90,8 @@ interface Voice {
 
 const zero = { x: 0, y: 0, z: 0 }
 const empty: Params = {}
+/** A blast or a signal is as good as in view when the eye sees this many metres above it. */
+const above = .6
 function copy(to: Vec, from: Vec) { to.x = from.x; to.y = from.y; to.z = from.z }
 function parameters(from: Params): Params {
   return { ...from, position: from.position && { x: from.position.x, y: from.position.y, z: from.position.z },
@@ -124,6 +131,7 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
   const loops: { tick(): void }[] = []
   let headphones = options.headphones ?? true, readyToPlay = false, disposed = false, listening = false, volume = 1, away = false
   const shape = options.map && new Shape(options.map.level), echo = createEcho(ctx, mix.back, headphones)
+  const found = new WeakMap<Somebody, { seen: boolean; way: Way | undefined; at: number; next: number }>()
   let ways: Ways | undefined, looks = 0, turnOf = 0, gaps = 0, nextCount = 0
   /** Where the ear was when it last looked around. */
   const heard = { x: Infinity, y: 0, z: 0 }
@@ -185,10 +193,22 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
     output(on ? .014 : .06)
   }
 
-  /** Whether the picture shows somebody who makes a sound here: the chest, the head, a foot or a shoulder. Shots, blows and wounds come from the chest. Anything else, such as a blast, counts as if somebody stood on it, for it comes over a low edge as well. */
-  function inView({ x, y, z }: Vec, bus: Bus) {
-    const up = bus === 'tool' || bus === 'body' || bus === 'injury' ? .16 : 1.14, wide = body.half / (Math.hypot(x - ear.x, z - ear.z) || 1), sx = (z - ear.z) * wide, sz = (ear.x - x) * wide, see = (dx: number, dy: number, dz: number) => shape!.sees(ear.x, ear.y, ear.z, x + dx, y + up + dy, z + dz)
-    return see(0, 0, 0) || see(0, .53, 0) || see(0, -1.13, 0) || see(sx, 0, sz) || see(-sx, 0, -sz)
+  /** From where the ear has a runner, for all that they do, or a shot and a step of one of them would come from two sides. In view they are heard where they are. Otherwise they come the way that leads to them. */
+  function find(who: Somebody, t: number, first: boolean) {
+    let it = found.get(who)
+    if (!it) found.set(who, it = { seen: true, way: undefined, at: -1, next: 0 })
+    if (looks > 0 && (t >= it.next || (first && t > it.at))) {
+      looks--
+      const { x, y, z } = ear, p = pointsOf(ear, who), chest = { x: who.x, y: p[1], z: who.z }
+      it.seen = false
+      for (let i = 0; i < p.length && !it.seen; i += 3) it.seen = shape!.sees(x, y, z, p[i], p[i + 1], p[i + 2])
+      // Bars that stop the eye let a sound straight through.
+      it.seen ||= shape!.open(x, y, z, chest.x, chest.y, chest.z)
+      it.way = it.seen ? undefined : ways?.way(chest)
+      it.at = t
+      it.next = t + (Math.hypot(who.x - x, who.y - y, who.z - z) < 12 ? .079 : .152)
+    }
+    return it
   }
 
   function move(v: Voice, initial: boolean) {
@@ -202,16 +222,20 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
       // Stop short of the contact plane, or the wheel casing. The floor
       // beneath a boot must never be treated as a wall in front of it.
       const clearance = bus === 'machine' || bus === 'objective' ? 1.55 : .1, hidden = v.params.obscured
-      if (d < clearance + .3 && !hidden) { v.blocked = false; v.way = undefined; v.seen = true }
+      const who = shape && v.params.runner && find(v.params.runner, t, initial)
+      if (who && !who.seen) { v.blocked = true; v.way = who.way; v.nextLook = t }
+      else if (d < clearance + .3 && !hidden) { v.blocked = false; v.way = undefined; v.seen = true }
       else if (hidden && !shape) v.blocked = true
       else if (shape && looks > 0 && t >= v.nextLook) {
         looks--
-        const k = clearance / d
-        v.blocked = hidden || !shape.open(ear.x, ear.y, ear.z, p.x - dx * k, p.y - dy * k, p.z - dz * k)
+        const k = clearance / d, { x, y, z } = ear
+        v.blocked = hidden || !shape.open(x, y, z, p.x - dx * k, p.y - dy * k, p.z - dz * k)
         v.way = v.blocked ? ways?.way(p, hidden) : undefined
-        v.seen = !v.blocked || (!hidden && inView(p, bus))
+        // A place has no shoulders, but what happens on it comes over a low edge.
+        v.seen = !v.blocked || (!hidden && (shape.sees(x, y, z, p.x - dx * k, p.y - dy * k, p.z - dz * k) || shape.sees(x, y, z, p.x, p.y + above, p.z)))
         v.nextLook = t + (d < 12 ? .079 : .152)
       }
+      if (who) v.seen = who.seen
       const pan = v.pan
       const far = levels[bus][6], boot = bus === 'feet'
       const straight = range(bus, d, hidden)
@@ -232,7 +256,7 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
           // The machine of the map tells everybody something, so it never gets lost on the way.
           heard = Math.max(Math.hypot(around, through), far ? straight * .72 : 0)
           hz = Math.exp(share * Math.log(Math.max(1400, air(way.length) / (1 + way.bend))) + (1 - share) * Math.log(far ? 1600 : boot ? 1900 : 900)) + (lift ? 900 : 0)
-          // So it is heard from there, on the side where somebody can come from. Whoever is in view with the feet behind cover is heard where the eye is.
+          // So it is heard from there, on the side where somebody can come from. Whoever is in view with the feet behind cover is heard where they are.
           if (!v.seen) { ux = way.x; uy = way.y; uz = way.z }
         } else {
           heard *= far ? .72 : lift ? .91 : boot ? .64 : .5
@@ -395,7 +419,7 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
     clip.last = (clip.last + 1 + (n > 1 ? random % (n - 1) : 0)) % n
     const offset = clip.starts[clip.last]
     // Everybody in the room gets one look. Only then it is clear which way the sound takes, and how long.
-    if (p) looks++
+    if (p) looks += params.runner ? 2 : 1
     move(v, true)
     const late = p && !looped ? Math.min(.35, (v.way?.length ?? distance) / sound) : 0
     if ((bus === 'tool' || bus === 'blast') && level > .44) reportsUntil = t + late + .22
