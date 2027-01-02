@@ -39,14 +39,14 @@ interface Part { tick: number; cause: Cause; marked: boolean; damage: number }
 interface Verdict { killer: Runner | null; mate: Runner | null; cause: Cause; late: boolean }
 interface Death extends Verdict { victim: Runner; shot: Shot; seq: number | undefined }
 interface Past extends Body { alive: boolean }
-const nowhere = (): Past => ({ x: 0, y: 0, z: 0, vx: 0, vz: 0, eye: body.eye, yaw: 0, pitch: 0, grounded: true, sliding: false, alive: false })
+const nowhere = (): Past => ({ x: 0, y: 0, z: 0, vx: 0, vz: 0, eye: body.eye, yaw: 0, pitch: 0, grounded: true, sliding: false, water: 0, alive: false })
 /** A runner between two moments. What cannot be halfway belongs to the nearer one. */
 function blend(out: Past, a: Past, b: Past, f: number): void {
   const near = f < 0.5 ? a : b, turn = (b.yaw - a.yaw + ANGLE_STEPS * 1.5) % ANGLE_STEPS - ANGLE_STEPS / 2
   out.x = a.x + (b.x - a.x) * f; out.y = a.y + (b.y - a.y) * f; out.z = a.z + (b.z - a.z) * f
   out.eye = a.eye + (b.eye - a.eye) * f
   out.yaw = wrapYaw(a.yaw + turn * f); out.pitch = a.pitch + (b.pitch - a.pitch) * f
-  out.vx = near.vx; out.vz = near.vz; out.grounded = near.grounded; out.sliding = near.sliding; out.alive = a.alive
+  out.vx = near.vx; out.vz = near.vz; out.grounded = near.grounded; out.sliding = near.sliding; out.water = near.water; out.alive = a.alive
 }
 
 /** The whole round. Only the authority runs one. */

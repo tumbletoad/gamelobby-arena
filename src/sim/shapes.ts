@@ -56,7 +56,7 @@ export function meetCapsule(x: number, y: number, z: number, dx: number, dy: num
 }
 
 /** What a hit needs to know of a runner. Yaw and pitch are angle steps. */
-export type Body = Pick<Runner, 'x' | 'y' | 'z' | 'vx' | 'vz' | 'eye' | 'yaw' | 'pitch' | 'grounded' | 'sliding'>
+export type Body = Pick<Runner, 'x' | 'y' | 'z' | 'vx' | 'vz' | 'eye' | 'yaw' | 'pitch' | 'grounded' | 'sliding' | 'water'>
 
 /** Half of the helmet: to the side, up and ahead. */
 export const helmet = [0.118, 0.162, 0.15]
@@ -102,7 +102,7 @@ export function lay(eye: number, pitch: number, run: number, air: number, slide:
 
 function pose(who: Body): Readonly<Float64Array> {
   const run = who.grounded ? Math.min(1, Math.sqrt(who.vx * who.vx + who.vz * who.vz) / move.run) : 0
-  return lay(who.eye, who.pitch * ANGLE, run, who.grounded ? 0 : 1, who.grounded && who.sliding ? 1 : 0)
+  return lay(who.eye, who.pitch * ANGLE, run, who.grounded ? 0 : 1, who.sliding && who.water < 2 ? 1 : 0)
 }
 
 /** The middle of the helmet. Somebody low holds it well above the body that collides. */
