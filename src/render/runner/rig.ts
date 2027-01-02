@@ -49,6 +49,8 @@ const RECOIL = [[0.020, 0.022, 0.012], [0.070, 0.13, 0.07], [0.006, 0.006, 0.004
 const EYE = 1.62, EYE_LOW = 0.82
 const Ground_ = 0, Air = 1, Slide = 2, Swim = 3, Tread = 4, Hang = 5
 const GAP = 0.45
+/** A swimmer keeps the feet this far off the floor. */
+const CLEAR = 0.015
 /** Points of the sole in the frame of the foot, and of the toes in theirs: up and back from the joint, half the width. */
 const HEEL = [-0.104, 0.105, 0.064] as const, BALL = [-0.104, -0.105, 0.070] as const, TIP = [-0.100, -0.150] as const, TOES = [[-0.034, -0.07], [-0.018, -0.128]] as const
 /**
@@ -195,7 +197,7 @@ interface Foot {
 const foot = (): Foot => ({ x: 0, z: 0, yaw: 0, ox: 0, oz: 0, oyaw: 0, held: false, step: 1, sx: 0, sz: 0, syaw: 0, lift: 0, under: 0, bx: 0, bz: 0, ax: 0, az: 0, known: false, px: 0, pz: 0, level: 0, gx: 0, gz: 0, off: 0 })
 
 // Work space shared by all rigs. They are updated one after the other.
-const q0 = new Float64Array(4), q1 = new Float64Array(4), q2 = new Float64Array(4), q3 = new Float64Array(4)
+const q0 = new Float64Array(4), q1 = new Float64Array(4), q2 = new Float64Array(4), q3 = new Float64Array(4), under = new Float64Array(4)
 const chestWas = new Float64Array(3), v0 = new Float64Array(3), v1 = new Float64Array(3), v2 = new Float64Array(3)
 const D = new Float64Array(4), H = new Float64Array(4), wrist = new Float64Array(3), wristTurn = new Float64Array(4), other = new Float64Array(3), otherTurn = new Float64Array(4), pole = new Float64Array(3), otherPole = new Float64Array(3)
 const armClip = new Float64Array(12)
@@ -336,7 +338,7 @@ export class RunnerRig {
 
     // How it moves: a share for every state, all of them ease toward the one that holds now.
     const now = r.tether && !r.grounded ? Hang : r.sliding && r.water < 2 ? Slide : r.water >= 2 && !r.grounded ? (Math.hypot(speed, r.vy) > 1.5 ? Swim : Tread) : r.grounded ? Ground_ : Air
-    const pull = ease(dt, now === Slide ? 0.075 : now === Air ? 0.05 : now === Ground_ ? 0.055 + 0.03 * this.state[Slide] : 0.11 - 0.06 * (this.state[Ground_] + this.state[Slide]))
+    const pull = ease(dt, now === Slide ? 0.075 : now === Air ? 0.05 : now === Ground_ ? 0.055 + 0.03 * this.state[Slide] : 0.11 - 0.06 * this.state[Slide])
     let sum = 0
     for (let i = 0; i < 6; i++) sum += this.state[i] += ((i === now ? 1 : 0) - this.state[i]) * pull
     for (let i = 0; i < 6; i++) this.state[i] /= sum
@@ -765,14 +767,17 @@ export class RunnerRig {
     const ground = state[Ground_], s = Math.sin(r.yaw), c = Math.cos(r.yaw), whole = this.share(this.whole)
     // Where the clip has its feet, from the pelvis before any lean.
     const wx = Math.sin(-travel), wz = -Math.cos(travel)
+    // Between standing and swimming the legs pass over from the upright pelvis of the clip to the one that leans.
+    const swims = state[Swim] + state[Tread], wet = ground < 0.02 ? 0 : smooth(1, 0.02, ground) * smooth(0, 0.3, swims)
+    if (wet > 0) mix4(under, 0, t, p * 4, turn, p * 4, wet)
     let lowest = 0
     for (let i = 0; i < 2; i++) {
       const th = a.thigh[i], sh = a.shin[i], fo = a.foot[i], to = a.toe[i], f = feet[i]
       const free = ground < 0.02
       // Clip pose in the model: q0 thigh, q1 shin, q2 foot. v0 hip, v1 ankle, v2 ball.
-      const lead = free ? turn : t, hx = free ? at[p * 3] : base.hips[0] + UNDER[0] * this.aloft, hy = free ? at[p * 3 + 1] : base.hips[1], hz = free ? at[p * 3 + 2] : base.hips[2] + UNDER[1] * this.aloft
-      spin(v0, 0, lead, p * 4, bones.offset[th * 3], bones.offset[th * 3 + 1], bones.offset[th * 3 + 2], hx, hy, hz)
-      mul(q0, 0, lead, p * 4, t, th * 4); mul(q1, 0, q0, 0, t, sh * 4); mul(q2, 0, q1, 0, t, fo * 4)
+      const own = free ? 1 : wet, lead = free ? turn : wet > 0 ? under : t, h = lead === under ? 0 : p * 4, x0 = base.hips[0] + UNDER[0] * this.aloft, y0 = base.hips[1], z0 = base.hips[2] + UNDER[1] * this.aloft
+      spin(v0, 0, lead, h, bones.offset[th * 3], bones.offset[th * 3 + 1], bones.offset[th * 3 + 2], x0 + (at[p * 3] - x0) * own, y0 + (at[p * 3 + 1] - y0) * own, z0 + (at[p * 3 + 2] - z0) * own)
+      mul(q0, 0, lead, h, t, th * 4); mul(q1, 0, q0, 0, t, sh * 4); mul(q2, 0, q1, 0, t, fo * 4)
       spin(v1, 0, q0, 0, bones.offset[sh * 3], bones.offset[sh * 3 + 1], bones.offset[sh * 3 + 2], v0[0], v0[1], v0[2])
       const kx = v1[0] - v0[0], ky = v1[1] - v0[1], kz = v1[2] - v0[2]
       spin(v1, 0, q1, 0, bones.offset[fo * 3], bones.offset[fo * 3 + 1], bones.offset[fo * 3 + 2], v1[0], v1[1], v1[2])
@@ -790,7 +795,7 @@ export class RunnerRig {
         f.under = r.grounded ? 0 : -9; f.bx = v1[0]; f.bz = v1[2]; f.ax = f.az = 0; f.known = false
         if (this.find(r, r.x + v1[0] * c + v1[2] * s, r.z - v1[0] * s + v1[2] * c)) {
           const gx = -floor.nx / floor.ny, gz = -floor.nz / floor.ny
-          f.under = floor.y - r.y; f.ax = gx * c - gz * s; f.az = gx * s + gz * c
+          f.under = floor.y - r.y + CLEAR * swims; f.ax = gx * c - gz * s; f.az = gx * s + gz * c
         }
         if (f.under > -9) lowest = Math.min(lowest, floorAt(f, 0, 0))
         const up = sunk(q2, v1[1] - f.under, f)
@@ -798,7 +803,7 @@ export class RunnerRig {
       } else {
         spin(v2, 0, q2, 0, bones.offset[to * 3], bones.offset[to * 3 + 1], bones.offset[to * 3 + 2], v1[0], v1[1], v1[2])
         // Longer or shorter steps along the way of travel. Uphill the feet land and leave further ahead, downhill further back, where the legs reach.
-        const far = ((v2[0] * wx + v2[2] * wz) * (this.stride - 1) + clamp((this.slopeX * wx + this.slopeZ * wz) * CLIMB, -0.2, 0.2)) * this.moving
+        const far = ((v2[0] * wx + v2[2] * wz) * (this.stride - 1) + clamp((this.slopeX * wx + this.slopeZ * wz) * CLIMB, -0.2, 0.2)) * this.moving * (1 - wet)
         const bx = v2[0] + wx * far, bz = v2[2] + wz * far
         const x = r.x + bx * c + bz * s, z = r.z - bx * s + bz * c
         const phase = (this.phase + (i ? 0.5 : 0)) % 1, standing = this.moving < 0.5, hold = r.grounded && !r.sliding && whole < 0.6 && ground > 0.6 && (standing ? v2[1] < 0.075 : phase < this.stand * 0.97)
@@ -841,6 +846,8 @@ export class RunnerRig {
         const mx = (f.ox * c - f.oz * s) + wx * far, mz = (f.ox * s + f.oz * c) + wz * far
         f.under = level + f.off - r.y; f.bx = v2[0] + mx; f.bz = v2[2] + mz
         lowest = Math.min(lowest, floorAt(f, 0, 0))
+        // Nobody stands in deep water, so there only a true floor stops the feet.
+        if (wet > 0 && !r.grounded) f.under = this.find(r, fx, fz) ? Math.min(f.under, floor.y - r.y) + CLEAR * swims : f.under - wet
         about(q3, 0, 0, 1, 0, f.oyaw)
         mul(q2, 0, q3, 0, q2, 0)
         const flat = clamp(1 - (v2[1] - 0.03) / 0.14, 0, 1), tip = Math.hypot(f.ax, f.az)
