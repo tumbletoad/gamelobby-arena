@@ -2,8 +2,7 @@
 // It tells no place that the eyes do not see. Nobody out of sight gets a number, and one that stands waits where its rival was seen last.
 import type { Frame } from '../net/client.ts'
 import { clamp } from '../sim/math.ts'
-import { bodyAt, helmet, helmetAt } from '../sim/shapes.ts'
-import { body as figure, TICK } from '../sim/tuning.ts'
+import { TICK } from '../sim/tuning.ts'
 import type { GameEvent } from '../sim/types.ts'
 import type { View } from '../render/engine.ts'
 import type { Preferences } from '../client/preferences.ts'
@@ -45,7 +44,10 @@ export function beside(left: number, right: number, y: number, em: number, way: 
   return way * Math.max(way * y, need + tall * em)
 }
 
-type Scene = Pick<Frame, 'self' | 'runners' | 'time'> & { space: Pick<Frame['space'], 'sees' | 'water'> }
+type Scene = Pick<Frame, 'self' | 'runners' | 'time'> & { space: Pick<Frame['space'], 'glimpse' | 'water'> }
+/** Places in the world on the figure of somebody as this picture draws it, three numbers each: the middle first, then all that reaches furthest. Nothing for whoever the picture does not have. */
+export type Drawn = (slot: number) => ArrayLike<number> | null
+interface Place { x: number; y: number; z: number }
 type Hit = Extract<GameEvent, { type: 'hit' }>
 interface Mark {
   node: HTMLElement; line: HTMLElement; number: (value: number) => void; path: Element
@@ -56,8 +58,8 @@ interface Mark {
   side: number; way: number; pushed: boolean
   /** The place it belongs to, and how high that is above the feet of its rival. `rests`: they fell there in sight, so it may stay without them. */
   x: number; y: number; z: number; up: number; rests: boolean
-  /** Last point in sight, which may be a shoulder rather than the centre. */
-  visible: { x: number; y: number; z: number }
+  /** The last place of theirs in sight, which may be a shoulder rather than the middle. */
+  visible: Place
   px: number; py: number; light: number; popped: number
 }
 
@@ -87,42 +89,49 @@ export function createDamage(parent: HTMLElement, rival: (slot: number) => boole
     for (const path of mark.path.querySelectorAll('path')) path.setAttribute('d', signs[kind])
   }
 
-  const sample = { x: 0, y: 0, z: 0 }, head = { x: 0, y: 0, z: 0 }
-
-  function follow(mark: Mark, r: Frame['runners'][number]) {
+  function follow(mark: Mark, r: Frame['runners'][number], at: Place) {
     mark.x = r.x; mark.y = r.y + mark.up; mark.z = r.z
-    Object.assign(mark.visible, sample)
+    mark.visible = at
   }
 
-  function inSight(at: typeof sample, space: Scene['space'], view: View, below: boolean) {
-    const { x, y, z } = at
-    return !project(at, view, wide / half, 1, spot).out && (space.water(x, y, z) > y) === below && space.sees(view.x, view.y, view.z, x, y, z)
+  let scene: Scene, view: View, drawn: Drawn
+  /** What each rival has in sight in this picture, as far as somebody asked. */
+  const looked = new Map<number, Place | null>()
+  /** Turns the view, which is the same for every place of a picture. */
+  const eyes = { c: 1, s: 0, cp: 1, sp: 0, side: 1, up: 1, below: false }
+  function open() {
+    const { x, y, z, yaw, pitch, fov, zoom } = view
+    eyes.c = Math.cos(yaw); eyes.s = Math.sin(yaw); eyes.cp = Math.cos(pitch); eyes.sp = Math.sin(pitch)
+    eyes.up = Math.tan(fov / 2) * 9 / 16 / zoom; eyes.side = eyes.up * wide / half
+    eyes.below = scene.space.water(x, y, z) > y
+    looked.clear()
   }
-
-  /** Try the centre first, then the tips above or below cover and the sides beside a wall. */
-  function sees(r: Frame['runners'][number], { space }: Scene, view: View): boolean {
-    const below = space.water(view.x, view.y, view.z) > view.y
-    const at = (x: number, y: number, z: number) => { sample.x = x; sample.y = y; sample.z = z; return inSight(sample, space, view, below) }
-    // Whoever goes low in water lies under it before the eye is down, and less high than the helmet that shots look for: a head of 0.17 m to each side around 0.88 m, up to 1.07 m.
-    const dives = r.low && space.water(r.x, r.y, r.z) > r.y
-    if (dives) { head.x = r.x; head.y = r.y + 0.88; head.z = r.z } else helmetAt(r, head)
-    const crown = dives ? r.y + 1.07 : head.y + helmet[1], trunk = dives ? bodyAt(figure.eyeLow).slice(0, 1) : bodyAt(r.eye)
-    const parts = [{ x: head.x, y: head.y, z: head.z, wide: dives ? 0.17 : helmet[0] }, ...trunk.map(v => ({ x: r.x, y: r.y + (v.bottom + v.top) / 2, z: r.z, wide: v.radius }))]
-    if (parts.some(p => at(p.x, p.y, p.z)) || at(head.x, crown, head.z) || at(r.x, r.y + 0.01, r.z)) return true
-    const dx = r.x - view.x, dz = r.z - view.z, distance = Math.hypot(dx, dz)
-    return distance > 0 && parts.some(({ x, y, z, wide }) => {
-      const sx = dz * wide / distance, sz = -dx * wide / distance
-      return at(x + sx, y, z + sz) || at(x - sx, y, z - sz)
-    })
+  /** Inside the picture, and on the same side of the water as the eyes. */
+  function wanted(x: number, y: number, z: number) {
+    const { c, s, cp, sp, side, up, below } = eyes, dx = x - view.x, dy = y - view.y, dz = z - view.z, flat = -dx * s - dz * c, ahead = flat * cp + dy * sp
+    return ahead >= 0.1 && Math.abs(dx * c - dz * s) <= side * ahead && Math.abs(dy * cp - flat * sp) <= up * ahead && (scene.space.water(x, y, z) > y) === below
+  }
+  /** The first of these places in sight. */
+  function glimpse(places: ArrayLike<number>): Place | null {
+    const i = 3 * scene.space.glimpse(view.x, view.y, view.z, places, wanted)
+    return i < 0 ? null : { x: places[i], y: places[i + 1], z: places[i + 2] }
+  }
+  /** A place on the drawn figure of somebody that the eyes reach, if there is one. */
+  function sees(slot: number): Place | null {
+    let at = looked.get(slot)
+    if (at === undefined) { const places = drawn(slot); looked.set(slot, at = places && glimpse(places)) }
+    return at
   }
 
   /** In each picture before anything new counts, also while something else has the screen. A number goes along as long as the eyes follow its rival, and never tells
    *  where somebody runs behind a wall or beside the picture. Whoever the host no longer shows is out of sight too. */
-  function watch(mark: Mark, scene: Scene, view: View) {
-    const now = scene.time, r = scene.runners.find(r => r.slot === mark.slot), seen = mark.died === Infinity && !!r && sees(r, scene, view)
+  function watch(mark: Mark) {
+    const now = scene.time
     // Once it goes it stands still, and neither a kill out of sight nor somebody who is back keeps it there. Only the next hit in sight does.
-    if (now >= mark.lost) mark.until = Math.min(mark.until, mark.lost)
-    else if (seen || mark.rests && inSight(mark.visible, scene.space, view, scene.space.water(view.x, view.y, view.z) > view.y)) { if (seen) follow(mark, r!); mark.lost = Infinity }
+    if (now >= mark.lost) { mark.until = Math.min(mark.until, mark.lost); return }
+    const r = mark.died === Infinity ? scene.runners.find(r => r.slot === mark.slot) : undefined, at = r && sees(mark.slot)
+    if (at) follow(mark, r, at)
+    if (at || mark.rests && glimpse([mark.visible.x, mark.visible.y, mark.visible.z])) mark.lost = Infinity
     else if (mark.lost === Infinity) mark.lost = now + linger
   }
 
@@ -135,7 +144,7 @@ export function createDamage(parent: HTMLElement, rival: (slot: number) => boole
     return all.slice(all.findLastIndex((blow, i) => !i || blow.tick - all[i - 1]!.tick > stay * TICK))
   }
 
-  function add(e: Hit, scene: Scene, view: View) {
+  function add(e: Hit) {
     const now = scene.time, kind: Kind = e.broke ? 'broke' : e.shield ? 'shield' : e.head ? 'head' : 'body'
     const stands = marks.find(m => m.slot === e.slot && now < m.until + fade), from = Math.max(since, falls[e.slot] ?? -1)
     let mark = stands && e.tick <= stands.died ? stands : undefined
@@ -144,10 +153,10 @@ export function createDamage(parent: HTMLElement, rival: (slot: number) => boole
     const list = blows[e.slot] = [...(blows[e.slot] ?? []).filter(blow => blow.tick > (stands?.from ?? from)), { tick: e.tick, amount: e.amount - (e.spare ?? 0), kind }].sort((a, b) => a.tick - b.tick)
     // Nothing comes so late that it belongs before the oldest of so many. So that one goes into the next, or away when it was another burst.
     if (list.length > 64) { const old = list.shift()!; if (list[0]!.tick - old.tick <= stay * TICK) list[0]!.amount += old.amount }
-    const r = scene.runners.find(r => r.slot === e.slot), seen = !!r && sees(r, scene, view), fresh = !mark
+    const r = scene.runners.find(r => r.slot === e.slot), at = r ? sees(e.slot) : null, fresh = !mark
     if (!mark) {
       // A number never tells where somebody is whom one does not see.
-      if (!seen) return
+      if (!r || !at) return
       mark = marks.find(m => m.slot === e.slot) ?? marks.find(m => now >= m.until + fade) ?? marks[marks.push(make()) - 1]!
       const up = e.y - r.y
       // On the wire the place is that of the blow, and the picture shows its rival a moment earlier. So only the height counts, if it can be true.
@@ -160,7 +169,7 @@ export function createDamage(parent: HTMLElement, rival: (slot: number) => boole
     if (mark.kind === 'kill' && !fresh || e.tick < mark.tick) return
     mark.tick = last.tick
     // Out of sight it counts on where it stands, but that does not keep it there. Where somebody fell it may stay, because it tells of no place.
-    if (mark.died < Infinity ? mark.lost === Infinity : seen) { mark.until = now + stay; mark.lost = Infinity; if (mark.died === Infinity) follow(mark, r!) }
+    if (mark.died < Infinity ? mark.lost === Infinity : at) { mark.until = now + stay; mark.lost = Infinity; if (mark.died === Infinity) follow(mark, r!, at!) }
     // The sign of the total before says nothing about a new one.
     if (all.length === 1) mark.held = 0
     const sign = fresh ? kinds[Math.max(...all.filter(blow => blow.tick === last.tick).map(blow => kinds.indexOf(blow.kind)))]! : kind
@@ -216,11 +225,12 @@ export function createDamage(parent: HTMLElement, rival: (slot: number) => boole
       trial?.node.remove(); trial = null
     },
     /** `shown` is false while something else has the screen. */
-    update(scene: Scene, view: View, shown: boolean) {
+    update(frame: Scene, eye: View, shown: boolean, figures: Drawn) {
+      scene = frame; view = eye; drawn = figures; open()
       if (on && looks <= 6 * kinds.length * 2) rehearse()
       const now = scene.time
-      for (const mark of marks) if (now < mark.until + fade) watch(mark, scene, view)
-      for (const e of came) add(e, scene, view)
+      for (const mark of marks) if (now < mark.until + fade) watch(mark)
+      for (const e of came) add(e)
       for (const fall of fell) end(fall, now)
       came.length = fell.length = taken.length = 0
       for (const mark of marks) {

@@ -2,19 +2,16 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
-import { sim as heliostat } from '../../maps/heliostat/sim.ts'
 import { readPreferences } from '../../src/client/preferences.ts'
 import { beside, stay } from '../../src/hud/damage.ts'
 import { createHud } from '../../src/hud/index.ts'
-import { simFor } from '../../src/map/modes.ts'
 import type { Frame } from '../../src/net/client.ts'
 import { createRandom } from '../../src/sim/random.ts'
 import { createRunner } from '../../src/sim/runner.ts'
-import { helmetAt, meetRunner } from '../../src/sim/shapes.ts'
 import { Button } from '../../src/sim/types.ts'
-import { body, TICK, countdown } from '../../src/sim/tuning.ts'
+import { TICK, countdown } from '../../src/sim/tuning.ts'
 import { play } from '../net/links.ts'
-import { course, degrees, pitchDegrees, press, put, start } from '../sim/yard.ts'
+import { course, put } from '../sim/yard.ts'
 import type { Cause } from '../../src/sim/types.ts'
 import { Page } from './page.ts'
 
@@ -22,15 +19,18 @@ let ready = false
 /** The font size of the screen in half screen heights that the page double leaves the numbers with. */
 const em = 16.7 / 540
 
+/** Somebody who is drawn as one place at the height of the chest. tests/client/sight.test.ts has the whole figure. */
+const chest = (r?: { x: number; y: number; z: number }) => r ? [r.x, r.y + 1.2, r.z] : null
+
 /** Looks north from the middle of a plain. The rivals stand 10 m away, and a wall comes and goes. */
 function display({ teams = [-1, -1, -1], settings = { damageNumbers: true, motion: true } as Record<string, boolean> } = {}) {
   const root = new Page(), slots = teams.map((team, i) => ({ id: 'p' + i, name: 'P' + i, team, bot: i > 0 }))
   const hud = createHud(root as never, { slots: slots as never, self: 0, colors: ['#888', '#c33', '#33c'], teamNames: teams[0]! < 0 ? [] : ['Ember', 'Tide'], preferences: readPreferences(settings), sound: true })
   const runners = teams.map((team, slot) => Object.assign(createRunner(slot, team), { alive: true, x: slot === 2 ? 4 : 0, y: 0, z: slot ? -10 : 0, eye: 1.62 }))
   const view = { x: 0, y: 1.62, z: 0, yaw: 0, pitch: 0, fov: 100 * Math.PI / 180, zoom: 1 }, box = root.all('damage')[0]!
-  const world = { time: 10, wall: false, scores: false, phase: 'live' as Frame['phase'], seen: runners, space: undefined as Pick<Frame['space'], 'sees' | 'water'> | undefined }
-  const frame = () => ({ practice: false, self: runners[0], authorityAlive: true, runners: world.seen, dt: 1 / 60, time: world.time, tick: world.time * 120, liveFrom: 0, overAt: 0, outcome: null, phase: world.phase, projectiles: [], items: [], space: world.space ?? { sees: () => !world.wall, water: () => -100 }, state: {}, targets: [], points: [0], teamPoints: [], tally: [], events: [], cues: [], net: { rttMs: 60, pending: 0, loss: 0 } }) as unknown as Frame
-  const draw = (after = 0) => { world.time += after; hud.signs(undefined, view as never, frame(), world.scores) }
+  const world = { time: 10, wall: false, scores: false, phase: 'live' as Frame['phase'], seen: runners }
+  const frame = () => ({ practice: false, self: runners[0], authorityAlive: true, runners: world.seen, dt: 1 / 60, time: world.time, tick: world.time * 120, liveFrom: 0, overAt: 0, outcome: null, phase: world.phase, projectiles: [], items: [], space: { sees: () => !world.wall, glimpse: (_x: number, _y: number, _z: number, at: number[], wanted: (...at: number[]) => boolean) => !world.wall && wanted(...at) ? 0 : -1, water: () => -100 }, state: {}, targets: [], points: [0], teamPoints: [], tally: [], events: [], cues: [], net: { rttMs: 60, pending: 0, loss: 0 } }) as unknown as Frame
+  const draw = (after = 0) => { world.time += after; hud.signs(undefined, view as never, frame(), world.scores, slot => chest(runners[slot]!)) }
   const hit = (amount: number, more: { tick?: number; spare?: number; slot?: number; attacker?: number; cause?: Cause; shield?: boolean; broke?: boolean; head?: boolean } = {}) => hud.event({ type: 'hit', tick: Math.round(world.time * 120), slot: 1, attacker: 0, cause: 'riveter', amount, shield: false, broke: false, head: false, x: 0, y: 1.2, z: -10, ...more }, frame())
   const kill = (slot = 1, more: { tick?: number; attacker?: number } = {}) => hud.event({ type: 'death', tick: Math.round(world.time * 120), slot, attacker: 0, cause: 'riveter', vx: 0, vy: 0, vz: 0, feat: null, run: 1, ...more }, frame())
   /** The numbers that somebody can read now, each with its kind and its place in pixels from the middle. */
@@ -120,102 +120,6 @@ test('Nobody behind a wall, nobody whom the host keeps to itself, no friend and 
   assert.deepEqual(crew.says(), ['body 50'])
 })
 
-test('A shoulder at either edge of the passage counts, even when the centre is hidden', () => {
-  const { space } = start()
-  for (const [x, side] of [[17.55, 1], [19.45, -1]] as const) for (const low of [false, true]) {
-    const { world, view, runners, hit, kill, draw, says } = display()
-    world.space = space
-    // The yard's two walls run from z = -34 to -40. Stand 5 cm behind either edge.
-    Object.assign(view, { x, z: -30 })
-    const rival = Object.assign(runners[1]!, { x, z: -42, low, eye: low ? 0.82 : 1.62 })
-    const shoulder = x + side * 0.26, y = low ? 0.5 : 1.2
-    assert.ok(!space.sees(x, view.y, view.z, x, y, rival.z))
-    assert.ok(space.sees(x, view.y, view.z, shoulder, y, rival.z))
-    assert.ok(meetRunner(x, view.y, view.z, shoulder - x, y - view.y, rival.z - view.z, rival, 0, { t: 2, head: false }))
-    hit(12); draw()
-    assert.deepEqual(says(), ['body 12'])
-    hit(6); kill(); draw(0.1)
-    world.seen = [runners[0]!]
-    draw(0.02); draw(0.5)
-    assert.deepEqual(says(), ['kill 18'])
-    view.x -= side
-    draw(0.01); draw(0.4)
-    assert.deepEqual(says(), [])
-  }
-})
-
-test('Heliostat shows a Riveter shot over the lip of the high walk for both seats', () => {
-  const map = simFor(heliostat, 'deathmatch')
-  for (const shooter of [0, 1]) for (const [z, health, expected, low] of [[22.5, 100, 'head 24'], [22.9, 100, 'head 24'], [22.9, 10, 'kill 10'], [23.5, 100, ''], [20.64, 100, 'head 24', true]] as const) {
-    const root = new Page(), victim = 1 - shooter
-    const slots = [0, 1].map(i => ({ id: 'p' + i, name: 'P' + i, team: -1, bot: false }))
-    const hud = createHud(root as never, { slots: slots as never, self: shooter, colors: ['#888', '#c33'], teamNames: [], preferences: readPreferences({ damageNumbers: true }), sound: true })
-    // Somebody low who leans towards the lip shows only the top of the helmet, well in front of the eye.
-    const head = helmetAt({ ...createRunner(0, -1), x: 11.5, y: 4.504, z, eye: low ? body.eyeLow : body.eye }, { x: 0, y: 0, z: 0 })
-    const angle = low ? Math.atan2(head.y + 0.12 - 1.624, head.z - 7) : Math.atan2(4.5 + 1.74 - 1.62, z - 7)
-    let fire = false, number = '', dealt = 0
-    play({ map, paths: [{ rtt: 0 }, { rtt: 80 }], steps: countdown + TICK,
-      input: slot => ({ take: () => ({ yaw: degrees(slot === shooter || !low ? 180 : 0), pitch: slot === shooter || !low ? pitchDegrees(angle * 180 / Math.PI) : 0, forward: 0, right: 0, buttons: slot === shooter ? fire ? Button.fire : 0 : low ? Button.slide : 0, tool: -1 }) }) as never,
-      afterTick(w) {
-        if (w.tick === countdown - 1) {
-          put(w, shooter, 11.5, 0.001, 7)
-          put(w, victim, 11.5, 4.501, z, { health, shield: 0, shieldWait: TICK, ...low && { low: true, eye: body.eyeLow } })
-        }
-        fire = w.tick >= countdown + 20 && w.tick < countdown + 24
-        dealt = w.tally[shooter].damage
-      },
-      picture(slot, f) {
-        if (slot !== shooter) return
-        for (const e of f.events) hud.event(e, f)
-        const { x, y, z, eye } = f.self
-        hud.signs(undefined, { x, y: y + eye, z, yaw: Math.PI, pitch: angle, fov: 1.7, zoom: 1 } as never, f, false)
-        for (const tag of root.all('damage')[0]!.children) if (Number(tag.style.opacity) > 0.05) number = tag.children[0]!.className + ' ' + tag.children[0]!.textContent.trim()
-      } })
-    assert.equal(Math.round(dealt), expected ? Math.min(24, health) : 0, `host damage at z=${z}, seat ${shooter}`)
-    assert.equal(number, expected, `display at z=${z}, seat ${shooter}`)
-  }
-})
-
-test('A solid wall or the water surface still hides the entire silhouette', () => {
-  const { space } = start()
-  const { world, view, runners, hit, draw, says } = display()
-  world.space = space
-  Object.assign(view, { x: 17.3, z: -30 })
-  Object.assign(runners[1]!, { x: 17.3, z: -42 })
-  hit(12); draw()
-  assert.deepEqual(says(), [])
-  world.space = { sees: () => true, water: (_x, _y, z) => z < -40 ? 3 : -100 }
-  hit(12); draw(0.1)
-  assert.deepEqual(says(), [])
-})
-
-test('Whoever dives has no number as soon as the water is over them, although the eye comes down later', () => {
-  const sim = start(), r = put(sim, 0, 35, 1.7, -21), says: string[][] = []
-  for (let i = 0; i < 62; i++) {
-    sim.step([press({ forward: 1, buttons: i < 60 ? 0 : Button.slide })])
-    if (i !== 59 && i !== 61) continue
-    const { world, view, runners, hit, draw, says: now } = display()
-    world.space = { sees: () => true, water: (x, y, z) => sim.space.water(x, y, z) }
-    Object.assign(view, { x: 35, y: 4, z: -10 })
-    Object.assign(runners[1]!, r, { slot: 1 })
-    hit(12); draw()
-    says.push(now())
-  }
-  assert.ok(r.low && r.water >= 2 && r.eye > 1.3, 'dives, and the eye is still high')
-  assert.deepEqual(says, [['body 12'], []])
-})
-
-test('Somebody low in a flood has a number as long as the top of the head is over the water', () => {
-  for (const [over, expected] of [[0.02, ['head 24']], [-0.01, []]] as const) {
-    const { world, view, runners, hit, draw, says } = display()
-    Object.assign(runners[1]!, { low: true, eye: body.eyeLow })
-    Object.assign(view, { y: 3 })
-    world.space = { sees: () => true, water: (_x, _y, z) => z < -5 ? 1.07 - over : -100 }
-    hit(24, { head: true }); draw()
-    assert.deepEqual(says(), expected, `${over} m over the water`)
-  }
-})
-
 test('It goes along with its rival, and where they went out of sight it still counts but tells no place', () => {
   const { draw, hit, runners, shown, world } = display()
   hit(16); draw()
@@ -245,7 +149,7 @@ test('The total of a kill is what the host has, for a host and for a guest on a 
         if (slot !== shooter) return
         for (const e of f.events) { if (e.type === 'hit' && e.attacker === shooter) blows += e.amount; hud.event(e, f) }
         const { x, y, z, eye } = f.self
-        hud.signs(undefined, { x, y: y + eye, z, yaw: 0, pitch: 0, fov: 1.7, zoom: 1 } as never, f, false)
+        hud.signs(undefined, { x, y: y + eye, z, yaw: 0, pitch: 0, fov: 1.7, zoom: 1 } as never, f, false, slot => chest(f.runners.find(r => r.slot === slot)))
         for (const node of root.all('damage')[0]!.children) if (Number(node.style.opacity) > 0.05) says.push(`${node.children[0]!.className} ${node.children[0]!.textContent.trim()}`)
       } })
     assert.equal(says.at(-1), `kill ${Math.round(host)}`, `seat ${shooter}, loss ${loss}`)
@@ -541,7 +445,7 @@ test('A guest on a bad line sees no number between two rounds', () => {
           hud.event(e, f)
         }
         const { x, y, z, eye } = f.self
-        hud.signs(undefined, { x, y: y + eye, z, yaw: 0, pitch: 0, fov: 1.7, zoom: 1 } as never, f, false)
+        hud.signs(undefined, { x, y: y + eye, z, yaw: 0, pitch: 0, fov: 1.7, zoom: 1 } as never, f, false, slot => chest(f.runners.find(r => r.slot === slot)))
         if (born) for (const node of root.all('damage')[0]!.children) assert.ok(Number(node.style.opacity) <= 0.05, `${node.children[0]!.textContent} in the new round, ${wait} steps after the start`)
       } })
     assert.ok(born)
@@ -633,7 +537,7 @@ test('The scores and the setting take it away, and the last blow of a match keep
   assert.deepEqual(says(), [], 'nothing old comes back')
   // The first look at every sign ends with the setting as well.
   const first = new Page(), early = createHud(first as never, { slots: [{ id: 'a', name: 'A', team: -1, bot: false }, { id: 'b', name: 'B', team: -1, bot: true }] as never, self: 0, colors: ['#888', '#c33'], teamNames: [], preferences: readPreferences({ damageNumbers: true }), sound: true })
-  for (let i = 0; i < 10; i++) early.signs(undefined, { x: 0, y: 1.62, z: 0, yaw: 0, pitch: 0, fov: 1.7, zoom: 1 } as never, frame(), false)
+  for (let i = 0; i < 10; i++) early.signs(undefined, { x: 0, y: 1.62, z: 0, yaw: 0, pitch: 0, fov: 1.7, zoom: 1 } as never, frame(), false, () => null)
   assert.equal(first.all('damage')[0]!.children.length, 1)
   early.configure(readPreferences({ damageNumbers: false }))
   assert.equal(first.all('damage')[0]!.children.length, 0)

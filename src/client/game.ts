@@ -193,7 +193,7 @@ export async function play(session: GameSession, map: MapPackage, fail: Failure)
     audio.state(body)
     hearing.frame(ears, dt)
     hud.goal = place.goal ?? ''
-    hud.signs(place.signs, view, seen, input.scores)
+    hud.signs(place.signs, view, seen, input.scores, cast.outline)
     hud.update(shown, input.aim().yaw, input.scores, { fps, backend: engine.stats.backend, picture: engine.ready, mouse: input.travel })
     draw(view, dt)
   }

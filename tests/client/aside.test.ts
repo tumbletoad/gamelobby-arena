@@ -151,7 +151,7 @@ test('After a death it does not tell of anybody whom the look back leaves out', 
     const turned: View = { ...view, ...look({ ...view, y: view.y - body.eye }, { ...rival, y: rival.y + rival.eye }, 0.76) }
     if (seen.runners.includes(rival) || !createAside()(frame, turned, block)) continue
     tested++
-    hud.signs([], turned, seen, false)
+    hud.signs([], turned, seen, false, () => null)
     assert.equal(screen.is('aside'), false)
   }
   assert.ok(tested > 10, `${tested} pictures in which the rival would show, but is left out`)
@@ -184,7 +184,7 @@ test('The score and the panel give way together, but not to the table and not at
   Object.assign(score, { offsetWidth: 540, offsetHeight: 60, offsetTop: 20 }); Object.assign(panel, { offsetWidth: 250, offsetHeight: 70, offsetTop: 94 })
   for (const change of resized) change()
   const now = scene([{ x: 0, y: 0, z: -6 }]), view: View = { roll: 0, ...look(now.self, { x: 0, y: body.eye, z: -6 }, 0.76) }
-  const shown = (more: object, scores = false, eyes = view) => { now.time += 1; hud.signs([], eyes, { ...now, state: {}, phase: 'live', ...more } as unknown as Frame, scores); return screen.is('aside') }
+  const shown = (more: object, scores = false, eyes = view) => { now.time += 1; hud.signs([], eyes, { ...now, state: {}, phase: 'live', ...more } as unknown as Frame, scores, () => null); return screen.is('aside') }
   assert.equal(shown({}), true)
   assert.equal(shown({}, true), false)
   assert.equal(shown({ phase: 'over' }), false)

@@ -44,7 +44,7 @@ function play(steady = createSteady()) {
     const view = camera.update(frame, { yaw: 0, pitch: 0 }, preferences)
     person.update(shown, view, { motion: true })
     hearing.frame(ears, 1 / 120)
-    hud.signs([{ x: 0, y: 2, z: -30, color: '#fff', text: 'Pump', full: false }], view, shown, false)
+    hud.signs([{ x: 0, y: 2, z: -30, color: '#fff', text: 'Pump', full: false }], view, shown, false, () => null)
     const readout = { fps: 120, backend: '', picture: true }
     hud.update(shown, 0, false, readout); table.update(shown, 0, true, readout)
     const hands = first.children.find(node => node.name === 'Hands')!, tool = hands.children.find(node => node.visible && node.name === 'hands')

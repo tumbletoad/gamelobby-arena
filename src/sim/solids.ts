@@ -83,10 +83,11 @@ export class SolidSet {
       Math.min(y0, y1) - hy - SKIN * 2 > this.high || Math.max(y0, y1) + hy + SKIN * 2 < this.low
   }
 
-  /** Improves `out` when something is nearer than what it already holds. Points are box centres. */
+  /** Improve the nearest hit of a box. For a cover ray only identify one opaque solid, without finding a contact or its normal. */
   sweep(out: Trace, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number,
-    hx: number, hy: number, hz: number, blocks: number, mover = -1): void {
+    hx: number, hy: number, hz: number, blocks: number | 'cover', mover = -1): void {
     if (!this.root) return
+    const mask = blocks === 'cover' ? Blocks.sight : blocks
     const lx = Math.min(x0, x1) - hx - SKIN, ly = Math.min(y0, y1) - hy - SKIN, lz = Math.min(z0, z1) - hz - SKIN
     const ux = Math.max(x0, x1) + hx + SKIN, uy = Math.max(y0, y1) + hy + SKIN, uz = Math.max(z0, z1) + hz + SKIN
     const stack = this.stack
@@ -99,9 +100,14 @@ export class SolidSet {
       if (!rayMeets(node, x0, y0, z0, x1, y1, z1, hx, hy, hz, out.t)) continue
       if (node.left) { stack[length++] = node.left; stack[length++] = node.right!; continue }
       for (const solid of node.solids) {
-        if (!(solid.blocks & blocks)) continue
+        if (!(solid.blocks & mask)) continue
         if (solid.min[0] > ux || solid.max[0] < lx || solid.min[1] > uy || solid.max[1] < ly ||
             solid.min[2] > uz || solid.max[2] < lz) continue
+        if (blocks === 'cover') {
+          if (!covers(solid, x0, y0, z0, x1, y1, z1)) continue
+          out.solid = solid; out.mover = mover
+          return
+        }
         clip(out, solid, x0, y0, z0, x1, y1, z1, hx, hy, hz, mover)
         if (out.inside && out.t === 0) return
       }
@@ -121,6 +127,21 @@ function rayMeets(node: Node, x0: number, y0: number, z0: number, x1: number, y1
     const a = (low - p) / d, b = (high - p) / d
     near = Math.max(near, Math.min(a, b)); far = Math.min(far, Math.max(a, b))
     if (near > far) return false
+  }
+  return true
+}
+
+/** Does the open segment pass through the solid? A picture has no collision skin. Touching an edge alone does not hide a vertex. */
+export function covers({ planes, faces }: Solid, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): boolean {
+  let enter = 0, leave = 1
+  for (let i = 0; i < faces * 4; i += 4) {
+    const px = planes[i], py = planes[i + 1], pz = planes[i + 2], d = planes[i + 3]
+    const a = px * x0 + py * y0 + pz * z0 - d, b = px * x1 + py * y1 + pz * z1 - d
+    if (a >= 0) {
+      if (b >= 0) return false
+      enter = Math.max(enter, a / (a - b))
+    } else if (b >= 0) leave = Math.min(leave, a / (a - b))
+    if (enter >= leave) return false
   }
   return true
 }

@@ -11,7 +11,7 @@ import type { Input, Mouse } from '../client/input.ts'
 import type { Preferences } from '../client/preferences.ts'
 import { boxes, createAside } from './aside.ts'
 import { crosshair } from './crosshair.ts'
-import { createDamage } from './damage.ts'
+import { createDamage, type Drawn } from './damage.ts'
 import { causes, createFeed } from './feed.ts'
 import { createFriends } from './friends.ts'
 import { createLessons, lessons, stay } from './lessons.ts'
@@ -270,8 +270,8 @@ export function createHud(root: HTMLElement, options: HudOptions) {
     promptKey(keyName(preferences, 'ram'))
   }
 
-  /** The places of the map, or, after a death, who did it. Over them the friends in sight, also of a friend whom one watches. */
-  function signs(places: readonly Sign[] | undefined, view: View, frame: Frame, scores: boolean) {
+  /** The places of the map, or, after a death, who did it. Over them the friends in sight, also of a friend whom one watches. `drawn` tells where the figures of this picture are. */
+  function signs(places: readonly Sign[] | undefined, view: View, frame: Frame, scores: boolean, drawn: Drawn) {
     const by = frame.self.alive || killerSlot < 0 || watched >= 0 ? undefined : frame.runners.find(r => r.slot === killerSlot && r.alive)
     if (by) { killer.x = by.x; killer.y = by.y + by.eye + 0.18; killer.z = by.z }
     // In the air the last floor counts, so no jump changes a sign.
@@ -279,7 +279,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
     const free = !scores && frame.phase !== 'over'
     giveWay(free && aside(frame, view, covers, watched))
     // What the last blow did stays in sight with it, until the results come.
-    damage.update(frame, view, !scores && watched < 0)
+    damage.update(frame, view, !scores && watched < 0, drawn)
     // First the sentence at the start, then the places it is about.
     const reads = goal !== '' && frame.tick < frame.liveFrom
     drawSigns(frame.self.alive ? reads ? undefined : places : by && [killer], view, frame.time, free, !!by, most && free ? friends(frame, view, watched) : undefined, feet, frame.self.alive ? frame : undefined)

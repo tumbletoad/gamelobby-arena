@@ -55,7 +55,7 @@ test('the body of one picture never jumps while the host goes on, however fast s
   const w = start(), r = put(w, 0, 0, 40, 0), a = { x: 0, y: 0, z: 0 }
   let most = 0, moved = 0
   for (let i = 0; i < 60; i++) {
-    // 29 m/s, so what lies between two pictures can be just under or over the 3 m of a leap.
+    // 23.7 m/s, so what lies between two pictures can be just under or over the 3 m of a leap.
     Object.assign(r, { x: i / 12, y: 40 - i * 19 / 120, z: i / 12, vx: 0, vy: 0, vz: 0 })
     w.step([null])
     if (i < rewind + mixed + 4) continue
