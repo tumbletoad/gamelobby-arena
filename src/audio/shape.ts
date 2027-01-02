@@ -76,6 +76,11 @@ export class Shape {
     return this.space.ray(this.line, ax, ay, az, bx, by, bz, Blocks.shots | Blocks.sight).t === 1
   }
 
+  /** True when the eye sees one point from the other, also through a pane. */
+  sees(ax: number, ay: number, az: number, bx: number, by: number, bz: number) {
+    return this.space.ray(this.line, ax, ay, az, bx, by, bz, Blocks.sight).t === 1
+  }
+
   /** The strongest first reflections between two points, each checked against everything that stands in between. Mirrors the source in every large face. `late` leaves out what arrives together with the direct sound. */
   bounces(from: Vec, to: Vec, most: number, reach: number, late = .9): Bounce[] {
     const direct = Math.hypot(from.x - to.x, from.y - to.y, from.z - to.z)

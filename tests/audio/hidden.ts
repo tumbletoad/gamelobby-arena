@@ -1,5 +1,6 @@
 // Random pairs of a listener and a rival whose steps come around a corner, for the checks of where they are heard.
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
+import { Ways, type Rooms } from '../../src/audio/rooms.ts'
 import { Shape } from '../../src/audio/shape.ts'
 import { around, Nav } from '../../src/bots/nav.ts'
 import type { MapSim } from '../../src/map/contract.ts'
@@ -8,7 +9,6 @@ import { visibleSlots } from '../../src/net/interest.ts'
 import type { Vec } from '../../src/sim/math.ts'
 import { World } from '../../src/sim/world.ts'
 
-const EYE = 1.62
 export interface Pair {
   ear: Vec
   /** Degrees. */
@@ -42,16 +42,17 @@ export function hide(map: MapSim, folder: string) {
   /** The pair of two places on the ground, or nothing when one sees the other. With `shown` only when one sees the other, but not the feet. */
   function pair(listener: Vec, rival: Vec, yaw: number, shown = false): Pair | undefined {
     for (const [r, p] of [[a, listener], [b, rival]] as const) Object.assign(r, p, { vx: 0, vy: 0, vz: 0, alive: true, low: false })
-    const ear = { x: listener.x, y: listener.y + EYE, z: listener.z }, feet = { x: rival.x, y: rival.y + .14, z: rival.z }
+    const ear = { x: listener.x, y: listener.y + a.eye, z: listener.z }, feet = { x: rival.x, y: rival.y + .14, z: rival.z }
     if (!!(visibleSlots(world, a, 0) & 2) !== shown || (shown && shape.open(ear.x, ear.y, ear.z, feet.x, feet.y, feet.z))) return
     const told = shown ? feet : locate(cue(0, 'step.concrete', listener, rival), listener)
     return { ear, yaw, told, shot: shown ? { ...feet, y: rival.y + 1.12 } : told }
   }
-  /** `count` pairs within the reach of a step, the same ones for the same seed. */
+  /** Up to `count` pairs within the reach of a step, the same ones for the same seed. An open arena has few or none, so the search ends. */
   function* pairs(count: number, shown = false, seed = 77): Generator<Pair> {
+    if (!ground.length) return
     const random = () => { seed = Math.imul(seed, 1664525) + 1013904223 | 0; return (seed >>> 0) / 4294967296 }
     const pick = () => at(ground[Math.floor(random() * ground.length)])
-    for (let n = 0; n < count;) {
+    for (let n = 0, tries = 0; n < count && tries < 400 * count; tries++) {
       const p = pick(), q = pick(), yaw = Math.floor(random() * 360), d = Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z)
       // As many near ones as far ones.
       if (d > 28 || d < 1.5 || random() > 6 / d) continue
@@ -59,5 +60,14 @@ export function hide(map: MapSim, folder: string) {
       if (found) { n++; yield found }
     }
   }
-  return { pair, pairs, shape, machine: world.space.machine }
+  const rooms = folder + '/generated/rooms.json', ways = existsSync(rooms) ? new Ways(JSON.parse(readFileSync(rooms, 'utf8')) as Rooms, shape) : undefined
+  // What stands in a link is found a few links at a time.
+  for (let i = 0; i < 520; i++) ways?.watch()
+  /** Where a sound comes in at the ear, as a unit vector of the map: at the opening of its way, and straight from its place when it is in view or has no way. */
+  function comes(ear: Vec, at: Vec, obscured: boolean, seen = !obscured): Vec {
+    ways?.listen(ear)
+    const x = at.x - ear.x, y = at.y - ear.y, z = at.z - ear.z, d = Math.hypot(x, y, z)
+    return !seen && ways?.way(at, obscured) || { x: x / d, y: y / d, z: z / d }
+  }
+  return { pair, pairs, comes, shape, machine: world.space.machine }
 }

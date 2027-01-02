@@ -1,10 +1,10 @@
 import { loadSounds, type Sample } from './bank.ts'
-import { createEcho, glide, towards } from './echo.ts'
+import { createEcho, face, glide, rightOf, towards, type Turn } from './echo.ts'
 import type { Machine, MapSim } from '../map/contract.ts'
-import { aside, check, speed as sound, Ways, type Rooms, type Way } from './rooms.ts'
+import { check, speed as sound, Ways, type Rooms, type Way } from './rooms.ts'
 import { Shape } from './shape.ts'
 import type { Vec } from '../sim/math.ts'
-import { TICK, vitals } from '../sim/tuning.ts'
+import { body, TICK, vitals } from '../sim/tuning.ts'
 import { approach, attenuation, doppler, levels, mixer, voiceLimit, type Bus } from './mix.ts'
 import { silent } from './silent.ts'
 
@@ -59,9 +59,16 @@ interface Voice {
   x: number
   y: number
   z: number
-  /** How far an opening moves it, for a sound one metre away along the axes of the map, and when that was. */
-  off: Vec
+  /** Its maker, or a part of them, is in view. */
+  seen: boolean
+  /** Unit vectors of the map: from the ear to where it comes in, and to where it is heard while another way still takes over. */
+  to: Vec
+  from: Vec
+  /** What is left between the two, and when that was. */
+  rest: Vec
   moved: number
+  /** No corner is on its way. */
+  straightOn: boolean
   gain: number
   pitch: number
   cutoff: number
@@ -122,7 +129,7 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
   const heard = { x: Infinity, y: 0, z: 0 }
   let reportsUntil = -Infinity
   let lead = 0, lastMinute = false, lastLead = -Infinity
-  let cy = 1, sy = 0, cp = 1, sp = 0
+  const turn: Turn = { cy: 1, sy: 0, cp: 1, sp: 0 }, at = { ...zero }
   let low: Loop | undefined, ramReady = true
   let random = 4153
   const ended = new AbortController()
@@ -178,6 +185,12 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
     output(on ? .014 : .06)
   }
 
+  /** Whether the picture shows somebody who makes a sound here: the chest, `up` from the sound, the head, a foot or a shoulder. */
+  function inView({ x, y, z }: Vec, up: number) {
+    const wide = body.half / (Math.hypot(x - ear.x, z - ear.z) || 1), sx = (z - ear.z) * wide, sz = (ear.x - x) * wide, see = (dx: number, dy: number, dz: number) => shape!.sees(ear.x, ear.y, ear.z, x + dx, y + up + dy, z + dz)
+    return see(0, 0, 0) || see(0, .53, 0) || see(0, -1.13, 0) || see(sx, 0, sz) || see(-sx, 0, -sz)
+  }
+
   function move(v: Voice, initial: boolean) {
     const { position: p, velocity, pitch = 1, gain = 1 } = v.params
     const bus = v.clip.bus
@@ -189,13 +202,14 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
       // Stop short of the contact plane, or the wheel casing. The floor
       // beneath a boot must never be treated as a wall in front of it.
       const clearance = bus === 'machine' || bus === 'objective' ? 1.55 : .1, hidden = v.params.obscured
-      if (d < clearance + .3 && !hidden) { v.blocked = false; v.way = undefined }
+      if (d < clearance + .3 && !hidden) { v.blocked = false; v.way = undefined; v.seen = true }
       else if (hidden && !shape) v.blocked = true
       else if (shape && looks > 0 && t >= v.nextLook) {
         looks--
         const k = clearance / d
         v.blocked = hidden || !shape.open(ear.x, ear.y, ear.z, p.x - dx * k, p.y - dy * k, p.z - dz * k)
         v.way = v.blocked ? ways?.way(p, hidden) : undefined
+        v.seen = !v.blocked || (!hidden && inView(p, bus === 'feet' ? 1.14 : .16))
         v.nextLook = t + (d < 12 ? .079 : .152)
       }
       const pan = v.pan
@@ -211,14 +225,15 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
         const lift = boot && hidden && d < 16 && t < reportsUntil && contact(v.id)
         const way = v.way
         if (way) {
-          // Most of it comes in at the opening, a dull rest through the wall. The ear follows the stronger one.
+          // Most of it comes in at the opening, a dull rest through the wall.
           const around = range(bus, Math.max(d, way.length), hidden) * Math.exp(-.3 * way.bend) * (lift ? 1.35 : 1)
           const through = straight * (far ? .5 : boot ? .36 : .24)
           const share = around * around / (around * around + through * through + 1e-9)
           // The machine of the map tells everybody something, so it never gets lost on the way.
           heard = Math.max(Math.hypot(around, through), far ? straight * .72 : 0)
           hz = Math.exp(share * Math.log(Math.max(1400, air(way.length) / (1 + way.bend))) + (1 - share) * Math.log(far ? 1600 : boot ? 1900 : 900)) + (lift ? 900 : 0)
-          ux = share * way.x + (1 - share) * ux; uy = share * way.y + (1 - share) * uy; uz = share * way.z + (1 - share) * uz
+          // So it is heard from there, on the side where somebody can come from. Whoever is in view with the feet behind cover is heard where the eye is.
+          if (!v.seen) { ux = way.x; uy = way.y; uz = way.z }
         } else {
           heard *= far ? .72 : lift ? .91 : boot ? .64 : .5
           hz = far ? 2200 : boot ? Math.min(2540, 1850 + d * 60) + (lift ? 900 : 0) : 1320
@@ -226,21 +241,19 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
       }
       level *= heard
       v.score = importance(bus, level, false)
-      // Listener stays at the origin. Transform world coordinates to its axes,
-      // including elevation, without touching browser-specific listener APIs.
-      // Another way takes a moment, in the map. The turn of the head does not, or a step would stay on the side where it was.
-      const { off } = v, k = initial ? 1 : 1 - Math.exp((v.moved - t) / .04), tau = initial ? 0 : glide(headphones), tx = dx / (d || 1), ty = dy / (d || 1), tz = dz / (d || 1)
-      off.x += (ux - tx - off.x) * k; off.y += (uy - ty - off.y) * k; off.z += (uz - tz - off.z) * k
-      v.moved = t
-      // Whoever makes the sound is on one side, seen or not. An opening may pull it towards the middle, but it keeps a lean to its side that outweighs any echo. Right overhead there is no side, so there it pulls nowhere.
-      const fx = tx + off.x, fz = tz + off.z, flat = Math.hypot(tx, tz), wide = Math.hypot(fx, fz), some = Math.min(1, 3 * flat)
-      const across = flat + Math.max(0, wide - flat) * some, truth = Math.atan2(tx * cy - tz * sy, -tx * sy - tz * cy)
-      const angle = truth + aside(truth, Math.min(1, 3 * wide) * Math.atan2(fz * tx - fx * tz, fx * tx + fz * tz), Math.asin(Math.min(1, .3 / across)))
-      const x = across * Math.sin(angle), z = -across * Math.cos(angle), up = ty + off.y * some
-      const y = up * cp + z * sp, depth = z * cp - up * sp
-      if (x !== v.x) approach(pan.positionX, v.x = x, t, tau)
-      if (y !== v.y) approach(pan.positionY, v.y = y, t, tau)
-      if (depth !== v.z) approach(pan.positionZ, v.z = depth, t, tau)
+      // Listener stays at the origin, without touching browser-specific listener APIs.
+      // Another way takes a moment, in the map. The turn of the head does not, or a step would stay on the side where it was, and neither does somebody who runs by.
+      const { to, from, rest } = v, straightOn = !v.way || v.seen, k = Math.exp((v.moved - t) / .04), tau = initial ? 0 : glide(headphones)
+      if (!initial && !(straightOn && v.straightOn)) { rest.x += to.x - ux; rest.y += to.y - uy; rest.z += to.z - uz }
+      rest.x *= k; rest.y *= k; rest.z *= k
+      v.straightOn = straightOn; v.moved = t
+      to.x = ux; to.y = uy; to.z = uz
+      const fx = ux + rest.x, fy = uy + rest.y, fz = uz + rest.z, size = Math.sqrt(fx * fx + fy * fy + fz * fz) || 1
+      from.x = fx / size; from.y = fy / size; from.z = fz / size
+      face(turn, headphones, from.x, from.y, from.z, at)
+      if (at.x !== v.x) approach(pan.positionX, v.x = at.x, t, tau)
+      if (at.y !== v.y) approach(pan.positionY, v.y = at.y, t, tau)
+      if (at.z !== v.z) approach(pan.positionZ, v.z = at.z, t, tau)
       if (Math.abs(hz - v.cutoff) > 5 || initial) approach(v.filter.frequency, v.cutoff = hz, t, initial ? 0 : .028)
       if (velocity) rate *= doppler(dx, dy, dz, d, velocity, speed)
     } else v.score = importance(bus, level, true)
@@ -254,6 +267,8 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
     if (!initial && v.clip.loop && level < .003) silence(v, t)
   }
 
+  /** Behind a wall, and not even partly in view. */
+  const cornered = (v: Voice) => v.blocked && !v.seen
   /** What both ears get of a sound itself. The filters on its way take the most from what is deep. */
   const plain = (v: Voice) => (v.gain * levels[v.clip.bus][4]) ** 2 * v.cutoff / (v.cutoff + 600) / (1 + 1.5 * Math.max(0, v.floor))
 
@@ -261,7 +276,7 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
   function reflect(v: Voice, t: number, late: number) {
     const { position: p, obscured } = v.params, bus = v.clip.bus, [, , near, , trim, , , , most] = levels[bus]
     // How much more of it the right ear gets.
-    const lean = p ? plain(v) * v.x / (Math.hypot(v.x, v.z) || 1) : 0
+    const lean = p ? plain(v) * rightOf(turn, v.from.x, v.from.z) : 0
     const doors = ring(v, lean)
     // A loop moves on, and its walls would stay behind.
     if (!shape || !ways || !most || v.clip.loop || !echo.free) return
@@ -270,7 +285,7 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
     // An own sound starts at the feet or at the chest and comes back to the ear.
     const from = p ?? { x: ear.x, y: ear.y - (bus === 'feet' ? 1.4 : .4), z: ear.z }
     const bounces = shape.bounces(from, ear, (v.params.gain ?? 1) * level < .08 ? Math.min(2, most) : most, 130)
-    echo.bounce(v.fade, bounces, v.way?.length ?? d, (v.params.gain ?? 1) * trim * .55 * own, p ? level * path : near, t + late + v.clip.length, lean, doors)
+    echo.bounce(v.fade, bounces, v.way?.length ?? d, (v.params.gain ?? 1) * trim * .55 * own, p ? level * path : near, t + late + v.clip.length, lean, doors, cornered(v) ? .65 : .5)
   }
 
   /** Sends a sound into the echo of its space. What lasts asks again now and then. With the `lean` of a short sound, doors on the other side never outweigh it. Returns their pull. Beside one that lasts every door stays quiet that lies aside from it on the map, so no turn of the head brings it to the wrong side and none changes its echo. */
@@ -297,12 +312,18 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
     // What comes in through the door starts a little echo on this side as well.
     const into = (s: number) => s === home ? fill : here[s] > .05 ? fill * Math.sqrt(here[s]) * (p ? .35 / (1 + (v.way?.length ?? d) / 12) : 1) : 0
     const loud = p && v.lasts ? .12 * plain(v) + 1e-12 : 0
-    const share = (s: number) => { const full = into(s); return loud ? full * Math.sqrt(loud / (loud + echo.aside(s, p!.x - ear.x, p!.z - ear.z) * (full * gain) ** 2)) : full }
-    let pull = 0
-    for (let s = 0; s < here.length; s++) pull += across(s) * share(s) ** 2
-    const less = Math.min(1, Math.sqrt(.3 * Math.abs(lean) / -pull))
-    for (let s = 0; s < here.length; s++) send(s, share(s) * (across(s) ? less : 1))
-    return pull ? pull * less * less * Math.sign(lean) : 0
+    // All of them together take no more than that. Around a corner the room itself counts as well, or nobody could tell which one.
+    const takes = (s: number) => into(s) * gain * Math.sqrt(echo.aside(s, v.from, cornered(v) && !levels[bus][6] ? .18 : 0))
+    let all = 0
+    if (loud) for (let s = 0; s < here.length; s++) all += takes(s)
+    const share = (s: number) => loud ? into(s) * Math.sqrt(loud / (loud + takes(s) * all)) : into(s)
+    let pull = 0, room = 0
+    for (let s = 0; s < here.length; s++) { pull += across(s) * share(s) ** 2; room += echo.close(s) * (share(s) * gain) ** 2 }
+    const less = Math.min(1, Math.sqrt((cornered(v) ? .2 : .3) * Math.abs(lean) / -pull))
+    // At first the room itself is no louder than what comes around the corner. After that it may ring.
+    const calm = lean && !v.lasts && cornered(v) ? Math.min(1, Math.sqrt(.8 * plain(v) / (room || 1))) : 1
+    for (let s = 0; s < here.length; s++) send(s, share(s) * (across(s) ? less : 1) * calm)
+    return pull ? pull * less * less * calm * calm * Math.sign(lean) : 0
   }
 
   function start(id: string, params: Params, looped: boolean, born = ctx.currentTime) {
@@ -338,7 +359,7 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
     const source = ctx.createBufferSource(), fade = ctx.createGain(), volume = ctx.createGain()
     const v: Voice = { id, params: looped ? params : parameters(params), clip, source, volume, fade,
       floor: 0, nextLook: 0, nextRing: 0, lasts: looped || (clip.length > .9 && bus !== 'tool' && bus !== 'blast'), blocked: !!params.obscured, sends: [], sent: NaN, score, started: t, ended: false,
-      x: NaN, y: NaN, z: NaN, off: { ...zero }, moved: t, gain: NaN, pitch: NaN, cutoff: NaN }
+      x: NaN, y: NaN, z: NaN, seen: false, to: { ...zero }, from: { ...zero }, rest: { ...zero }, moved: t, straightOn: true, gain: NaN, pitch: NaN, cutoff: NaN }
     source.buffer = clip.buffer
     source.connect(fade).connect(volume)
     let last: AudioNode = volume
@@ -465,7 +486,7 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
     copy(ear, position)
     copy(speed, velocity)
     listening = true
-    cy = Math.cos(yaw); sy = Math.sin(yaw); cp = Math.cos(pitch); sp = Math.sin(pitch)
+    turn.cy = Math.cos(yaw); turn.sy = Math.sin(yaw); turn.cp = Math.cos(pitch); turn.sp = Math.sin(pitch)
     looks = 12
     const machine = options.machine?.()
     if (machine) shape?.follow(machine)
@@ -477,7 +498,7 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
       nextCount = ctx.currentTime + 2
     }
     place(heard.x === Infinity || Math.hypot(ear.x - heard.x, ear.y - heard.y, ear.z - heard.z) > 4)
-    echo.turn(cy, sy, cp, sp)
+    echo.turn(turn)
     for (let i = voices.length - 1; i >= 0; i--) {
       const v = voices[i]
       if (v.ended) { voices.splice(i, 1); continue }

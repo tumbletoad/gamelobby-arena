@@ -56,23 +56,12 @@ export function check(rooms: Rooms, map: MapSim) {
       !links.every(list => list.every(b => whole(b, probes.length)))) throw Error('Broken rooms.json')
 }
 
-/**
- * How far an opening turns a sound aside, in radians. Zero is straight ahead and positive is to the right.
- * `a` is where the sound truly is, `c` the way from there to the opening, and the result stays `least` away from the middle it turns to.
- * So everybody is heard on their own side. Towards the middle the pull fades evenly, and no turn of the head moves a sound more than three times as far.
- */
-export function aside(a: number, c: number, least: number) {
-  const way = Math.sign(c), far = Math.abs(c), ahead = way * a > 0 ? Math.PI - way * a : -way * a
-  // An opening right behind the sound could turn it either way, and turns it nowhere.
-  return way * Math.max(0, Math.min(far, 2 * (Math.PI - far), 2 * (Math.PI - ahead), ahead - least))
-}
-
 /** How sound comes around the corners: metres, the turns it takes in radians, and a unit vector from the ear to where it comes in. */
 export interface Way { length: number; bend: number; x: number; y: number; z: number }
 
 interface Link { a: number; b: number; far: number; /** Something moved into it. */ shut: boolean }
 
-/** Finds the ways between the ear and everything else. All of them start at the ear, so one search serves every sound until it moves on. Every sound asks in every picture, so nothing here leaves garbage behind. */
+/** Finds the ways between the ear and everything else. All of them start at the ear, so one search serves every sound until it moves on. */
 export class Ways {
   private readonly shape: Shape
   private readonly probes: readonly (Vec & { space: number })[]
@@ -84,7 +73,7 @@ export class Ways {
   private readonly open: Int32Array
   private readonly ear = { x: 0, y: 0, z: 0 }
   private at = -1
-  /** What `near` found last: places and their distances. */
+  /** What `near` found last: places and their distances. Every sound asks for these, so they are kept. Only a way that is found leaves a few small lists behind, and no sound looks for one more than 13 times a second. */
   private readonly found = new Int32Array(15)
   private readonly away = new Float64Array(15)
   /** Share of each space at the ear. Sums up to one and moves smoothly through a door. */

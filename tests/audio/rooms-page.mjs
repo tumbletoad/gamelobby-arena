@@ -18,7 +18,7 @@ function pack(buffer) {
 /**
  * Renders what one pair of ears gets. `click` puts a single click in the place of every sound, so the answer is that of the engine and the room alone.
  * `tone` makes every sound a steady tone of that many hertz, in which each click shows.
- * `path`: the ears over time. `sounds`: what plays when. With `loop` it goes on to the end.
+ * `path`: the ears over time, with the `yaw` and, if any, the `pitch` of the head in degrees. `sounds`: what plays when. With `loop` it goes on to the end.
  */
 export async function hear({ map: id, path, sounds, seconds, click, tone, headphones = true }) {
   const map = maps[id], ctx = new OfflineAudioContext(2, Math.round(seconds * rate), rate), decode = ctx.decodeAudioData.bind(ctx)
@@ -46,8 +46,8 @@ export async function hear({ map: id, path, sounds, seconds, click, tone, headph
     let k = 0
     while (k < path.length - 2 && path[k + 1].t <= t) k++
     const a = path[k], b = path[k + 1] ?? a, w = b === a ? 0 : Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t)))
-    const at = key => a[key] + (b[key] - a[key]) * w
-    audio.listener({ x: at('x'), y: at('y'), z: at('z') }, at('yaw') * Math.PI / 180, 0)
+    const at = key => (a[key] ?? 0) + ((b[key] ?? 0) - (a[key] ?? 0)) * w
+    audio.listener({ x: at('x'), y: at('y'), z: at('z') }, at('yaw') * Math.PI / 180, at('pitch') * Math.PI / 180)
   }
   const waiting = [...sounds].sort((a, b) => a.t - b.t), moving = path.length > 1, step = .02
   ears(0)
