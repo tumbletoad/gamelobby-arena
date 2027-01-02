@@ -1,284 +1,235 @@
-// Resonant body, decay, abrasion band, grain density and stiffness.
-const surfaces = {
-  concrete: [374, .019, 3090, 29, .41],
-  tile: [1495, .046, 4940, 12, .68],
-  iron: [272, .095, 1710, 13, .85],
-  grate: [683, .076, 3540, 17, .79],
-  stone: [534, .038, 2260, 31, .55],
-  sand: [147, .017, 3770, 95, .18],
-  wood: [314, .059, 1560, 19, .62],
-  glass: [2140, .079, 6320, 8, .74],
-  rubber: [169, .023, 950, 6, .35],
-  water: [430, .032, 1870, 74, .22],
+// A runner in heavy armour. Every contact is a boot, the plate around it and a floor that answers.
+// The floor is its own sound; straps and plates (`gear`) are played beside it by events.ts.
+import { open } from './impacts.mjs'
+
+const list = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i)
+const wooden = list(0, 13), heavy = [14, 15, 16, 17], studs = list(3, 10)
+/** Here a step is found in a fight: impacts.mjs and tools.mjs leave this range open. In Hz, with its width, and the lift in dB. */
+const bite = [3600, .9], sharp = { concrete: 9.5, tile: 10.5, iron: 8, wood: 10.5, glass: 6.5, rubber: 6, grate: 0, sand: 0, water: 1 }
+/** The blow of the heel, in dB. Hard floors give little of it back by themselves. */
+const blow = { concrete: -1, tile: 1, iron: -5, glass: 1, wood: -2 }
+
+/** One foot on one floor. `p` is the speed of the tape: lower is heavier. `db` and `t` place the foot. */
+const floors = {
+  concrete({ lay, between }, t, db, p) {
+    lay('boot.paving', { at: t, db, pitch: between(.84, .98) * p, fade: .07, hold: .03 })
+    lay('heel', { at: t, db: db - 3, pitch: between(.86, 1) * p, fade: .03 })
+    lay('boot.gravel', { at: t + .004, db: db - 14, pitch: between(1.1, 1.3) * p, high: 1800, length: .14, fade: .04 })
+  },
+  tile({ lay, between }, t, db, p) {
+    lay('boot.lino', { at: t, db: db - 1, pitch: between(1.02, 1.16) * p, high: 120, bell: [620, 1.2, 5], fade: .04, hold: .02 })
+    lay('heel', { at: t, db: db - 1, pitch: between(1.3, 1.46) * p, high: 300, fade: .014 })
+    lay('stone', { take: [1, 5], at: t, db: db - 15, pitch: between(1.1, 1.25) * p, high: 2400, fade: .012 })
+  },
+  iron({ lay, between }, t, db, p) {
+    lay('boot.metal', { take: list(0, 8), at: t, db, pitch: between(.8, .92) * p, fade: .085, hold: .02 })
+    lay('heel', { at: t, db: db - 3, pitch: between(.94, 1.06) * p, fade: .02 })
+    lay('plate', { take: list(3, 10), at: t, db: db - 7, pitch: between(.44, .52) * p, fade: .06 })
+  },
+  grate({ lay, between }, t, db, p) {
+    lay('boot.metal', { take: [8, 2, 5], at: t, db: db - 1, pitch: between(1.05, 1.2) * p, fade: .05 })
+    lay('sheet', { take: list(3, 7), at: t, db: db - 1, pitch: between(1.3, 1.5) * p, high: 450, fade: .06 })
+    lay('chain', { take: [0, 1, 2, 3], at: t + between(.002, .008), db: db - 6, pitch: between(.84, 1), fade: .04 })
+    lay('small', { take: [1, 2], at: t + between(.02, .05), db: db - 15, pitch: between(.7, .9) })
+  },
+  stone({ lay, between }, t, db, p) {
+    lay('boot.paving', { at: t, db: db - 2, pitch: between(.66, .74) * p, fade: .05, hold: .03 })
+    lay('heel', { at: t, db, pitch: between(.58, .66) * p, fade: .03 })
+    lay('stonewalk', { take: [0, 1, 2, 3, 4], from: .02, at: t + .001, db: db - 4, pitch: between(.84, 1) * p, high: 700, length: .2, fade: .07 })
+  },
+  sand({ lay, between }, t, db, p) {
+    lay('boot.soil', { at: t, db: db - 2, pitch: between(.8, .94) * p, low: 560, fade: .045, hold: .015 })
+    lay('sand', { take: [0, 1, 3], at: t, db: db + 3, pitch: between(.84, 1) * p, high: 1300, low: 7000, fade: .1, hold: .05 })
+  },
+  wood({ lay, between }, t, db, p) {
+    lay('boot.wood', { take: wooden, at: t, db, pitch: between(.84, .98) * p, fade: .06, hold: .03 })
+    lay('boot.wood', { take: heavy, from: .012, at: t, db: db - 5, pitch: between(.9, 1.1) * p, fade: .05 })
+    lay('heel', { at: t, db: db - 8, pitch: between(.8, .94) * p, fade: .02 })
+    lay('wood', { take: [0, 1], at: t, db: db - 3, pitch: between(.7, .84) * p, fade: .045 })
+  },
+  glass({ lay, between }, t, db, p) {
+    lay('boot.lino', { at: t, db: db - 3, pitch: between(1.24, 1.4) * p, high: 200, fade: .035 })
+    lay('heel', { at: t, db: db - 1, pitch: between(1.6, 1.8) * p, high: 500, fade: .016 })
+    lay('glass', { take: [1, 2, 3], at: t, db: db - 9, pitch: between(.56, .66) * p, fade: .045 })
+    lay('glass', { take: [4, 5], at: t + between(.01, .03), db: db - 17, pitch: between(1, 1.2), fade: .05 })
+  },
+  rubber({ lay, between }, t, db, p) {
+    lay('boot.lino', { at: t, db, pitch: between(.7, .82) * p, low: 1700, fade: .045, hold: .01 })
+    lay('boot.soil', { at: t, db: db - 4, pitch: between(.86, 1) * p, fade: .035 })
+    lay('leather', { at: t + .004, db: db - 12, pitch: between(1, 1.2), high: 1500, length: .1, fade: .03 })
+  },
+  water({ lay, between }, t, db, p) {
+    lay('splash', { take: [3, 4, 5, 6, 7], at: t, db, pitch: between(.84, 1) * p, fade: .1, hold: .03 })
+    lay('boot.soil', { at: t, db: db - 9, pitch: between(.8, .94) * p, fade: .04 })
+    lay('bubbles', { take: [2, 4, 5, 6], at: t + between(.015, .03), db: db - 5, pitch: between(.9, 1.1), fade: .05 })
+  },
 }
 
-function splash(s, t, size) {
-  s.air(t, .93, 330 / size, 1.1, .075 * size)
-  s.air(t + .006, .56, 2540, 1.8, .064 * size, .008)
-  s.grains(t, .37 * size, 77 * size, .38, 0, true)
+/** What a runner on its side leaves on a floor: [layer, take, level, speed, lowest, highest]. */
+const skids = {
+  concrete: [['gravelrun', 0, 0, 1.25, 200, 9000], ['scrape.steel', 2, -6, .62, 500, 7000]],
+  tile: [['scrape.steel', 2, 0, .5, 300, 6000], ['leather', 0, -5, 1.1, 300, 8000]],
+  iron: [['scrape.metal', 0, 0, .8, 160, 6000], ['scrape.steel', 3, -5, .6, 500, 8000]],
+  grate: [['scrape.metal', 1, 0, 1.1, 200, 8000], ['chain', 2, -5, .9, 300, 8000]],
+  stone: [['gravelrun', 0, 0, .9, 140, 7000], ['stonewalk', 0, 0, .9, 600, 11000]],
+  sand: [['sand', 2, 0, .8, 200, 9000], ['gravelrun', 0, -6, 1.5, 500, 9000]],
+  wood: [['leather', 1, 0, .7, 110, 6000], ['scrape.metal', 1, -5, .6, 140, 2600]],
+  glass: [['scrape.steel', 0, 0, .7, 500, 9000], ['leather', 2, -3, 1.3, 400, 8000]],
+  rubber: [['leather', 3, 0, .72, 130, 4200], ['cloth', 2, -3, .8, 120, 4000]],
+  water: [['wade', 2, 0, .9, 130, 9000], ['splash', 2, -2, .9, 200, 9000]],
 }
 
 export function runner(add) {
-  add('rush', 'bed', 1, 2.73, -23, ({ air, between, duration }) => {
-    air(0, .55, 153, 1.05, 29)
-    air(0, .27, 2690, 1.83, 29)
-    for (let t = 0; t < duration; t += between(.09, .27)) air(t, .51, between(210, 510), 1.1, .14, .053)
-  }, 1.31, true)
-  for (const [material, [base, decay, grit, count, hardness]] of Object.entries(surfaces)) {
-    for (const [action, length] of Object.entries({ step: .35, land: .59, slide: .68, kick: .44, impact: .39 })) {
-      const isShot = action === 'impact'
-      const slide = action === 'slide'
-      const land = action === 'land'
-      const step = action === 'step'
-      add(action + '.' + material, isShot ? 'impact' : 'feet', step ? 8 : 4, length,
-        land || action === 'kick' || step ? -16 : slide ? -21 : -18, s => {
-          const { air, mode, strike, grains, between } = s
-          const hz = base * between(.91, 1.085)
-          const friction = slide ? .46 : land ? .17 : .086
-          if (!isShot) {
-            // Heel and toe. A small carbide stud cuts through a masked low end.
-            const toe = step ? between(.029, .081) : between(.032, .062)
-            air(.002, land ? 1.32 : .83, land ? 119 : 177, 1.37, land ? .06 : .031)
-            mode(.002, .71, between(88, 123), .034, .001, 1.28, .009)
-            const stud = between(3430, 3740)
-            const contact = material === 'grate' || land ? 1.65 : material === 'sand' ? .74 : 1.25
-            air(.001, contact, stud, 7, .015, step ? .0017 : .0007)
-            air(toe, contact * (step ? .43 : .57), stud * .96, 5, .012)
-            air(toe, .46, 580, 1.4, .021)
-            strike(toe, step ? .19 : .34, stud, .011)
-            if (step && material !== 'water') {
-              // Heel plate loading the sole, then a short drag as weight
-              // rolls off the outside edge. Vary pressure and slip separately.
-              mode(.003, between(.57, .81), between(77, 102), .043, .004, .31, .018)
-              air(.006, .61, between(112, 193), 1.54, .046, .003)
-              const drag = between(.036, .107)
-              air(toe - .018, between(.26, .53), grit * .36, 1.24, drag * .47, .017)
-              grains(toe, drag, 26, .16, grit * .47)
-            }
-            if (land) {
-              // Compress the suspension, then let the ankle shackle fall back.
-              mode(.024, .79, 74, .068, .003, .42, .022)
-              strike(toe + .047, .41, 472, .027)
-              strike(toe + .072, .22, 1857, .018)
-              air(toe + .083, .39, 731, 1.56, .059, .019)
-            }
-            if (action === 'kick') {
-              air(.049, .76, 1580, 2.2, .044, .014)
-              mode(.024, .48, 541, .037, .004, -.59)
-            }
-          } else {
-            air(0, .77, 3240, 1.16, .006, .00018)
-            mode(.001, .36, 1320 * hardness, .023, .001, 1.63, .007)
-          }
-          if (material === 'water') return splash(s, .001, land || slide ? 1.13 : .68)
-          strike(.001, hardness * (isShot ? 1.69 : .91), hz, decay)
-          if (material === 'grate') {
-            strike(.018, .58, hz * .61, decay * .74)
-            strike(.054, .34, hz * 1.53, decay * .61)
-            grains(.018, .091, 16, .29, 3180)
-          }
-          if (material === 'rubber' || material === 'tile') {
-            mode(.034, .16, hz * 1.49, .024, .006, -.32)
-          }
-          air(.003, slide ? .67 : .52, grit, 1.76, friction * .53, .006)
-          grains(.005, friction, count * (slide ? 4 : 1), isShot ? .47 : .28, grit)
-          if (slide) {
-            for (let t = .015; t < .47; t += between(.028, .072)) {
-              strike(t, hardness * (.53 - t), hz * between(.84, 1.16), decay)
-              air(t, .6 - t, 810, 2, .034, .014)
-            }
-          }
-        })
+  for (const [material, floor] of Object.entries(floors)) {
+    const wet = material === 'water'
+    add('step.' + material, 'feet', 10, .4, -15.3, s => {
+      const { lay, thump, between } = s
+      const toe = between(.052, .088)
+      thump({ db: blow[material] ?? 0, from: between(128, 146), to: between(68, 78), slide: .012, fade: between(.02, .026) })
+      floor(s, 0, 0, 1)
+      // The sole rolls over the plate at its tip: the same floor, later, lighter and a little brighter.
+      floor(s, toe, between(-13, -9), between(1.12, 1.26))
+      s.tune('bell', ...bite, (sharp[material] ?? 5) + 1.5)
+      // Steel studs under the sole. Small, but they carry the height and the direction of a step.
+      lay('ratchet', { take: studs, db: -6, pitch: between(.84, 1), high: 2400, bell: [3600, 1, 8], fade: .01 })
+      lay('ratchet', { take: studs, at: toe, db: -11, pitch: between(.94, 1.1), high: 2600, bell: [3600, 1, 6], fade: .008 })
+    }, 1.35)
+    if (!wet) add(`step.${material}.soft`, 'feet', 5, .36, -17, s => {
+      const { lay, between } = s
+      // Weight is put down instead of dropped: no blow, more of the sole.
+      floor(s, 0, -2, between(1.02, 1.1))
+      floor(s, between(.085, .115), -5, between(1.1, 1.2))
+      s.tune('bell', ...bite, (sharp[material] ?? 5) + (material === 'grate' ? -2 : 4))
+      lay('leather', { at: .01, db: -11, high: 300, length: .2, rise: .02, fade: .06 })
+      lay('ratchet', { take: studs, db: -4, pitch: between(.84, 1), high: 2400, bell: [3600, 1, 8], fade: .01 })
+      lay('ratchet', { take: studs, at: between(.085, .115), db: -9, pitch: between(.94, 1.1), high: 2600, bell: [3600, 1, 6], fade: .008 })
+    })
+    add('land.' + material, 'feet', 5, .66, -13.5, s => {
+      const { lay, thump, between } = s
+      const other = between(.014, .03)
+      thump({ db: -3, from: between(112, 124), to: 50, slide: .02, fade: .046 })
+      floor(s, 0, 1, .82)
+      floor(s, other, -2, .9)
+      // The joints of the armour take the weight and push it back up.
+      lay('exhaust', { take: [0, 4, 5], from: .006, at: .012, db: -11, pitch: 1.2, high: 120, rise: .008, fade: .05 })
+      lay('sheet', { take: [3, 4, 5, 6], at: other, db: -13, pitch: between(.84, .96), fade: .04 })
+      lay('coupler', { at: between(.1, .125), db: -16, pitch: .74 })
+      lay('strap', { at: between(.13, .16), db: -17, pitch: .9, fade: .07, hold: .05 })
+      if (!wet) lay('boot.gravel', { at: .05, db: -19, pitch: 1.1, high: 800, rise: .02, fade: .06 })
+    }, 1.5)
+    add('kick.' + material, 'feet', 4, .46, -15, s => {
+      const { lay, thump, between } = s
+      thump({ db: -5, from: 150, to: 66, slide: .014, fade: .03 })
+      floor(s, 0, 1, .92)
+      const [layer, take, , pitch, high, low] = skids[material][0]
+      s.weave(layer, { take, at: .012, db: -9, pitch: pitch * 1.15, high, low, length: .2, grain: .05, rise: .01, fade: .05 })
+      lay('swish', { take: [1, 2], from: .02, at: .02, db: -14, pitch: .8, fade: .06, hold: .05 })
+    }, 1.4)
+    function skid({ weave }, rest) {
+      for (const [layer, take, db, pitch, high, low] of skids[material]) weave(layer, { take, db: db + (rest.db ?? 0), pitch, high, low, grain: .11, ...rest.time })
+      weave('gravelrun', { take: 0, db: -3 + (rest.db ?? 0), pitch: .5, grain: .16, high: 60, low: 240, ...rest.time })
     }
+    // The hip meets the floor. `grind` carries the slide on for as long as it lasts.
+    add('slide.' + material, 'feet', 4, .62, -17.5, s => {
+      const { lay, thump, between } = s
+      thump({ db: -3, from: 120, to: 60, slide: .016, fade: .032 })
+      floor(s, 0, -2, .86)
+      lay('leather', { at: .01, db: -7, pitch: .84, fade: .08 })
+      lay('coupler', { at: between(.03, .045), db: -12, pitch: .8 })
+      skid(s, { db: -5, time: { at: .012, length: .55, rise: .03, hold: .08, fade: .12 } })
+    }, 1.3)
+    add('grind.' + material, 'feet', 1, 1.72, -22.5, s => { skid(s, { time: {} }); open(s, -4) }, 1.3, true)
   }
-  for (const [id, size] of Object.entries({ splash: 1.6, wade: .8, swim: 1.23 })) {
-    add(id, 'feet', id === 'splash' ? 8 : 6, id === 'splash' ? .48 : .77, -18, s => {
-      if (id === 'splash') {
-        // A broad slap, the displaced sheet tearing, then scattered spray.
-        // Keep resonating air pockets for swimming below the surface.
-        const { air, grains, between } = s
-        air(0, 1.18, between(138, 202), 1.18, .052)
-        air(.004, .8, between(390, 571), 1.24, .047, .004)
-        air(.011, .49, between(1900, 2450), 1.47, .069, .017)
-        for (let i = 0; i < 10; i++) {
-          const delay = between(.019, .193)
-          air(delay, .48 - delay * 1.9, between(540, 3520), 1.44, between(.009, .032), .003)
-        }
-        grains(.021, between(.14, .26), 75, .21, 2780)
-        return
-      }
-      splash(s, 0, size)
-      if (id === 'swim') {
-        s.air(.08, 1.24, 193, 1.6, .137, .055)
-        s.grains(.15, .41, 84, .33, 0, true)
-      }
-    })
-  }
-  add('jump', 'feet', 5, .321, -19, ({ air, strike, grains }) => {
-    strike(0, .43, 295, .02)
-    air(0, .72, 350, 1.24, .038)
-    air(.017, .62, 1650, 1.6, .048, .018)
-    grains(.003, .13, 27, .33, 3450)
-  })
-  add('armour', 'injury', 6, .34, -16, ({ strike, air, grains }) => {
-    strike(0, .76, 427, .031)
-    air(.002, 1.19, 170, .92, .043)
-    strike(.017, .47, 237, .038)
-    grains(.014, .19, 24, .34, 2780)
-  }, 2)
-  add('shield.hit', 'injury', 6, .284, -17, ({ strike, air, mode }) => {
-    strike(0, .7, 1260, .028, [1, 1.12, 1.94, 3.13], .13)
-    mode(.002, .51, 640, .055, .002, .54, .017)
-    air(0, .73, 2470, 2, .023)
-    air(.003, .49, 194, 1, .04)
-  })
-  // A leaking pressure vessel. Two gasps per breath, the second cuts off early.
-  add('shield.low', 'alarm', 1, .89, -17, ({ strike, air, mode }) => {
-    for (const t of [.014, .176, .904, 1.066]) {
-      const sustain = t === .014 || t === .904 ? .063 : .041
-      strike(t, .43, 651, sustain)
-      mode(t, .63, 1285, sustain, .005, .092, .056)
-      mode(t, .23, 1241, sustain, .009, .108, .061)
-      air(t, .54, 1380, 7, sustain, .009)
-      air(t, .44, 161, 1.3, .058)
-    }
-  }, 1.31, true)
-  add('shield.break', 'alarm', 5, .84, -14, ({ mode, air, grains, strike, between }) => {
-    strike(0, .88, 1341, .044)
-    air(0, 1.16, 5220, 1.11, .049)
-    mode(.002, .91, 122, .11, .002, 5.79, .054)
-    air(.008, .93, 162, 1.4, .032)
-    for (let i = 0; i < 13; i++) strike(between(.039, .19), .27, between(1800, 4010), .044)
-    grains(.033, .52, 124, .34, 4170)
-    air(.073, .62, 483, 1.93, .092)
-  })
-  add('shield.return', 'alarm', 4, 1.64, -19, ({ air, mode, strike, grains }) => {
-    strike(.001, .24, 612, .026)
-    air(0, .57, 670, 2, .34, .071)
-    for (const f of [332, 658, 1321]) mode(.006, .29, f, .51, .12, -.46, .33, .004)
-    for (let i = 0; i < 13; i++) air(.07 + .086 * i, .14, 440 + 72 * i, 5, .083, .033)
-    grains(.018, .78, 71, .14, 3040)
-    strike(1.34, .38, 1309, .063)
-    strike(1.383, .29, 655, .064)
-  })
-  for (const [id, root] of Object.entries({ confirm: 2090, head: 3070 })) {
-    add(id, 'confirm', 5, .158, -18, ({ strike, air, mode }) => {
-      strike(0, .56, root, .019, [1, 1.42, 2.04], -.037)
-      air(0, .89, 5220, 1.83, .013)
-      mode(0, .32, root * .5, .029, .001, -.135)
-      strike(.009, .21, 672, .016)
-      if (id === 'head') strike(.025, .57, 4910, .021)
-    })
-  }
-  // The hammer falls below the hit confirmation. A feat changes what
-  // the hammer meets, with a single material accent after the contact.
-  add('eliminate', 'body', 5, .245, -18.5, ({ strike, air, mode }) => {
-    strike(.003, 1.12, 326, .033, [1, 1.98, 3.43])
-    air(.002, .79, 403, 1.8, .03)
-    mode(.004, .89, 106, .045, .002, .17)
-    strike(.034, .48, 730, .019)
-    air(.024, .62, 180, 1.3, .034, .009)
-  })
-  for (const [name, root, bend, friction] of [
-    ['return', 878, -.36, 1610], ['bounce', 591, .17, 2960], ['air', 1432, -.08, 4330],
-    ['tether', 386, .46, 1290], ['edge', 1237, .07, 1270], ['drop', 269, .64, 670], ['end', 461, -.02, 351],
-  ]) {
-    add('feat.' + name, 'body', 4, .154, -24, ({ strike, mode, air, grains }) => {
-      strike(.041, .45, root, .016, [1, 1.53, 2.71], bend)
-      mode(.041, .43, root * .74, .024, .003, bend, .019)
-      air(.033, name === 'air' ? 1 : .53, friction, 2.5, .022, .008)
-      grains(.044, .044, 12, .23, friction)
-    })
-  }
-  for (const id of ['death', 'spawn', 'ram.ready']) {
-    add(id, 'body', 4, id === 'ram.ready' ? .32 : .98, -19, ({ air, mode, strike, grains }) => {
-      if (id === 'ram.ready') {
-        air(0, .44, 730, 2.4, .052)
-        strike(.045, .54, 488, .026)
-        strike(.074, .37, 977, .023)
-        return
-      }
-      const dead = id === 'death'
-      air(0, .83, dead ? 138 : 510, 1, .141, dead ? .002 : .079)
-      mode(.003, .63, dead ? 65 : 390, .19, .019, dead ? 2.7 : -.74, .129)
-      strike(dead ? .007 : .25, .48, dead ? 335 : 755, .081)
-      grains(.02, .54, 47, .24, dead ? 960 : 2210)
-    })
-  }
-}
 
-export function signals(add) {
-  const items = { breaker: 305, arc: 1360, piledriver: 158, plumbline: 2200,
-    health: 631, 'health-large': 788, plate: 1010, charges: 576 }
-  for (const [kind, hz] of Object.entries(items)) {
-    for (const returns of [false, true]) {
-      add((returns ? 'return.' : 'pickup.') + kind, 'item', 4, .635, -18, ({ strike, air }) => {
-        air(0, .49, returns ? 1700 : 420, 1.6, .054, returns ? .026 : .001)
-        strike(.004, .62, hz, .066)
-        strike(returns ? .162 : .048, .58, hz * (returns ? 1.51 : .751), .074)
-        if (kind === 'charges' || kind === 'health-large') strike(.219, .46, hz * 2, .06)
-      })
-    }
-  }
-  // A starting gate takes up slack once a second, then the dogs release.
-  for (const released of [false, true]) {
-    add(released ? 'start' : 'countdown', 'score', 4, released ? .88 : .56, -18.5, ({ air, strike, mode, grains, between }) => {
-      air(0, .76, 965, 1.55, .028)
-      strike(.002, .44, 561, .041, [1, 1.71, 3.18, 4.1])
-      mode(.002, .91, released ? 85 : 128, .071, .003, .26, .013)
-      air(.006, 1.03, 182, 1.25, .063)
-      const pawl = between(.046, .068)
-      strike(pawl, .61, released ? 276 : 342, .048)
-      grains(.015, .099, 24, .26, 1980)
-      if (released) {
-        air(.052, .81, 472, 1.1, .151, .029)
-        strike(.117, .61, 1102, .083, [1, 1.31, 2.41])
-        air(.106, .75, 141, 2, .094)
-        grains(.113, .32, 63, .28, 853)
+  // Plates, buckles and cloth. Ten of them, so that two strides never sound the same.
+  add('gear', 'detail', 10, .3, -23, ({ n, lay, between }) => {
+    lay('strap', { pitch: between(.86, 1.05), fade: .07, hold: .03 })
+    lay(n % 2 ? 'cloth' : 'leather', { at: between(0, .02), db: -4, pitch: between(.84, 1), high: 140, rise: .01, fade: .08, hold: .03 })
+    if (n % 3 === 0) lay('chain', { at: between(.01, .05), db: -11, pitch: between(.9, 1.1), length: .12, fade: .03 })
+    else lay('sheet', { take: list(3, 7), at: between(.005, .03), db: -11, pitch: between(1.1, 1.4), high: 250, fade: .03 })
+    lay('small', { take: [1, 2], at: between(.05, .1), db: -18, pitch: between(.7, .9) })
+  })
+  add('gear.heavy', 'detail', 6, .5, -18.5, ({ lay, thump, between }) => {
+    lay('sheet', { take: list(3, 7), pitch: between(.8, .95), fade: .05 })
+    lay('coupler', { at: between(.008, .02), db: -6, pitch: between(.66, .8) })
+    lay('leather', { at: .005, db: -4, pitch: .84, high: 130, fade: .09, hold: .04 })
+    thump({ db: -5, from: 125, to: 66, slide: .014, fade: .03 })
+    lay('strap', { at: between(.07, .1), db: -7, pitch: between(.84, 1) })
+    lay('chain', { at: between(.06, .12), db: -12, pitch: .9, length: .2, fade: .06 })
+  }, 1.3)
+  add('jump', 'feet', 6, .36, -19.5, ({ lay, thump, air, tune, between }) => {
+    lay('leather', { pitch: between(.9, 1.05), high: 140, fade: .06, hold: .03 })
+    lay('boot.gravel', { take: [4, 5, 8, 9], from: .05, db: -4, pitch: between(1, 1.15), high: 500, length: .12, fade: .03 })
+    thump({ db: -3, from: 76, to: 118, slide: .03, fade: .026, rise: .006 })
+    lay('exhaust', { take: [0, 4], from: .01, at: .004, db: -9, pitch: 1.35, high: 200, rise: .006, fade: .03 })
+    lay('strap', { at: between(.04, .07), db: -8, pitch: between(.94, 1.08) })
+    air({ at: .02, db: -12, hz: 380, sweep: 1.8, q: .8, length: .22, rise: .45 })
+    open({ tune }, -5)
+  })
+  // A ledge: gloves, chest plate, then the boots that follow.
+  add('climb', 'feet', 4, .62, -18, ({ lay, thump, between }) => {
+    lay('knuckle', { take: [6, 7], from: .004, pitch: between(.9, 1.05), fade: .025 })
+    lay('leather', { at: .012, db: -3, pitch: .9, high: 140, fade: .1, hold: .06 })
+    const over = between(.13, .17)
+    lay('sheet', { take: list(3, 7), at: over, db: -5, pitch: between(.86, 1), fade: .05 })
+    thump({ at: over, db: -6, from: 130, to: 70, slide: .012, fade: .026 })
+    lay('boot.gravel', { at: over + .03, db: -7, pitch: 1.1, high: 400, fade: .07 })
+    lay('strap', { at: over + between(.06, .09), db: -7 })
+  })
+
+  add('splash', 'feet', 8, .8, -14.5, ({ lay, thump, gas, between }) => {
+    thump({ db: -2, from: between(118, 134), to: 52, slide: .022, fade: .05 })
+    lay('splash', { take: [1, 3, 4, 5, 6], from: .004, pitch: between(.66, .78), fade: .13, hold: .05 })
+    lay('splash', { take: [0, 2, 7], at: .012, db: -4, pitch: between(.78, .9), fade: .17, hold: .08 })
+    gas({ at: .002, db: -6, bright: 4200, dark: 420, cool: .06, fade: .07 })
+    lay('bubbles', { at: between(.09, .14), db: -11, pitch: between(.7, .85), fade: .12 })
+    lay('bubbles', { at: between(.22, .3), db: -16, pitch: between(.86, 1), fade: .1 })
+  }, 1.4)
+  add('wade', 'feet', 8, .72, -18.5, ({ lay, thump, between }) => {
+    lay('splash', { take: [3, 4, 5, 6], db: -3, pitch: between(.72, .84), fade: .07 })
+    lay('wade', { take: [0, 1, 2, 5, 8, 9], at: .012, pitch: between(.8, .94), fade: .16, hold: .12 })
+    thump({ db: -5, from: 112, to: 62, slide: .016, fade: .032 })
+    lay('bubbles', { at: between(.1, .2), db: -13, pitch: between(.84, 1), fade: .09 })
+  })
+  add('swim', 'feet', 7, .9, -18.5, ({ lay, air, between }) => {
+    lay('wade', { take: [3, 4, 6, 7, 10], pitch: between(.66, .78), rise: .04, fade: .22, hold: .25 })
+    air({ db: -3, hz: 150, sweep: 1.8, q: .9, length: .6, rise: .35 })
+    lay('bubbles', { at: between(.15, .25), db: -8, pitch: between(.7, .84), fade: .14 })
+    lay('bubbles', { at: between(.35, .45), db: -11, pitch: between(.84, .98), fade: .12 })
+  })
+  add('emerge', 'feet', 4, 1.1, -17, ({ lay, between }) => {
+    lay('splash', { take: [1, 3, 4], pitch: between(.84, .96), rise: .01, fade: .1 })
+    lay('pour', { from: between(0, .3), at: .01, db: -5, pitch: between(.9, 1.04), rise: .03, fade: .26, hold: .15 })
+    lay('leather', { at: .04, db: -12, pitch: .84, fade: .09 })
+  })
+  add('rush', 'bed', 1, 3.2, -24, ({ weave, ride }) => {
+    weave('exhaust', { take: 2, grain: .13, pitch: .5, high: 60, low: 700 })
+    weave('steam', { db: -8, grain: .3, pitch: .3, low: 2600 })
+    weave('cloth', { take: 2, db: -9, grain: .07, pitch: .7, low: 2200 })
+    ride(t => .82 + .18 * Math.sin(2 * Math.PI * t / 3.2 * 3) * Math.sin(2 * Math.PI * t / 3.2 * 2))
+  }, 1.2, true)
+
+  for (const [id, seconds, level] of [['death', 1.3, -15], ['spawn', 1.05, -20]]) {
+    add(id, 'body', 4, seconds, level, ({ lay, thump, gas, air, between }) => {
+      if (id === 'spawn') {
+        lay('steam', { from: between(.05, .3), pitch: .8, db: -4, length: .7, rise: .16, fade: .12, hold: .22, low: 7000 })
+        air({ db: -4, hz: 190, sweep: 2.4, q: 1, length: .5, rise: .7 })
+        lay('slam', { take: [0, 2], from: .03, at: .46, db: 1, pitch: .8, fade: .06 })
+        lay('coupler', { at: .5, db: -6, pitch: .66 })
+        return
       }
-    })
-  }
-  // Score information on the same tuned brass as the machinery.
-  const strokes = {
-    minute: [371, 371, 371],
-    gained: [572, 1210], lost: [572, 287], won: [222, 556, 667, 891],
-    lostRound: [222, 415, 334, 167], draw: [222, 445, 222],
-  }
-  for (const [name, pattern] of Object.entries(strokes)) {
-    if (name === 'gained' || name === 'lost') {
-      const up = name === 'gained'
-      add(name, 'score', 4, .88, up ? -18.4 : -15.5, ({ air, strike, mode }) => {
-        const t = up ? .105 : .167
-        strike(0, up ? .85 : .66, pattern[0], .024, [1, 1.63, 3.14])
-        air(0, up ? .87 : .48, up ? 7150 : 2470, 2, up ? .009 : .015, up ? .0002 : .0007)
-        air(.004, .47, 580, 4, .032)
-        strike(t, .93, pattern[1], .041, [1, 1.49, 2.71], up ? -.09 : .12)
-        air(t, .74, up ? 3260 : 1250, 3, .021)
-        mode(t, .51, up ? 870 : 164, .034, .001, up ? -.42 : .68, .012)
-        // The pawl hits the frame before it clears the upper stop.
-        if (up) mode(0, 1.15, 464, .026, .0003, .11, .008)
-      })
-      continue
-    }
-    const end = ['won', 'lostRound', 'draw'].includes(name)
-    add(name, 'score', end ? 1 : 4, end ? 2.57 : .88, -18, ({ air, strike, mode }) => {
-      pattern.forEach((f, i) => {
-        const t = name === 'won' ? [0, .142, .298, .533][i] : i * (end ? .215 : .126)
-        air(t, .62, 2130, 1.52, .026)
-        strike(t, .74, f, end ? .31 : .094, [1, 2.012, 2.74, 4.52])
-        if (end) {
-          mode(t, .52, f * .5, .38, .047, -.032, .025, .003)
-          air(t, .53, 146, 1.23, .153)
-        }
-      })
-      if (name === 'won') {
-        // A second reed opens above the gate before the first blow dies.
-        // Keep the last casting singing through the pressure release.
-        air(.067, .41, 723, 3.2, .15, .043)
-        mode(.079, .51, 445, .29, .029, -.055, .061, .003)
-        mode(.163, .43, 1112, .24, .038, -.027, .043, .002)
-        for (const f of [667, 891, 1334]) mode(.55, .28, f, .35, .065, -.011, .062, .002)
+      // The press gives up its gas, then the armour comes down in two heaps.
+      lay('exhaust', { take: [1, 3, 5, 6], from: .006, pitch: between(.66, .74), fade: .12, hold: .05 })
+      lay('knuckle', { take: [6, 7], from: .004, db: 2, pitch: .56, fade: .04 })
+      thump({ db: -2, from: 120, to: 46, slide: .03, fade: .07 })
+      gas({ at: .01, db: -8, bright: 3000, dark: 260, cool: .1, fade: .16 })
+      const down = between(.3, .36)
+      for (const [t, db] of [[down, -4], [down + between(.09, .14), -9]]) {
+        lay('sheet', { take: list(3, 7), at: t, db, pitch: between(.62, .76), fade: .09 })
+        lay('boot.soil', { at: t, db, pitch: .66 })
+        lay('chain', { at: t + .01, db: db - 7, pitch: .84, fade: .08 })
+        thump({ at: t, db: db - 2, from: 110, to: 52, slide: .02, fade: .05 })
       }
-    })
+    }, 1.4)
   }
 }

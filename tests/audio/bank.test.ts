@@ -8,14 +8,14 @@ const core = load('assets'), map = load('maps/sluice')
 const good = { duration: 1000, numberOfChannels: 1 } as AudioBuffer
 const context = (decodeAudioData: (data: ArrayBuffer) => Promise<AudioBuffer>) => ({ decodeAudioData }) as BaseAudioContext
 
-test('a refused file leaves the other three banks playable', async () => {
+test('a refused file leaves the other banks playable', async () => {
   const size = (await core('sound/tools.ogg')).byteLength
   const result = await loadSounds(context(async data => {
     if (data.byteLength === size) throw Error('unsupported')
     return good
   }), core, map)
   assert.ok(result.missed)
-  assert.deepEqual(new Set([...result.samples.values()].map(s => s.file)), new Set(['runner', 'signals', 'sluice']))
+  assert.deepEqual(new Set([...result.samples.values()].map(s => s.file)), new Set(['impacts', 'runner', 'body', 'signals', 'sluice']))
 })
 
 test('valid files can all be refused, synchronously or asynchronously', async () => {
@@ -118,7 +118,7 @@ test('a refused file does not end the work of a decoder that is only slow', asyn
     return good
   }), core, undefined, 20)
   assert.ok(missed && samples.size)
-  assert.equal(asked.length, 3)
+  assert.equal(asked.length, 5)
 })
 
 test('a map without sounds of its own plays with those of the game, as the map starter does', async () => {

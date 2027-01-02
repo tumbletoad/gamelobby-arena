@@ -51,7 +51,7 @@ async function match(page, host) {
   assert.ok(loudness.includes('LUFS') && loudness.includes('True peak'))
   const report = { maxRays, mix: measure(full), loudness }
   const masks = [
-    ['step.concrete', 'Approach from the right', [[1.66, 1.74], [2.22, 2.3], [2.76, 2.84], [3.32, 3.4]], 3100, 4200],
+    ['step.concrete.soft', 'Slow approach from the right', [[1.66, 1.74], [2.22, 2.3], [2.76, 2.84], [3.32, 3.4]], 3100, 4200],
     ['shield.low', 'Pressure warning', [[2.15, 2.25], [2.31, 2.41]], 1180, 1460],
     ['valve.1.tide', 'Centre pump changes owner', [[2.59, 2.72], [2.84, 2.94], [2.95, 3.06]], 760, 920],
   ]

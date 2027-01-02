@@ -1,0 +1,34 @@
+// A take is cut out of the middle of a blow. Silence and then half of full scale is a click, whatever the sound was meant to be.
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { existsSync, readdirSync } from 'node:fs'
+import { test } from 'node:test'
+// @ts-expect-error The sound tools are plain JavaScript.
+import { decoded } from '../../tools/sound/analyse.mjs'
+// @ts-expect-error The sound tools are plain JavaScript.
+import { desk, rate } from '../../tools/sound/desk.mjs'
+
+const deaf = spawnSync('ffmpeg', ['-version'], { windowsHide: true }).error && 'needs FFmpeg'
+
+test('every take in the game starts and ends in silence', { skip: deaf }, () => {
+  let count = 0
+  for (const root of ['assets/sound', ...readdirSync('maps').map(id => `maps/${id}/sound`).filter(existsSync)]) {
+    for (const { id, cue, takes } of decoded(root)) if (!cue.loop) takes.forEach((pcm: Float32Array, n: number) => {
+      count++
+      assert.ok(Math.abs(pcm[0]) < .03, `${root} ${id}/${n} starts at ${pcm[0]}`)
+      assert.ok(Math.abs(pcm.at(-1)!) < .01, `${root} ${id}/${n} ends at ${pcm.at(-1)}`)
+    })
+  }
+  assert.ok(count > 900)
+})
+
+test('the desk lets a blow that is there at once rise within half a millisecond', () => {
+  const s = desk('blow', .3)
+  s.gas({ rise: 0, bright: 9000, fade: .05 })
+  const pcm = s.finish(-15), top = Math.max(...pcm.map(Math.abs))
+  const first = pcm.findIndex((x: number) => Math.abs(x) > top * .3)
+  assert.ok(Math.abs(pcm[0]) < 1e-9)
+  assert.ok(Math.abs(pcm[4]) < top * .1)
+  assert.ok(first < .002 * rate, `a third of the top after ${first} samples`)
+  assert.ok(Math.abs(pcm.at(-1)!) < 1e-3)
+})
