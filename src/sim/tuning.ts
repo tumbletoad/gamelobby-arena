@@ -105,8 +105,8 @@ export const slide = {
 
 export const kick = {
   reach: 0.36,
-  /** Speed away from the wall. */
-  out: 6.2,
+  /** Speed away from the wall. Much more, and nobody gets onto a ledge at the wall that they kick. */
+  out: 5,
   /** How high a kick with all the energy rises. Right after a jump it has half of that, so it is not much more than half as high. */
   height: 1.63,
   /** Kicks in one flight. */

@@ -151,7 +151,7 @@ test('jumping and kicking along one wall loses height each time and gives no spe
     assert.ok(tops.length > 6 && tops[0] < 2.45, `${way}: first ${tops[0]} m`)
     assert.ok(Math.max(...tops.slice(4)) < 1.2 && Math.max(...tops.slice(8)) < 0.85, `${way}: ${tops.map(t => t.toFixed(2))}`)
     assert.ok(quick < move.run + 0.05, `${way}: ${quick} m/s`)
-    assert.ok(far > 2, `${way}: ${far} m from the wall`)
+    assert.ok(far > 1.5, `${way}: ${far} m from the wall`)
     assert.ok(ticks.every((t, i) => !i || t - ticks[i - 1] >= 30), `${way}: takeoffs at ${ticks}`)
   }
   // Jumps off the floor only, leaning on the wall. The keys alone gave up to 13 m/s here.
@@ -372,8 +372,8 @@ test('a wall kick turns around and rises, and never works twice on the same wall
   world.step([press({ buttons: Button.jump })])
   assert.ok(r.vx < -4, 'away from the wall ' + r.vx)
   assert.ok(r.vy > rise(kick.height) - 0.2)
-  near(flat(r), Math.hypot(6, 5), 0.05, 'a kick turns the speed and adds none')
-  assert.ok(r.vz < -4.4, 'most of the speed along the wall stays')
+  assert.ok(flat(r) < Math.hypot(6, 5) + 0.05, 'a kick turns the speed and adds none')
+  assert.ok(r.vz < -4.8, 'speed along the wall stays')
   world.step([press()])
   Object.assign(r, { x: 19.5, vx: 3 })
   world.step([press({ buttons: Button.jump })])
