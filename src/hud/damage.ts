@@ -2,6 +2,7 @@
 // It tells no place that the eyes do not see. Nobody out of sight gets a number, and one that stands waits where its rival was seen last.
 import type { Frame } from '../net/client.ts'
 import { clamp } from '../sim/math.ts'
+import { lowered, standing } from '../sim/shapes.ts'
 import { TICK } from '../sim/tuning.ts'
 import type { GameEvent } from '../sim/types.ts'
 import type { View } from '../render/engine.ts'
@@ -55,6 +56,8 @@ interface Mark {
   side: number; way: number; pushed: boolean
   /** The place it belongs to, and how high that is above the feet of its rival. `rests`: they fell there in sight, so it may stay without them. */
   x: number; y: number; z: number; up: number; rests: boolean
+  /** Last point in sight, which may be a shoulder rather than the centre. */
+  visible: { x: number; y: number; z: number }
   px: number; py: number; light: number; popped: number
 }
 
@@ -75,7 +78,7 @@ export function createDamage(parent: HTMLElement, rival: (slot: number) => boole
     const node = element(box, ''), line = element(node, '', 'p')
     line.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24"><path/><path/></svg>')
     const number = text(element(line, '', 'b'))
-    return { node, line, number, path: line.querySelector('svg')!, slot: -1, sum: 0, until: -Infinity, lost: Infinity, held: 0, kind: 'body', next: 'body', tick: 0, from: -1, died: Infinity, side: 1, way: -1, pushed: false, x: 0, y: 0, z: 0, up: 0, rests: false, px: NaN, py: NaN, light: 0, popped: -1 }
+    return { node, line, number, path: line.querySelector('svg')!, slot: -1, sum: 0, until: -Infinity, lost: Infinity, held: 0, kind: 'body', next: 'body', tick: 0, from: -1, died: Infinity, side: 1, way: -1, pushed: false, x: 0, y: 0, z: 0, up: 0, rests: false, visible: { x: 0, y: 0, z: 0 }, px: NaN, py: NaN, light: 0, popped: -1 }
   }
 
   function look(mark: Mark, kind: Kind) {
@@ -84,15 +87,38 @@ export function createDamage(parent: HTMLElement, rival: (slot: number) => boole
     for (const path of mark.path.querySelectorAll('path')) path.setAttribute('d', signs[kind])
   }
 
-  const follow = (mark: Mark, r: Frame['runners'][number]) => { mark.x = r.x; mark.y = r.y + mark.up; mark.z = r.z }
+  const sample = { x: 0, y: 0, z: 0 }
 
-  /** Whether the picture shows any part of somebody: inside its edges and with nothing before it. Water hides whoever dives from everybody above it. */
+  function follow(mark: Mark, r: Frame['runners'][number]) {
+    mark.x = r.x; mark.y = r.y + mark.up; mark.z = r.z
+    Object.assign(mark.visible, sample)
+  }
+
+  function inSight(at: typeof sample, space: Scene['space'], view: View, below: boolean) {
+    const { x, y, z } = at
+    return !project(at, view, wide / half, 1, spot).out && (space.water(x, y, z) > y) === below && space.sees(view.x, view.y, view.z, x, y, z)
+  }
+
+  /** Try the centre first. A runner peeking around a corner can also be hit on either side of a capsule. */
   function sees(r: Frame['runners'][number], { space }: Scene, view: View): boolean {
     const below = space.water(view.x, view.y, view.z) > view.y
-    return [1, 0.72, 0.36].some(part => {
-      const y = r.y + r.eye * part
-      return !project({ x: r.x, y, z: r.z }, view, wide / half, 1, spot).out && space.water(r.x, y, r.z) > y === below && space.sees(view.x, view.y, view.z, r.x, y, r.z)
-    })
+    const volumes = r.low ? lowered : standing
+    sample.x = r.x; sample.z = r.z
+    for (const v of volumes) {
+      sample.y = r.y + (v.bottom + v.top) / 2
+      if (inSight(sample, space, view, below)) return true
+    }
+    const dx = r.x - view.x, dz = r.z - view.z, distance = Math.hypot(dx, dz)
+    if (!distance) return false
+    for (const v of volumes) {
+      const offset = v.radius / distance
+      sample.y = r.y + (v.bottom + v.top) / 2
+      sample.x = r.x + dz * offset; sample.z = r.z - dx * offset
+      if (inSight(sample, space, view, below)) return true
+      sample.x = r.x - dz * offset; sample.z = r.z + dx * offset
+      if (inSight(sample, space, view, below)) return true
+    }
+    return false
   }
 
   /** In each picture before anything new counts, also while something else has the screen. A number goes along as long as the eyes follow its rival, and never tells
@@ -101,7 +127,7 @@ export function createDamage(parent: HTMLElement, rival: (slot: number) => boole
     const now = scene.time, r = scene.runners.find(r => r.slot === mark.slot), seen = mark.died === Infinity && !!r && sees(r, scene, view)
     // Once it goes it stands still, and neither a kill out of sight nor somebody who is back keeps it there. Only the next hit in sight does.
     if (now >= mark.lost) mark.until = Math.min(mark.until, mark.lost)
-    else if (seen || mark.rests && scene.space.sees(view.x, view.y, view.z, mark.x, mark.y, mark.z)) { if (seen) follow(mark, r!); mark.lost = Infinity }
+    else if (seen || mark.rests && inSight(mark.visible, scene.space, view, scene.space.water(view.x, view.y, view.z) > view.y)) { if (seen) follow(mark, r!); mark.lost = Infinity }
     else if (mark.lost === Infinity) mark.lost = now + linger
   }
 

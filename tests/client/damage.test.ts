@@ -8,10 +8,11 @@ import { createHud } from '../../src/hud/index.ts'
 import type { Frame } from '../../src/net/client.ts'
 import { createRandom } from '../../src/sim/random.ts'
 import { createRunner } from '../../src/sim/runner.ts'
+import { meetRunner } from '../../src/sim/shapes.ts'
 import { Button } from '../../src/sim/types.ts'
 import { TICK, countdown } from '../../src/sim/tuning.ts'
 import { play } from '../net/links.ts'
-import { course, put } from '../sim/yard.ts'
+import { course, put, start } from '../sim/yard.ts'
 import type { Cause } from '../../src/sim/types.ts'
 import { Page } from './page.ts'
 
@@ -25,8 +26,8 @@ function display({ teams = [-1, -1, -1], settings = { damageNumbers: true, motio
   const hud = createHud(root as never, { slots: slots as never, self: 0, colors: ['#888', '#c33', '#33c'], teamNames: teams[0]! < 0 ? [] : ['Ember', 'Tide'], preferences: readPreferences(settings), sound: true })
   const runners = teams.map((team, slot) => Object.assign(createRunner(slot, team), { alive: true, x: slot === 2 ? 4 : 0, y: 0, z: slot ? -10 : 0, eye: 1.62 }))
   const view = { x: 0, y: 1.62, z: 0, yaw: 0, pitch: 0, fov: 100 * Math.PI / 180, zoom: 1 }, box = root.all('damage')[0]!
-  const world = { time: 10, wall: false, scores: false, phase: 'live' as Frame['phase'], seen: runners }
-  const frame = () => ({ practice: false, self: runners[0], authorityAlive: true, runners: world.seen, dt: 1 / 60, time: world.time, tick: world.time * 120, liveFrom: 0, overAt: 0, outcome: null, phase: world.phase, projectiles: [], items: [], space: { sees: () => !world.wall, water: () => -100 }, state: {}, targets: [], points: [0], teamPoints: [], tally: [], events: [], cues: [], net: { rttMs: 60, pending: 0, loss: 0 } }) as unknown as Frame
+  const world = { time: 10, wall: false, scores: false, phase: 'live' as Frame['phase'], seen: runners, space: undefined as Pick<Frame['space'], 'sees' | 'water'> | undefined }
+  const frame = () => ({ practice: false, self: runners[0], authorityAlive: true, runners: world.seen, dt: 1 / 60, time: world.time, tick: world.time * 120, liveFrom: 0, overAt: 0, outcome: null, phase: world.phase, projectiles: [], items: [], space: world.space ?? { sees: () => !world.wall, water: () => -100 }, state: {}, targets: [], points: [0], teamPoints: [], tally: [], events: [], cues: [], net: { rttMs: 60, pending: 0, loss: 0 } }) as unknown as Frame
   const draw = (after = 0) => { world.time += after; hud.signs(undefined, view as never, frame(), world.scores) }
   const hit = (amount: number, more: { tick?: number; spare?: number; slot?: number; attacker?: number; cause?: Cause; shield?: boolean; broke?: boolean; head?: boolean } = {}) => hud.event({ type: 'hit', tick: Math.round(world.time * 120), slot: 1, attacker: 0, cause: 'riveter', amount, shield: false, broke: false, head: false, x: 0, y: 1.2, z: -10, ...more }, frame())
   const kill = (slot = 1, more: { tick?: number; attacker?: number } = {}) => hud.event({ type: 'death', tick: Math.round(world.time * 120), slot, attacker: 0, cause: 'riveter', vx: 0, vy: 0, vz: 0, feat: null, run: 1, ...more }, frame())
@@ -115,6 +116,43 @@ test('Nobody behind a wall, nobody whom the host keeps to itself, no friend and 
   assert.deepEqual(crew.says(), [])
   crew.hit(50, { slot: 2 }); crew.draw()
   assert.deepEqual(crew.says(), ['body 50'])
+})
+
+test('A shoulder at either edge of the passage counts, even when the centre is hidden', () => {
+  const { space } = start()
+  for (const [x, side] of [[17.55, 1], [19.45, -1]] as const) for (const low of [false, true]) {
+    const { world, view, runners, hit, kill, draw, says } = display()
+    world.space = space
+    // The yard's two walls run from z = -34 to -40. Stand 5 cm behind either edge.
+    Object.assign(view, { x, z: -30 })
+    const rival = Object.assign(runners[1]!, { x, z: -42, low, eye: low ? 0.82 : 1.62 })
+    const shoulder = x + side * 0.26, y = low ? 0.5 : 1.2
+    assert.ok(!space.sees(x, view.y, view.z, x, y, rival.z))
+    assert.ok(space.sees(x, view.y, view.z, shoulder, y, rival.z))
+    assert.ok(meetRunner(x, view.y, view.z, shoulder - x, y - view.y, rival.z - view.z, x, 0, rival.z, low, 0, { t: 2, head: false }))
+    hit(12); draw()
+    assert.deepEqual(says(), ['body 12'])
+    hit(6); kill(); draw(0.1)
+    world.seen = [runners[0]!]
+    draw(0.02); draw(0.5)
+    assert.deepEqual(says(), ['kill 18'])
+    view.x -= side
+    draw(0.01); draw(0.4)
+    assert.deepEqual(says(), [])
+  }
+})
+
+test('A solid wall or the water surface still hides the entire silhouette', () => {
+  const { space } = start()
+  const { world, view, runners, hit, draw, says } = display()
+  world.space = space
+  Object.assign(view, { x: 17.3, z: -30 })
+  Object.assign(runners[1]!, { x: 17.3, z: -42 })
+  hit(12); draw()
+  assert.deepEqual(says(), [])
+  world.space = { sees: () => true, water: (_x, _y, z) => z < -40 ? 3 : -100 }
+  hit(12); draw(0.1)
+  assert.deepEqual(says(), [])
 })
 
 test('It goes along with its rival, and where they went out of sight it still counts but tells no place', () => {
