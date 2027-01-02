@@ -13,7 +13,7 @@ import { capture, type Snapshot } from '../../src/net/snapshot.ts'
 import { createViewer, delay } from '../../src/net/viewer.ts'
 import { idle } from '../../src/sim/runner.ts'
 import { TICK, vitals } from '../../src/sim/tuning.ts'
-import type { GameEvent } from '../../src/sim/types.ts'
+import type { GameEvent, Runner } from '../../src/sim/types.ts'
 import type { World } from '../../src/sim/world.ts'
 import { course, put, start } from '../sim/yard.ts'
 import { match } from './match.ts'
@@ -207,6 +207,31 @@ test('Whatever happens comes with the first picture that holds what it did, and 
     })
     assert.ok(odd > 20 && heard.length > 100)
     assert.deepEqual(heard, told.slice(told.indexOf(heard[0])).slice(0, heard.length))
+  }
+})
+
+test('What a runner has and does changes with its word, and only the body glides ahead of it', () => {
+  const kept = ({ alive, health, shield, shieldWait, safeLeft, tool, toolNext, ammo, owned, charges, held, tether }: Runner): Record<string, unknown> =>
+    plain({ alive, health, shield, shieldWait, safeLeft, tool, toolNext, ammo, owned, charges, held, tether })
+  // On a clean line, and with two messages lost again and again. Then the next picture is eight steps away.
+  for (const rate of [60, 120]) for (const lost of [false, true]) {
+    const r = round(maps[0]!, { mode: 'deathmatch' }), states: ReturnType<typeof kept>[][] = [], seen = new Set<string>()
+    r.world.rules.step = (step => (w: World) => {
+      step.call(r.world.rules, w)
+      // No bot pulls with the Arc.
+      const puller = w.runners[7]!
+      puller.tether = puller.alive && w.tick % 90 < 45
+    })(r.world.rules.step)
+    r.game.tick = (tick => (t: number) => { tick.call(r.game, t); states[t] = capture(r.world).runners.map(kept) })(r.game.tick)
+    const frames = watch(r, 20 * TICK, i => lost && i % 7 > 4 ? undefined : 20, rate)
+    frames.forEach((f, i) => {
+      f.runners.forEach((o, slot) => {
+        const now = kept(o as Runner), before = i ? kept(frames[i - 1]!.runners[slot] as Runner) : undefined
+        assert.deepEqual(now, states[f.net.serverTick]![slot], `runner ${slot} at ${f.view}, ${rate} pictures${lost ? ', two messages lost' : ''}`)
+        if (before) for (const name in now) if (JSON.stringify(now[name]) !== JSON.stringify(before[name])) seen.add(name)
+      })
+    })
+    for (const name of ['health', 'shield', 'safeLeft', 'tool', 'ammo', 'tether']) assert.ok(seen.has(name), name)
   }
 })
 
