@@ -70,9 +70,13 @@ export class Shape {
 
   follow(machine: Machine) {
     for (const { machine: { poses } } of [this.space, this.eyes]) machine.poses.forEach((pose, i) => Object.assign(poses[i], pose))
+    for (let i = 0; i < machine.water.length; i++) this.space.machine.water[i] = machine.water[i]
   }
 
   get moves() { return this.space.level.movers.length > 0 }
+
+  /** Whether a thing at this point stands in the air as the machine is now: in no wall, floor or moving part, and not under water. */
+  free({ x, y, z }: Vec) { return this.space.water(x, y, z) <= y && this.open(x, y, z, x, y + .05, z) }
 
   /** True when sound gets straight from one point to the other. */
   open(ax: number, ay: number, az: number, bx: number, by: number, bz: number) {

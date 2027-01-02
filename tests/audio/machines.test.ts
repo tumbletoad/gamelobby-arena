@@ -15,6 +15,7 @@ import type { ViewFrame } from '../../src/map/view.ts'
 import { World } from '../../src/sim/world.ts'
 import { TICK } from '../../src/sim/tuning.ts'
 
+const core = JSON.parse(readFileSync('assets/sound/bank.json', 'utf8'))
 function fixture(map: MapSim) {
   const bank = JSON.parse(readFileSync('maps/' + map.id + '/sound/bank.json', 'utf8'))
   const active = new Map<number, string>(), events: string[] = []
@@ -27,6 +28,13 @@ function fixture(map: MapSim) {
       assert.equal(bank[id]?.loop, false, id)
       heard.set(id, params)
       events.push(id)
+    },
+    scene(bits) {
+      for (const { id, at } of bits) {
+        assert.equal((bank[id] ?? core[id])?.bus, 'scene', id)
+        for (const p of Array.isArray(at) ? at : [at]) assert.ok(Number.isFinite(p.x + p.y + p.z), id)
+      }
+      return { stop() {} }
     },
     loop(id, params) {
       assert.equal(bank[id]?.loop, true, id)

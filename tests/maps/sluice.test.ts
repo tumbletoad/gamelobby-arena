@@ -155,7 +155,7 @@ test('a pump is heard once its opening is called, and never at a tie', () => {
   const loops = new Set<string>(), played: string[] = []
   const audio = {
     play(id: string) { played.push(id) },
-    score() {}, room() {},
+    score() {}, scene: () => ({ stop() {} }),
     loop(id: string) { loops.add(id); return { update() {}, stop() { loops.delete(id) } } },
   } as unknown as ArenaAudio
   const sound = createMachineSound(audio, level, 0), state: Record<string, number> = { balance: 0, since: 0, pump0: -1, pump1: -1, pump2: -1, begun: 0, over: 0 }
@@ -181,7 +181,7 @@ test('when only kills count the pumps idle at one pitch however long it takes, a
   const loops: { id: string; pitches: Set<number | undefined> }[] = [], heard: string[] = []
   const audio = {
     play(id: string) { heard.push(id) },
-    score() { heard.push('score') }, room() {},
+    score() { heard.push('score') }, scene: () => ({ stop() {} }),
     loop(id: string) {
       const loop = { id, pitches: new Set<number | undefined>() }
       loops.push(loop)
@@ -192,7 +192,7 @@ test('when only kills count the pumps idle at one pitch however long it takes, a
   const sound = createMachineSound(audio, level, -1, true)
   const frame = { tick: 0, time: 0, dt: 1 / 60, phase: 'live', state, machine: { poses: [], water: level.water.map(() => water.middle) }, eye: { x: 0, y: 2, z: 0 }, self: { x: 0, y: 0, z: 0 }, runners: [] } as unknown as ViewFrame
   for (; frame.tick < 14 * 60 * TICK; frame.tick += TICK) sound.update(frame)
-  assert.deepEqual(loops.map(loop => loop.id).sort(), ['culvert', 'culvert', 'hall', 'pump.0.idle', 'pump.1.idle', 'pump.2.idle', 'sea'])
+  assert.deepEqual(loops.map(loop => loop.id).sort(), ['pump.0.idle', 'pump.1.idle', 'pump.2.idle'])
   for (const { id, pitches } of loops) assert.ok(pitches.size < 2, id + ' changes its pitch')
   assert.deepEqual(heard, [])
 })

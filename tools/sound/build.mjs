@@ -13,19 +13,23 @@ import { signals } from './signals.mjs'
 import { heliostat, sluice } from './works.mjs'
 import { counterweight } from './counterweight.mjs'
 import { range } from './range.mjs'
+import { furnace, pumps, winch } from './engines.mjs'
+import { places } from './places.mjs'
 
-/** Most bytes of a folder, the bench its sounds are made on, and its files. */
+/** Most bytes of a folder, and its files with the bench their sounds are made on. */
 const folders = {
-  'assets/sound': [12e6, desk, { tools, impacts, runner, body, signals }],
-  'maps/sluice/sound': [6e6, forge, { sluice }],
-  'maps/heliostat/sound': [6e6, forge, { heliostat }],
-  'maps/counterweight/sound': [6e6, forge, { counterweight }],
-  'maps/range/sound': [2e6, forge, { range }],
+  'assets/sound': [12e6, { tools: [desk, tools], impacts: [desk, impacts], runner: [desk, runner], body: [desk, body], signals: [desk, signals], places: [desk, places] }],
+  'maps/sluice/sound': [6e6, { sluice: [forge, sluice], engines: [desk, pumps] }],
+  'maps/heliostat/sound': [6e6, { heliostat: [forge, heliostat], engines: [desk, furnace] }],
+  'maps/counterweight/sound': [6e6, { counterweight: [forge, counterweight], engines: [desk, winch] }],
+  'maps/range/sound': [2e6, { range: [forge, range] }],
 }
+/** Nobody hears the last detail of a sound that stays below a step, so it need not weigh as much. */
+const thrifty = { places: '64k' }
 const guard = new Float32Array(rate * .04)
 
 function build(folder, file) {
-  const [, bench, books] = folders[folder]
+  const [bench, book] = folders[folder][1][file]
   const bank = {}, samples = []
   let offset = 0
   function push(pcm) {
@@ -51,11 +55,11 @@ function build(folder, file) {
       if (loop) push(pcm.slice(0, guard.length))
     }
   }
-  books[file](add)
+  book(add)
   push(guard)
   const result = spawnSync('ffmpeg', ['-loglevel', 'error', '-nostdin', '-f', 'f32le',
     '-ar', String(rate), '-ac', '1', '-i', 'pipe:0', '-map_metadata', '-1', '-c:a', 'libopus',
-    '-application', 'audio', '-b:a', '104k', '-vbr', 'on', '-bitexact', '-f', 'ogg', 'pipe:1'],
+    '-application', 'audio', '-b:a', thrifty[file] ?? '104k', '-vbr', 'on', '-bitexact', '-f', 'ogg', 'pipe:1'],
   { input: Buffer.concat(samples), maxBuffer: 1e8, windowsHide: true })
   if (result.status !== 0) throw result.error ?? Error(result.stderr.toString())
   return { bank, ogg: result.stdout }
@@ -64,7 +68,7 @@ function build(folder, file) {
 if (isMainThread) {
   const only = process.argv[2]
   if (only && !folders[only]) throw Error('No such folder: ' + only)
-  await Promise.all(Object.entries(folders).filter(([folder]) => !only || folder === only).map(async ([folder, [budget, , books]]) => {
+  await Promise.all(Object.entries(folders).filter(([folder]) => !only || folder === only).map(async ([folder, [budget, books]]) => {
     const files = Object.keys(books)
     const made = await Promise.all(files.map(file => new Promise((done, fail) => {
       new Worker(new URL(import.meta.url), { workerData: [folder, file] }).on('message', done).on('error', fail)

@@ -17,6 +17,7 @@ export const levels = {
   machine:   [46, 7,  8,  75, .69, .62, .16, 1, 0],
   impact:    [40, 6,  4,  28, .65, .38, 0, .7, 1],
   detail:    [32, 4,  4,  15, .55, .44, 0, .4, 1],
+  scene:     [14, 6,  5,  42, .8, .3,  0, 1, 1],
   bed:       [10, 4,  7,  33, .27, .38, 0, 0, 0],
 } as const
 export type Bus = keyof typeof levels

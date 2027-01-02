@@ -25,6 +25,11 @@ arena({
     })
     panel.innerHTML = '<div class="plate" style="padding: .3em .9em"></div>'
     const line = panel.firstElementChild!, say = newsLine()
+    // What the place sounds like when nobody fights: single things, each where it hangs or falls.
+    const quiet = audio.scene([
+      { id: 'links', at: wheels.map(([x, y, z]) => ({ x, y, z })), every: [10, 30] },
+      { id: 'gust', at: { x: 0, y: 12, z: 0 }, every: [12, 36] },
+    ])
 
     return {
       goal: 'Raise the column with {ram} on a wheel. Be on it when it reaches the top',
@@ -49,7 +54,10 @@ arena({
         if (e.type !== 'map' || e.name !== 'top') return
         say(`${e.slot === slot ? 'You ride' : names[e.slot] + ' rides'} to the top`, e.slot)
       },
-      dispose() { place.dispose() },
+      dispose() {
+        quiet.stop()
+        place.dispose()
+      },
     }
   },
 })

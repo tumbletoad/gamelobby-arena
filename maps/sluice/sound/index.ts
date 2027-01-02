@@ -4,10 +4,13 @@ import type { ViewFrame } from '../../../src/map/view.ts'
 import type { GameEvent } from '../../../src/sim/types.ts'
 import { gearAt } from '../sim.ts'
 import { followGate, gate, gatePlace } from '../gate.ts'
+import { sea } from '../plan.ts'
 
 const owners = ['idle', 'ember', 'tide']
+/** The two halves are the same, turned around the middle of the hall. */
+const both = (...list: readonly (readonly [number, number, number])[]) => list.flatMap(([x, y, z]) => [{ x, y, z }, { x: -x, y, z: -z }])
 
-/** `still`: only kills count. The pumps stay shut and nothing speeds up, however long the round takes. Hall, culverts and sea sound as ever. */
+/** `still`: only kills count. The pumps stay shut and nothing speeds up, however long the round takes. Culverts, steel and sea sound as ever. */
 export function createMachineSound(audio: ArenaAudio, level: Level, team: number, still = false) {
   function mark(name: string, above: number) {
     const [x, y, z] = level.marks[name].at
@@ -18,15 +21,19 @@ export function createMachineSound(audio: ArenaAudio, level: Level, team: number
     // Seconds since it opened. The host calls an opening only once no second blow can undo it, and until then the pump stays quiet.
     since: 0,
   }))
-  const chambers = ['ember', 'tide'].map((name, i) => ({
+  const chambers = ['ember', 'tide'].map(name => ({
     at: mark(name + '/chamber', 1), pool: level.water.findIndex(box => box.id === name + '/chamber'),
     flow: undefined as Loop | undefined,
-    drops: audio.loop('culvert', { position: mark(name + '/slot', .9), pitch: i ? 1.081 : .963 }),
   }))
-  const wind = audio.loop('sea')
+  const scene = audio.scene([
+    { id: 'lap', at: both([-15, sea, -23.2], [-22, sea, -21.8], [-30, sea, -26], [-38, sea, -26]), every: [2.2, 7], reach: 26 },
+    { id: 'swell', at: both([-18, sea, -29], [-34, sea, -29]), every: [9, 26] },
+    { id: 'gull', at: both([-12, 13, -34], [-34, 16, -36], [-44, 11, -30]), every: [16, 50], gain: .8 },
+    { id: 'drip', at: both([-11, -1.4, -4], [-13, -1.4, -4], [-17, -1.4, -3], [-27, 1, 9], [-27, 2, 14.6]), every: [.9, 5], gain: .8, reach: 18 },
+    { id: 'runoff', at: both([-15, -1.4, -4.6], [-27, .1, -6]), every: [8, 24], reach: 22 },
+    { id: 'strain', at: both([-12.5, 7, -10], [-12, 7, 9], [-27, 6, 15.6], [-17.5, 2, 0]), every: [14, 42] },
+  ])
   const leaf = followGate()
-  const hall = audio.loop('hall', { position: mark('pump/0', 5) })
-  const windLevel = { gain: 1 }
   const water = { position: chambers[0].at, gain: 1, pitch: 1 }
   const drive = { gain: 1, pitch: 1 }
   let race: Loop | undefined
@@ -44,15 +51,9 @@ export function createMachineSound(audio: ArenaAudio, level: Level, team: number
       audio.play(cue, { position: gatePlace(leaf.side, cue), gain, pitch })
     }
     const inside = Math.abs(self.x) < 14 && Math.abs(self.z) < 19
-    const tunnel = self.y < -1.6 && Math.abs(self.x) < 19
-    windLevel.gain = tunnel ? .08 : inside ? .26 : .91
-    wind.update(windLevel)
     // Reconstruct gear from the flood clock, even after a late join or
     // missed announcement. The pilot pipes stay in separate registers.
     const gear = !still && frame.phase === 'live' && !state.over ? gearAt(frame.tick, state.begun) : 0
-    drive.pitch = 1 + .044 * gear
-    drive.gain = state.over ? .49 : 1 + .08 * gear
-    hall.update(drive)
     if (gear > 0) {
       drive.pitch = .92 + .16 * gear
       drive.gain = (inside ? .78 : .4) + .05 * gear
@@ -117,10 +118,9 @@ export function createMachineSound(audio: ArenaAudio, level: Level, team: number
 
   function dispose() {
     for (const p of pumps) p.loop?.stop()
-    for (const c of chambers) { c.drops.stop(); c.flow?.stop() }
-    wind.stop()
-    hall.stop()
+    for (const c of chambers) c.flow?.stop()
     race?.stop()
+    scene.stop()
   }
   return { update, event, dispose }
 }

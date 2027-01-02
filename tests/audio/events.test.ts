@@ -551,4 +551,13 @@ test('every sound that an event can ask for is in the bank, and every recording 
     for (const key of ['title', 'author', 'page', 'proof', 'checked']) assert.ok(source[key], id + ' ' + key)
   }
   assert.deepEqual(new Set(readdirSync('tools/sound/layers').filter(f => f !== 'index.json')), new Set(Object.keys(layers).map(l => l + '.flac')))
+  const recipes = readdirSync('tools/sound').filter(f => f.endsWith('.mjs')).map(f => readFileSync('tools/sound/' + f, 'utf8')).join('')
+  for (const layer of Object.keys(layers)) assert.ok(recipes.includes(`'${layer}'`), layer + ' is in no recipe')
+
+  // The credits name exactly these recordings, each under its author.
+  const credits = readFileSync('licenses/sound.txt', 'utf8').replace(/\r/g, '')
+  const numbers = credits.slice(credits.indexOf('Recordings from Freesound'), credits.indexOf('Made for this game')).replace(/\n {2}/g, ' ')
+  const named = [...numbers.matchAll(/^([^:\n]+): ([\d, ]+)$/gm)].flatMap(([, author, ids]) => ids.split(', ').map(id => `${id} ${author}`))
+  assert.deepEqual(named.sort(), Object.entries<Record<string, string>>(sources).map(([id, { author }]) => `${id} ${author}`).sort())
+  for (const [id, { page }] of Object.entries<Record<string, string>>(sources)) assert.equal(page, `https://freesound.org/s/${id}/`)
 })

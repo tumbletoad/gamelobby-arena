@@ -121,7 +121,7 @@ async function open(folder: string, settings: Settings & { mapLoad?: Load } = {}
     path.endsWith('.json') ? new Uint8Array(readFileSync(root + '/' + path)).buffer : new ArrayBuffer(8)
   const audio = createAudio(load('assets'), { context: ctx as unknown as OfflineAudioContext, mapLoad: load(folder), map: sim, machine: () => machine, ...settings })
   assert.equal(await audio.ready, undefined)
-  return { audio, ctx, sim }
+  return { audio, ctx, sim, machine }
 }
 
 test('speakers get an echo for speakers from the start, and headphones get theirs when somebody puts them on', async () => {
@@ -378,6 +378,17 @@ test('the beam of somebody unseen goes where the last report has it', async () =
   for (let i = 0; i < 30; i++) { ctx.currentTime += 1 / 60; audio.listener(ear, 0, 0) }
   audio.play('breaker.fire', { position: last, obscured: true })
   assert.ok(Math.hypot(beam.positionX.value - ctx.panners[after].positionX.value, beam.positionZ.value - ctx.panners[after].positionZ.value) < .02, `${beam.positionX.value} instead of ${ctx.panners[after].positionX.value}`)
+})
+
+test('a map sets no sound going inside a wall or under the water of this moment', async () => {
+  for (const [at, water, sounds] of [[{ x: -13, y: -3, z: -4 }, -4, true], [{ x: -13, y: -3, z: -4 }, -2.9, false], [{ x: -9, y: -3, z: -4 }, -4, false]] as const) {
+    const { audio, ctx, machine } = await open('maps/sluice')
+    machine.water.fill(water)
+    const before = ctx.panners.length
+    audio.scene([{ id: 'drip', at, every: [1, 2] }])
+    for (; ctx.currentTime < 20; ctx.currentTime += .05) audio.listener({ x: -12, y: -2.5, z: -4 }, 0, 0)
+    assert.equal(ctx.panners.length > before, sounds, JSON.stringify({ at, water }))
+  }
 })
 
 test('the search for hidden rivals ends in an open arena', async () => {

@@ -4,22 +4,32 @@ import type { ViewFrame } from '../../../src/map/view.ts'
 import type { GameEvent } from '../../../src/sim/types.ts'
 import { clock, CONTESTED, landing, lightAt } from '../sim.ts'
 
-/** `still`: only kills count. The light gives nothing then, so it does not hum and calls nobody. Desert, vents and Kiln sound as ever. */
+/** `still`: only kills count. The light gives nothing then, so it does not hum and calls nobody. Wind, vents and hot metal sound as ever. */
 export function createMachineSound(audio: ArenaAudio, level: Level, _team: number, still = false) {
-  const desert = audio.loop('desert')
   const vents: Loop[] = []
   for (const [name, mark] of Object.entries(level.marks)) {
     if (!name.startsWith('vent/')) continue
     const [x, y, z] = mark.at
     const position = { x, y: y + (mark.size?.[1] ?? 2) * .63, z }
-    vents.push(audio.loop('thermal', { position, pitch: .91 + .052 * vents.length, gain: .57 }))
+    vents.push(audio.loop('thermal', { position, pitch: .91 + .052 * vents.length, gain: 1 }))
   }
   const moving = level.movers.map(() => ({ yaw: NaN, loop: undefined as Loop | undefined }))
   const now = { x: 0, y: 0, z: 0, above: 0, moving: false }
   const shaft = { position: now, gain: 1, pitch: 1 }
   const frameSound = { position: { x: 0, y: 0, z: 0 }, gain: 0, pitch: 1 }
-  const [kx, , kz] = level.marks['station/kiln'].at
-  const ticks = audio.loop('tick', { position: { x: kx, y: 3, z: kz } })
+  const on = (above: number, ...names: string[]) => names.map(name => {
+    const [x, y, z] = level.marks[name].at
+    return { x, y: y + above, z }
+  })
+  // Beside the mast of a shutter, which turns with it.
+  const by = (above: number, ...names: string[]) => on(above, ...names).map(p => ({ ...p, x: p.x + .7 }))
+  const scene = audio.scene([
+    { id: 'gust', at: on(4, 'mirror/0', 'mirror/2', 'mirror/3', 'mirror/4', 'mirror/5', 'station/lip', 'station/crown'), every: [8, 24] },
+    { id: 'gust', pitch: .6, at: on(3, 'station/throat', 'track/draught top', 'track/tower/west'), every: [12, 34], reach: 24 },
+    { id: 'tick', at: [...on(3, 'station/kiln', 'track/kiln/north', 'track/kiln/south', 'station/throat'), ...on(4, 'mirror/3', 'mirror/4', 'mirror/5')], every: [.7, 6], gain: .8, reach: 16 },
+    { id: 'pop', at: [...on(5, 'station/kiln'), ...by(5, 'shutter/kiln 0', 'shutter/lip 1', 'shutter/throat 0', 'shutter/dish 1')], every: [14, 45] },
+    { id: 'grit', at: [...on(.1, 'track/yard/west', 'track/lane', 'station/dish', 'station/lip'), ...by(.1, 'shutter/crown 0')], every: [7, 22], gain: .8, reach: 20 },
+  ])
   let light: Loop | undefined
 
   function update(frame: ViewFrame) {
@@ -85,8 +95,7 @@ export function createMachineSound(audio: ArenaAudio, level: Level, _team: numbe
 
   function dispose() {
     light?.stop()
-    ticks.stop()
-    desert.stop()
+    scene.stop()
     for (const vent of vents) vent.stop()
     for (const m of moving) m.loop?.stop()
   }

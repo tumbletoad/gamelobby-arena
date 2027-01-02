@@ -2175,5 +2175,189 @@
     ],
     "length": 2.7,
     "loop": false
+  },
+  "lap": {
+    "file": "places",
+    "bus": "scene",
+    "starts": [
+      0.04,
+      2.68,
+      5.32,
+      7.96,
+      10.6,
+      13.24,
+      15.88,
+      18.52
+    ],
+    "length": 2.6,
+    "loop": false
+  },
+  "swell": {
+    "file": "places",
+    "bus": "scene",
+    "starts": [
+      21.16,
+      27.4,
+      33.64,
+      39.88
+    ],
+    "length": 6.2,
+    "loop": false
+  },
+  "gull": {
+    "file": "places",
+    "bus": "scene",
+    "starts": [
+      46.12,
+      49.56,
+      53,
+      56.44,
+      59.88,
+      63.32,
+      66.76
+    ],
+    "length": 3.4,
+    "loop": false
+  },
+  "drip": {
+    "file": "places",
+    "bus": "scene",
+    "starts": [
+      70.2,
+      70.86,
+      71.52,
+      72.18,
+      72.84,
+      73.5,
+      74.16,
+      74.82,
+      75.48,
+      76.14,
+      76.8,
+      77.46
+    ],
+    "length": 0.62,
+    "loop": false
+  },
+  "runoff": {
+    "file": "places",
+    "bus": "scene",
+    "starts": [
+      78.12,
+      82.56,
+      87,
+      91.44,
+      95.88
+    ],
+    "length": 4.4,
+    "loop": false
+  },
+  "strain": {
+    "file": "places",
+    "bus": "scene",
+    "starts": [
+      100.32,
+      103.56,
+      106.8,
+      110.04,
+      113.28,
+      116.52
+    ],
+    "length": 3.2,
+    "loop": false
+  },
+  "cable": {
+    "file": "places",
+    "bus": "scene",
+    "starts": [
+      119.76,
+      121.8,
+      123.84,
+      125.88,
+      127.92,
+      129.96,
+      132,
+      134.04
+    ],
+    "length": 2,
+    "loop": false
+  },
+  "links": {
+    "file": "places",
+    "bus": "scene",
+    "starts": [
+      136.08,
+      137.22,
+      138.36,
+      139.5,
+      140.64,
+      141.78
+    ],
+    "length": 1.1,
+    "loop": false
+  },
+  "gust": {
+    "file": "places",
+    "bus": "scene",
+    "starts": [
+      142.92,
+      149.96,
+      157,
+      164.04,
+      171.08
+    ],
+    "length": 7,
+    "loop": false
+  },
+  "tick": {
+    "file": "places",
+    "bus": "scene",
+    "starts": [
+      178.12,
+      178.5,
+      178.88,
+      179.26,
+      179.64,
+      180.02,
+      180.4,
+      180.78,
+      181.16,
+      181.54,
+      181.92,
+      182.3,
+      182.68,
+      183.06
+    ],
+    "length": 0.34,
+    "loop": false
+  },
+  "pop": {
+    "file": "places",
+    "bus": "scene",
+    "starts": [
+      183.44,
+      184.38,
+      185.32,
+      186.26,
+      187.2,
+      188.14,
+      189.08
+    ],
+    "length": 0.9,
+    "loop": false
+  },
+  "grit": {
+    "file": "places",
+    "bus": "scene",
+    "starts": [
+      190.02,
+      192.66,
+      195.3,
+      197.94,
+      200.58,
+      203.22
+    ],
+    "length": 2.6,
+    "loop": false
   }
 }
