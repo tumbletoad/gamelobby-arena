@@ -340,8 +340,10 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
       low ??= loop('shield.low', { gain: .74 })
     } else if (low) { low.stop(); low = undefined }
     if (!body.shieldReturning) {
+      // The page is ahead of the host that told of the return, so the shield is full there before the sound has latched. A whole new shield leaves more of it than that.
+      const t = ctx.currentTime, latch = body.health > 0 && body.shield >= vitals.shield ? .5 : 0
       for (const v of voices) {
-        if (!v.pan && v.id === 'shield.return' && !v.ended) silence(v, ctx.currentTime)
+        if (!v.pan && v.id === 'shield.return' && !v.ended && v.started + v.clip.length - t > latch) silence(v, t)
       }
     }
     if (!ramReady && body.ramReady && body.health > 0) play('ram.ready')

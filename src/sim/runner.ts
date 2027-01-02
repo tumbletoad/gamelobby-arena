@@ -36,5 +36,8 @@ export function copyRunner(from: Runner, to: Runner): Runner {
 export const idle = (seq: number, yaw = 0, pitch = 0, view = 0): Command =>
   ({ seq, yaw, pitch, forward: 0, right: 0, buttons: 0, tool: -1, view })
 
+/** Whether the shield fills now. */
+export const returning = (r: Pick<Runner, 'shield' | 'shieldWait'>): boolean => r.shieldWait === 0 && r.shield < vitals.shield
+
 /** 1 when the Ram is ready, rising from 0 after use. */
 export const ramReady = (r: Runner) => 1 - r.ramWait / ram.wait
