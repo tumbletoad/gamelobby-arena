@@ -228,6 +228,16 @@ test('a kill tells what was special about it', () => {
     world.hurt(b, 1000, a, 'plumbline', 0, 0, 0)
     assert.equal(death(world).feat, null)
   }
+  // Somebody who falls into the sea is in the air until the very step that takes them into deep water.
+  for (const wet of [false, true]) {
+    const { world, a, b } = duel()
+    Object.assign(b, { x: 35, y: 5, z: -25, vx: 0, vy: -6, vz: 0, grounded: false, airborne: 80 })
+    while (b.water < (wet ? 2 : 1)) world.step([press(), press()])
+    assert.ok(b.airborne >= 80 && b.airborne < 200 && b.water === (wet ? 2 : 1), `${b.airborne} steps in the air, water ${b.water}`)
+    b.shield = 0
+    world.hurt(b, 1000, a, 'plumbline', 0, 0, 0)
+    assert.equal(death(world).feat, wet ? null : 'air')
+  }
 
   // A push and a fall belong together. How long, and for whom, is in credit.test.ts.
   const drop = duel()
