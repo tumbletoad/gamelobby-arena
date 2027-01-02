@@ -42,7 +42,7 @@ export async function startMatch({ map = 'sluice', port = 0, before, built = fal
   const pack = async folder => Object.fromEntries((await files(folder)).map(f => [f, `${folder}/${f}`]))
   const assets = built ? { core: await pack(dist + '/core'), map: await pack(`${dist}/maps/${map}`) } : {
     core: Object.fromEntries([...(await files('assets')).filter(f => !/^(surfaces|kit)\//.test(f)).map(f => [f, 'assets/' + f]), ...(trial ? await files(trial) : []).map(f => [f, 'assets/' + f]), ...basisFiles.map(f => ['basis/' + f, f])]),
-    map: Object.fromEntries([...(await files(`maps/${map}/assets`)).map(f => [f, `maps/${map}/assets/${f}`]), ...(await files(`maps/${map}/sound`)).map(f => ['sound/' + f, `maps/${map}/sound/${f}`]),
+    map: Object.fromEntries([...(await files(`maps/${map}/assets`)).map(f => [f, `maps/${map}/assets/${f}`]), ...(await files(`maps/${map}/sound`)).map(f => ['sound/' + f, `maps/${map}/sound/${f}`]), ...(await files(`maps/${map}/generated`)).filter(f => f === 'rooms.json').map(f => ['sound/' + f, `maps/${map}/generated/${f}`]),
       // The build gives a map only the surfaces it uses. From source it may have all of them.
       ...(await files('assets/surfaces')).map(f => ['surfaces/' + f, 'assets/surfaces/' + f])]),
   }

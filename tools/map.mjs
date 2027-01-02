@@ -28,6 +28,8 @@ if (command !== 'new' && !existsSync(join(folder, 'map.json'))) stop(`There is n
 async function make() {
   await writeLevel(id)
   collect()
+  const { ensureRooms } = await import('./sound/rooms.ts')
+  if (await ensureRooms(id)) console.log('Listened to the rooms.')
   const { ensureNav } = await import('./play/maps.ts')
   await ensureNav(id, 6, text => console.log(text.replace('PROBLEM ', '  ')))
 }

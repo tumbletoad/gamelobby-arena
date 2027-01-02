@@ -24,8 +24,6 @@ export function createMachineSound(audio: ArenaAudio, level: Level, _team: numbe
 
   function update(frame: ViewFrame) {
     const { state, self, tick, machine, points } = frame
-    const kiln = (self.x - kx) ** 2 + (self.z - kz) ** 2 < 72
-    audio.room(kiln || (self.y < 4 && Math.abs(self.x) < 6 && Math.abs(self.z) < 6) ? 'hall' : 'open')
     lightAt(state, tick, now)
     now.y += 1.75
     // At the start the light waits high up, then drops straight down.

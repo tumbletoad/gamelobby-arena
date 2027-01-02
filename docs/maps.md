@@ -38,7 +38,7 @@ b.mark('wheel/0', [10.8, 1.3, 0])                                         // a n
 b.limits(() => b.box([-40, -9, 30], [40, 20, 34]))                        // holds back only the camera of a viewer, where it could fly out and see the map from behind
 ```
 
-Every solid is convex. Surfaces are `concrete`, `tile`, `iron`, `grate`, `stone`, `sand`, `wood`, `glass` and `rubber`, for the sound and the marks of shots. Items are `piledriver`, `plumbline`, `breaker`, `arc`, `charges`, `plate`, `health` and `health-large`.
+Every solid is convex. Surfaces are `concrete`, `tile`, `iron`, `grate`, `stone`, `sand`, `wood`, `glass` and `rubber`, for the steps, the echo and the marks of shots. Items are `piledriver`, `plumbline`, `breaker`, `arc`, `charges`, `plate`, `health` and `health-large`.
 
 | Move | Reach |
 |---|---|

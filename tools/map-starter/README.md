@@ -22,4 +22,4 @@ A free for all for up to 6 runners in a hall of 44 x 36 m, with galleries at 4.5
 | `sim.test.ts` | What must stay true |
 | `sound/bank.json` | The index of the map's own sounds. It has none yet, so it holds `{}` |
 | `assets/` | Finished models and light, once it has art |
-| `generated/` | Written by `tools/map.mjs`. Commit it, never edit it |
+| `generated/` | Written by `tools/map.mjs`: the shape, the ways of the bots and the echo of every space. Commit it, never edit it |

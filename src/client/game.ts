@@ -14,7 +14,6 @@ import { createEngine, type View } from '../render/engine.ts'
 import { clock, timed, times } from '../render/trace.ts'
 import { has, ramWorks } from '../sim/hands.ts'
 import { ramReady, returning } from '../sim/runner.ts'
-import { Blocks, createTrace } from '../sim/solids.ts'
 import { TICK } from '../sim/tuning.ts'
 import { Button, toolNames } from '../sim/types.ts'
 import { createCamera } from './camera.ts'
@@ -47,11 +46,10 @@ export async function play(session: GameSession, map: MapPackage, fail: Failure)
   const colors = wear(slots), team = viewer ? -1 : slots[slot].team
   const drone = viewer ? new DroneInput(preferences) : null, input = drone ?? new Input(preferences)
 
-  const line = createTrace()
   let frame: Frame | null = null
   const audio = createAudio(path => session.asset('core', path), {
     mapLoad: path => session.asset('map', path), volume: preferences.volume, headphones: preferences.headphones,
-    trace: (a, b) => frame !== null && frame.space.ray(line, a.x, a.y, a.z, b.x, b.y, b.z, Blocks.sight).t < 1,
+    map: map.sim, machine: () => frame?.space.machine,
   })
   // Sounds are the last files to arrive. The place gets built meanwhile, and nobody plays before both are there.
   fail.keep(audio)

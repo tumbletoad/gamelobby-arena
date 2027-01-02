@@ -2,6 +2,7 @@
 import { gzipSync } from 'node:zlib'
 import { sim as sluice } from '../../maps/sluice/sim.ts'
 import { sim as heliostat } from '../../maps/heliostat/sim.ts'
+import { sim as counterweight } from '../../maps/counterweight/sim.ts'
 import { createBots } from '../../src/bots/index.ts'
 import { Interest } from '../../src/net/interest.ts'
 import { capture } from '../../src/net/snapshot.ts'
@@ -13,10 +14,10 @@ import type { GameEvent } from '../../src/sim/types.ts'
 import { World, type WorldOptions } from '../../src/sim/world.ts'
 import { readNav } from '../../tools/play/maps.ts'
 
-const sim = process.argv[2] === 'heliostat' ? heliostat : sluice
+const sim = [heliostat, counterweight].find(({ id }) => id === process.argv[2]) ?? sluice
 const whole = process.argv[3] === 'whole'
 const settings: WorldOptions['settings'] = whole
-  ? sim === heliostat ? { target: 120, minutes: 4 } : { flow: 'fast', floods: 3, minutes: 5 }
+  ? sim === heliostat ? { target: 120, minutes: 4 } : sim === counterweight ? {} : { flow: 'fast', floods: 3, minutes: 5 }
   : {}
 const seed = 752, teams = Array.from({ length: 8 }, (_, i) => sim.teams ? i % sim.teams : -1)
 const world = new World(sim, { teams, settings, random: createRandom(seed) })

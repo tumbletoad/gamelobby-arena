@@ -1,0 +1,65 @@
+// Plays rivals in random places through this engine and through others, and counts on which side both ears hear them, echo and all:
+// node tests/audio/side.mjs [--with folder of another engine]... [--pairs 60] [--seeds 77,5,23] [--maps sluice,heliostat] [--sounds step,shot,signal,explode.slug] [--pages 6] [--out file.json]
+// Hidden rivals, and those in view whose feet are behind cover. Each with a still head, with one that turns from the other side in the picture of the sound, and with one that does so a picture later.
+// The side is that of the first 100 ms of the finished sound, and counts from 1 dB between the ears. Prints the furthest on the wrong side.
+import { writeFileSync } from 'node:fs'
+import { parseArgs } from 'node:util'
+import { lean, maps, open } from './ears.mjs'
+import { hide } from './hidden.ts'
+
+const { values: o } = parseArgs({ options: {
+  with: { type: 'string', multiple: true, default: [] }, pairs: { type: 'string', default: '60' }, seeds: { type: 'string', default: '77' }, maps: { type: 'string', default: maps.join() },
+  sounds: { type: 'string', default: 'step,shot,signal' }, turns: { type: 'string', default: 'still,with it,later' }, kinds: { type: 'string', default: 'hidden,shown' }, pages: { type: 'string', default: '6' }, out: { type: 'string' },
+} })
+// What reviewers found: a place, the feet of the rival, and the degrees of the head. Three numbers are x, z and how high it is.
+const known = {
+  sluice: { hidden: [[[22.5, 11], [22.5, 15], 90]], shown: [[[-8.75, 5.25], [-7.75, -10.75], 10], [[36.75, 1.75], [32.75, -14.25, 4.5], 5]] },
+  heliostat: { hidden: [[[-18, -7], [-18, -11], 90]], shown: [[[5.25, 9.25], [10.25, 9.25, -1.11], -90]] },
+}
+const signals = { sluice: 'gate.hit', heliostat: 'down', counterweight: 'cw.creak', range: 'range.on' }
+const roots = [...o.with, '.'], jobs = []
+for (const map of o.maps.split(',')) {
+  const { sim } = await import(`../../maps/${map}/sim.ts`), { pair, pairs } = hide(sim, 'maps/' + map)
+  for (const kind of o.kinds.split(',')) {
+    const shown = kind === 'shown', first = known[map]?.[kind] ?? [], flat = ([x, z, y = 0]) => ({ x, y, z })
+    const list = [...first.map(([ear, feet, yaw]) => pair(flat(ear), flat(feet), yaw, shown)), ...o.seeds.split(',').flatMap(seed => [...pairs(+o.pairs, shown, +seed)])]
+    for (const sound of o.sounds.split(',')) for (const headphones of [true, false]) for (const turns of o.turns.split(',')) for (const pair of list) jobs.push({ map, kind, sound, headphones, turns, pair })
+  }
+}
+async function side(engine, { map, kind, sound, headphones, turns, pair }) {
+  const { ear, yaw } = pair, told = sound === 'shot' ? pair.shot : pair.told
+  const dx = told.x - ear.x, dz = told.z - ear.z, a = yaw * Math.PI / 180, right = dx * Math.cos(a) - dz * Math.sin(a)
+  // The mirror of this direction has the rival as far on the other side.
+  const before = turns === 'still' ? yaw : 2 * (Math.atan2(-dx, -dz) * 180 / Math.PI) - yaw, t = .2
+  const path = [{ t: 0, ...ear, yaw: before }, { t, ...ear, yaw: before }, { t: t + .001, ...ear, yaw }, { t: 9, ...ear, yaw }]
+  const id = { step: 'step.concrete', shot: 'riveter.fire', signal: signals[map] }[sound] ?? sound
+  const { ears } = await engine.hear({ map, headphones, seconds: .5, path, sounds: [{ t: turns === 'later' ? t : t + .02, id, at: told, obscured: kind === 'hidden' && sound !== 'signal' }] })
+  const dB = lean(ears)
+  return dB === null ? null : Math.round(100 * dB * Math.sign(right)) / 100
+}
+let next = 0
+await Promise.all(Array.from({ length: +o.pages }, async () => {
+  const engines = []
+  try {
+    for (const root of roots) engines.push(await open(root))
+    for (let job; (job = jobs[next++]);) {
+      job.dB = []
+      for (let i = 0; i < roots.length; i++) {
+        // A browser that stands still makes room for a new one, and the sound plays again.
+        for (let tries = 0; job.dB.length <= i; tries++) try { job.dB.push(await side(engines[i], job)) } catch (error) { if (tries > 2) throw error; console.error('again', job.map, job.sound, error.message.slice(0, 80)); await engines[i].close(); engines[i] = await open(roots[i]) }
+      }
+    }
+  } finally { for (const engine of engines) await engine.close() }
+}))
+const groups = Map.groupBy(jobs.filter(j => j.dB.every(v => v !== null)), j => [j.map.padEnd(14), j.kind, j.sound.padEnd(6), j.headphones ? 'headphones' : 'speakers  ', j.turns.padEnd(7)].join(' '))
+let wrong = 0
+for (const [name, list] of groups) {
+  const now = roots.length - 1, worst = list.reduce((a, b) => b.dB[now] < a.dB[now] ? b : a)
+  const count = test => roots.map((_, i) => list.filter(j => test(j.dB[i])).length).join(' -> ')
+  // The last is only for comparison: a part of the sound is over by then, and the headphones of Chrome take some time to follow.
+  if (!name.includes('later')) wrong += list.filter(j => j.dB[now] < -1).length
+  console.log(`${name} ${String(list.length).padStart(4)} heard, on the wrong side ${count(dB => dB < -1)}, in the middle ${count(dB => Math.abs(dB) <= 1)}`, worst.dB[now] < -1 ? JSON.stringify({ dB: worst.dB[now], ...worst.pair }) : '')
+}
+for (const headphones of [true, false]) { const list = jobs.filter(j => j.headphones === headphones && j.dB.every(v => v !== null)); console.log(headphones ? 'headphones' : 'speakers', list.length, 'in all, on the wrong side', o.turns.split(',').map(t => t + ' ' + roots.map((_, i) => list.filter(j => j.turns === t && j.dB[i] < -1).length).join(' -> ')).join(', ')) }
+if (o.out) writeFileSync(o.out, JSON.stringify(jobs))
+process.exitCode = wrong ? 1 : 0

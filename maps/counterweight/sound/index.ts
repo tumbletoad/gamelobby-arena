@@ -1,6 +1,7 @@
 import type { ArenaAudio, Loop } from '../../../src/audio/index.ts'
 import type { Level } from '../../../src/map/contract.ts'
 import type { ViewFrame } from '../../../src/map/view.ts'
+import { TICK } from '../../../src/sim/tuning.ts'
 import type { GameEvent } from '../../../src/sim/types.ts'
 import { clock, travel } from '../sim.ts'
 import { water as flood, wheel, winch } from '../plan.ts'
@@ -19,7 +20,6 @@ export function createMachineSound(audio: ArenaAudio, level: Level, team: number
 
   function update(frame: ViewFrame) {
     const { state, machine, tick, dt } = frame
-    audio.room(frame.self.y < bottom + 1 ? 'culvert' : 'hall')
     const running = !state.over && !state.away && frame.phase === 'live'
     let speedUp = 0
     for (const deck of decks) {
@@ -46,7 +46,8 @@ export function createMachineSound(audio: ArenaAudio, level: Level, team: number
     const lifting = running && !state.fall && state.lift && state.from !== state.to &&
       state.left - clock.bite === state.rest - clock.rest
     if (lifting && tick >= state.left && tick < state.left + travel(state.to - state.from)) {
-      pull.gain = Math.min(1, .44 + speedUp * .21)
+      // The strain is greatest as the rope bites, over the ringing of the Ram.
+      pull.gain = Math.min(1, .44 + speedUp * .21) + 1.8 * Math.exp((state.left - tick) / (.35 * TICK))
       pull.pitch = Math.min(1.38, .77 + speedUp * .17)
       rope ??= audio.loop('cw.rope', pull)
       rope.update(pull)

@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process'
 import { strict as assert } from 'node:assert'
 import { build } from 'esbuild'
 import { chromium, firefox } from 'playwright-core'
+import { lean, open } from './ears.mjs'
 import { chart, image, inspect, masking, measure, output } from '../../tools/sound/analyse.mjs'
 
 mkdirSync(output, { recursive: true })
@@ -21,6 +22,7 @@ for (const name of ['core', 'sluice', 'heliostat', 'counterweight']) {
     }
     files[name + '/sound/' + file] = data.toString('base64')
   }
+  if (name !== 'core') files[name + '/sound/rooms.json'] = readFileSync('maps/' + name + '/generated/rooms.json').toString('base64')
 }
 function unpack(data) {
   const bytes = Buffer.from(data, 'base64')
@@ -35,28 +37,25 @@ async function draw(page, file, panels, fight) {
 
 async function match(page, host) {
   const render = async mute => {
-    const result = await host.evaluate(mute => drill.fight(mute), mute)
-    assert.ok(result.maxRays > 0 && result.maxRays <= 12)
-    return result
+    return unpack(await host.evaluate(mute => drill.fight(mute), mute))
   }
-  const { maxRays, pcm } = await render('')
-  const buffer = Buffer.from(pcm, 'base64')
+  const full = await render(''), buffer = Buffer.alloc(full[0].length * 8)
+  full.forEach((data, ear) => data.forEach((x, i) => buffer.writeFloatLE(x, (2 * i + ear) * 4)))
   const wav = spawnSync('ffmpeg', ['-nostdin', '-loglevel', 'info', '-y', '-f', 'f32le', '-ar', '48000', '-ac', '2',
     '-i', 'pipe:0', '-af', 'ebur128=peak=true', '-c:a', 'pcm_s24le', output + '/fight.wav'],
   { input: buffer, windowsHide: true })
   assert.equal(wav.status, 0, String(wav.stderr))
-  const full = unpack(pcm)
   const panels = [{ name: 'Full stereo mix', data: image(full, 1240, 6.4) }]
   const loudness = String(wav.stderr).split('Summary:').at(-1).split('[out#')[0].trim()
   assert.ok(loudness.includes('LUFS') && loudness.includes('True peak'))
-  const report = { maxRays, mix: measure(full), loudness }
+  const report = { mix: measure(full), loudness }
   const masks = [
     ['step.concrete.soft', 'Slow approach from the right', [[1.66, 1.74], [2.22, 2.3], [2.76, 2.84], [3.32, 3.4]], 3100, 4200],
     ['shield.low', 'Pressure warning', [[2.15, 2.25], [2.31, 2.41]], 1180, 1460],
     ['valve.1.tide', 'Centre pump changes owner', [[2.59, 2.72], [2.84, 2.94], [2.95, 3.06]], 760, 920],
   ]
   for (const [id, name, windows, lo, hi] of masks) {
-    const other = unpack((await render(id)).pcm)
+    const other = await render(id)
     report[id] = masking(full, other, windows, lo, hi)
     report[id].individual = windows.map(pair => masking(full, other, [pair], lo, hi).betterEar)
     const diff = full.map((ch, ear) => ch.map((x, i) => x - other[ear][i]))
@@ -66,6 +65,24 @@ async function match(page, host) {
   writeFileSync(output + '/fight.json', JSON.stringify(report, null, 2))
   await draw(page, 'fight', panels, true)
   for (const [id] of masks) assert.ok(report[id].betterEar >= 3, id + ' is masked')
+}
+
+/** What reviewers heard on the wrong side, in the finished sound: a shot around a corner whose echo was louder on the other side, and a head that turns while a step is still on its way. */
+async function corners() {
+  const ears = await open(process.env.ARENA_ENGINE)
+  try {
+    const told = { x: -5.5784, y: 6.0078, z: 3.0784 }, ear = { x: -2.75, y: 1.6278, z: .25 }
+    for (const yaw of [175, 185, 195, 203, 210]) for (const headphones of [true, false]) {
+      const heard = await ears.hear({ map: 'heliostat', headphones, seconds: .6, path: [{ t: 0, ...ear, yaw }, { t: 9, ...ear, yaw }], sounds: [{ t: .2, id: 'riveter.fire', at: told, obscured: true }] })
+      assert.ok(lean(heard.ears) > 0, `hidden shot, ${yaw} degrees, ${headphones ? 'headphones' : 'speakers'}: ${lean(heard.ears)} dB`)
+    }
+    const from = { x: -6.25, y: 1.6278, z: 3.75 }, at = { x: -12.75, y: 4.6478, z: 1.75 }, to = Math.atan2(from.x - at.x, from.z - at.z) * 180 / Math.PI
+    for (const headphones of [true, false]) {
+      const path = [{ t: 0, ...from, yaw: to - 15 }, { t: .2, ...from, yaw: to - 15 }, { t: .201, ...from, yaw: to + 15 }, { t: 9, ...from, yaw: to + 15 }]
+      const heard = await ears.hear({ map: 'sluice', headphones, seconds: .5, path, sounds: [{ t: .2, id: 'step.concrete', at }] })
+      assert.ok(lean(heard.ears) > 0, `step during a turn, ${headphones ? 'headphones' : 'speakers'}: ${lean(heard.ears)} dB`)
+    }
+  } finally { await ears.close() }
 }
 
 const engines = { chrome: chromium, msedge: chromium, firefox }
@@ -129,6 +146,7 @@ for (const [name, engine] of Object.entries(engines)) {
     if (name === 'chrome') {
       await draw(page, 'attacks', inspect(), false)
       await match(page, sides[0])
+      await corners()
     }
   } finally { await browser.close() }
 }

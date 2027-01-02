@@ -1,5 +1,7 @@
 // Bundled only by check.mjs, injected into a network-free sandbox.
 import { createAudio, createHearing, silent } from '../../src/audio/index.ts'
+import { sim as sluice } from '../../maps/sluice/sim.ts'
+import { Space } from '../../src/sim/space.ts'
 
 const rate = 48000
 const origin = { x: 0, y: 1.6, z: 0 }
@@ -41,7 +43,7 @@ export async function probe({ host, headphones, blocked }) {
     pending.delete(key)
     return warmed.get(key)
   }
-  const audio = createAudio(core, { context, mapLoad: map(host ? 'sluice' : 'heliostat'), headphones, trace: () => blocked })
+  const audio = createAudio(core, { context, mapLoad: map(host ? 'sluice' : 'heliostat'), headphones })
   let timer
   const timeout = new Promise((_, reject) => {
     timer = setTimeout(() => reject(Error('Audio ' + phase + ' timed out. Pending bytes ' + [...pending])), 20000)
@@ -49,7 +51,7 @@ export async function probe({ host, headphones, blocked }) {
   await Promise.race([audio.ready, timeout])
   phase = 'render'
   audio.listener(origin, host ? 0 : Math.PI, 0)
-  audio.play('riveter.fire', { position: right })
+  audio.play('riveter.fire', { position: right, obscured: blocked })
   const buffer = await Promise.race([context.startRendering(), timeout])
   clearTimeout(timer)
   audio.dispose()
@@ -69,7 +71,7 @@ export async function handoff(headphones) {
     return result
   }
   const start = performance.now()
-  const audio = createAudio(core, { context, mapLoad: map('counterweight'), headphones, trace: () => false })
+  const audio = createAudio(core, { context, mapLoad: map('counterweight'), headphones })
   await audio.ready
   const loadMs = performance.now() - start
   audio.listener(origin, 0, 0)
@@ -204,10 +206,9 @@ function pcm(buffer) {
 export async function fight(mute) {
   const context = new OfflineAudioContext(2, rate * 6.4, rate)
   if (mute) silence(context, mute)
-  let rays = 0, maxRays = 0
-  const audio = createAudio(core, {
-    context, mapLoad: map('sluice'), trace: (_, to) => { rays++; return to.x < -11 },
-  })
+  const { machine } = new Space(sluice.level)
+  sluice.rules({ settings: {}, slots: 8, level: sluice.level, random: () => .5 }).machine(0, machine)
+  const audio = createAudio(core, { context, mapLoad: map('sluice'), map: sluice, machine: () => machine })
   await audio.ready
   const hearing = createHearing(audio)
   const positions = [[0, 0], [13, -2], [-7, -9], [6, 8], [-15, 3], [3, -13], [-5, -6], [8, -8]]
@@ -218,16 +219,15 @@ export async function fight(mute) {
   const view = { self: 0, runners }
   const fire = (slot, tool) => hearing.hear({ slot, type: 'fire', tool, alt: false }, view)
   const pumps = [-10, -3, 10].map((x, i) => ({ x, y: 1.9, z: i === 1 ? -7 : 4 }))
-  audio.listener(origin, 0, 0, undefined, 'hall')
+  audio.listener(origin, 0, 0)
   const loops = pumps.map((position, i) => audio.loop('pump.' + i + '.idle', { position }))
   loops.push(audio.loop('hall'), audio.loop('sea'))
   let flight
   // Suspend at render quanta to run the real frame loop on the audio timeline.
   // 20 ms frames, with continuous fire spanning all three scoring windows.
   function frame(n) {
-    rays = 0
     const t = n * .02
-    audio.listener(origin, 0, 0, undefined, 'hall')
+    audio.listener(origin, 0, 0)
     audio.state({ health: 100, shield: n < 107 ? 85 : n < 156 ? 19 : 0,
       shieldReturning: false, water: 0, ramReady: true })
     const approach = runners[1]
@@ -262,7 +262,6 @@ export async function fight(mute) {
     if (n === 156) audio.play('shield.break')
     if (n === 236) audio.play('eliminate')
     hearing.frame(view, .02)
-    maxRays = Math.max(maxRays, rays)
   }
   frame(0)
   let step = context.suspend(.02)
@@ -276,5 +275,5 @@ export async function fight(mute) {
   const result = await rendering
   hearing.dispose()
   audio.dispose()
-  return { maxRays, pcm: pcm(result) }
+  return pcm(result)
 }

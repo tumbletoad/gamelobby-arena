@@ -1,31 +1,35 @@
 // Run under tools/heavy.mjs. Give an optional label and directory containing
-// a previous copy of src/audio, assets/sound and maps/*/sound as a control.
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
+// a previous copy of src/audio, assets/sound and maps/*/{sound,generated} as a control.
+// It may be older than the echo.
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { relative } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { spawnSync } from 'node:child_process'
 import { strict as assert } from 'node:assert'
 import { build } from 'esbuild'
 import { chromium } from 'playwright-core'
+import { places } from './places.mjs'
 import { chart, image, measure, band, output } from '../../tools/sound/analyse.mjs'
 
 const [label = 'after', root = '.', capture = 'match', excerpt] = process.argv.slice(2)
-const machinery = capture === 'machines'
-const { frames, seed, settings, map = 'sluice' } = machinery ? { frames: [], map: capture } :
+const machinery = capture === 'machines', tour = capture === 'tour'
+const { frames, seed, settings, map = 'sluice' } = tour ? { map: excerpt } : machinery ? { frames: [], map: capture } :
   JSON.parse(gunzipSync(Buffer.from(readFileSync(output + '/' + capture + '.b64', 'utf8'), 'base64')))
 const opening = excerpt === 'opening'
-const whole = !opening && frames.at(-1)?.phase === 'over'
+const whole = !opening && frames?.at(-1)?.phase === 'over'
 if (opening) assert.equal(frames[0].phase, 'countdown')
-else if (!whole && !machinery) assert.equal(frames.length, 1800)
+else if (!whole && !machinery && !tour) assert.equal(frames.length, 1800)
 const files = {}
 // The original minute of Sluice also includes a separate Heliostat scene.
 const banks = machinery ? ['core', 'sluice', 'counterweight'] :
-  whole || opening || map === 'heliostat' ? ['core', map] : ['core', 'sluice', 'heliostat']
+  tour || whole || opening || map !== 'sluice' ? ['core', map] : ['core', 'sluice', 'heliostat']
 for (const name of banks) {
   const path = root + (name === 'core' ? '/assets/sound' : '/maps/' + name + '/sound')
   for (const file of readdirSync(path).filter(f => /\.(ogg|json)$/.test(f))) {
     files[name + '/sound/' + file] = readFileSync(path + '/' + file).toString('base64')
   }
+  const rooms = root + '/maps/' + name + '/generated/rooms.json'
+  if (existsSync(rooms)) files[name + '/sound/rooms.json'] = readFileSync(rooms).toString('base64')
 }
 const { outputFiles } = await build({ entryPoints: ['tests/audio/replay.mjs'], bundle: true,
   format: 'iife', globalName: 'test', write: false, platform: 'browser',
@@ -36,10 +40,12 @@ const { outputFiles } = await build({ entryPoints: ['tests/audio/replay.mjs'], b
       let contents = readFileSync(root + '/' + file, 'utf8')
       if (file.endsWith('/engine.ts')) {
         const main = 'mixer(ctx, options.destination ?? ctx.destination)'
-        const voice = 'fade.connect(mix.buses[bus])'
-        assert.ok(contents.includes(main) && contents.includes(voice))
+        const dry = !contents.includes('createEcho'), voice = dry ? 'fade.connect(mix.buses[bus])' : 'reflect(v, t, late)'
+        const echo = /createEcho\(ctx, mix\.back/
+        assert.ok(contents.includes(main) && contents.includes(voice) && (dry || echo.test(contents)))
         contents = contents.replace(main, 'window.meterMix(mixer)')
-          .replace(voice, voice + '\n    window.meterVoice(id, params, fade, bus, distance)')
+          .replace(echo, 'window.meterEcho(createEcho, ctx, mix.back')
+          .replace(voice, `window.meterVoice(id, params, ${dry ? 'fade, bus, distance, 0, fade' : 'last, bus, distance, late, fade'})\n    ` + voice)
       }
       return { contents, loader: 'ts' }
     })
@@ -53,8 +59,8 @@ try {
   page.on('console', message => console.log(message.text()))
   await page.evaluate(outputFiles[0].text + '\nwindow.test = test; void 0')
   await page.evaluate(data => test.receive(data), files)
-  const scenes = machinery ? { gateChamber: 7, gateHall: 7, gateWindow: 7, gateAway: 7, winch: 8, reverse: 8, drop: 14, stand: 7 } :
-    opening ? { opening: 14 } : whole ? { whole: frames.length / 30 } : map === 'heliostat' ? { match: 60, deadline: 12 } :
+  const scenes = tour ? { tour: 6 * Object.keys(places[map]).length } : machinery ? { gateChamber: 7, gateHall: 7, gateWindow: 7, gateAway: 7, winch: 8, reverse: 8, drop: 14, stand: 7 } :
+    opening ? { opening: 14 } : whole ? { whole: frames.length / 30 } : map === 'heliostat' ? { match: 60, deadline: 12 } : map === 'counterweight' ? { match: 60 } :
     { match: 60, duel: 12, countdown: 5, end: 8, victory: 8, sluice: 7, heliostat: 7, arc: 6, wall: 5, land: 10 }
   for (const [scene, seconds] of Object.entries(scenes)) {
     console.log('Preparing', scene)
@@ -103,7 +109,7 @@ try {
       writeFileSync(output + '/' + label + '-levels.json', JSON.stringify(windows))
     }
     panels.push({ name: scene + '     /     ' + loudness + ' LUFS', data: image(data, 1240, seconds), seconds })
-    if (!whole) {
+    if (!whole && !tour) {
       const total = band(data, 0, seconds, 0, 16000)
       stats.lowShare = db(band(data, 0, seconds, 0, 300) / total)
       stats.brightShare = db(band(data, 0, seconds, 1700, 6600) / total)

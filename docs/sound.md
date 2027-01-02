@@ -16,6 +16,20 @@ In Counterweight, one heavy tooth at 307 Hz means Ember has turned the winch. Tw
 
 A strained creak gives up to eight seconds of warning. The wheel lets go overhead. Water rises three seconds later, then quiets as it comes to a stop. Three close blows mark the last stand. Listen for a high click when your crew takes the bridge, a low double knock when the other crew takes it, and one damped tap when neither holds it.
 
+## The place you hear
+
+A shot sounds like the place it is fired in. The pump hall of Sluice rings for three seconds, a culvert for one, and the quay gives back a single slap. All of it comes from the shape of the map.
+
+- **First reflections** mirror the source in every large wall, also in those that move. Each arrives from its wall, later by its detour. At the edge of Heliostat's plateau the western cliff answers after 305 ms.
+- **The echo** belongs to a space: its size, its walls and what they are made of. [The tool](../tools/sound/rooms.ts) sends rays through the level once and writes `generated/rooms.json` with the spaces, places to listen from and the links between them. Its print covers the walls, the places where it began and the first pose of the machines. The build refuses a map that changed since it was heard. The game refuses data that is broken or belongs to another map, and plays without an echo then, as it does without the file. [echo.ts](../src/audio/echo.ts) makes the echo of each space from that when the map loads. Its low notes are the same in both ears, because one ear would otherwise get more of a dull shot by chance.
+- **Around a corner** a sound comes through the opening it takes, with less treble for every turn. A dull rest comes straight through the wall. An opening may pull a sound towards the middle, but it always keeps a lean to its own side. That pull fades towards straight ahead and straight behind, so no turn of the head moves a sound more than three times as far. Walls and doors on the other side never answer louder than that. The echo of the next room comes in through its door. A turn of the head counts at once on headphones, which fade between directions by themselves, and within 8 ms on speakers, which would click. A part of the machine that moves into the way closes it, and the sound takes another one or comes dull through the iron.
+- **Distance** is in the time, 3 ms per metre, in the treble that the air takes, and in the share of the echo, which grows evenly with every metre. In the hall a shot at 8 m is 3 dB louder than its echo. At 22 m the echo is 8 dB louder than the shot.
+- **Floors:** whoever is above sounds thin and bright, whoever is below full and dark. Headphones and speakers both get that. Machines keep their weight.
+
+Loud things fill the hall, steps hardly do. The two last columns of `levels` in [mix.ts](../src/audio/mix.ts) set how much of each group goes into the echo and how many reflections it gets. While a step lands, the echo gives way. A space hangs in the audio graph only while something rings in it. If Chrome counts gaps in the sound, the engine takes back the echo in two steps.
+
+Everything uses native nodes. Guests in a local network have no secure page, and there the browser offers no audio worklet.
+
 ## The first 50 milliseconds
 
 | Tool | First contact | Second action |
@@ -46,16 +60,16 @@ The starting gate takes up slack each second, then releases with an exhaust rush
 | Priority, highest first | Audible detail | Voice caps |
 | --- | --- | --- |
 | Shield, confirmation, machine change | 1.2–1.46 kHz seal, short bright confirmations, 760–920 Hz centre valve | 4, 3, 4 |
-| Movement, flight, injury | 3.1–4.2 kHz stud over a low heel, Doppler, armour | 8, 5, 5 |
+| Movement, flight, injury | 3.1–4.2 kHz stud over a low heel, Doppler, armour | 12, 5, 5 |
 | Score, items, body | Brass intervals and close mechanical detail | 2, 4, 3 |
 | Tools, blast | Weight below 500 Hz and a short broadband attack | 9, 4 |
 | Machinery, impacts, handling, background | Rhythm and place between shots | 7, 6, 4, 4 |
 
-The [mixer](../src/audio/mix.ts) ranks up to 32 voices by priority, distance and proximity to the listener. A nearby footfall opens a 74 ms gap around 3.57 kHz in competing sounds. Threats duck gunfire and ambience. Aim for −18 to −15 LUFS integrated in the fight drill, below −2 dB true peak. Keep at least 3 dB of separation in the stronger ear across the marked contacts.
+The [mixer](../src/audio/mix.ts) ranks up to 32 voices by priority, distance and proximity to the listener. Threats duck gunfire and ambience. While a footfall lands nearby, impacts, machines, handling and the echo step back further for 136 ms, alarms and objectives a little, and a 74 ms gap opens around 3.57 kHz in everything that competes. Guns keep the weight they have under any threat, and the confirmation of an own hit stays as it is. Aim for −18 to −15 LUFS integrated in the fight drill, below −2 dB true peak. Keep at least 3 dB of separation in the stronger ear across the marked contacts.
 
-Use headphones for HRTF. Speakers use equal-power panning. The hall and culvert share two stereo reverbs with early reflections from modelled path lengths. Native nodes work without a worklet script or a network request.
+Use headphones for HRTF. Speakers use equal-power panning.
 
-Behind a wall, the host sends an anonymous sound on one of 16 bearings, in 8 m distance bands. The mixer keeps that cue muffled even when the rounded point falls in the open. Footsteps retain more upper frequencies than gunfire. For 220 ms after nearby fire, a hidden step within 16 m recovers 3 dB and the wall filter opens by 900 Hz, up to 3.44 kHz. The outermost partial band fades without falling silent.
+Behind a wall, the host sends an anonymous sound on one of 16 bearings, in 8 m distance bands. The mixer gives that cue at least one corner, even when the rounded point falls in the open. It takes a way around the corners only if the way fits that bearing and distance and all places nearby agree on it. An opening may draw the cue towards the middle, but it keeps a lean to its side. Otherwise it comes dull and straight from its bearing. Footsteps retain more upper frequencies than gunfire. For 220 ms after nearby fire, a hidden step within 16 m recovers 3 dB and its filter opens by 900 Hz, up to 3.44 kHz straight through the wall. Through an opening it keeps more, as in the open, by its length and its turns. The outermost partial band fades without falling silent.
 
 A page that is put away is silent as a whole, the machines and the warnings of the shield too, also while the map still loads. Its volume comes back with the page. A near miss belongs to the life in which the shot was fired. Every snapshot tells whether the listener lives, the count of deaths and the start of the round. So no near miss crosses a death, a return or a new round, also when the news of it is lost on its way.
 
@@ -78,11 +92,18 @@ node tools/heavy.mjs --light 2 -- node tools/sound/build.mjs
 node tools/sound/analyse.mjs
 node --test "tests/audio/*.test.ts" tests/client/silent.test.ts
 node tools/heavy.mjs 3 -- node tests/audio/check.mjs
+node tools/heavy.mjs 2 -- node tests/audio/rooms.mjs
+node tools/heavy.mjs 3 -- node tests/audio/where.mjs
+node tools/heavy.mjs 3 -- node tests/audio/side.mjs --with <folder of another engine> --maps sluice
+node tools/heavy.mjs --light 1 -- node tests/audio/turn.mjs
+node tools/heavy.mjs 2 -- node tests/audio/load.mjs
 ```
 
 `analyse.mjs` measures every take after Opus. It holds one take out and asks whether its first 50 ms still find their own tool or floor, and how far the two most similar takes are apart. Give it the folder of an older bank to compare.
 
 Chrome writes the eight-runner render, spectrograms and measurements under `.audit/sound/`. Muted repeats preserve source timing and ducking. Subtracting each from the full mix estimates that cue's contribution. These are band-energy checks. A listener still has to judge timbre and front-to-back localisation.
+
+[rooms.mjs](../tests/audio/rooms.mjs) puts a click into fifteen places and prints the sound beside its echo, the decay per octave and the time and level between the ears. [where.mjs](../tests/audio/where.mjs) works out direction, distance and floor of random bangs from the two ears alone. It is a model with the smallest differences that people notice, and no proof of what somebody hears. [side.mjs](../tests/audio/side.mjs) plays steps, shots and signals around corners through this engine and older ones, with a still head and one that turns, and counts those on the wrong side with all of their echo. [turn.mjs](../tests/audio/turn.mjs) listens for clicks while the head turns fast beside a steady tone. [load.mjs](../tests/audio/load.mjs) plays eight runners in real time, muted, and reads the time of the sound thread from a trace. It needs the computer for itself.
 
 For the longer check, run [capture.ts](../tests/audio/capture.ts) on the simulation machine with the map's navigation present. The capture follows seat zero through seconds 15–75 of an eight-bot match, with host visibility checks at 60 Hz and pictures at 30 Hz. It omits network jitter, prediction and spectator camera changes.
 
