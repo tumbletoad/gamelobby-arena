@@ -278,7 +278,7 @@ export function playRound(options: RoundOptions): RoundRecord {
         case 'return': returned[e.item] = now; break
         case 'pickup': record.pickups.push({ at: round(now / TICK, 1), item: e.item, slot: e.slot, lay: round((now - returned[e.item]) / TICK, 1) }); break
         case 'death': {
-          const v = world.runners[e.slot], k = e.attacker >= 0 ? world.runners[e.attacker] : null
+          const v = world.runners[e.slot], k = e.run ? world.runners[e.attacker] : null
           const other = k && k !== v ? k : null
           record.kills.push({
             at: round(now / TICK, 1), killer: other ? other.slot : -1, victim: e.slot, cause: e.cause,

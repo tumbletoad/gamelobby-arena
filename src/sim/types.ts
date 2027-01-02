@@ -135,7 +135,7 @@ export type GameEvent = { tick: number; slot: number; seq?: number } & (
   | { type: 'hit'; attacker: number; cause: Cause; amount: number; /** Only of a hit that broke a shield: the part of `amount` that went on to the body. */ through?: number; /** Only of a shield that holds: the level that is left, see `strain`. Of somebody out of sight neither is told. */ left?: number; /** Only of a last blow: the part of `amount` that its victim had nothing left for. */ spare?: number; /** The rest of the blow that broke this shield a moment ago, or a later tick of the same Arc. The break has that moment to itself. */ rest?: true; shield: boolean; broke: boolean; head: boolean; x: number; y: number; z: number }
   | { type: 'shield-break' | 'shield-return' | 'throw' | 'slide' }
   | { type: 'spawn'; /** The way the new life faces. Commands on their way still carry the old aim. */ yaw: number }
-  | { type: 'death'; attacker: number; cause: Cause; vx: number; vy: number; vz: number; feat: Feat | null; /** Which kill of its killer this is within a few seconds, from 1. */ run: number }
+  | { type: 'death'; /** Who the death counts for, or a friend who has to answer for it, see `run`. */ attacker: number; cause: Cause; vx: number; vy: number; vz: number; feat: Feat | null; /** Which kill of its killer this is within a few seconds, from 1. 0 is nobody's kill, and with an attacker a team kill. */ run: number }
   | { type: 'jump' | 'splash' }
   | { type: 'kick'; nx: number; nz: number }
   | { type: 'land'; speed: number; surface: Surface | null }

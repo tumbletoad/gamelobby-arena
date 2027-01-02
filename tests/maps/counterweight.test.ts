@@ -8,7 +8,7 @@ import { ANGLE_STEPS } from '../../src/sim/math.ts'
 import { createRandom } from '../../src/sim/random.ts'
 import { Blocks, createTrace } from '../../src/sim/solids.ts'
 import { eyeHeight, fits } from '../../src/sim/move.ts'
-import { move, TICK, vitals } from '../../src/sim/tuning.ts'
+import { credit, move, TICK, vitals } from '../../src/sim/tuning.ts'
 import { World } from '../../src/sim/world.ts'
 import { Prediction } from '../../src/net/predict.ts'
 import { slotsFor } from '../../src/net/slots.ts'
@@ -321,6 +321,25 @@ test('two last runners who take each other out in one step leave the round to no
   assert.equal(world.outcome, null)
   run(world, clock.look + clock.wait + 3)
   assert.ok(a.alive && b.alive && world.live)
+})
+
+test('two who hit each other and drown in the same step get the same', () => {
+  for (const odd of [0, 1]) {
+    const world = begin([0, 1]), { state } = world.rules, [a, b] = world.runners
+    Object.assign(state, { drop: world.tick + 1 })
+    run(world, 2 + odd)
+    for (const [r, side] of [[a, -1], [b, 1]] as const) put(world, r.slot, 14 * side, sump + 0.02, 9 * side)
+    while (a.water < 2 || b.water < 2) world.step([press(), press()])
+    const from = world.tick
+    for (const r of [a, b]) Object.assign(r, { health: vitals.health, shield: vitals.shield })
+    world.hurt(a, 1, b, 'arc', 0, 0, 0); world.hurt(b, 1, a, 'arc', 0, 0, 0)
+    for (let i = 0; i < 4000 && a.alive && b.alive; i++) world.step([press(), press()])
+    assert.deepEqual([a.alive, b.alive], [false, false])
+    assert.deepEqual(world.events.flatMap(e => e.type === 'death' ? [[e.slot, e.attacker, e.cause]] : []).sort(), [[0, 1, 'water'], [1, 0, 'water']])
+    assert.ok(world.tick - from > credit, 'the water took long after the hit, and gave no shield back')
+    assert.deepEqual(world.tally.map(t => [t.kills, t.deaths, t.streak]), [[1, 1, 0], [1, 1, 0]])
+    assert.deepEqual(world.rules.points, [worth.kill, worth.kill])
+  }
 })
 
 // The end of a round. Whoever hides, floats, hops or hangs has the same time, and a fight is worth more than any of it.

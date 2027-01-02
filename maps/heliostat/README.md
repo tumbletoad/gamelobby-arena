@@ -9,7 +9,7 @@ A free for all for 2 to 8 runners on a desert plateau, 60 x 58 m, with floors at
 - At Go the light is still on its way. It needs 7 s down its beam to the Dish, the Kiln or the Throat, and a sign shows the place from then on. Until it lands nobody takes harm from a tool, no wheel answers, and whatever still flies or lies ready then is gone. From every start there is time to look around, to take a tool, and to be there first.
 - Alone in the light you are its holder and gain a point per second. Started seconds are kept for later.
 - With two or more runners in it, nobody gains. The holder stays the holder until they leave or fall.
-- Bringing the holder down is worth 5 points, from anywhere and also with a push over the edge. No other kill counts. Half a second outside the light does not save a holder.
+- Bringing the holder down is worth 5 points, from anywhere and also with a push over the edge. Whoever gets the kill also gets the points when the victim fell later, if they last touched them while they held the light. No other kill counts. Half a second outside the light does not save a holder.
 - In the light your Ram returns three times as fast.
 - The first runner to reach the target wins, or the leader when the time is up. After a tie the round goes on until somebody leads alone, and after 90 s of overtime it is a draw.
 - A word that got lost on the way is sent again. Nobody reads it if the match has gone on since: fewer points of somebody who has more. After the end only the reward for a holder is read.

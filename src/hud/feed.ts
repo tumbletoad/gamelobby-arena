@@ -8,12 +8,17 @@ export const causes: Record<Cause, string> = {
   charge: 'Charge', ram: 'Ram', fall: 'Fall', machine: 'Machine', water: 'Water',
 }
 
+/** What took them down. The host says whether it counts. A friend who did it gets nothing, and the word says why. */
+export const word = (e: Extract<GameEvent, { type: 'death' }>): string => e.attacker >= 0 && !e.run ? 'Team kill' : causes[e.cause]
+
 /** The short list of who took down whom. */
 export function createFeed(parent: HTMLElement, { slots, self, colors }: Pick<HudOptions, 'slots' | 'self' | 'colors'>) {
   const box = element(parent, 'feed'), team = slots[self]?.team ?? -1
   const fade = [{ opacity: 1 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }]
   /** A line that is about others. All of it is this bright, the tool as well. */
   const faint = [{ opacity: 0.7 }, { opacity: 0.7, offset: 0.7 }, { opacity: 0 }]
+  /** The step of the death in each line. */
+  const listed = new WeakMap<Element, number>()
   function named(slot: number) {
     const node = document.createElement('span')
     node.textContent = slots[slot]?.name ?? ''
@@ -28,9 +33,12 @@ export function createFeed(parent: HTMLElement, { slots, self, colors }: Pick<Hu
       if (frame.overAt && e.tick > frame.overAt) return false
       const own = e.slot === self || e.attacker === self, line = element(box, own ? 'own' : '')
       const how = document.createElement('em')
-      how.textContent = causes[e.cause]
+      how.textContent = word(e)
       if (e.attacker >= 0 && e.attacker !== e.slot) line.append(named(e.attacker), how, named(e.slot))
       else line.append(how, named(e.slot))
+      // The word of an earlier fall can come later. The list goes by the steps of the host, and within one by the order in which it tells them.
+      listed.set(line, e.tick)
+      ;[...box.children].find(other => listed.get(other)! > e.tick)?.before(line)
       while (box.children.length > 3) box.firstElementChild!.remove()
       line.animate(own ? fade : faint, { duration: own ? 5500 : 3500 }).onfinish = () => line.remove()
       return true

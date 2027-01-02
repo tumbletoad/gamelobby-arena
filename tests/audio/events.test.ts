@@ -84,6 +84,16 @@ test('a machine carries across the map, a distant step fades, pitch follows clos
   assert.equal(doppler(0, 0, 4, 4, source, source), 1)
 })
 
+test('a team kill sounds like no kill to whoever did it', () => {
+  const { calls, hearing, view } = recorder()
+  view.runners = []
+  const death = { slot: 1, tick: 1, type: 'death', attacker: 0, cause: 'fall', vx: 0, vy: 0, vz: 0, feat: null } as const
+  hearing.hear({ ...death, run: 0 }, view)
+  assert.deepEqual(calls.map(c => c.id), [])
+  hearing.hear({ ...death, run: 1 }, view)
+  assert.deepEqual(calls.map(c => c.id), ['eliminate'])
+})
+
 test('only the attacker hears a run and its single feat, even if the victim is hidden', () => {
   const { calls, hearing, view } = recorder()
   view.runners = []

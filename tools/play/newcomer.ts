@@ -262,8 +262,8 @@ export function createNewcomer(world: World, slot: number, data: NavData, random
   }
 }
 
-/** One round of a match, for the newcomer. Seconds from its start to the first time a rival stood free in their view, and to the first hit between them and a rival. */
-interface Part { dealt: number; took: number; seen: number | null; met: number | null; wheel: number | null; water: number; fell: number; shot: number }
+/** One round of a match, for the newcomer. Seconds from its start to the first time a rival stood free in their view, and to the first hit between them and a rival. `water` and `fell` say what took them, `lost` how often a rival got the kill, whatever it was. */
+interface Part { dealt: number; took: number; seen: number | null; met: number | null; wheel: number | null; water: number; fell: number; lost: number }
 interface Round { parts: Part[]; won: number; seconds: number; alive: number; kills: number; deaths: number; damage: number; others: number; work: number; friends: number; foes: number; early: number; place: number; points: number; theirs: number }
 
 const inView = (world: World, r: Runner, o: Runner) => {
@@ -281,7 +281,7 @@ function play(world: World, skill: Skill, seed: number, data: NavData, kind: Han
     world.step(teams.map((_, i) => i ? crew.command(i) : step()))
     if (!world.live) continue
     live++; alive += +me.alive
-    if (world.tick !== was + 1) { from = world.tick; parts.push({ dealt: 0, took: 0, seen: null, met: null, wheel: null, water: 0, fell: 0, shot: 0 }) }
+    if (world.tick !== was + 1) { from = world.tick; parts.push({ dealt: 0, took: 0, seen: null, met: null, wheel: null, water: 0, fell: 0, lost: 0 }) }
     was = world.tick
     const part = parts[parts.length - 1], since = (world.tick - from) / TICK
     if (part.seen === null && me.alive && world.tick % 6 === 0 && world.runners.some(o => o.alive && world.enemies(me, o) && inView(world, me, o))) part.seen = since
@@ -289,7 +289,7 @@ function play(world: World, skill: Skill, seed: number, data: NavData, kind: Han
     worked = world.rules.work?.[0] ?? 0
     for (const e of world.events) {
       if (e.type === 'hit' && e.attacker >= 0 && e.attacker !== e.slot && (e.slot === 0 || e.attacker === 0)) { part[e.slot ? 'dealt' : 'took'] += e.amount; part.met ??= since }
-      if (e.type === 'death' && e.slot === 0) { if (e.cause === 'water') part.water++; else if (e.cause === 'fall' && e.attacker < 0) part.fell++; else if (e.attacker > 0) part.shot++ }
+      if (e.type === 'death' && e.slot === 0) { part.water += +(e.cause === 'water'); part.fell += +(e.cause === 'fall'); part.lost += +(e.run > 0) }
     }
     if (live < steps(10) && world.events.some(e => e.type === 'death' && e.slot === 0)) early = 1
   }
@@ -338,5 +338,5 @@ async function run() {
   const parts = rounds.flatMap(r => r.parts), share = (of: (p: Part) => boolean) => `${(parts.filter(of).length / parts.length * 100).toFixed(0)}%`
   const middle = (of: (p: Part) => number | null) => { const list = parts.map(of).filter(v => v !== null).sort((a, b) => a - b); return list.length ? `${list[list.length >> 1].toFixed(1)} s in ${(list.length / parts.length * 100).toFixed(0)}%` : 'never' }
   console.log(`  ${parts.length} parts of matches: dealt nothing ${share(p => !p.dealt)}, took nothing ${share(p => !p.took)}, neither ${share(p => !p.dealt && !p.took)}; a rival in view after ${middle(p => p.seen)}, first hit after ${middle(p => p.met)}` +
-    `${parts.some(p => p.wheel !== null) ? `, first work after ${middle(p => p.wheel)}` : ''}; deaths per part by a rival ${(parts.reduce((s, p) => s + p.shot, 0) / parts.length).toFixed(2)}, water ${(parts.reduce((s, p) => s + p.water, 0) / parts.length).toFixed(2)}, a fall ${(parts.reduce((s, p) => s + p.fell, 0) / parts.length).toFixed(2)}`)
+    `${parts.some(p => p.wheel !== null) ? `, first work after ${middle(p => p.wheel)}` : ''}; deaths per part that a rival got ${(parts.reduce((s, p) => s + p.lost, 0) / parts.length).toFixed(2)}, and of all deaths by water ${(parts.reduce((s, p) => s + p.water, 0) / parts.length).toFixed(2)}, a fall ${(parts.reduce((s, p) => s + p.fell, 0) / parts.length).toFixed(2)}`)
 }

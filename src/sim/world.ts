@@ -7,7 +7,7 @@ import { eyeHeight, free, moveRunner, settle } from './move.ts'
 import { ramFaces, ramWorks, take, useHands, type Outside } from './hands.ts'
 import { createRunner, equip, idle } from './runner.ts'
 import { behind, gap, meetRunner, type Body, type Meeting } from './shapes.ts'
-import { DT, TICK, body, countdown, credit, items, mixed, outro, push, quiet, ram, returns, rewind, strain, tools, vitals } from './tuning.ts'
+import { DT, TICK, body, countdown, credit, items, mixed, outro, push, quiet, ram, returns, rewind, row, strain, tools, vitals } from './tuning.ts'
 import {
   Button, Tool, toolNames,
   type Cause, type Command, type EventBody, type Feat, type GameEvent, type Item, type Projectile, type ProjectileKind, type Runner,
@@ -31,7 +31,11 @@ export interface Tally { kills: number; deaths: number; damage: number; shots: n
 type Shot = 'return' | 'bounce' | 'direct' | null
 interface ShotReport { slot: number; victim: number }
 type Blow = { args: Parameters<World['hurt']>; seq: number | undefined }
-interface Death { victim: Runner; attacker: Runner | null; cause: Cause; shot: Shot; dropped: boolean; seq: number | undefined }
+/** What somebody did to a runner in this life: when and with what they last touched them, what the rules said of that, and the damage since that runner last had a full shield. */
+interface Part { tick: number; cause: Cause; marked: boolean; damage: number }
+/** `killer` gets the kill, `mate` has to answer for a team kill, and never are there both. `late`: the killer did not strike the last blow. */
+interface Verdict { killer: Runner | null; mate: Runner | null; cause: Cause; late: boolean }
+interface Death extends Verdict { victim: Runner; shot: Shot; seq: number | undefined }
 interface Past extends Body { alive: boolean }
 const nowhere = (): Past => ({ x: 0, y: 0, z: 0, vx: 0, vz: 0, eye: body.eye, yaw: 0, pitch: 0, grounded: true, sliding: false, alive: false })
 /** A runner between two moments. What cannot be halfway belongs to the nearer one. */
@@ -85,8 +89,8 @@ export class World implements Outside {
   private deaths: Death[] | null = null
   /** What last broke the shield of each runner, and when. */
   private readonly broken: { by: number; cause: Cause; tick: number }[]
-  /** Who last pushed each runner, and when. */
-  private readonly pushed: { by: number; tick: number }[]
+  /** Who had a part in what becomes of each runner, by slot. The latest stands last. */
+  private readonly parts: Map<number, Part>[]
   /** The latest kill of each runner, and how many came shortly after one another. */
   private readonly runs: { tick: number; count: number }[]
 
@@ -101,7 +105,7 @@ export class World implements Outside {
     this.items = map.level.items.map(spot => ({ kind: spot.kind, x: spot.at[0], y: spot.at[1], z: spot.at[2], wait: 0 }))
     this.past = this.runners.map(() => [])
     this.broken = this.runners.map(() => ({ by: -1, cause: 'fall', tick: -Infinity }))
-    this.pushed = this.runners.map(() => ({ by: -1, tick: 0 }))
+    this.parts = this.runners.map(() => new Map())
     this.runs = this.runners.map(() => ({ tick: 0, count: 0 }))
     this.spawns = map.spawns ?? map.level.spawns
     this.lastSpawn = this.spawns.map(() => -100000)
@@ -133,7 +137,8 @@ export class World implements Outside {
     const order = this.runners.map((_, i) => this.runners[(i + this.tick) % count]).filter(r => this.active[r.slot] && (r.alive || !this.left[r.slot]))
     const orders = this.runners.map(r => commands[r.slot] ?? idle(-1, r.yaw, r.pitch, this.tick))
     const held = this.runners.map(r => r.held), came: Runner[] = []
-    const acting = order.filter(r => {
+    let acting: Runner[] = []
+    this.together(() => { acting = order.filter(r => {
       let cmd = orders[r.slot]
       this.follow(cmd)
       if (cmd.seq >= 0) this.lastButtons[r.slot] = cmd.buttons
@@ -153,7 +158,7 @@ export class World implements Outside {
         r.held |= held[r.slot] & (Button.jump | Button.ram | Button.charge | (resume ? 0 : Button.alt))
       }
       return moved
-    })
+    }) })
     this.part(came, r => { this.follow(orders[r.slot]); this.spawn(r, true) })
     // Both sides see the same protection for the whole exchange, even
     // if one player drops it by attacking during this very step.
@@ -178,6 +183,7 @@ export class World implements Outside {
     if (this.live) {
       for (const r of this.runners) if (r.alive) this.sustain(r)
       this.stock(order, orders)
+      for (const r of this.runners) if (r.alive) this.forget(r)
       this.rules.step(this)
       this.outcome = this.rules.outcome(this)
       if (this.outcome) this.overAt = this.tick
@@ -211,8 +217,8 @@ export class World implements Outside {
     if (!free(r, this.space)) { this.kill(r, null, 'machine'); return false }
     this.rules.affect?.(r, cmd, this.tick)
     moveRunner(r, cmd, this.space, this.emit)
-    if (r.y < this.map.level.floor) this.kill(r, null, 'fall')
-    return r.alive
+    if (r.y < this.map.level.floor) { this.kill(r, null, 'fall'); return false }
+    return true
   }
 
   private wait(r: Runner, cmd: Command): void {
@@ -230,6 +236,7 @@ export class World implements Outside {
     for (const r of this.runners) if (this.active[r.slot]) { r.alive = false; r.ramQueued = false }
     this.lastSpawn.fill(-100000)
     for (const run of this.runs) run.count = 0
+    for (const score of this.tally) score.streak = 0
     const came = this.runners.filter(r => this.played(r.slot))
     for (const r of came) this.spawn(r)
     this.part(came, r => this.spawn(r))
@@ -254,7 +261,7 @@ export class World implements Outside {
     equip(r)
     // The first shot at a fresh target counts.
     if (r.slot >= this.practised) r.safeLeft = 0
-    this.pushed[r.slot].by = -1
+    this.parts[r.slot].clear()
     r.x = spot.at[0]; r.y = spot.at[1] + 0.02; r.z = spot.at[2]
     if (careful && !free(r, this.space)) { r.alive = false; return }
     r.yaw = Math.round(((spot.yaw % 360) + 360) % 360 / 360 * (1 << 20)) % (1 << 20)
@@ -470,7 +477,10 @@ export class World implements Outside {
       if (!this.space.open(ex, ey, ez, other.x, other.y + 0.8, other.z, 0)) continue
       const lift = ram.lift + Math.max(0, y) * 5
       if (this.enemies(r, other)) this.hurt(other, ram.damage, r, 'ram', x * ram.shove, y * ram.shove * 0.6 + lift, z * ram.shove, 1, other.x, other.y + 1, other.z)
-      else this.throwBack(other, x * ram.shove, y * ram.shove * 0.6 + lift, z * ram.shove)
+      else {
+        this.throwBack(other, x * ram.shove, y * ram.shove * 0.6 + lift, z * ram.shove)
+        this.touch(other, r, 'ram', 0)
+      }
       met = met === 'target' ? met : 'runner'
     }
     return met
@@ -521,7 +531,7 @@ export class World implements Outside {
     const taken = snap(shield - victim.shield), dealt = taken + snap(health - victim.health), spare = taken + wound - dealt
     if (attacker && attacker !== victim) {
       this.tally[attacker.slot].damage += dealt
-      Object.assign(this.pushed[victim.slot], { by: attacker.slot, tick: this.tick })
+      this.touch(victim, attacker, cause, dealt)
     }
     const held = victim.shield > 0, broke = shielded && !held, last = this.broken[victim.slot], by = attacker ? attacker.slot : -1
     // The pieces of one blast do not all land in the same step. A later tick of the Arc within that time counts as well: the break keeps its moment to itself.
@@ -537,16 +547,39 @@ export class World implements Outside {
 
   kill(victim: Runner, attacker: Runner | null, cause: Cause, shot: Shot = null): void {
     if (!victim.alive) return
-    const last = this.pushed[victim.slot]
-    // Whoever hit somebody shortly before a fall gets the kill.
-    const dropped = !attacker && last.by >= 0 && this.tick - last.tick < credit
-    if (dropped) attacker = this.runners[last.by]
-    const death = { victim, attacker: attacker === victim ? null : attacker, cause, shot, dropped, seq: this.seq }
+    const death = { ...this.decide(victim, attacker, cause), victim, shot, seq: this.seq }
     if (this.deaths) this.deaths.push(death)
     else this.bury([death])
   }
 
-  private together(exchange: () => void): void {
+  private touch(victim: Runner, by: Runner, cause: Cause, damage: number): void {
+    const parts = this.parts[victim.slot], before = parts.get(by.slot)?.damage ?? 0
+    parts.delete(by.slot)
+    parts.set(by.slot, { tick: this.tick, cause, marked: !!this.rules.marks?.(victim), damage: before + damage })
+  }
+
+  /**
+   * Who a death counts for. The feed, the score, the runs, the sounds and the rules of every map go by this and nothing else.
+   * An enemy who strikes the last blow gets the kill. After the map or their own blast it is the last enemy who had a part. After a friend it is the enemy who did the
+   * most, if that is more than the friend did, and else a team kill, as it is when a friend threw them into the map or into their own blast and no enemy had a part.
+   */
+  private decide(victim: Runner, by: Runner | null, cause: Cause): Verdict {
+    if (by && this.enemies(by, victim)) return { killer: by, mate: null, cause, late: false }
+    const parts = [...this.parts[victim.slot]].map(([slot, part]) => ({ ...part, who: this.runners[slot] }))
+    const rivals = parts.filter(part => this.enemies(part.who, victim))
+    if (by && by !== victim) {
+      // Of two who did the same it is the later one.
+      const most = rivals.reduce<typeof rivals[number] | undefined>((best, part) => best && best.damage > part.damage ? best : part, undefined)
+      if (most && most.damage > (this.parts[victim.slot].get(by.slot)?.damage ?? 0)) return { killer: most.who, mate: null, cause: most.cause, late: true }
+      return { killer: null, mate: by, cause, late: false }
+    }
+    // A fall, the machine and the water keep their word. An own blast gets the word of the other one's tool, for it was not their blast.
+    const last = rivals.at(-1), friend = last ? undefined : parts.at(-1)
+    return { killer: last?.who ?? null, mate: friend?.who ?? null, cause: by ? (last ?? friend)?.cause ?? cause : cause, late: !!last }
+  }
+
+  /** Whoever falls in the meantime falls at its end. */
+  together(exchange: () => void): void {
     this.deaths = []
     exchange()
     const deaths = this.deaths
@@ -556,19 +589,21 @@ export class World implements Outside {
 
   private bury(deaths: Death[]): void {
     const streaks = deaths.map(d => this.tally[d.victim.slot].streak)
-    const praise = deaths.map(({ victim, attacker, cause, shot, dropped }, i): { feat: Feat | null; run: number } => {
-      if (!attacker) return { feat: null, run: 0 }
-      const mine = this.tally[attacker.slot], run = this.runs[attacker.slot], rival = victim.slot < this.practised
+    const praise = deaths.map(({ victim, killer, cause, shot, late }, i): { feat: Feat | null; run: number } => {
+      if (!killer) return { feat: null, run: 0 }
+      const mine = this.tally[killer.slot], run = this.runs[killer.slot], rival = victim.slot < this.practised
       mine.kills++
       // Targets make no streak. Each is a single one, however fast they fall.
       if (rival) {
-        mine.best = Math.max(mine.best, ++mine.streak)
-        run.count = run.count && this.tick - run.tick < credit ? Math.min(7, run.count + 1) : 1
+        // A streak is what somebody did in one life, so the charge of somebody who fell before adds none. A run goes by the time between kills alone and may cross lives.
+        mine.best = Math.max(mine.best, killer.alive ? ++mine.streak : 1)
+        run.count = run.count && this.tick - run.tick < row ? Math.min(7, run.count + 1) : 1
         run.tick = this.tick
       }
-      const picked = shot === 'direct' || cause === 'plumbline'
-      const feat = shot === 'return' ? 'return' : dropped && cause === 'fall' ? 'drop' : shot === 'bounce' ? 'bounce' : attacker.alive && attacker.tether ? 'tether'
-        : picked && victim.airborne >= 60 ? 'air' : streaks[i] >= 5 ? 'end' : attacker.alive && attacker.health <= 15 ? 'edge' : null
+      // What was special about a last blow is nothing to somebody who did not strike it.
+      const last = late ? null : shot, picked = last === 'direct' || (!late && cause === 'plumbline')
+      const feat = last === 'return' ? 'return' : late && cause === 'fall' ? 'drop' : last === 'bounce' ? 'bounce' : killer.alive && killer.tether ? 'tether'
+        : picked && victim.airborne >= 60 ? 'air' : streaks[i] >= 5 ? 'end' : killer.alive && killer.health <= 15 ? 'edge' : null
       return { feat, run: rival ? run.count : 1 }
     })
     for (const { victim } of deaths) {
@@ -580,13 +615,13 @@ export class World implements Outside {
       score.deaths++
       score.streak = 0
     }
-    deaths.forEach(({ victim, attacker, cause, seq }, i) => {
+    deaths.forEach(({ victim, killer, mate, cause, seq }, i) => {
       // wait() spawns on the step after this counter reaches zero.
       victim.respawnLeft = Math.max(rewind, this.rules.respawn?.(victim, this) ?? vitals.respawn)
       this.seq = seq
-      this.emit(victim, { type: 'death', attacker: attacker ? attacker.slot : -1, cause, vx: victim.vx, vy: victim.vy, vz: victim.vz, ...praise[i] })
+      this.emit(victim, { type: 'death', attacker: (killer ?? mate)?.slot ?? -1, cause, vx: victim.vx, vy: victim.vy, vz: victim.vz, ...praise[i] })
       this.shed(victim)
-      this.rules.died?.(victim, attacker, this)
+      this.rules.died?.(victim, killer, this, !!killer && !!this.parts[victim.slot].get(killer.slot)?.marked)
     })
   }
 
@@ -679,6 +714,8 @@ export class World implements Outside {
     }
     this.hit(this.reports.get(p), victim)
     if (p.kind === 'rivet') {
+      // It sticks without damage. That is a part as much as a throw.
+      this.touch(victim, owner, 'riveter', 0)
       p.stuck = victim.slot
       p.ox = snap(p.x - victim.x); p.oy = snap(p.y - victim.y); p.oz = snap(p.z - victim.z)
       this.emit(owner, { type: 'impact', kind: p.kind, x: p.x, y: p.y, z: p.z, nx: snap(-ux), ny: snap(-uy), nz: snap(-uz), surface: null })
@@ -743,6 +780,14 @@ export class World implements Outside {
     }
     if (r.shield >= vitals.shield) return
     r.shield = snap(Math.min(vitals.shield, r.shield + vitals.refill))
+  }
+
+  /** With a full shield and firm ground nothing is left of what others did, after a while in which that could still show. */
+  private forget(r: Runner): void {
+    if (r.shield >= vitals.shield) for (const [slot, part] of this.parts[r.slot]) {
+      part.damage = 0
+      if (this.tick - part.tick >= credit && (r.grounded || r.water >= 2)) this.parts[r.slot].delete(slot)
+    }
   }
 
   /** The closest runner gets an item. */

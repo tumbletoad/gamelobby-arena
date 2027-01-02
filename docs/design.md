@@ -57,6 +57,10 @@ A perfect Riveter takes the shield in 0.9 seconds and the body in another half, 
 
 Runners carry two charges, thrown along an arc. They bounce and burst after 1.4 seconds or when shot.
 
+**The last enemy who had a part gets the kill.** That is also so when the map takes somebody, or their own blast: a fall, the machine or the water after a hit or a push. A push without damage is a part as well, and so is a hot rivet that sticks. It ends when the shield is full again and they stand or swim, but not within 5 seconds. Thrown over an edge, somebody falls for up to 4 seconds, and for a little longer when they fight it. When a friend strikes the last blow, the enemy who did the most damage gets the kill if that is more than the friend did. Else it is a team kill. No tool of today hurts a friend, so that waits for one that does. A team kill is also a friend's push into the deep or into their own blast when no enemy had a part. It counts for nobody and costs nothing but the life. [The world decides once](../src/sim/world.ts), and the list, the score, the sounds and the rules of every map go by that.
+
+**A streak is one life, a run is four seconds.** A streak counts the kills of a life and ends with it. What a charge does after its owner fell belongs to no streak. A run counts kills that are less than 4 seconds apart, also over an own death. So such a charge and a kill right after the return make a "Double". Both end with the round.
+
 You carry every tool you pick up. Changing tools takes a quarter of a second. Nothing needs reloading.
 
 ## Maps are rules
