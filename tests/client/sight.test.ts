@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import { sim as heliostat } from '../../maps/heliostat/sim.ts'
 import { createDamage, type Drawn } from '../../src/hud/damage.ts'
 import { project } from '../../src/hud/signs.ts'
+import { LevelBuilder } from '../../src/map/build.ts'
 import { simFor } from '../../src/map/modes.ts'
 import type { Frame } from '../../src/net/client.ts'
 import type { View } from '../../src/render/engine.ts'
@@ -133,6 +134,29 @@ test('A grazing hit just below the concrete lip stays hidden for both seats', as
     assert.ok(highest > 4.49 && highest < 4.5, `seat ${shooter}, highest point at the lip ${highest}`)
   }
   assert.deepEqual(shots, [{ dealt: 30, number: '' }, { dealt: 30, number: '' }])
+})
+
+test('A hit on a shield, a break and a hit on health each have a number as soon as a hair of the figure shows over a wall, at every level of detail, and none before', async () => {
+  const levels = new Set<number>(), walled = (top: number) => { const b = new LevelBuilder(); b.box([-9, -9, -1.2], [9, top, -1]); return new Space(b.finish(-20)) }
+  const blows = { shield: { shield: true, amount: 15 }, broke: { shield: true, broke: true, amount: 45 }, body: { amount: 20 }, head: { head: true, amount: 30 } }
+  for (const seat of [0, 1]) for (const far of [3, 7, 15, 40]) {
+    const w = start(), me = put(w, seat, 0, 0, 0), rival = put(w, 1 - seat, 0, 0, -far), crew = await bodies(2, seat)
+    const frame = (space: Space) => ({ self: me, runners: w.runners, space, time: 1, dt: 1 / 60, phase: 'live', liveFrom: 0, events: [] }) as unknown as Frame, open = frame(walled(-8)), view = eyes(open, {})
+    for (let i = 0; i < 3; i++) crew.update(open, view)
+    const { at, level } = crew.armour(rival.slot)
+    levels.add(level)
+    // The looks go up, so the near edge of the wall, one metre away, is the one that hides.
+    let edge = -Infinity
+    for (let i = 0; i < at.length; i += 3) edge = Math.max(edge, view.y + (at[i + 1]! - view.y) / (view.z - at[i + 2]!))
+    assert.ok(edge > view.y)
+    // A millimetre of the helmet, or a tenth of a millimetre less than nothing.
+    for (const [top, shown] of [[edge - 0.001 / far, true], [edge + 0.0001, false]] as const) for (const [sign, blow] of Object.entries(blows)) {
+      const page = new Page(), damage = createDamage(page as never, s => s === rival.slot)
+      damage.hit({ ...hit(rival.slot, seat), ...blow }); damage.update(frame(walled(top)), view, true, crew.outline)
+      assert.deepEqual(reads(page), shown ? [`${sign} ${blow.amount}`] : [], `${sign} at ${far} m, level ${level}, seat ${seat}, ${shown ? 'in' : 'out of'} sight`)
+    }
+  }
+  assert.equal(levels.size, 4)
 })
 
 test('A shoulder that shows in a corner between the lip and a post has its number, for both seats', async () => {
