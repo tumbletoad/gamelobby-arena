@@ -5,12 +5,14 @@ import { modes, simFor } from '../../src/map/modes.ts'
 import { maps } from '../../src/maps.ts'
 import { createRandom } from '../../src/sim/random.ts'
 import { World } from '../../src/sim/world.ts'
+import { empty } from '../../tools/map-check.ts'
 
 for (const { id, maxPlayers } of game.maps) for (const mode of [undefined, ...Object.keys(modes)]) test(`${id}${mode ? ' as ' + mode : ''} deals starts out of sight of every enemy, also for a later round`, () => {
   const original = maps.get(id)!.sim, sim = simFor(original, mode), { level } = original, sided = level.spawns.filter(spot => spot.team >= 0)
   // Teams open where the sides of the map open, everybody else where people return.
   const first = !mode ? undefined : !sim.teams || !sided.length ? level.free ?? level.spawns : sided.some(spot => spot.opening) ? sided.filter(spot => spot.opening) : sided
-  for (let seed = 1; seed <= 30; seed++) {
+  // The last ones once left two teams on Heliostat in view of each other.
+  for (const seed of [...Array.from({ length: 30 }, (_, i) => i + 1), 121, 847, 894, 1524]) {
     const world = new World(sim, { teams: Array.from({ length: maxPlayers }, (_, i) => sim.teams ? i % sim.teams : -1), settings: {}, random: createRandom(seed) })
     const look = (when: string) => {
       for (const r of world.runners) {
@@ -26,4 +28,14 @@ for (const { id, maxPlayers } of game.maps) for (const mode of [undefined, ...Ob
     world.restart(600)
     look('round after match')
   }
+})
+
+test('every start of every map has something solid in the middle of its view, as the map check asks', () => {
+  const faults = game.maps.flatMap(({ id, maxPlayers }) => [undefined, ...Object.keys(modes)].flatMap(mode => {
+    const name = id + (mode ? ' as ' + mode : ''), sim = simFor(maps.get(id)!.sim, mode), world = new World(sim, { teams: Array.from({ length: maxPlayers }, (_, i) => sim.teams ? i % sim.teams : -1), settings: {}, random: createRandom(1) })
+    world.step([])
+    assert.ok(world.spawns.length, `${name} has no start to ask`)
+    return world.spawns.filter(({ at, yaw }) => empty(world.space, at, yaw)).map(({ at, yaw }) => `${name}: ${at} at ${yaw}`)
+  }))
+  assert.deepEqual(faults, [])
 })
