@@ -60,7 +60,7 @@ export interface Runner {
   jumped: boolean
   /** Steps after the landing of a jump in which no speed above a run is lost. */
   landRest: number
-  /** What is left for the height of the next takeoff, up to `energy.full`. Only the own screen and the host know it. */
+  /** What is left for the height of the next takeoff, up to `energy.full`. Only the own screen, the host and viewers know it. */
   energy: number
   /** Steps since the last takeoff, counted down. At 0 the energy fills. */
   spent: number
