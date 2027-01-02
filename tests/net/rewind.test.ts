@@ -36,6 +36,8 @@ function lookBack(act: 'slides' | 'jumps' | 'hides', path: Path) {
         else put(w, 0, 30, 0.004, 14)
         const step = w.step.bind(w)
         w.step = commands => {
+          // Tools look back after the step has counted itself.
+          w.tick++
           const c = commands[0], p = c && c.seq >= 0 && seen.get(c.view)
           if (c && w.tick > 480 + rewind && w.tick % again > rewind + 1) {
             // No lost picture lets a shot reach back to a place that was left before the limit. The steps are 6 cm apart. Right after the test itself moved somebody they have two places.
@@ -57,6 +59,7 @@ function lookBack(act: 'slides' | 'jumps' | 'hides', path: Path) {
             if (state) count.state++
             if (eye > 0.01 || place > 0.02 || helmet > 0.02 || state) count.off++
           }
+          w.tick--
           step(commands)
         }
       }
