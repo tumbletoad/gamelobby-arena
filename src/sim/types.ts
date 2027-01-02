@@ -135,8 +135,10 @@ export type GameEvent = { tick: number; slot: number; seq?: number } & (
       speed?: number
       /** How a disc flies on from there, in m/s. */
       vx?: number; vy?: number; vz?: number
-      /** Which pellets of one shot met the wall here together, a bit for each `index`. Their shot is `seq`. */
-      pellets?: number }
+      /** Which pellets of one shot met the wall here together, a bit for each `index`. */
+      pellets?: number
+      /** The step in which these pellets were fired. */
+      shot?: number }
   | { type: 'explode'; kind: ProjectileKind; x: number; y: number; z: number; radius: number }
   | { type: 'hit'; attacker: number; cause: Cause; amount: number; /** Only of a hit that broke a shield: the part of `amount` that went on to the body. */ through?: number; /** Only of a shield that holds: the level that is left, see `strain`. Of somebody out of sight neither is told. */ left?: number; /** Only of a last blow: the part of `amount` that its victim had nothing left for. */ spare?: number; /** The rest of the blow that broke this shield a moment ago, or a later tick of the same Arc. The break has that moment to itself. */ rest?: true; shield: boolean; broke: boolean; head: boolean; x: number; y: number; z: number }
   | { type: 'shield-break' | 'shield-return' | 'throw' | 'slide' }

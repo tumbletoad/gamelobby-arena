@@ -205,11 +205,11 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
       return t > 0 && t < .7 && Math.hypot(x - vx * t, y - vy * t, z - vz * t) < 1.6
     }
   }
-  /** Pellets that meet a wall together are one sound, in three sizes. */
+  /** Pellets that meet a wall together are one sound, in three sizes. Two groups of one shot are two, so they go by their place. */
   function scatter(e: Extract<GameEvent, { type: 'impact' | 'bounce' }>) {
     let count = 0
     for (let left = e.pellets ?? 1; left; left &= left - 1) count++
-    const size = count > 5 ? 3 : count > 2 ? 2 : 1, at = { position: e, owner: e.slot }
+    const size = count > 5 ? 3 : count > 2 ? 2 : 1, at = { position: e, owner: `${e.x} ${e.y} ${e.z}` }
     audio.play(e.type + '.fragment.' + size, { ...at, pitch: loose(.05) })
     if (e.surface) audio.play('impact.' + e.surface, { ...at, gain: .1 + .11 * size, pitch: 1.2 * loose(.05) })
   }

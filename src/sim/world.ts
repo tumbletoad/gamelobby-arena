@@ -679,7 +679,7 @@ export class World implements Outside {
             // Another one of its shot may have told of it already.
             if (!(this.told.get(p)! & 1 << wall)) {
               this.seq = p.seq < 0 ? undefined : p.seq
-              this.emit(owner, { ...contact, pellets: this.gather(p, wall) })
+              this.emit(owner, { ...contact, pellets: this.gather(p, wall), shot: this.tick - p.age })
               this.seq = undefined
             }
           } else if (!quiet) this.emit(owner, { ...contact, speed, ...(bounced && p.kind === 'puck' && { vx: p.vx, vy: p.vy, vz: p.vz }) })

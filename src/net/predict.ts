@@ -14,9 +14,6 @@ export function handle(p: Pick<Projectile, 'seq' | 'kind' | 'index'>) {
   return -(1 + p.seq * 64 + kinds.indexOf(p.kind) * 10 + p.index)
 }
 
-/** Names a pellet of the own shots at its first wall or its second. */
-export const pelletKey = (seq: number, index: number, wall: number) => `${seq}:${wall}.${index}`
-
 /** One active runner. The same movement, hands, pickup, blast and flight paths run
  * here as on the host. Map decisions, respawns and other players' damage wait. */
 export class Prediction extends World {
@@ -69,8 +66,8 @@ export class Prediction extends World {
     return contact
   }
 
-  /** `heard` knows the pellets that were told at a wall, foreseen or by the host. No snapshot carries that. */
-  restore(s: Snapshot, heard?: { has(key: string): boolean }) {
+  /** `heard` knows at which walls a pellet was told of, foreseen or by the host, a bit for the first and one for the second. No snapshot carries that. */
+  restore(s: Snapshot, heard?: (p: Projectile) => number) {
     this.current = s
     this.tick = s.tick
     this.liveFrom = s.liveFrom
@@ -89,7 +86,7 @@ export class Prediction extends World {
     // Keep host IDs disjoint from the temporary IDs used during re-simulation.
     this.projectiles = s.projectiles.map(p => ({ ...p, id: -p.id }))
     if (heard) for (const p of this.projectiles) if (p.kind === 'fragment' && p.owner === this.self.slot && p.seq >= 0) {
-      this.told.set(p, Number(heard.has(pelletKey(p.seq, p.index, 0))) + 2 * Number(heard.has(pelletKey(p.seq, p.index, 1))))
+      this.told.set(p, heard(p))
     }
   }
 

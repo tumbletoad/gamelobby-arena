@@ -77,6 +77,10 @@ function reach(e: GameEvent) {
   }
 }
 
+/** Whether pellets that meet a wall there are heard by one who looks from here. Only who sees the place hears them, on the host as in a prediction. */
+export const carries = (w: World, r: Runner, e: Extract<GameEvent, { type: 'impact' | 'bounce' }>) =>
+  distance2(r, e) < reach(e) ** 2 && w.space.sees(r.x, r.y + eyeHeight(r), r.z, e.x, e.y, e.z)
+
 /** Whoever has to wait longer than this watches friends meanwhile. An ordinary return is sooner. */
 const WATCH = steps(3)
 /** A friend who just fell is looked at for a moment longer. */
@@ -196,6 +200,11 @@ export class Interest {
       return
     }
     if (e.type === 'shot' && e.victim >= 0 && !(s.visible & (1 << e.victim))) return
+    if ('pellets' in e) {
+      // The place is in sight, but that does not say who shot.
+      if (this.eyes.some(r => carries(w, r, e))) this.tell(visible ? e : { ...e, slot: -1 })
+      return
+    }
     let at: Vec
     if (e.type === 'explode' || e.type === 'bounce' || e.type === 'impact') {
       at = e

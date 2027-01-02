@@ -52,7 +52,10 @@ export function writeEvent(b: Bits, e: GameEvent | Cue, tick: number, self: numb
       b.flag(!!e.rest)
       break
     case 'impact': case 'bounce':
-      if (e.kind === 'fragment') b.uint(9, e.pellets!)
+      if (e.kind === 'fragment') {
+        b.uint(9, e.pellets!)
+        if (e.slot === self && e.seq !== undefined) b.uint(6, e.tick - e.shot!)
+      }
       // By the root, so soft contacts stay apart. All from 19 m/s are one. What is heard is never told as something that only rolls.
       else if (e.kind !== 'rivet') b.uint(4, clamp(Math.round(Math.sqrt(12 * Math.max(0, e.speed!))), e.speed! < rolls ? 0 : 3, 15))
       if (e.kind === 'puck' && e.type === 'bounce') {
@@ -94,7 +97,7 @@ export function readEvent(b: Bits, tick: number, names?: readonly string[]): Gam
     case 'impact': case 'bounce': {
       const kind = kinds[b.uint(3)], e = { ...base, type, kind, ...position(), ...contact() }
       if (kind === 'rivet') return e
-      if (kind === 'fragment') return { ...e, pellets: b.uint(9) }
+      if (kind === 'fragment') return { ...e, pellets: b.uint(9), ...(e.seq !== undefined && { shot: e.tick - b.uint(6) }) }
       const speed = b.uint(4) ** 2 / 12
       if (kind !== 'puck' || type !== 'bounce') return { ...e, speed }
       const yaw = b.uint(7) * Math.PI / 64, pitch = (b.uint(6) / 63 - .5) * Math.PI, on = tools.breaker.alt.speed

@@ -77,6 +77,18 @@ test('one visible sample cancels the hidden stride before the runner goes behind
   assert.deepEqual(heard, ['step.concrete'])
 })
 
+test('in a full packet pellets at walls wait, and a shield that breaks does not', () => {
+  const { game, w, a, packets } = behind(), pellets = 150
+  a.x = 16
+  game.tick(601)
+  for (let i = 0; i < pellets; i++) w.events.push({ type: 'bounce', kind: 'fragment', slot: 1, tick: 601, x: 15 + i / 999, y: 1.3, z: .4, nx: 0, ny: 1, nz: 0, surface: 'tile', pellets: 1 + i, shot: 590 })
+  w.events.push({ type: 'shield-break', slot: 1, tick: 601 })
+  for (let t = 602; t < 606; t++) game.tick(t)
+  const [first, ...rest] = packets.slice(-2).map(data => unpackSnapshot(data, 0, w, new Map())!.notices.map(n => n.event))
+  assert.ok(first.some(e => e.type === 'shield-break') && first.length > 20 && first.length < pellets, `${first.length} at first`)
+  assert.equal(new Set([first, ...rest].flat().flatMap(e => 'pellets' in e ? [e.pellets] : [])).size, pellets)
+})
+
 test('invisible shots and item timers stay off the wire even when audible', () => {
   const { c, game, w, a, b, packets } = behind()
   w.items[0].wait = 1234
