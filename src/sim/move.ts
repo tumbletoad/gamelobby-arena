@@ -110,6 +110,7 @@ function posture(r: Runner, cmd: Command, space: Space) {
   // Whoever comes up on the way in under a low roof stays low.
   else if (!r.low && r.grounded && r.eye < body.eye && !room(r, space)) r.low = true
   if (!r.low) r.sliding = false
+  if (!r.low && r.eye === body.eye) return
   // In the air the feet come up to the body, and go down again where nothing is under them. Feet that touch the floor stay there.
   const flies = !r.grounded && r.water < 2 && !under(r, space)
   const target = !r.low ? body.eye : flies ? Math.min(r.eye, body.eye - stance.tuck) : body.eyeLow, left = target - r.eye
@@ -386,7 +387,7 @@ function inAir(r: Runner, cmd: Command) {
 }
 
 /** Steps in the air of whoever swam since the last floor. Leaping out of the water again and again is no quicker than swimming. */
-const afloat = 60000
+export const afloat = 60000
 const fast = (r: Runner) => Math.sqrt(r.vx * r.vx + r.vy * r.vy + r.vz * r.vz)
 
 function swimming(r: Runner, cmd: Command, rise: boolean) {
