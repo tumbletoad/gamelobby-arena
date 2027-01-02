@@ -8,6 +8,8 @@ import type { VisibleRunner, NetStats } from './client.ts'
 import type { Snapshot } from './snapshot.ts'
 
 export const stepMs = 1000 / TICK
+/** Parts of a step that a command can name. Every picture shows one of these moments, so the host looks back to the very same one. */
+const moments = 256
 /** Keep the packet's forward allowance independent from our display policy. */
 const projection = Math.min(forecast, TICK / 10)
 
@@ -42,7 +44,7 @@ export class Clock {
     const delay = Math.min(budget, 2 + Math.min(4, 1.5 * stats.jitterMs / stepMs))
     stats.delayMs = Math.max(0, delay * stepMs)
     const limit = Math.min(projection, 3 + stats.rttMs / (2 * stepMs) + Math.max(0, this.period - 2))
-    this.view = Math.max(this.view, Math.min(latest + limit, remote - delay))
+    this.view = Math.max(this.view, Math.round(Math.min(latest + limit, remote - delay) * moments) / moments)
     return this.view
   }
 }

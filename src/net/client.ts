@@ -127,7 +127,9 @@ function sameStep(e: GameEvent): string | undefined {
   switch (e.type) {
     case 'fire': return e.type + '@' + e.tick + ':' + e.tool + (e.alt ? ':alt' : '')
     case 'shot': return e.type + '@' + e.tick + ':' + e.tool
-    case 'jump': case 'land': case 'kick': case 'slide': case 'splash': case 'step': return e.type + '@' + e.tick
+    case 'jump': case 'land': case 'slide': case 'splash': case 'step': return e.type + '@' + e.tick
+    // The next kick always needs another wall, and that can follow within a few steps.
+    case 'kick': return e.type + '@' + e.tick + ':' + e.nx + ':' + e.nz
   }
 }
 /** A correction can move a guessed move by so many steps. Nobody does the same one twice that soon. Stairs can follow each other at once. */
@@ -389,7 +391,7 @@ export function createClient(options: ClientOptions): Client {
       // A repeated, identical echo looks like silence to the host. One new idle
       // command per packet keeps the path open without using up the host window.
       if (net.unconfirmed && (!dueToSend || i + 1 < count || pending.length >= PENDING)) continue
-      const c: Command = { ...wish, seq: ++seq, view: Math.round(seen * 256) / 256 }
+      const c: Command = { ...wish, seq: ++seq, view: seen }
       if (interrupted && until < now - 1e-6) confirm = c.seq + 1
       if (net.unconfirmed) { c.forward = c.right = c.buttons = 0; c.tool = -1 }
       // A queued Ram can fire after the key went up. Keep the picture of
