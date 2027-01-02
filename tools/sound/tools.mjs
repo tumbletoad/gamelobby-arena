@@ -8,7 +8,7 @@ const clacks = [3, 4, 5, 6, 7, 8, 9, 10]
 
 export function tools(add) {
   // A rivet gun run far beyond its rating: a short hard crack with a hammer behind it, 7.5 times a second.
-  add('riveter.fire', 'tool', 10, .3, -15, ({ n, lay, thump, gas, between }) => {
+  add('riveter.fire', 'tool', 10, .3, -13.6, ({ n, lay, thump, gas, between }) => {
     lay('pistol', { pitch: between(.76, .88), swell: .3, high: 110, fade: .045, hold: .012 })
     lay('rifle', { take: [4, 8, 5, 9, 1], at: between(0, .002), db: -1, pitch: between(1.06, 1.24), swell: .25, high: 240, fade: .03, hold: .008 })
     lay('chisel', { take: [0, 1, 2, 3, 4], from: .029, at: between(0, .002), db: -3, pitch: between(.84, 1.02), fade: .008 })
@@ -17,7 +17,7 @@ export function tools(add) {
     gas({ at: .005, db: -14, bright: 5200, dark: 420, cool: .016, fade: between(.024, .034) })
     lay('ratchet', { take: clacks, at: between(.046, .053), db: -15, pitch: between(.72, .8) })
     lay('coupler', { take: n % 5, at: between(.078, .088), db: -18, pitch: 1.1, length: .05, fade: .015 })
-  }, 1.25)
+  }, 1.5)
   add('riveter.far', 'tool', 6, .42, -17, ({ lay, thump, gas, between }) => {
     lay('pistol', { pitch: between(.66, .76), swell: .5, low: 2600, fade: .06, hold: .01 })
     lay('rifle', { take: [4, 8, 5, 9, 6], at: between(.001, .004), db: 0, pitch: between(.8, .92), swell: .45, low: 2200, fade: .05 })
@@ -43,13 +43,13 @@ export function tools(add) {
   add('breaker.fire', 'tool', 6, .86, -12.5, s => {
     const { lay, thump, gas, between } = s
     lay('shotgun', { take: [3, 4, 5, 6, 7, 8], db: 1, pitch: between(.8, .95), swell: .22, high: 60, fade: .1, hold: .03 })
-    lay('rifle', { take: [8, 10, 9, 11, 4, 12], at: between(0, .002), db: 1, pitch: between(.56, .66), swell: .25, fade: .07, hold: .02 })
+    lay('rifle', { take: [8, 10, 9, 11, 4, 12], at: between(0, .002), db: 3.5, pitch: between(.56, .66), swell: .25, fade: .07, hold: .02 })
     lay('slab', { take: [0, 2, 3], at: between(.001, .004), db: -2, pitch: between(.7, .84), fade: .05 })
     lay('exhaust', { take: [1, 5, 6, 8], from: .007, at: .004, db: -2, pitch: between(.95, 1.1), fade: .07, hold: .02 })
     lay('shotgun', { take: [0, 1, 2], at: between(0, .003), db: -3, pitch: between(.66, .8), swell: .25, low: 900, fade: .1, hold: .03 })
-    lay('chisel', { take: [0, 1, 2, 3, 4], from: .029, at: between(0, .004), db: -4, pitch: between(.64, .86), fade: .01 })
+    lay('chisel', { take: [0, 1, 2, 3, 4], from: .029, at: between(0, .004), db: -2, pitch: between(.64, .86), fade: .01 })
     thump({ at: .001, db: -6, from: between(122, 146), to: between(46, 54), slide: .026, fade: between(.05, .06) })
-    gas({ at: .008, db: -10, bright: 4200, dark: 320, cool: .05, fade: between(.075, .09) })
+    gas({ at: .008, db: -9, bright: 4600, dark: 320, cool: .05, fade: between(.075, .09) })
     lay('crumble', { take: [2, 3, 4], at: .045, db: -24, pitch: between(.9, 1.1), length: .22, fade: .07 })
     const pump = between(.2, .215)
     lay('scrape.metal', { take: 0, from: between(.1, 1), at: pump - .045, db: -27, length: .07, rise: .03, fade: .03 })
@@ -156,20 +156,20 @@ export function tools(add) {
   })
 
   // A rod driven by a whole magazine at once: a crack like a whip, and the line it leaves ringing.
-  add('plumbline.fire', 'tool', 5, 1.1, -12.5, ({ n, lay, thump, gas, air, between }) => {
-    lay('rifle', { take: [10, 11, 12, 6, 7], db: 2, pitch: between(.92, 1.04), swell: .2, high: 90, fade: .08, hold: .02 })
+  add('plumbline.fire', 'tool', 5, 1.1, -15.4, ({ n, lay, thump, gas, air, between }) => {
+    lay('rifle', { take: [10, 11, 12, 6, 7], db: 3, pitch: between(.92, 1.04), swell: .2, high: 90, fade: .08, hold: .02 })
     lay('pistol', { take: [9, 7, 3, 10, 5], at: between(0, .001), db: 1, pitch: between(1.1, 1.24), swell: .2, high: 300, fade: .03 })
     lay('rifle', { take: [0, 1, 2, 3], from: .0055, at: .0008, db: 0, pitch: between(1.35, 1.5), high: 1700, fade: .013 })
     lay('plate', { take: [0, 2, 8], db: -5, pitch: between(1.1, 1.3), high: 1500, fade: .03 })
-    lay('shotgun', { take: [0, 1, 2], at: .009, db: -7, pitch: between(.66, .72), swell: .3, low: 800, fade: .1, hold: .03 })
+    lay('shotgun', { take: [0, 1, 2], at: .009, db: -5.5, pitch: between(.66, .72), swell: .3, low: 800, fade: .1, hold: .03 })
     thump({ at: .002, db: -7, from: between(150, 165), to: 54, slide: .02, fade: .05 })
     lay('anvil', { take: [1, 0, 2][n % 3], at: .002, db: -19, pitch: between(1.5, 1.6), fade: .12 })
     air({ at: .02, db: -19, hz: 3400, sweep: .22, q: 2.2, length: .42, rise: .04, curve: 1.5 })
-    gas({ at: .01, db: -12, bright: 5200, dark: 260, cool: .05, fade: .09 })
+    gas({ at: .01, db: -10, bright: 5200, dark: 260, cool: .05, fade: .1 })
     lay('ratchet', { take: [0, 1, 2], at: between(.33, .35), db: -22, pitch: .8 })
     lay('coupler', { at: between(.41, .43), db: -21, pitch: .92, length: .08 })
   }, 1.5)
-  add('plumbline.far', 'tool', 4, 1, -12, ({ lay, thump, gas, between }) => {
+  add('plumbline.far', 'tool', 4, 1, -13.7, ({ lay, thump, gas, between }) => {
     // The rod is faster than sound: its crack comes first, the report of the muzzle after it.
     lay('rifle', { take: [10, 11, 12, 6], pitch: between(1.05, 1.15), high: 300, low: 5200, swell: .2, fade: .014 })
     const late = between(.052, .064)

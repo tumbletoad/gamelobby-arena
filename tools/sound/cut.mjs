@@ -2,13 +2,15 @@
 // the cuts themselves are in the repository, so build.mjs runs without a network.
 // node tools/sound/cut.mjs <folder for the downloads>
 //
-// Each take is [source, start, seconds, file inside an archive, channel].
+// Each take is [source, start, seconds, plan]. With a plan, press.mjs gives it back what the recorder took from it.
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative, resolve, isAbsolute } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { gap, rate } from './desk.mjs'
+import { allow, download } from './fetch.mjs'
+import { press } from './press.mjs'
 
 const folder = process.argv[2]
 if (!folder) throw Error('Say where to keep the downloads')
@@ -36,59 +38,43 @@ function place(path, data) {
   } finally { rmSync(part, { force: true }) }
 }
 
+// All of them are checked before the first one is fetched.
+for (const { url } of Object.values(sources)) allow(url)
+
 await Promise.all(Object.entries(sources).map(async ([id, { url, sha256 }]) => {
   const path = within(folder, id)
   const old = existsSync(path)
-  let data
-  if (old) data = readFileSync(path)
-  else {
-    const reply = await fetch(url)
-    if (!reply.ok) throw Error(url + ' answers ' + reply.status)
-    data = Buffer.from(await reply.arrayBuffer())
-  }
+  const data = old ? readFileSync(path) : await download(url)
   if (createHash('sha256').update(data).digest('hex') !== sha256) throw Error(path + ' is not the file that was listened to')
   if (!old) { mkdirSync(folder, { recursive: true }); place(path, data) }
 }))
 
-// An archive is opened anew on every run, in a folder nobody else has, and only the named files come out of it.
 const fresh = mkdtempSync(join(tmpdir(), 'arena-cut-'))
 process.on('exit', () => rmSync(fresh, { recursive: true, force: true }))
-const named = {}
-for (const [id, , , inside] of Object.values(layers).flat()) if (inside) (named[id] ??= new Set()).add(inside)
-for (const [id, names] of Object.entries(named)) {
-  const open = within(fresh, id)
-  for (const name of names) within(open, name)
-  mkdirSync(open)
-  run(process.platform === 'win32' ? process.env.SystemRoot + '/System32/tar.exe' : 'bsdtar', ['-xf', within(folder, id), '-C', open, ...names])
-  for (const name of names) {
-    const path = within(open, name)
-    if (!lstatSync(path).isFile() || relative(realpathSync(open), realpathSync(path)) !== relative(open, path)) throw Error(name + ' is not a plain file')
-  }
-}
 
 const decoded = new Map()
-function decode(id, inside, channel) {
-  const key = [id, inside, channel].join('/')
-  if (!decoded.has(key)) {
-    const path = inside ? within(within(fresh, id), inside) : within(folder, id)
-    const mix = channel === undefined ? ['-ac', '1'] : ['-af', `pan=mono|c0=c${channel}`]
-    const raw = run('ffmpeg', ['-v', 'error', '-nostdin', '-i', path, ...mix, '-ar', String(rate), '-f', 'f32le', 'pipe:1'])
-    decoded.set(key, new Float32Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)))
+function decode(id) {
+  if (!decoded.has(id)) {
+    const raw = run('ffmpeg', ['-v', 'error', '-nostdin', '-i', within(folder, id), '-ac', '1', '-ar', String(rate), '-f', 'f32le', 'pipe:1'])
+    decoded.set(id, new Float32Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)))
   }
-  return decoded.get(key)
+  return decoded.get(id)
 }
 
 let bytes = 0
 for (const [name, takes] of Object.entries(layers)) {
   const parts = []
-  for (const [id, start, seconds, inside, channel] of takes) {
+  for (const [i, [id, start, seconds, plan]] of takes.entries()) {
+    const what = `take ${i} of ${name}, ${seconds} s from ${start} s in ${id},`
     const first = Math.round(start * rate), n = Math.round(seconds * rate)
-    const pcm = Float32Array.from(decode(id, inside, channel).subarray(first, first + n))
-    if (!pcm.length) throw Error(name + ' has an empty take of ' + id)
+    const raw = decode(id).subarray(first, first + n)
+    if (!n || raw.length < n) throw Error(`${what} is ${raw.length / rate} s long`)
+    const pcm = plan ? press(raw, plan, id + '/' + start) : raw
     const take = new Float32Array(n + Math.round(gap * rate))
     const middle = pcm.reduce((a, b) => a + b, 0) / pcm.length
     let peak = 0
     for (const x of pcm) peak = Math.max(peak, Math.abs(x - middle))
+    if (!(peak > 0 && peak < Infinity)) throw Error(what + ' is silent or broken')
     // Every take keeps a full scale of its own, and the ends are free of clicks.
     for (let i = 0; i < pcm.length; i++) take[i] = (pcm[i] - middle) * .89 / peak * Math.min(1, i / 24, (pcm.length - i) / 240)
     parts.push(Buffer.from(take.buffer))
