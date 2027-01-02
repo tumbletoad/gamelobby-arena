@@ -694,7 +694,7 @@ export class World implements Outside {
     }
   }
 
-  /** Which pellets of this shot meet a wall here, now or in the next moment. Each flies ahead on its own, also around its first wall. One that somebody stops before is none of them. */
+  /** Which pellets of this shot meet a wall here, now or in the next moment. Each flies ahead on its own, also around its first wall, while everybody runs on as they do now. One that somebody stops before is none of them. */
   private gather(p: Projectile, wall: number): number {
     let found = 1 << p.index
     const { radius, life } = flight.fragment
@@ -702,8 +702,9 @@ export class World implements Outside {
       if (q === p || q.kind !== 'fragment' || q.owner !== p.owner || q.seq !== p.seq || q.bounces > wall || this.told.get(q)! & 1 << wall) continue
       const ahead = { ...q }, owner = this.runners[q.owner]
       while (ahead.age < Math.min(p.age + soon, life)) {
-        const met = fly(ahead, this.space, this.from), { x, y, z } = this.from
-        if (this.runners.some(r => this.contact(r) && this.enemies(owner, r) && meetRunner(x, y, z, ahead.x - x, ahead.y - y, ahead.z - z, r, radius, this.meeting))) break
+        const met = fly(ahead, this.space, this.from), { x, y, z } = this.from, later = (ahead.age - p.age) * DT
+        // As if they stood still and the pellet came from that much further behind.
+        if (this.runners.some(r => this.contact(r) && this.enemies(owner, r) && meetRunner(x - r.vx * later, y - r.vy * later, z - r.vz * later, ahead.x - x, ahead.y - y, ahead.z - z, r, radius, this.meeting))) break
         if (!met || ahead.bounces < wall && bounce(ahead, met.nx, met.ny, met.nz)) continue
         if (Math.hypot(ahead.x - p.x, ahead.y - p.y, ahead.z - p.z) <= together) {
           this.told.set(q, this.told.get(q)! | 1 << wall)

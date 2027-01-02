@@ -9,8 +9,8 @@ import { course, degrees, pitchDegrees, press, put, start } from './yard.ts'
 
 const wall = createTrace()
 type Told = Extract<GameEvent, { type: 'impact' | 'bounce' }>
-/** One shot between two walls. `met` holds the step and the place at which each pellet really turned or ended at a wall. */
-function shoot(yaw: number, pitch: number, walls: [number, number], victim?: [number, number]) {
+/** One shot between two walls. The victim stands, or has `runs` along them at full speed for a while. `met` holds the step and the place at which each pellet really turned or ended at a wall. */
+function shoot(yaw: number, pitch: number, walls: [number, number], victim?: [x: number, z: number, runs?: number]) {
   const b = new LevelBuilder()
   b.box([-60, -1, -60], [60, 0, 60], { surface: 'wood' })
   b.box([-60, 0, walls[0] - 1], [60, 20, walls[0]], { surface: 'iron' })
@@ -21,11 +21,12 @@ function shoot(yaw: number, pitch: number, walls: [number, number], victim?: [nu
   const world = start([-1, -1], { ...course, level: b.finish(-20) })
   put(world, 0, 0, 0, 0, { owned: 31, tool: Tool.breaker, toolNext: Tool.breaker }).ammo[Tool.breaker] = 9
   put(world, 1, victim?.[0] ?? 50, 0, victim?.[1] ?? 0)
+  const runs = victim?.[2] ?? 0, first = runs ? 60 : 1
   let fired = 0
   const told: Told[] = [], met = new Map<string, { tick: number; x: number; y: number; z: number }>()
   let hits = 0, flying: Projectile[] = []
-  for (let n = 0; n < steps(.6); n++) {
-    world.step([press({ yaw: degrees(yaw), pitch: pitchDegrees(pitch), buttons: n === 1 ? Button.fire : 0 }), press()])
+  for (let n = 0; n < first + steps(.6); n++) {
+    world.step([press({ yaw: degrees(yaw), pitch: pitchDegrees(pitch), buttons: n === first ? Button.fire : 0 }), press({ right: runs })])
     const struck = world.events.filter(e => e.type === 'hit')
     hits += struck.length
     for (const e of world.events) {
@@ -37,7 +38,9 @@ function shoot(yaw: number, pitch: number, walls: [number, number], victim?: [nu
       if (p && p.bounces > old.bounces) met.set('bounce' + p.index, { tick: world.tick, x: p.x, y: p.y, z: p.z })
       // One whose time is up in this step meets a wall too if it has one within reach.
       const { x, y, z, vx, vy, vz } = old, up = old.age + 1 >= tools.breaker.life && !world.space.sweep(wall, x, y, z, x + vx * DT, y + vy * DT, z + vz * DT, .04, .04, .04, Blocks.shots).solid
-      if (!p && !up && !struck.some(e => Math.hypot(e.x - old.x, e.y - old.y, e.z - old.z) < 1)) met.set((old.bounces ? 'impact' : 'bounce') + old.index, { tick: world.tick, x: old.x, y: old.y, z: old.z })
+      // Somebody took it if the hit lies on its way.
+      const took = struck.some(e => { const k = ((e.x - x) * vx + (e.y - y) * vy + (e.z - z) * vz) / (vx * vx + vy * vy + vz * vz); return k > -.001 && k < DT * 1.1 && Math.hypot(x + vx * k - e.x, y + vy * k - e.y, z + vz * k - e.z) < .05 })
+      if (!p && !up && !took) met.set((old.bounces ? 'impact' : 'bounce') + old.index, { tick: world.tick, x: old.x, y: old.y, z: old.z })
     }
     flying = world.projectiles.map(p => ({ ...p }))
   }
@@ -94,4 +97,15 @@ test('a pellet that somebody stops is counted at no wall, also when others of it
     assert.deepEqual(told.flatMap(which).sort(), [...met.keys()].sort(), `${x}, ${z}`)
   }
   assert.ok(split > 2, `${split} shots were split`)
+})
+
+test('a pellet is counted at a wall as it goes there, also while a rival runs across', () => {
+  let crossed = 0
+  for (const runs of [1, -1]) for (const [yaw, pitch, walls] of [[0, -8, [-5, 9]], [55, 0, [-5, 9]], [30, -12, [-4, 1]]] as [number, number, [number, number]][]) for (let x = -9; x < 9; x += .5) for (const z of [-3.5, -2]) {
+    const { told, met, hits } = shoot(yaw, pitch, walls, [x, z, runs]), what = `${yaw} degrees, ${x}, ${z}, ${runs}`
+    if (hits && hits < 9) crossed++
+    assert.deepEqual(told.flatMap(which).sort(), [...met.keys()].sort(), what)
+    for (const [i, e] of told.entries()) for (const o of told.slice(i + 1)) assert.ok(o.type !== e.type || o.tick - e.tick > steps(.06) || Math.hypot(o.x - e.x, o.y - e.y, o.z - e.z) > 3, `${what}: ${e.type} at ${e.tick} and ${o.tick}`)
+  }
+  assert.ok(crossed > 9, `${crossed} shots were split`)
 })

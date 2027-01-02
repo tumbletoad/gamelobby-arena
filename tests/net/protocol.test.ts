@@ -125,6 +125,7 @@ test('a contact that is heard never arrives as one that only rolls, and a disc f
     return readEvent(new Bits(out.data), 1) as Extract<GameEvent, { type: 'bounce' | 'impact' }>
   }
   const at = { type: 'bounce', tick: 1, slot: 0, x: 1, y: 2, z: 3, nx: 0, ny: 1, nz: 0, surface: 'tile' } as const
+  assert.throws(() => over({ ...at, kind: 'fragment', pellets: 0, shot: 1 }), RangeError, 'a damaged packet with pellets that are none')
   for (let speed = 0; speed < 19; speed += .007) {
     const told = over({ ...at, kind: 'charge', speed }).speed!
     assert.equal(told < rolls, speed < rolls, `${speed} arrives as ${told}`)
@@ -185,7 +186,10 @@ test('synchronised fragment volleys and event bursts fit the packet ceiling with
   const s = capture(w)
   s.visible = 255
   s.notices = notices
+  for (const p of s.projectiles) p.x += p.index * 5 % 9
   prioritise(s.runners[7], s.projectiles)
+  // The first pellet that meets a wall speaks for its shot, so the full packet keeps them as the host flies them.
+  for (const r of w.runners) assert.deepEqual(s.projectiles.filter(p => p.owner === r.slot).map(p => p.index), [0, 1, 2, 3, 4, 5, 6, 7, 8], `shot of ${r.slot}`)
   const bytes = packSnapshot(s, 7, w.rules.fields)
   const got = unpackSnapshot(bytes, 7, w, new Map())!
   assert.ok(bytes.length <= limit && bytes.length > 1300)

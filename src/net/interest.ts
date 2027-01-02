@@ -102,10 +102,12 @@ export function visibleSlots(w: World, a: Runner, rttMs: number, walls: (Solid |
 }
 
 
+/** In a full packet the nearest come first. The pellets of one shot stay together and in their order, because the first that meets a wall speaks for the others, on the host as in a prediction. */
 export function prioritise(a: Runner, list: Projectile[], eyes: readonly Runner[] = [a]) {
-  const far = (p: Projectile) => eyes.reduce((least, e) => Math.min(least, distance2(p, e)), Infinity)
-  if (list.length > 32) list.sort((p, q) => Number(q.owner === a.slot) - Number(p.owner === a.slot) || far(p) - far(q))
-  return list
+  if (list.length <= 32) return list
+  const far = new Map<unknown, number>(), shot = (p: Projectile) => p.kind === 'fragment' ? p.owner * 256 + p.age : p
+  for (const p of list) far.set(shot(p), eyes.reduce((least, e) => Math.min(least, distance2(p, e)), far.get(shot(p)) ?? Infinity))
+  return list.sort((p, q) => Number(q.owner === a.slot) - Number(p.owner === a.slot) || far.get(shot(p))! - far.get(shot(q))! || p.index - q.index)
 }
 
 /** Per listener. Keep only static blocker hints and sound cadence between sends. */
