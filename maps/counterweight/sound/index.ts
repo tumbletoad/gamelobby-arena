@@ -1,5 +1,5 @@
 import type { ArenaAudio, Loop } from '../../../src/audio/index.ts'
-import type { Level } from '../../../src/map/contract.ts'
+import type { Level, Machine } from '../../../src/map/contract.ts'
 import type { ViewFrame } from '../../../src/map/view.ts'
 import { TICK } from '../../../src/sim/tuning.ts'
 import type { GameEvent } from '../../../src/sim/types.ts'
@@ -14,15 +14,14 @@ export function createMachineSound(audio: ArenaAudio, level: Level, team: number
     index: level.movers.findIndex(m => m.id === name + '/deck'),
     lastY: NaN, speed: 0, chain: undefined as Loop | undefined,
   }))
-  let dry = true
-  const below = { when: () => dry }
+  const below = { when: (machine: Machine) => machine.water[0] < floor }
   const scene = audio.scene([
     { id: 'cable', at: both([-deck.u, 9, -5], [-deck.u, 9, 5], [-weight.u, 5, weight.s]), every: [5, 15] },
     { id: 'links', at: both([-deck.u + 7, 5, 0], [-weight.u, 2, weight.s]), every: [10, 28], gain: .8 },
     { id: 'strain', pitch: .8, at: both([-10, head + 3, -6], [-12, 1, 8], [-16, 4, 0]), every: [12, 34] },
     { id: 'gust', pitch: .75, at: both([-10, 15, 0], [-deck.u, 13, -9]), every: [9, 26], gain: .8 },
-    { id: 'drip', pitch: .9, at: both([0, floor + .2, 4], [-9, floor + .2, -6], [-deck.u, floor + .2, 12.3]), every: [.9, 5], gain: .8, reach: 18, ...below },
-    { id: 'lap', pitch: .84, at: both([-deck.u + 8, floor - 1, 3], [-deck.u, floor - 1, 10]), every: [5, 17], gain: .7, reach: 18, ...below },
+    { id: 'drip', pitch: .9, at: both([0, floor + .2, 12], [-9, floor + .2, -6], [-deck.u, floor + .2, 12.3]), every: [.9, 5], gain: .8, reach: 18, ...below },
+    { id: 'lap', pitch: .84, at: both([-deck.u + 5.5, floor - 1, 3], [-deck.u, floor - 1, 10]), every: [5, 17], gain: .7, reach: 18, ...below },
   ])
   const [x, bottom, z] = level.marks.sump.at
   const water = { position: { x, y: bottom, z }, gain: 0 }
@@ -32,7 +31,6 @@ export function createMachineSound(audio: ArenaAudio, level: Level, team: number
 
   function update(frame: ViewFrame) {
     const { state, machine, tick, dt } = frame
-    dry = machine.water[0] < floor
     const running = !state.over && !state.away && frame.phase === 'live'
     let speedUp = 0
     for (const deck of decks) {

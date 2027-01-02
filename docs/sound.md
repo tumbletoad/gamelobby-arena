@@ -73,7 +73,7 @@ The starting gate takes up slack each second, then releases with an exhaust rush
 | Movement, flight, injury | 3.1–4.2 kHz stud over a low heel, Doppler, armour | 12, 5, 5 |
 | Score, items, body | Brass intervals and close mechanical detail | 2, 4, 3 |
 | Tools, blast | Weight below 500 Hz and a short broadband attack | 9, 4 |
-| Machinery, impacts, handling, background | Rhythm and place between shots | 7, 6, 4, 4 |
+| Machinery, impacts, handling, single things of a place, background | Rhythm and place between shots | 7, 6, 4, 6, 4 |
 
 The [mixer](../src/audio/mix.ts) ranks up to 32 voices by priority, distance and proximity to the listener. Threats duck gunfire and ambience. While a footfall lands nearby, impacts, machines, handling and the echo step back further for 136 ms, and a 74 ms gap opens around 3.57 kHz in everything that competes. Guns keep the weight they have under any threat. Under an alarm or an objective they step back further, for 200 ms. Every signal and every step gets its whole time, whichever the engine hears of first. The volume of those signals and of the confirmation of an own hit never gives way. Only the gap around 3.57 kHz takes 9 dB there from the signals and 4 dB from the confirmation. Aim for −18 to −15 LUFS integrated in the fight drill, below −2 dB true peak. Keep at least 3 dB of separation in the stronger ear across the marked contacts.
 

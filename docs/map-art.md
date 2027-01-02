@@ -21,12 +21,12 @@ A place should have a sound with closed eyes too. Lay no hiss under it. Set sing
 ```ts
 const quiet = audio.scene([
   { id: 'drip', at: [{ x: 4, y: 0, z: 9 }, { x: -4, y: 0, z: 2 }], every: [1, 5], reach: 18 },
-  { id: 'strain', at: { x: 0, y: 7, z: 0 }, every: [14, 40], when: () => gate.holds },
+  { id: 'strain', at: { x: 0, y: 7, z: 0 }, every: [14, 40], when: machine => machine.water[0] < 2 },
 ])
 // in dispose()
 quiet.stop()
 ```
 
-The game brings these along, so a map needs no recordings for them: `lap`, `swell`, `gull`, `drip` and `runoff` for water, `strain`, `cable` and `links` for steel, chain and rope under load, `gust`, `grit`, `tick` and `pop` for wind, sand and hot metal. `every` is the shortest and the longest pause in seconds. Most pauses are short and a few are long. With several places each time another one sounds. A `pitch` below 1 makes the thing larger. In a fight they give way by themselves. When in doubt, set fewer and quieter.
+The game brings these along, so a map needs no recordings for them: `lap`, `swell`, `gull`, `drip` and `runoff` for water, `strain`, `cable` and `links` for steel, chain and rope under load, `gust`, `grit`, `tick` and `pop` for wind, sand and hot metal. `every` is the shortest and the longest pause in seconds. Most pauses are short and a few are long. With several places in reach each time another one sounds. `when` gets the machine as it stands in that moment. A point inside a wall or a floor sounds dull, so the tests look for those. A `pitch` below 1 makes the thing larger. In a fight they give way by themselves. When in doubt, set fewer and quieter.
 
 Machines that run get a loop with a rhythm that tells their state. Own sounds go into one `.ogg` with an index in `sound/bank.json`, which holds `{}` while there are none. The folder `sound` arrives last, while the place is being built, so nothing else belongs in it and `view()` never waits for it. [The sound of Heliostat](../maps/heliostat/sound/index.ts) is a good example.

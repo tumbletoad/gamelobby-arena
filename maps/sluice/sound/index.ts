@@ -21,15 +21,15 @@ export function createMachineSound(audio: ArenaAudio, level: Level, team: number
     // Seconds since it opened. The host calls an opening only once no second blow can undo it, and until then the pump stays quiet.
     since: 0,
   }))
-  const chambers = ['ember', 'tide'].map((name, i) => ({
+  const chambers = ['ember', 'tide'].map(name => ({
     at: mark(name + '/chamber', 1), pool: level.water.findIndex(box => box.id === name + '/chamber'),
     flow: undefined as Loop | undefined,
   }))
   const scene = audio.scene([
-    { id: 'lap', at: both([-15, sea, -21.8], [-22, sea, -21.8], [-30, sea, -21.8], [-38, sea, -21.8]), every: [2.2, 7], reach: 26 },
+    { id: 'lap', at: both([-15, sea, -23.2], [-22, sea, -21.8], [-30, sea, -26], [-38, sea, -26]), every: [2.2, 7], reach: 26 },
     { id: 'swell', at: both([-18, sea, -29], [-34, sea, -29]), every: [9, 26] },
     { id: 'gull', at: both([-12, 13, -34], [-34, 16, -36], [-44, 11, -30]), every: [16, 50], gain: .8 },
-    { id: 'drip', at: both([-9, -3, -4], [-13, -3, -4], [-17, -3, -3], [-27, 1, 9], [-27, 2, 14.6]), every: [.9, 5], gain: .8, reach: 18 },
+    { id: 'drip', at: both([-11, -3, -4], [-13, -3, -4], [-17, -3, -3], [-27, 1, 9], [-27, 2, 14.6]), every: [.9, 5], gain: .8, reach: 18 },
     { id: 'runoff', at: both([-15, -3.4, -4.6], [-27, -1, -6]), every: [8, 24], reach: 22 },
     { id: 'strain', at: both([-12.5, 7, -10], [-12, 7, 9], [-27, 6, 15.6], [-17.5, 2, 0]), every: [14, 42] },
   ])
