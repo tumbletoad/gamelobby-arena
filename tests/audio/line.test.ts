@@ -106,10 +106,11 @@ test('whoever walks behind a pillar hears each contact of a shot once, and only 
 })
 
 test('in a short corridor everybody hears both walls of a shot, however long the line', () => {
-  for (const path of lines) {
-    const { told, heard } = scene({ walls: [-2, 1], others: [[4, -1], [10, 0]], button: Button.fire, yaw: 30 }, path)
+  // Also down at the floor, where the pellets arrive one after the other.
+  for (const path of lines) for (const [near, yaw, pitch, x] of [[-2, 30, 0, 4], [-4, 325, -11, -4], [-4, 325, -12, -4]]) {
+    const { told, heard } = scene({ walls: [near, 1], others: [[x, -1], [2.5 * x, 0]], button: Button.fire, yaw, pitch }, path)
     for (const type of ['bounce', 'impact']) assert.ok(told.some(e => e.type === type), type)
-    for (const [i, calls] of heard.entries()) assert.deepEqual(pellets(calls), names(told.filter(e => e.seen[i])), `${JSON.stringify(path)}, screen ${i}`)
+    for (const [i, calls] of heard.entries()) assert.deepEqual(pellets(calls), names(told.filter(e => e.seen[i])), `${JSON.stringify(path)}, screen ${i}, ${yaw} and ${pitch} degrees`)
     // The shooter does not wait for the host.
     if (!path.loss) assert.ok(heard[0].every(c => told.some(e => c.id.startsWith(e.type) && c.at < e.tick + 3)), `${JSON.stringify(path)}: ${heard[0].map(c => c.at)} of ${told.map(e => e.tick)}`)
   }

@@ -8,7 +8,7 @@ import type { Space } from '../sim/space.ts'
 import { isPractice, slotsFor, type Slot } from './slots.ts'
 import { checkMap, unpackSnapshot, type Snapshot } from './snapshot.ts'
 import { packInput, repeat, retention } from './commands.ts'
-import { handle, Prediction, predictionKey } from './predict.ts'
+import { handle, pelletKey, Prediction, predictionKey } from './predict.ts'
 import { Clock, playback, stepMs } from './playback.ts'
 import { Contacts } from './contacts.ts'
 import { clamp } from '../sim/math.ts'
@@ -208,7 +208,7 @@ export function createClient(options: ClientOptions): Client {
   function unheard(e: GameEvent, foreseen = false) {
     if (!('pellets' in e) || e.seq === undefined) return true
     for (let index = 0; index < 9; index++) if (e.pellets! & 1 << index) {
-      const key = e.seq + ':' + e.type + index
+      const key = pelletKey(e.seq, index, e.type === 'bounce' ? 0 : 1)
       if (predicted.has(key) || foreseen && contacts.holds(handle({ seq: e.seq, kind: 'fragment', index }))) e.pellets! ^= 1 << index
       else predicted.set(key, e.seq)
     }
@@ -356,7 +356,7 @@ export function createClient(options: ClientOptions): Client {
     if (entering) shownTo = seq
     const replay = previous !== s || entering
     if (replay) {
-      world.restore(s)
+      world.restore(s, predicted)
       if (confirm) world.self.ramQueued = false
       for (const c of pending) world.run(preview(c))
     }
