@@ -549,6 +549,27 @@ test('no way of swimming is faster than swimming, on the floor, along a wall, on
   }
 })
 
+test('no rhythm of jumps makes a swimmer faster over the ground, whichever way they look', () => {
+  for (const [place, deep, slope, from, yaw] of [['in deep water', 5, 0, -5, 0], ['up a slope', 1.5, 6, -58, 180], ['down a slope', 1.4, 6, -2, 0]] as const) {
+    let most = { mean: 0, peak: 0, what: '' }
+    for (let pitch = -60; pitch <= 60; pitch += 20) for (const hold of [2, 6, 15, 30]) for (const every of [20, 60, 120, 240]) for (const buttons of [0, Button.slide]) {
+      if (hold >= every) continue
+      const world = pool(deep, slope), r = put(world, 0, 5, slope && !yaw ? 1.7 : 1, from)
+      let way = 0, peak = 0, n = 0
+      for (let i = 0; i < 600; i++) {
+        world.step([press({ forward: 1, yaw: degrees(yaw), pitch: pitchDegrees(pitch), buttons: buttons | (i % every < hold ? Button.jump : 0) })])
+        // Since the last floor they only swam and leapt.
+        if (r.airborne > 50000) { peak = Math.max(peak, flat(r)); if (i >= 120) { way += flat(r); n++ } }
+      }
+      const what = `pitch ${pitch}, ${hold} of ${every} steps${buttons ? ', low' : ''}`, mean = way / (n || 1)
+      if (peak > most.peak) most = { mean: Math.max(mean, most.mean), peak, what }
+      else if (mean > most.mean) most.mean = mean
+    }
+    console.log(`${place}: ${most.mean.toFixed(2)} m/s on average, ${most.peak.toFixed(2)} at most, ${most.what}`)
+    assert.ok(most.peak > 5 && most.peak < swim.speed + 0.02, `${place}: ${most.peak.toFixed(2)} m/s, ${most.what}`)
+  }
+})
+
 test('speed that somebody brings into the water fades within about two seconds, and not at once', () => {
   for (const [way, keys] of [['low', { buttons: Button.slide }], ['ahead', {}], ['leaping', { buttons: Button.jump }]] as const) {
     const world = pool(5), r = put(world, 0, 0, 3.12, 1, { vz: -10.4, grounded: true }), speeds: number[] = []

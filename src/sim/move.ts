@@ -74,8 +74,9 @@ export function moveRunner(r: Runner, cmd: Command, space: Space, emit: Emit): v
 
   const before = r.y, { vx, vy, vz } = r
   const open = !travel(r, space, emit)
-  // Leaning on a wall in the air gives no speed along it.
-  if (!open && !r.grounded && r.water < 2) limit(r, Math.max(start, move.run))
+  // Leaning on a wall in the air gives no speed along it. A swimmer gets no faster over the ground than swimming by anything, also not by the fall after a leap.
+  const swam = r.airborne === afloat
+  if (swam || !open && !r.grounded) limit(r, Math.max(start, swam ? swim.speed : move.run))
   // Most falls end in the middle of a step. The next one finds the runner standing, without the speed.
   // A tether that lifts right after a landing can meet the same floor again. That is still one landing.
   if (!landed && !r.grounded && r.vy > vy + 0.1 && under(r, space)) land(r, vx, vy, vz, emit)
