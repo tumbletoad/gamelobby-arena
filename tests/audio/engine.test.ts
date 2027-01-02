@@ -636,9 +636,9 @@ test('a loop takes the echo of the place it moves to', async () => {
   moved.forEach((v, i) => assert.ok(Math.abs(v - always[i]) < .01 + .05 * always[i], `space ${i}: ${v} instead of ${always[i]}`))
 })
 
-test('water and wind go on elsewhere before a round is over, without a hole and without leaving anything behind, and what beats goes round', async () => {
-  for (const [folder, id] of [['maps/sluice', 'drain'], ['maps/heliostat', 'thermal'], ['maps/counterweight', 'cw.sump'], ['maps/heliostat', 'light']]) {
-    const { audio, ctx } = await open(folder), { length, starts } = JSON.parse(readFileSync(folder + '/sound/bank.json', 'utf8'))[id], make = ctx.createBufferSource.bind(ctx)
+test('water, wind, a beam, a line and a slide go on elsewhere before a round is over, without a hole and without leaving anything behind, and what beats goes round', async () => {
+  for (const [folder, id] of [['maps/sluice', 'drain'], ['maps/heliostat', 'thermal'], ['maps/counterweight', 'cw.sump'], ['maps/heliostat', 'light'], ['assets', 'beam'], ['assets', 'tether'], ['assets', 'grind.concrete']]) {
+    const { audio, ctx } = await open(folder === 'assets' ? 'maps/sluice' : folder), { length, starts } = JSON.parse(readFileSync(folder + '/sound/bank.json', 'utf8'))[id], make = ctx.createBufferSource.bind(ctx)
     const parts: { source: { onended?(): void }; gain: { gain: Param }; t: number; place: number; end: number }[] = []
     ctx.createBufferSource = () => {
       const source = make(), part = { source, t: 0, place: 0, end: Infinity } as unknown as typeof parts[number]

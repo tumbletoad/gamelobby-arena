@@ -309,7 +309,7 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
 
   /** Seconds until a loose loop goes on elsewhere: more than the change itself takes, and never a whole round. */
   const after = (v: Voice) => Math.max(turnover * 1.5, v.clip.length * (.35 + .5 * chance()) / v.pitch)
-  /** Water or wind goes on at another place of its round, or its loudest drop would come back like a clock. */
+  /** Water, wind, a beam or a slide goes on at another place of its round, or its loudest drop would come back like a clock. */
   function wander(v: Voice, t: number) {
     const { clip: { buffer, length }, source: old, part } = v, was = part!, source = ctx.createBufferSource(), gain = ctx.createGain()
     // Not near the place where it is, or both would sound like one in a pipe.
