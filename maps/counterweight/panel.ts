@@ -102,6 +102,9 @@ export const goalOf = (crew: number, lost: '' | 'below' | 'off' | 'above') =>
   : lost === 'above' ? 'The water took you. Hold the bridge with no rival on it'
   : crew > 1 ? 'Be the last team standing. Losing teammates can lift your deck' : 'Beat them, or climb to the bridge before the flood'
 
+/** The same for a viewer, who has no crew. */
+const watched = 'The last team standing wins the round, and the flood leaves only the bridge'
+
 /** What the line says until the flood begins. The clock at the top has the seconds, for this line and all others but the one of the last moments. */
 export const floodLine = (sooner: boolean) => sooner ? 'The flood comes sooner' : 'Flood when time runs out'
 
@@ -153,7 +156,7 @@ export function createPanel({ panel, newsLine, team, names, level: { marks }, vi
   }
 
   return {
-    get goal() { return goalOf(counts[own], lost) },
+    get goal() { return viewer ? watched : goalOf(counts[own], lost) },
     earns: `Take down a rival +${worth.kill} · Turn the winch +${worth.winch}`,
     teamScoreLabel: 'Rounds won',
     signs: [wheelSign, high, step],

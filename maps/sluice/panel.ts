@@ -145,7 +145,7 @@ export function createPanel({ panel, newsLine, slot, team, level, viewer = false
   }
 
   return {
-    goal: 'Open pumps with {ram} and flood their chamber to the red line',
+    goal: viewer ? 'Both sides pump the water at each other. A chamber filled to the red line is a point for the other side' : 'Open pumps with {ram} and flood their chamber to the red line',
     earns: `Turn a pump +${worth.wheel} · Take down a rival +${worth.kill}`,
     teamScoreLabel: 'Floods',
     // Where two lie in one direction, the first keeps its words. A pump also has its letter.

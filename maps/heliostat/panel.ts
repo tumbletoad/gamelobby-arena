@@ -85,7 +85,7 @@ export function createPanel({ panel, newsLine, slot, names: runners, colors, vie
   }
 
   return {
-    goal: `Stand alone in the light to score, or bring its holder down for ${worth.holder} points`,
+    goal: viewer ? `Whoever stands alone in the light scores. Taking its holder down brings ${worth.holder} points` : `Stand alone in the light to score, or bring its holder down for ${worth.holder} points`,
     earns: `Hold the light alone +${worth.second} per second · Take down its holder +${worth.holder}`,
     signs: [here, there, mark.sign] as const,
     prompt(target: number, { state, tick }: ViewFrame) {

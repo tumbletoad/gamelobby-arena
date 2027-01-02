@@ -21,13 +21,13 @@ const game = JSON.parse(readFileSync(new URL('../../game.json', import.meta.url)
 const defaults = Object.fromEntries(game.localSettings.map((s: { id: string; default: unknown }) => [s.id, s.default]))
 const readout = { fps: 60, backend: 'webgpu', picture: true }, teams = ['Ember', 'Tide']
 
-/** Everything that somebody who watches could read, in one round of eight bots. `change` may bend the round in a step. */
-async function read(id: string, mode: string | undefined, seconds: number, change: (w: ArenaAuthority['world'], t: number) => void = () => {}) {
+/** Everything that somebody who watches could read, in one round of eight bots, with a picture each `apart` steps. `change` may bend the round in a step. */
+async function read(id: string, mode: string | undefined, seconds: number, change: (w: ArenaAuthority['world'], t: number) => void = () => {}, apart = 4) {
   const map = simFor((await import(`../../maps/${id}/sim.ts`)).sim as MapSim, mode), nav = JSON.parse(readFileSync(new URL(`../../maps/${id}/generated/nav.json`, import.meta.url), 'utf8'))
   const { createPanel } = await import(`../../maps/${id}/panel.ts`) as { createPanel(kit: ViewKit): any }
   const m = { ...match(0, id), gameSettings: { bots: 8, botSkill: 'hard' } }, viewer = createViewer({ map, match: m })
   let now = 0
-  const words = new Set<string>(), leads: string[] = []
+  const words = new Set<string>(), leads: string[] = [], news: string[] = [], events: { name: string; value: number; tick: number }[] = []
   const host = new ArenaAuthority(map, m, { send() {}, update() {}, finish() {}, spectators: true, sendSpectators: bytes => viewer.receive(bytes, now) }, (w, o) => createBots(w, { ...o, nav }))
   // Whatever anything writes anywhere is read.
   const write = Object.getOwnPropertyDescriptor(Page.prototype, 'textContent')!
@@ -39,14 +39,16 @@ async function read(id: string, mode: string | undefined, seconds: number, chang
     const panel = Object.assign(new Page(), { querySelectorAll: () => Array.from({ length: 9 }, () => new Page()) })
     const say = (into: (line: string) => void) => () => (line: string) => { into(line); return () => {} }
     const kit = { panel, slot, team: -1, names, colors, level: map.level, viewer: true }
-    const place = mode ? null : createPanel({ ...kit, newsLine: say(line => words.add(line)) } as unknown as ViewKit)
+    const place = mode ? null : createPanel({ ...kit, newsLine: say(line => { words.add(line); news.push(line) }) } as unknown as ViewKit)
     const kills = mode ? createKills({ ...kit, newsLine: say(line => { words.add(line); leads.push(line) }), audio: { score() {} }, practice: false, sides: map.teams ? teams : [] } as never) : null
-    // What a round is about stands there as the players read it, so it is no part of this.
     for (let t = 1; t <= seconds * TICK; t++) {
       now = t * 1000 / TICK
       change(host.world, t); host.tick(t)
-      if (t % 4) continue
-      const frame = viewer.frame(now, undefined as never)
+      // What is on its way at the end nobody reads any more.
+      if (t < (seconds - 1) * TICK) for (const e of host.world.events) if (e.type === 'map') events.push(e)
+      if (t % apart) continue
+      // Between two steps, as most pictures are.
+      const frame = viewer.frame(now + 4, undefined as never)
       if (!frame) continue
       const view: View = { x: 0, y: 8, z: 0, yaw: t / 200, pitch: -0.3, roll: 0, fov: 1.8, zoom: 1 }, watching = Math.floor(t / 300) % 9 - 1
       Object.assign(frame.self, { x: view.x, y: view.y, z: view.z })
@@ -54,10 +56,11 @@ async function read(id: string, mode: string | undefined, seconds: number, chang
       place?.update(frame)
       kills?.update(frame, frame.score?.goal ?? 0)
       for (const sign of place?.signs ?? []) if (!sign.hidden) words.add(sign.text)
+      sheet.goal = (place ?? kills)!.goal
       sheet.update(frame, view, { watching, eyes: true, speed: 9 }, t % 600 > 500, readout, false)
     }
     for (const row of root.all('keys').flatMap(keys => keys.children)) words.add(row.textContent)
-    return { words: [...words].filter(word => /[a-z]/i.test(word)), leads }
+    return { words: [...words].filter(word => /[a-z]/i.test(word)), leads, news, events }
   } finally { Object.defineProperty(Page.prototype, 'textContent', write) }
 }
 
@@ -82,7 +85,19 @@ test('On every map and in each way to play no word speaks as one of the players,
     }
     seen.push(...words)
   }
-  for (const told of [/(Ember|Tide)’s chamber is about to flood/, /(Ember|Tide)’s chamber is flooded/, / scores/, / took the holder down/, /The bridge|The flood rises/, /Ember/, / lead/]) assert.ok(seen.some(word => told.test(word)), `Nobody read ${told}`)
+  for (const told of [/(Ember|Tide)’s chamber is about to flood/, /(Ember|Tide)’s chamber is flooded/, / scores/, / took the holder down/, /The bridge|The flood rises/, /Ember/, / lead/, /last team standing/, /pump the water/, /stands alone in the light/, /Everybody fights alone/, /One team against the other/]) assert.ok(seen.some(word => told.test(word)), `Nobody read ${told}`)
+})
+
+test('No map loses the word about what was won', async () => {
+  for (const [id, name, line] of [['counterweight', 'round', / wins the round|Nobody gets the round/], ['sluice', 'horn', /chamber is flooded/], ['heliostat', 'down', / took the holder down/]] as const) {
+    const { news, events } = await read(id, undefined, 100, (w, t) => {
+      if (id !== 'sluice') return
+      w.rules.teamPoints.fill(0)
+      if (!w.rules.state.over) for (const pump of ['pump0', 'pump1', 'pump2']) w.rules.state[pump] = 0
+    }, 1), all = events.filter(e => e.name === name)
+    assert.ok(all.length, id)
+    assert.equal(news.filter(text => line.test(text)).length, all.length, `${id}: ${news}`)
+  }
 })
 
 test('A viewer reads of each change of the lead near the end, with the name of who has it', async () => {
@@ -133,6 +148,24 @@ test('The keys stand there for ten seconds once the mouse flies, in the words of
   s.run(11); assert.equal(s.keys(), '')
   s.flight.watching = -1; s.run(); s.flight.watching = 2; s.run()
   assert.equal(s.keys(), '', 'nobody has to learn it twice')
+})
+
+test('The keys are always those for what one does, and only those that do it', () => {
+  const s = screen()
+  s.sheet.mouse('held'); s.flight.watching = 1; s.run()
+  assert.match(s.keys(), /Next runner/)
+  s.flight.watching = -1; s.run()
+  assert.match(s.keys(), /Up.*Go along with a runner/); assert.doesNotMatch(s.keys(), /Next runner|Eyes/)
+  s.flight.watching = 0; s.run()
+  assert.match(s.keys(), /Next runner/)
+  const own = screen({ forward: 'KeyH', jump: 'Digit3', alt: 'Digit1', tool1: 'KeyP', tool2: 'KeyQ', tool3: 'KeyO' }, 5)
+  own.sheet.mouse('held'); own.run()
+  assert.match(own.keys(), /H A S D:Fly \| 3:Up/); assert.match(own.keys(), /2 4 5:Pick one/); assert.doesNotMatch(own.keys(), /Hide/)
+  own.sheet.configure(own.preferences({ forward: 'KeyW' })); own.run()
+  assert.match(own.keys(), /1 to 5:Pick one \| H:Hide/)
+  const alone = screen({}, 1)
+  alone.frame.points = [0]; alone.sheet.mouse('held'); alone.flight.watching = 0; alone.run()
+  assert.equal(alone.keys(), 'Space:Eyes or behind | W A S D:Fly on from here')
 })
 
 test('Over each living runner stand number, name and what they have left. Far away only the number stays, and a wall makes it faint', () => {

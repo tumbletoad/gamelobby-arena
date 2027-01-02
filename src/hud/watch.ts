@@ -1,7 +1,7 @@
 // The screen of somebody who only watches: the score, the map and the feed as for everybody, and nothing of a runner of their own.
 // Over each runner stand their number, their name, and what they have left, also through walls. H takes all of it away.
 import type { Mouse } from '../client/input.ts'
-import type { Preferences } from '../client/preferences.ts'
+import { spare, type Preferences } from '../client/preferences.ts'
 import type { Sign } from '../map/view.ts'
 import type { Frame } from '../net/client.ts'
 import type { View } from '../render/engine.ts'
@@ -35,7 +35,7 @@ const own = `
 .hud .keys kbd { font: inherit; font-weight: 600; margin-right: .45em; padding: .08em .45em .02em; color: #15181a; background: #f6f2ea }
 .hud .speed { left: 50%; bottom: 4.2em; transform: translateX(-50%); padding: .25em .8em .3em; background: var(--plate); text-shadow: none; transition: opacity .25s }
 `
-/** Seconds that the keys stand there, for flying and then for the first runner whom one goes along with, and that the speed does. */
+/** Seconds that the keys stand there, at the start and again with the first runner whom one goes along with, and that the speed does. */
 const stay = { keys: 10, speed: 0.9 }
 /** Metres within which a tag has its full size, the least part of it, and metres from which it is only a number. */
 const near = 18, least = 0.72, far = 42
@@ -72,31 +72,29 @@ export function createWatch(root: HTMLElement, options: HudOptions) {
   const table = createTable(hud, options)
   const spot: Spot = { x: 0, y: 0, far: 0, out: false, side: 0 }
   let preferences = options.preferences, hands: Mouse = 'free', goal = '', overSince = Infinity, closed = false, readoutAt = 0
-  /** Which keys stand there, seconds that they still do, and whether those for a runner were shown. */
-  let lines = '', left: number = stay.keys, learned = false, speed = 0, speedUntil = 0
+  /** Whether the keys that stand there are those for going along, seconds that they still do, and whether somebody has read those for a runner. */
+  let along: boolean | undefined, left: number = stay.keys, learned = false, speed = 0, speedUntil = 0
 
   function missingSound(mode: 'partial' | 'silent') {
     element(grab, '', 'small').textContent = mode === 'silent' ? 'This browser plays no sound' : 'Some sounds are unavailable'
   }
   if (!options.sound) missingSound('silent')
 
-  /** Keys and what they do, as the player has set them. */
-  function teach(along: boolean) {
-    const key = (action: string) => keyName(preferences, action), fly = ['forward', 'left', 'back', 'right'].map(key).join(' ')
+  /** What the keys do right now, as the player has set them. One without a use stays out. */
+  function teach() {
+    const key = (action: string) => keyName(preferences, action), fly = ['forward', 'left', 'back', 'right'].map(key).filter(Boolean).join(' ')
+    const all = slots.slice(0, 8).map((_, i) => i + 1), free = all.filter(n => spare(preferences, 'Digit' + n))
+    const numbers = free.length > 1 && free.length === all.length ? `1 to ${free.length}` : free.join(' ')
     const rows = along
-      ? [[key('fire'), 'Next runner'], [key('alt'), 'Previous'], [key('jump'), 'Eyes or behind'], [fly, 'Fly on from here']]
-      : [[fly, 'Fly'], [key('jump'), 'Up'], [key('slide'), 'Down'], [key('previousTool'), 'Faster'], [key('nextTool'), 'Slower'], [key('fire'), 'Go along with a runner'], [slots.length > 1 ? `1 to ${Math.min(8, slots.length)}` : '1', 'Pick one'], ['H', 'Hide all of this']]
-    const next = JSON.stringify(rows)
-    if (next === lines) return
-    lines = next
-    keys.replaceChildren(...rows.filter(([key]) => key.trim()).map(([key, does]) => {
+      ? [...slots.length > 1 ? [[key('fire'), 'Next runner'], [key('alt'), 'Previous']] : [], [key('jump'), 'Eyes or behind'], [fly, 'Fly on from here']]
+      : [[fly, 'Fly'], [key('jump'), 'Up'], [key('slide'), 'Down'], [key('previousTool'), 'Faster'], [key('nextTool'), 'Slower'], [key('fire'), 'Go along with a runner'], [numbers, 'Pick one'], [spare(preferences, 'KeyH') ? 'H' : '', 'Hide all of this']]
+    keys.replaceChildren(...rows.filter(([key]) => key).map(([key, does]) => {
       const row = document.createElement('span'), cap = document.createElement('kbd')
       cap.textContent = key
       row.append(cap, does)
       return row
     }))
   }
-  teach(false)
 
   function mouse(now: Mouse) {
     hands = now
@@ -149,7 +147,8 @@ export function createWatch(root: HTMLElement, options: HudOptions) {
     showCount(!(phase === 'countdown' || phase === 'live' && wait > -0.8))
     count(wait > 0 ? Math.ceil(wait) : 'Go'); started(wait <= 0 || !goal)
     // The keys wait for the mouse, because before that none of them works.
-    if (r && !learned) { learned = true; left = stay.keys; teach(true) }
+    if (r && !learned) { learned = true; left = stay.keys }
+    if (along !== (along = !!r)) teach()
     if (active && !open) left -= dt
     showKeys(!active || open || left <= 0 || phase === 'over')
     if (flight.speed !== speed) { if (speed) speedUntil = time + stay.speed; speed = flight.speed }
@@ -175,7 +174,7 @@ export function createWatch(root: HTMLElement, options: HudOptions) {
     set goal(value: string) { if (value !== goal) { goal = value; write() } },
     set earns(value: string) { table.earns = value },
     set teamScoreLabel(value: string) { table.teamScoreLabel = value },
-    configure(next: Preferences) { preferences = next; lines = ''; teach(learned) },
+    configure(next: Preferences) { preferences = next; teach() },
     dispose() { ended.abort(); root.replaceChildren() },
   }
 }

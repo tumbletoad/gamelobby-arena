@@ -28,7 +28,7 @@ export function createKills({ newsLine, audio, slot, team, names, practice, view
   let ends = 0
   let told = -Infinity, free = -Infinity, close = false, minute = false, extra = false
   return {
-    goal: practice ? 'Practice' : alone ? 'Take down everybody else' : 'Take down the other team',
+    goal: practice ? 'Practice' : viewer ? `${alone ? 'Everybody fights alone' : 'One team against the other'}. The most kills win` : alone ? 'Take down everybody else' : 'Take down the other team',
     update({ points, teamPoints, state, tick, phase, net }: Pick<ViewFrame, 'points' | 'teamPoints' | 'state' | 'tick' | 'phase'> & { net: Pick<NetStats, 'serverTick'> }, goal: number) {
       const live = phase === 'live' && state.until > 0
       const sides = alone ? points : teamPoints, best = Math.max(...sides), first = sides.indexOf(best), left = (state.until - tick) / TICK
