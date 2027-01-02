@@ -50,10 +50,10 @@ export function approach(param: AudioParam, value: number, time: number, tau: nu
 
 /** Seconds on the clock of the device during which others stay back. */
 type Gap = [from: number, to: number]
-/** One gap for each start. Those that touch become one. */
+/** One gap for each start, in order. Those that touch become one. */
 function gaps(starts: readonly number[], length: number): Gap[] {
   const row: Gap[] = []
-  for (const t of [...starts].sort((a, b) => a - b)) {
+  for (const t of starts) {
     const last = row.at(-1)
     if (last && t <= last[1]) last[1] = t + length
     else row.push([t, t + length])
@@ -63,7 +63,8 @@ function gaps(starts: readonly number[], length: number): Gap[] {
 /** Plans a value again from now on: as low as the lowest open gap asks, and back to `rest` after the last one. A glide that is under way goes on as it was, but for the last trace of one that is over for more than a second, .00007 in gain. */
 function follow(param: AudioParam, rest: number, asks: (readonly [Gap[], number])[], fall: number, rise: number, now: number) {
   const turns = asks.flatMap(([gaps]) => gaps.flat()).sort((a, b) => a - b)
-  let value = rest, tau = 0, due = false
+  // The device goes on meanwhile. Where a gap is taken back that it has just begun, this brings the value back up.
+  let value = rest, tau = rise, due = true
   param.cancelScheduledValues(now)
   for (const t of turns) {
     if (t > now && due) { approach(param, value, now, tau); due = false }
@@ -127,24 +128,26 @@ export function mixer(ctx: BaseAudioContext, destination: AudioNode) {
     submerged = underwater
     approach(water.frequency, submerged ? 884 : 19600, ctx.currentTime, .023)
   }
-  function plan(what: keyof typeof asked) {
-    const now = ctx.currentTime
+  function plan(what: keyof typeof asked, now: number) {
     if (what === 'rival') return follow(kin.gain, 1, [[gaps(asked.rival, hold.contact), .4]], .002, .041, now)
     if (what === 'step') for (const [cut, depth] of [[world, -9], [feedback, -4]] as const) follow(cut.gain, 0, [[gaps(asked.step, hold.contact), depth]], .002, .041, now)
     const step = gaps(asked.step, hold.step), signal = gaps(asked.signal, hold.signal)
     follow(back.gain, 1, [[step, .2], [signal, .2]], .005, .12, now)
     for (const to of giving) follow(to.fader, to.gain, [[step, to.gain * to.step], [signal, to.gain * to.signal]], .005, .12, now)
   }
-  /** Opens a gap for something that is heard `late` seconds from now. Whatever asks later may be heard earlier, so every gap that is still open or to come counts, in any order. Returns how to take it back, for as long as it has not begun. */
+  /** Opens a gap for something that is heard `late` seconds from now. Whatever asks later may be heard earlier, so every gap that is still open or to come counts, in any order. Returns how to take it back, which does nothing once it has begun. */
   function duck(what: keyof typeof asked, late = 0) {
     const starts = asked[what], now = ctx.currentTime, t = now + late
-    for (let i = starts.length - 1; i >= 0; i--) if (starts[i] < now - 1.2) starts.splice(i, 1)
+    while (starts[0] < now - 1.2) starts.shift()
     const again = starts.includes(t)
     starts.push(t)
-    if (!again) plan(what)
+    starts.sort((a, b) => a - b)
+    if (!again) plan(what, now)
     return () => {
+      const now = ctx.currentTime
+      if (now >= t) return
       starts.splice(starts.indexOf(t), 1)
-      if (!starts.includes(t)) plan(what)
+      if (!starts.includes(t)) plan(what, now)
     }
   }
   return { master, buses, back, kin, dive, duck, disconnect: () => ceiling.disconnect() }

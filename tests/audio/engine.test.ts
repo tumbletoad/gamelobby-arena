@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { test } from 'node:test'
 import { createAudio, createHearing, type HearingView, type Load, type Params, type Settings } from '../../src/audio/index.ts'
-import { levels, mixer } from '../../src/audio/mix.ts'
+import { levels, mixer, type Bus } from '../../src/audio/mix.ts'
 import { start } from '../../src/audio/rooms.ts'
 import type { MapSim } from '../../src/map/contract.ts'
 import { DroneInput } from '../../src/client/drone.ts'
@@ -43,7 +43,12 @@ class Param {
     this.turns.push({ v, t, tau }); this.turns.sort((a, b) => a.t - b.t)
   }
   setValueCurveAtTime(curve: Float32Array, t: number, seconds: number) { for (const [i, v] of curve.entries()) this.turns.push({ v, t: t - 1e-4 + seconds * i / (curve.length - 1), tau: 1e-6 }) }
-  cancelScheduledValues(t: number) { this.turns = this.turns.filter(e => e.t < t) }
+  cancelScheduledValues(t: number) {
+    const late = this.turns.filter(e => e.t >= t)
+    // A device that is past that moment by now stays where that took it.
+    if (late.some(e => e.t <= this.ctx.currentTime)) this.value = this.value
+    else this.turns = this.turns.filter(e => e.t < t)
+  }
 }
 class Paper {
   currentTime = 0; sampleRate = 8000; destination = {}
@@ -215,12 +220,27 @@ test('a gap that is taken back before it begins leaves those of others as they w
     one()
     ctx.currentTime = .099
     assert.equal(tool(), 1)
+    ctx.currentTime = .12
+    assert.ok(Math.abs(tool() - low) < .02, 'the other one that begins then')
     ctx.currentTime = .28
     assert.ok(Math.abs(tool() - low) < .02)
     ctx.currentTime = 2
     mix.duck(foot, .1)()
     ctx.currentTime = 2.15
     assert.ok(tool() > .99)
+  }
+})
+
+test('nothing stays back for a gap that is taken back in the very moment it begins', () => {
+  // The device does not wait for the page: from one look at its clock to the next a millisecond goes by.
+  for (const what of ['step', 'signal', 'rival'] as const) for (let begins = .1; begins < .106; begins += .0005) {
+    const ctx = new Paper(), mix = mixer(ctx as unknown as OfflineAudioContext, {} as AudioNode), back = mix.duck(what, begins)
+    let clock = .1, runs = true
+    Object.defineProperty(ctx, 'currentTime', { get: () => runs ? clock += .001 : clock })
+    back()
+    runs = false; clock = 2
+    for (const [bus, { gain }] of Object.entries(mix.buses)) assert.ok(gain.value > levels[bus as Bus][4] * .99, `${bus} after a ${what}`)
+    assert.ok(mix.kin.gain.value > .99 && mix.back.gain.value > .99)
   }
 })
 
