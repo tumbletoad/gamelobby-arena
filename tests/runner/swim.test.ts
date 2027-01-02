@@ -11,6 +11,7 @@ import { Button, type Command, type Runner } from '../../src/sim/types.ts'
 import { World } from '../../src/sim/world.ts'
 import { degrees, press, put, start } from '../sim/yard.ts'
 import { anatomyOf, bend, load, type Shape } from './load.ts'
+import { feel } from './watch.ts'
 
 const { source, shapes } = await load('runner'), anatomy = anatomyOf(source), { names } = anatomy.bones, toe = names.indexOf('toeR') * 4
 /** The boots alone, at every level of detail. */
@@ -95,15 +96,10 @@ for (const [name, way] of Object.entries(ways)) test(`the boots of somebody who 
 /** The sole in the frame of the foot: to the side, up and back from the ankle. */
 const SOLE = [[0.064, -0.104, 0.105], [-0.064, -0.104, 0.105], [0.07, -0.104, -0.105], [-0.07, -0.104, -0.105], [0, -0.1, -0.15]] as const
 interface View { /** The step from which somebody sees them. */ start?: number; /** Between these steps nobody does, and afterwards they start from a fresh pose as in the game. */ hide?: readonly [number, number] }
-/** Somebody in Sluice, with the floor felt by a little box as in the game: how far the ankles move in each picture, and how deep the lowest point of a sole is in what lies right there. */
+/** Somebody in Sluice, with the floor felt as in the game: how far the ankles move in each picture, and how deep the lowest point of a sole is in what lies right there. */
 function ankles(way: Way, fps: number, { start = 0, hide }: View = {}) {
   const { track, space } = travel({ ...way, plain: true }), feet = ['footL', 'footR'].map(name => names.indexOf(name)), under = createTrace(), rig = new RunnerRig(anatomy)
-  rig.ground = (x, y, z, floor) => {
-    space.sweep(under, x, y + 0.55, z, x, y - 0.6, z, 0.05, 0.05, 0.05, Blocks.runners)
-    if (under.t >= 1 || under.inside) return false
-    floor.y = y + 0.5 - 1.15 * under.t; floor.nx = under.nx; floor.ny = under.ny; floor.nz = under.nz
-    return true
-  }
+  rig.ground = feel(space)
   const pictures: { step: number; far: number; deep: number }[] = [], foot = new Quaternion()
   let was: Vector3[] | undefined
   for (let k = 0; ; k++) {
@@ -143,14 +139,14 @@ test('a slide on a ramp after a swim moves the boots no more than the slide itse
   assert.ok(wet > 360 && wet < 375 && deep > 380 && deep < 400, `the slide meets the water at ${wet} and deep water at ${deep}`)
   stretch('down a dry ramp', down, 313, wet - 1, 0.13)
   stretch('on into the shallows', down, wet, deep - 1, 0.02)
-  stretch('up out of the water', up(90), 118, 166, 0.04)
+  stretch('up out of the water', up(90), 118, 166, 0.048)
 })
 
 test('a slide up a ramp moves the boots as little along its wall and over its edge, where a foot has no floor of its own', () => {
   // At 80 the left foot is in the wall, at 100 and 105 the right edge of the ramp comes nearer until nothing but a corner of the body is on it.
   for (const [yaw, from, to] of [[80, 120, 169], [100, 120, 169], [105, 118, 123]] as const) stretch(`up at ${yaw} degrees`, up(yaw), from, to, 0.06)
   // Out of the water, up the ramp and off it, also where no slide begins.
-  for (const yaw of [80, 85, 90, 95, 100, 105, 110]) for (const [fps, limit] of [[60, 0.4], [144, 0.2]] as const) {
+  for (const yaw of [80, 85, 90, 95, 100, 105, 110]) for (const [fps, limit] of [[60, 0.5], [144, 0.3]] as const) {
     const pictures = ankles(up(yaw), fps).pictures.filter(p => p.step > 12), far = Math.max(...pictures.map(p => p.far)), deep = Math.max(...pictures.map(p => p.deep))
     const says = `all the way at ${yaw} degrees, ${fps} pictures: ${(far * 100).toFixed(1)} cm from one picture to the next, ${(deep * 100).toFixed(1)} cm in the floor`
     console.log(says)

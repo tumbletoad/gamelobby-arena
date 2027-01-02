@@ -39,26 +39,27 @@ for (const [name, speed, eye] of [['run', 8.1, 1.62], ['walk', 2.6, 1.62], ['low
   console.log(`${name}: metres per second that a standing foot slides, by way: ${seen.join(', ')}`)
 })
 
-test('feet stand on a slope as they do on the flat, on the way up, down and along it', () => {
-  // The body of the simulation touches a slope with its lower edge, 0.4 m from the middle.
+test('on a slope the helmet stays where shots look for it, and the feet reach down as far as the legs allow', () => {
+  // The body of the simulation touches a slope with its lower edge, 0.4 m from the middle. So the floor lies deeper under it, by 19 cm here, and the body does not come down for it.
   const rise = Math.tan(25 * Math.PI / 180), long = Math.hypot(1, rise), seen: string[] = []
-  for (const [name, vx, vz] of [['up', 0, -8.1], ['down', 0, 8.1], ['along', 8.1, 0], ['across', 5.7, -5.7], ['standing', 0, 0]] as const) for (const back of [false, true]) {
-    const rig = new RunnerRig(anatomy), r = input({ vx, vz, yaw: back ? Math.PI : 0 })
+  for (const [name, vx, vz, eye, most] of [['standing', 0, 0, 1.62, 0.025], ['low', 0, 0, 0.82, 0.01], ['low up', 0, -4, 0.82, 0.01], ['walking up', 0, -2.6, 1.62, 0.015], ['walking down', 0, 2.6, 1.62, 0.015], ['up', 0, -8.1, 1.62, 0.04], ['down', 0, 8.1, 1.62, 0.015], ['along', 8.1, 0, 1.62, 0.04], ['across', 5.7, -5.7, 1.62, 0.065]] as const) for (const back of [false, true]) {
+    const rig = new RunnerRig(anatomy), r = input({ vx, vz, eye, yaw: back ? Math.PI : 0 }), h = id('head'), middle = new Float64Array(3), place = lay(eye, 0, Math.min(1, Math.hypot(vx, vz) / move.run), 0, 0)
     rig.ground = (_x, y, z, out) => { out.y = -z * rise; out.nx = 0; out.ny = 1 / long; out.nz = rise / long; return out.y - y < 0.55 && out.y - y > -0.6 }
-    let off = 0, count = 0, deep = 0
+    let least = 9, deep = 0, off = 0
     for (let i = 0; i < 180; i++) {
       r.x += r.vx / 60; r.z += r.vz / 60; r.y = -r.z * rise + 0.4 * rise
       rig.update(r, 1 / 60)
       if (i < 60) continue
-      // The ball of a foot lies 31 mm above its sole. The lower one of the two carries the body.
+      // The ball of a foot lies 31 mm above its sole. The lower one of the two stands.
       const over = [id('toeR'), id('toeL')].map(toe => { const [, y, z] = where(rig, r, toe); return (y + z * rise) / long - 0.031 })
-      deep = Math.min(deep, ...over)
-      if (Math.min(...over) < 0.06) { off += Math.min(...over); count++ }
+      deep = Math.min(deep, ...over); least = Math.min(least, ...over)
+      spin(middle, 0, rig.turn, h * 4, 0, 0.077, 0, rig.at[h * 3], rig.at[h * 3 + 1], rig.at[h * 3 + 2])
+      off = Math.max(off, Math.hypot(middle[0]!, middle[1]! - eye - place[1]!, middle[2]! + place[0]!))
     }
     const what = `${name}${back ? ', facing the other way' : ''}`
-    seen.push(`${what}: ${(off / count * 1000).toFixed(0)}`)
-    assert.ok(count > 45, `${what}: a foot is near the slope in ${count} of 120 frames`)
-    assert.ok(off / count < 0.022, `${what}: a standing foot is ${(off / count * 1000).toFixed(0)} mm off the slope`)
+    seen.push(`${what}: ${(least * 1000).toFixed(0)}`)
+    assert.ok(off < 0.01, `${what}: the helmet is ${(off * 100).toFixed(1)} cm beside its place`)
+    assert.ok(least < most, `${what}: no foot comes closer than ${(least * 1000).toFixed(0)} mm to the slope`)
     assert.ok(deep > -0.012, `${what}: a foot is ${(-deep * 1000).toFixed(0)} mm inside the slope`)
   }
   console.log('millimetres between a slope of 25 degrees and the foot that stands:', seen.join('; '))
