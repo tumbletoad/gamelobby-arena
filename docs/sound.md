@@ -23,6 +23,7 @@ With your eyes closed you still know where you are. Nothing hisses. You hear sin
 - **Sluice:** waves lap against the quay and break over the sill, gulls call far out, drops fall in the culverts, a gutter runs for a moment, a gate strains.
 - **Heliostat:** wind finds a wire or moans in the throat, hot metal ticks as it shrinks, a bent sheet jumps over, sand runs off.
 - **Counterweight:** cables turn in their grooves, a chain settles by a link, the tower strains, a gust passes high up. In the dry sump it drips and laps. Once it floods, the water speaks for itself.
+- **Range:** wind passes over the walls and lower through the hammer behind them, bearings tick in the sun, a sheet on the roof of the works jumps over. All of it is rarer and quieter, so that you hear your tools and your steps.
 
 [places.mjs](../tools/sound/places.mjs) makes them for every map, and [scene.ts](../src/audio/scene.ts) decides when and where each one sounds. They stay below a step and above 120 Hz, give way in a fight and lose their voice first.
 

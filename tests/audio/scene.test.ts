@@ -109,8 +109,7 @@ function swept(map: Awaited<ReturnType<typeof load>>) {
 }
 const places = (bit: Bit) => (Array.isArray(bit.at) ? bit.at : [bit.at]) as readonly Vec[]
 
-// The Range has a shaft that turns and no single sounds.
-for (const id of [...readdirSync('maps').filter(id => id !== 'range' && existsSync(`maps/${id}/sound/index.ts`)), 'starter']) test(`on ${id} nothing begins inside a thing or under water while the machine runs, and everything is heard within ten minutes`, async () => {
+for (const id of [...readdirSync('maps').filter(id => existsSync(`maps/${id}/sound/index.ts`)), 'starter']) test(`on ${id} nothing begins inside a thing or under water while the machine runs, and everything is heard within ten minutes`, async () => {
   const map = await load(id), heard = new Map<string, number>(), wrong = new Set<string>(), own = map.bits.flatMap(places), passed = swept(map), spots = [...own, ...passed], free = spots.map(() => 0)
   // Every map with a machine has to put the guard to the test, whatever its own places are.
   if (map.sim.level.movers.length) { assert.ok(passed.length, 'no part passes any point'); map.bits.push({ id: 'passed', at: passed, every: [.2, .6] }) }
