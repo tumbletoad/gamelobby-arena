@@ -18,7 +18,7 @@ function recorder() {
       return { update(params) { places.add(params.position) }, stop() { active.delete(id) } }
     },
   })
-  const runner = { slot: 1, x: 0, y: 0, z: 0, vx: 8, vy: 0, vz: 0, grounded: true, alive: true,
+  const runner = { slot: 1, x: 0, y: 0, z: 0, vx: 8, vy: 0, vz: 0, eye: 1.62, yaw: 0, pitch: 0, grounded: true, alive: true,
     sliding: false, water: 0, surface: 'grate' as const, tether: false }
   const view: HearingView = { self: 0, runners: [runner] }
   return { calls, active, places, hearing, runner, view }

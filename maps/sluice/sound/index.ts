@@ -40,12 +40,11 @@ export function createMachineSound(audio: ArenaAudio, level: Level, team: number
       const pitch = cue === 'gate.fall' ? 1.15 / (gate.hit - gate.fall) :
         cue === 'gate.rise' ? 2.75 / (gate.home - gate.rise) : 1
       // The chain has to carry over the winning horn, even from the far spawn.
-      const gain = cue === 'gate.hit' ? 3.35 : cue === 'gate.fall' ? 2.26 : 1.18
+      const gain = cue === 'gate.hit' ? 3.35 : cue === 'gate.fall' ? 2.5 : 1.6
       audio.play(cue, { position: gatePlace(leaf.side, cue), gain, pitch })
     }
     const inside = Math.abs(self.x) < 14 && Math.abs(self.z) < 19
     const tunnel = self.y < -1.6 && Math.abs(self.x) < 19
-    audio.room(tunnel ? 'culvert' : inside ? 'hall' : 'open')
     windLevel.gain = tunnel ? .08 : inside ? .26 : .91
     wind.update(windLevel)
     // Reconstruct gear from the flood clock, even after a late join or

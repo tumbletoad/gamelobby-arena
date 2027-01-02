@@ -2,7 +2,7 @@
 import { build } from 'esbuild'
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { cp, mkdir, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, posix } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 export const root = fileURLToPath(new URL('..', import.meta.url))
@@ -159,15 +159,22 @@ const lent = new Set(['src/sim/math.ts', 'src/sim/tuning.ts'])
 /** Writes the package of one map to `<out>.js` and the folder `<out>`, and returns what it weighs. */
 export async function packMap(id, out) {
   const { metafile } = await build({ ...bundle, entryPoints: [`maps/${id}/index.ts`], outfile: out + '.js', format: 'iife' })
-  const inputs = Object.keys(metafile.inputs)
+  const inputs = Object.keys(metafile.inputs), own = posix.join('maps', id) + '/'
   for (const input of inputs) {
-    if (!input.startsWith(`maps/${id}/`) && !lent.has(input)) throw new Error(`${id} packs ${input}. A map imports only types from the core, and the helpers in ${[...lent].join(' and ')}.`)
+    if (!input.startsWith(own) && !lent.has(input)) throw new Error(`${id} packs ${input}. A map imports only types from the core, and the helpers in ${[...lent].join(' and ')}.`)
   }
   const scripts = inputs.filter(input => input.endsWith('.ts')), [dark] = unlit(scripts)
   if (dark) throw new Error(dark)
   if (!existsSync(join(root, 'maps', id, 'sound/bank.json'))) throw new Error(`maps/${id}/sound/bank.json is missing. For a map without sounds of its own it holds {}.`)
   await copy(join(root, 'maps', id, 'assets'), out)
   await copy(join(root, 'maps', id, 'sound'), join(out, 'sound'))
+  // A map that nobody listened to plays without an echo. One that changed since then would get the echo of other walls.
+  const rooms = join(root, 'maps', id, 'generated/rooms.json')
+  if (existsSync(rooms)) {
+    const { fresh } = await import('./sound/rooms.ts'), { sim } = await import(pathToFileURL(join(root, 'maps', id, 'sim.ts')).href)
+    if (!fresh(readFileSync(rooms, 'utf8'), sim)) throw new Error(`maps/${id} changed since it was heard. Run: node tools/map.mjs make ${id}`)
+    await cp(rooms, join(out, 'sound/rooms.json'))
+  }
   // Looks may stand in a .json file, which Blender reads too.
   await packSurfaces(id, inputs.filter(input => /\.(ts|json)$/.test(input) && !input.includes('/generated/')), out)
   return weigh(out)

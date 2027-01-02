@@ -114,6 +114,23 @@ export function helmetAt(who: Body, out: Vec): Vec {
   return out
 }
 
+const points = new Float64Array(21), head = { x: 0, y: 0, z: 0 }
+/** Where somebody is looked at, three numbers for each point: the chest, the top of the helmet, a foot, and both shoulders and both sides of the helmet as the eye at `a` has them. Nobody is in view while something stands before all seven.
+ * The host tells by these who is in view, and the ear from where a runner is heard. The next call writes over them. */
+export function pointsOf(a: Pick<Vec, 'x' | 'z'>, b: Body): Readonly<Float64Array> {
+  const chest = b.y + b.eye + body.crown - .52, h = helmetAt(b, head), p = points
+  const dx = b.x - a.x, dz = b.z - a.z, apart = Math.sqrt(dx * dx + dz * dz) || 1
+  const sx = dz * body.half / apart, sz = -dx * body.half / apart, hx = dz * helmet[0] / apart, hz = -dx * helmet[0] / apart
+  p[0] = b.x; p[1] = chest; p[2] = b.z
+  p[3] = h.x; p[4] = h.y + helmet[1]; p[5] = h.z
+  p[6] = b.x; p[7] = b.y + .15; p[8] = b.z
+  p[9] = b.x + sx; p[10] = chest; p[11] = b.z + sz
+  p[12] = b.x - sx; p[13] = chest; p[14] = b.z - sz
+  p[15] = h.x + hx; p[16] = h.y; p[17] = h.z + hz
+  p[18] = h.x - hx; p[19] = h.y; p[20] = h.z - hz
+  return p
+}
+
 /** Fraction along a segment where it enters a ball with three radii, 0 inside it, or 2. */
 function meetBall(x: number, y: number, z: number, dx: number, dy: number, dz: number, rx: number, ry: number, rz: number): number {
   x /= rx; y /= ry; z /= rz; dx /= rx; dy /= ry; dz /= rz

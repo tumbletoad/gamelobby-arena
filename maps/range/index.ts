@@ -1,5 +1,5 @@
 import type { Sign } from '../../src/map/view.ts'
-import { deck, wheel } from './plan.ts'
+import { wheel } from './plan.ts'
 import { createScenery } from './scenery.ts'
 import { sim } from './sim.ts'
 import { createMachineSound } from './sound/index.ts'
@@ -17,11 +17,11 @@ arena({
       signs: [sign],
       prompt: (_, { state }) => state.walk ? 'Hold the targets still' : 'Make the targets walk',
       update(frame) {
-        const { self: { x, y, z }, state: { walk }, dt } = frame
+        const { state: { walk }, dt } = frame
         speed += Math.max(-dt * 2, Math.min(dt * 2, walk - speed))
         sign.full = walk === 1
         scenery.turn(dt * 3 * speed)
-        sound.update(speed, x > deck.west && z < deck.south && y < deck.height - 1 ? 'hall' : 'open')
+        sound.update(speed)
       },
       event: sound.event,
       dispose: sound.dispose,

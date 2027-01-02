@@ -11,6 +11,7 @@ import { createMachineSound as sun } from '../../maps/heliostat/sound/index.ts'
 import { sim as counterweight } from '../../maps/counterweight/sim.ts'
 import { createMachineSound as tower } from '../../maps/counterweight/sound/index.ts'
 import { machineScene } from './machinery.mjs'
+import { places } from './places.mjs'
 
 const rate = 48000
 const dt = 1 / 30
@@ -52,7 +53,9 @@ function meters(ctx, log, detailed, groups, desert) {
     const split = node.connect(stereo).connect(ctx.createChannelSplitter(2))
     for (let i = 0; i < 2; i++) split.connect(sink, i, channel * 2 + i)
   }
-  let stems
+  let stems, echoes
+  /** The group of a voice, by the node that its echo leaves from. */
+  const groupOf = new WeakMap()
   window.meterMix = mixer => {
     const out = ctx.createGain()
     pair(out, 0)
@@ -65,17 +68,35 @@ function meters(ctx, log, detailed, groups, desert) {
       pair(stem.master, i + 2)
       return stem
     })
-    for (const key of ['ambience', 'duck']) {
+    for (const key of ['dive', 'ambience', 'duck'].filter(key => main[key])) {
       const fn = main[key]
       main[key] = (...args) => { fn(...args); for (const stem of stems) stem[key](...args) }
     }
     return main
   }
-  window.meterVoice = (id, p, fade, bus, distance) => {
+  // Each subset also gets the echo of its own voices.
+  window.meterEcho = (create, ctx, back, headphones) => {
+    const main = create(ctx, back, headphones)
+    if (!detailed) return main
+    echoes = stems.map(stem => create(ctx, stem.back, headphones))
+    const all = key => (...args) => { for (const echo of [main, ...echoes]) echo[key](...args) }
+    return { spaces: main.spaces, heard: main.heard, pull: main.pull, aside: main.aside, close: main.close, get free() { return main.free },
+      add: all('add'), place: all('place'), turn: all('turn'), listen: all('listen'), calm: all('calm'),
+      send(s, from) {
+        const node = ctx.createGain(), sends = [main, echoes[groupOf.get(from)]].map(echo => echo?.send(s, node))
+        from.connect(node)
+        return { node, end() { for (const send of sends) send?.end(); from.disconnect(node) } }
+      },
+      bounce(from, ...args) { for (const echo of [main, echoes[groupOf.get(from)]]) echo?.bounce(from, ...args) },
+    }
+  }
+  window.meterVoice = (id, p, last, bus, distance, late, fade) => {
     const categoryName = category(id, p, desert)
     const group = groups.includes(categoryName) ? categoryName : undefined
-    log.push({ id, group, at: ctx.currentTime, distance, owner: p.owner, pitch: p.pitch })
-    if (detailed && group) fade.connect(stems[groups.indexOf(group)].buses[bus])
+    log.push({ id, group, at: ctx.currentTime + late, distance, owner: p.owner, pitch: p.pitch })
+    if (!detailed || !group) return
+    groupOf.set(fade, groups.indexOf(group))
+    last.connect(stems[groups.indexOf(group)].buses[bus])
   }
 }
 
@@ -129,7 +150,7 @@ export function chunk(offset) {
 }
 export async function render({ scene, seconds, frames, mapId }) {
   const machines = mapId === 'machines', detailed = !!frames || machines, log = []
-  const desert = scene === 'heliostat' || mapId === 'heliostat', decks = machines && !scene.startsWith('gate')
+  const desert = scene === 'heliostat' || mapId === 'heliostat', decks = mapId === 'counterweight' || (machines && !scene.startsWith('gate'))
   const map = decks ? counterweight : desert ? heliostat : sluice
   // Keep the entire match continuous. A smaller stem set limits the
   // offline buffer to 12 channels for the long recording.
@@ -139,13 +160,14 @@ export async function render({ scene, seconds, frames, mapId }) {
   meters(ctx, log, detailed, groups, desert)
   const space = new Space(map.level), line = createTrace()
   const audio = createAudio(load('core'), { context: ctx, mapLoad: load(map.id),
-    trace: (a, b) => scene === 'wall' || (scene === 'gateWindow' && b.x < -80) ||
-      (detailed && space.ray(line, a.x, a.y, a.z, b.x, b.y, b.z, Blocks.sight).t < 1) })
+    map, level: map.level, machine: () => space.machine,
+    // For an engine from before the echo.
+    trace: (a, b) => space.ray(line, a.x, a.y, a.z, b.x, b.y, b.z, Blocks.sight).t < 1 })
   await audio.ready
   console.log(scene, 'banks ready')
   const hearing = createHearing(audio)
   const team = scene === 'gateAway' || scene === 'reverse' ? 1 : 0
-  const place = detailed || ['heliostat', 'sluice', 'end', 'victory'].includes(scene) ?
+  const place = detailed || ['tour', 'heliostat', 'sluice', 'end', 'victory'].includes(scene) ?
     (decks ? tower : desert ? sun : hall)(audio, map.level, team) : null
   const rules = map.rules({ settings: {}, slots: 8, level: map.level, random: () => .23 })
   const items = map.level.items.map(({ at: [x, y, z] }) => ({ x, y, z }))
@@ -154,17 +176,31 @@ export async function render({ scene, seconds, frames, mapId }) {
   const self = { x: 0, y: 0, z: 0, slot: 0, alive: true, grounded: true, vx: 3.8, vz: 0, water: 0, surface: 'stone' }
   const machinery = machines && machineScene(scene, audio, rules, space.machine, place, self, dt)
   let countdown = Infinity, start = 0, ended = false
+  const stops = Object.values(places[map.id])
+  /** Six seconds in every place: three own shots, a rival who walks by, one shot nearby and one behind a wall or far away. */
+  function visit(n) {
+    const { ear, near, far = near } = stops[Math.floor(n / 180)], t = n % 180
+    if ([15, 18, 21].includes(t)) audio.play('riveter.fire', { owner: 0 })
+    if (t >= 60 && t < 120 && t % 9 === 0) audio.play('step.concrete', { owner: 1, position: { x: near.x + (t - 90) * .06, y: near.y - 1, z: near.z } })
+    if (t === 126) audio.play('breaker.fire', { owner: 2, position: near })
+    if (t === 153) audio.play('breaker.fire', { owner: 3, position: far })
+    Object.assign(self, { x: ear.x, y: ear.y - 1.62, z: ear.z, vx: 0 })
+    audio.listener(ear, ear.yaw * Math.PI / 180, 0)
+  }
   function frame(n) {
     if (machinery) return machinery(n)
     if (frames) {
       const f = frames[n], r = f.runners[0]
       Object.assign(space.machine, f.machine)
       const view = { ...f, dt, self: r }, ears = { ...f, items, self: 0, body: r, ear: { x: r.x, y: r.y + r.eye, z: r.z } }
+      // In the order of the game: the ears turn first.
+      audio.listener({ x: r.x, y: r.y + r.eye, z: r.z }, r.yaw * ANGLE, r.pitch * ANGLE, { x: r.vx, y: r.vy, z: r.vz })
       for (const cue of f.cues) {
         if (hearing.cue) hearing.cue(cue, ears)
         else audio.play(cue.id, { position: cue })
       }
-      for (const e of f.events) { hearing.hear(e, ears); place.event(e, view) }
+      for (const e of f.events) hearing.hear(e, ears)
+      for (const e of f.events) place.event(e, view)
       if (scene === 'whole' || scene === 'opening') {
         if (start !== f.liveFrom) { start = f.liveFrom; countdown = Infinity }
         const left = Math.ceil((start - f.tick) / TICK)
@@ -185,13 +221,13 @@ export async function render({ scene, seconds, frames, mapId }) {
           slot: -1, value: [30, 10, 5, 90][i], x, y, z }, view)
       }
       place.update(view)
-      audio.listener({ x: r.x, y: r.y + r.eye, z: r.z }, r.yaw * ANGLE, r.pitch * ANGLE, { x: r.vx, y: r.vy, z: r.vz })
       audio.state({ health: r.alive ? r.health : 0, shield: r.shield, water: r.water,
         shieldReturning: returning(r), ramReady: !r.ramWait })
       hearing.frame(ears, dt)
       return
     }
-    audio.listener(origin, 0, 0)
+    if (scene === 'tour') visit(n)
+    else audio.listener(origin, 0, 0)
     if (scene === 'duel' && n % 4 === 1) {
       audio.play('riveter.fire', { owner: 0 })
       audio.play('impact.iron', { position: foe, owner: 0 })
@@ -228,7 +264,7 @@ export async function render({ scene, seconds, frames, mapId }) {
         place.event({ type: 'map', name: 'horn', value: won ? 0 : 1, ...foe }, view)
         audio.play(won ? 'won' : 'lostRound')
       }
-    } else {
+    } else if (scene !== 'tour') {
       self.x = (desert ? -2 : -12) + n * dt * self.vx
       origin.z = self.z = desert ? 11 : 0
       origin.x = self.x

@@ -41,7 +41,6 @@ arena({
         const seconds = Math.ceil((top - since) / 120)
         const text = ready ? 'Ram a wheel' : since < clock.warn ? 'The column wakes' : since < top ? `Top in ${seconds}` : 'It sinks'
         if (line.textContent !== text) line.textContent = text
-        audio.room('hall')
         // The music of a close end needs the last step and the own lead.
         if (frame.phase === 'live') audio.score(frame.tick, frame.state.end, frame.points[slot] - Math.max(0, ...frame.points.filter((_, i) => i !== slot)))
       },

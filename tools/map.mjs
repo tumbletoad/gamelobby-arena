@@ -21,6 +21,7 @@ const { values, positionals: [command, id] } = parseArgs({ allowPositionals: tru
 const folder = join(root, 'maps', id ?? ''), stop = text => { console.error(text); process.exit(1) }
 if (!id || !['new', 'play', 'look', 'check', 'make'].includes(command)) stop(help)
 if (!/^[a-z][a-z0-9-]{0,47}$/.test(id)) stop('An id has small letters, digits and hyphens, and starts with a letter.')
+if (id === 'starter') stop('The starter is the template in tools/map-starter. Pick another id.')
 if (!values.from.every(text => /^(-?[\d.]+,){3}-?[\d.]+$/.test(text))) stop('--from takes four numbers, for example --from=-12,0,8,90')
 if (command !== 'new' && !existsSync(join(folder, 'map.json'))) stop(`There is no map in maps/${id}. Start one with: node tools/map.mjs new ${id}`)
 
@@ -28,6 +29,8 @@ if (command !== 'new' && !existsSync(join(folder, 'map.json'))) stop(`There is n
 async function make() {
   await writeLevel(id)
   collect()
+  const { ensureRooms } = await import('./sound/rooms.ts')
+  if (await ensureRooms(id)) console.log('Listened to the rooms.')
   const { ensureNav } = await import('./play/maps.ts')
   await ensureNav(id, 6, text => console.log(text.replace('PROBLEM ', '  ')))
 }
