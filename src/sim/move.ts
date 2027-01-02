@@ -263,7 +263,10 @@ function onFoot(r: Runner, cmd: Command, space: Space, emit: Emit, landed: boole
   if (along > 0.01 && lift > -6) { const k = speed / along; r.vx *= k; r.vy *= k; r.vz *= k }
 
   if (r.sliding) {
-    const drag = Math.max(0, 1 - slide.friction * (r.water ? 2.4 : 1) * DT)
+    // A slope of six degrees already counts as a whole one.
+    const fall = Math.max(0, Math.min(1, 10 * (r.vx * nx + r.vz * nz) / (planar || 1)))
+    const friction = slide.friction + (slide.frictionDown - slide.friction) * fall
+    const drag = Math.max(0, 1 - friction * (r.water ? 2.4 : 1) * DT)
     r.vx = r.vx * drag + nx * ny * slide.gravity * DT
     r.vz = r.vz * drag + nz * ny * slide.gravity * DT
     r.vy = r.vy * drag - (1 - ny * ny) * slide.gravity * DT
@@ -516,5 +519,5 @@ function stick(r: Runner, space: Space, before: number, emit: Emit, speed: numbe
   const now = Math.sqrt(r.vx * r.vx + r.vy * r.vy + r.vz * r.vz)
   if (speed > 0 && now > 0.1) { const k = speed / now; r.vx *= k; r.vy *= k; r.vz *= k }
   // Stairs pull a slide down as a slope does.
-  if (r.sliding && trace.ny > 0.99) trade(r, 2 * slide.gravity * drop)
+  if (r.sliding && trace.ny > 0.99) trade(r, 2 * slide.stairs * drop)
 }

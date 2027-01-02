@@ -117,7 +117,7 @@ test('holding forward bends an air path towards the view without losing speed', 
 
 test('a slide carries further than running into a stop and fits under a low roof', () => {
   const world = start()
-  const r = put(world, 0, -35, 0, 16)
+  const r = put(world, 0, -35, 0, 13)
   for (let i = 0; i < 36; i++) world.step([press({ forward: 1 })])
   for (let i = 0; i < 280; i++) world.step([press({ forward: 1, buttons: Button.slide })])
   assert.ok(r.z < 0, 'passed under the roof, z ' + r.z)
@@ -142,6 +142,14 @@ test('height makes a slide faster, and stairs give as much as a slope', () => {
   for (let i = 0; i < 200; i++) { world.step([press({ forward: 1, buttons: i > 40 ? Button.slide : 0 })]); level = Math.max(level, flat(r)) }
   near(level, move.run + slide.push, 0.1, 'on the flat')
   near(down(true), 12.5, 0.5, 'down stairs'); near(down(false), 12.5, 0.5, 'down a slope')
+})
+
+test('a slide on the flat ends within 15 m, however fast it began', () => {
+  for (const speed of [move.run, slide.pushLimit]) {
+    const world = start(), r = put(world, 0, 10, 0, 55, { vz: -speed })
+    for (let i = 0; i < 5 || r.sliding; i++) world.step([press({ forward: 1, buttons: Button.slide })])
+    assert.ok(55 - r.z > 11 && 55 - r.z < 15, `${55 - r.z} m from ${speed} m/s`)
+  }
 })
 
 test('a fall lands once, also when the Arc lifts the feet in the same step', () => {

@@ -77,13 +77,14 @@ export const slide = {
   push: 2.6,
   pushLimit: 10.4,
   rest: steps(1),
-  friction: 0.3,
+  /** The part of its speed that a slide loses each second: on the flat, and on the way down a slope. So it ends on the flat within about 15 m. */
+  friction: 0.5, frictionDown: 0.3,
   steer: 1.9,
   crawl: 3.4,
   /** As `move.launch`, for a slide. It stays on a slope that a run at the same speed would fly over. */
   launch: 9,
-  /** How strongly slopes and stairs pull a slide down. Each metre of height is worth the same on both. */
-  gravity: 15,
+  /** How strongly a slope pulls a slide down, and stairs. A step is as flat as a floor, so stairs pull harder and come out the same. */
+  gravity: 15, stairs: 19,
   /** Whoever lands low from higher than a jump keeps this part of the extra speed of the fall as speed ahead. */
   fall: 0.5,
 }
