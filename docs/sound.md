@@ -56,9 +56,9 @@ A report has three parts that real ones have and a toy has not: a front of less 
 
 A rivet chips a wall. The rod of the Plumbline breaks pieces out of it, and you hear them come down.
 
-A thrown charge is a steel canister, and every floor answers it with its own depth. The harder it lands, the louder and deeper it sounds, so the last small jumps come quieter and closer together until it lies still. What only rolls is silent. The disc of the Breaker rings harder straight into a wall than along it. Its pellets turn at one wall and end at the next, and you hear both. All pellets of a shot that arrive together are one sound with more body, in three sizes, and never nine clicks. Nobody sends news of pellets: each picture looks for the walls that they meet.
+A thrown charge is a steel canister, and every floor answers it with its own depth. The harder it lands, the louder and deeper it sounds, so the last small jumps come quieter and closer together until it lies still. What only rolls is silent. The disc of the Breaker rings harder straight into a wall than along it. Its pellets turn at one wall and end at the next, and you hear both. All pellets of a shot that arrive together are one sound with more body, in three sizes, and never nine clicks. The round itself tells of them, once for each shot and wall. So you hear them however long your line is, and not at the wall behind somebody who was hit.
 
-All of this stays at least 3 dB below the quietest step of a rival at the same distance. Only a charge that lands within its own reach of you, or a disc on its way to your head, comes up to the level of a step. One that an ally threw does not. Of somebody you cannot see, you hear the charge itself but not its floor.
+All of this is set at least 3 dB below the quietest step of a rival at the same distance. That is worked out from the levels of the recipes and the mixer, and not measured in a whole fight. Only a charge that lands within its own reach of you, or a disc on its way to your head, comes up to the level of a step. One that an ally threw does not. What counts is whether you can see the place of the contact, and not the thrower. In sight you hear the floor too. Out of sight a charge or a disc is heard alone and roughly placed, and pellets are silent.
 
 ## Danger and relief
 

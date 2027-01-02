@@ -10,7 +10,7 @@ import type { Settings } from 'gamelobby-sdk'
 
 // One command can throw a charge and fire nine fragments. Keep one handle
 // for each through prediction, contact and authoritative confirmation.
-function handle(p: Projectile) {
+export function handle(p: Pick<Projectile, 'seq' | 'kind' | 'index'>) {
   return -(1 + p.seq * 64 + kinds.indexOf(p.kind) * 10 + p.index)
 }
 

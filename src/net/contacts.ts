@@ -32,6 +32,9 @@ export class Contacts {
     if (!this.held.has(id)) this.steps.push({ p: { ...p, id }, x, y, z })
   }
 
+  /** Whether the picture holds this one at somebody, until the host has its say. */
+  holds(id: number) { return this.held.has(id) }
+
   draw(s: Snapshot, self: Runner, shots: Projectile[], runners: VisibleRunner[], space: Space) {
     for (const [id, stop] of this.held) if (confirmed(s, stop)) this.held.delete(id)
     const trace = (p: Projectile, x: number, y: number, z: number, startAge: number) => {

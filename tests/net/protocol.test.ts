@@ -3,7 +3,11 @@ import assert from 'node:assert/strict'
 import { PITCH_LIMIT, ANGLE_STEPS } from '../../src/sim/math.ts'
 import { idle } from '../../src/sim/runner.ts'
 import type { EventBody, GameEvent } from '../../src/sim/types.ts'
+import { rolls } from '../../src/sim/projectiles.ts'
 import { createRandom } from '../../src/sim/random.ts'
+import { tools } from '../../src/sim/tuning.ts'
+import { Bits } from '../../src/net/bits.ts'
+import { readEvent, writeEvent } from '../../src/net/events.ts'
 import { capture, packSnapshot, unpackSnapshot, limit } from '../../src/net/snapshot.ts'
 import { packInput, unpackInput } from '../../src/net/commands.ts'
 import { visibleSlots, prioritise, Interest } from '../../src/net/interest.ts'
@@ -95,6 +99,7 @@ test('every event, including a named moving objective, survives a packet with ot
     { type: 'fire', tool: 2, alt: true }, { type: 'dry', tool: 0 }, { type: 'swap', tool: 3 },
     { type: 'shot', ...at, ...contact, tx: 1, ty: 77.25, tz: 205, tool: 4, victim: -1 },
     { type: 'impact', ...at, ...contact, kind: 'rivet' }, { type: 'bounce', kind: 'charge', ...at, ...contact, speed: 3 },
+    { type: 'bounce', kind: 'fragment', ...at, ...contact, pellets: 0b100000101 }, { type: 'impact', kind: 'puck', ...at, ...contact, speed: 12 },
     { type: 'explode', ...at, kind: 'slug', radius: 3.4 }, { type: 'hit', ...at, amount: 82, through: 30, shield: false, broke: true, head: true, attacker: 0, cause: 'water' },
     { type: 'hit', ...at, amount: 20, through: 0, shield: false, broke: true, head: false, attacker: 0, cause: 'arc' }, { type: 'hit', ...at, amount: 9, left: 6, shield: true, broke: false, head: false, attacker: 0, cause: 'arc' },
     { type: 'hit', ...at, amount: 100, spare: 92.5, shield: false, broke: false, head: false, attacker: 0, cause: 'piledriver' },
@@ -111,6 +116,27 @@ test('every event, including a named moving objective, survives a packet with ot
   const bytes = packSnapshot({ ...capture(w), visible: 1, notices }, 0, w.rules.fields)
   const decoded = unpackSnapshot(bytes, 0, w, new Map())!
   assert.deepEqual(decoded.notices.map(n => n.event), events)
+})
+
+test('a contact that is heard never arrives as one that only rolls, and a disc flies on as it was told', () => {
+  const over = (event: GameEvent) => {
+    const out = new Bits(), e = { ...event }
+    writeEvent(out, e, 1, 0)
+    return readEvent(new Bits(out.data), 1) as Extract<GameEvent, { type: 'bounce' | 'impact' }>
+  }
+  const at = { type: 'bounce', tick: 1, slot: 0, x: 1, y: 2, z: 3, nx: 0, ny: 1, nz: 0, surface: 'tile' } as const
+  for (let speed = 0; speed < 19; speed += .007) {
+    const told = over({ ...at, kind: 'charge', speed }).speed!
+    assert.equal(told < rolls, speed < rolls, `${speed} arrives as ${told}`)
+    assert.ok(Math.abs(Math.sqrt(told) - Math.sqrt(speed)) < .16, `${speed} arrives as ${told}`)
+  }
+  const on = tools.breaker.alt.speed
+  for (let yaw = -3; yaw < 3.2; yaw += .1) for (let pitch = -1.5; pitch < 1.6; pitch += .1) {
+    const v = { vx: Math.cos(yaw) * Math.cos(pitch) * on, vy: Math.sin(pitch) * on, vz: Math.sin(yaw) * Math.cos(pitch) * on }
+    const told = over({ ...at, kind: 'puck', speed: 9, ...v })
+    const turn = Math.acos(Math.min(1, (told.vx! * v.vx + told.vy! * v.vy + told.vz! * v.vz) / on / on)) * 180 / Math.PI
+    assert.ok(turn < 2.1, `${turn} degrees aside`)
+  }
 })
 
 test('a hidden runner and attached rivet stay private until an approaching crossing', t => {

@@ -1,7 +1,9 @@
 import type { ItemKind } from '../map/contract.ts'
 import { feats, type GameEvent, type ProjectileKind, type Cause } from '../sim/types.ts'
 import type { Surface } from '../sim/solids.ts'
-import { GRID } from '../sim/math.ts'
+import { clamp, GRID } from '../sim/math.ts'
+import { rolls } from '../sim/projectiles.ts'
+import { tools } from '../sim/tuning.ts'
 import type { Bits } from './bits.ts'
 import { readCue, writeCue, type Cue } from './cues.ts'
 
@@ -49,8 +51,15 @@ export function writeEvent(b: Bits, e: GameEvent | Cue, tick: number, self: numb
       if (b.flag(!!e.spare)) b.delta(e.spare!, 0, GRID)
       b.flag(!!e.rest)
       break
-    // By the root, so soft contacts stay apart. All from 19 m/s are one.
-    case 'impact': case 'bounce': if (e.kind !== 'rivet') b.uint(4, Math.min(15, Math.round(Math.sqrt(12 * Math.max(0, e.speed!))))); break
+    case 'impact': case 'bounce':
+      if (e.kind === 'fragment') b.uint(9, e.pellets!)
+      // By the root, so soft contacts stay apart. All from 19 m/s are one. What is heard is never told as something that only rolls.
+      else if (e.kind !== 'rivet') b.uint(4, clamp(Math.round(Math.sqrt(12 * Math.max(0, e.speed!))), e.speed! < rolls ? 0 : 3, 15))
+      if (e.kind === 'puck' && e.type === 'bounce') {
+        b.uint(7, Math.round(Math.atan2(e.vz!, e.vx!) * 64 / Math.PI) & 127)
+        b.uint(6, Math.round((Math.atan2(e.vy!, Math.hypot(e.vx!, e.vz!)) / Math.PI + .5) * 63))
+      }
+      break
     case 'explode': b.delta(e.radius, 0, 100); break
     case 'death':
       b.uint(4, e.attacker + 1); b.uint(4, causes.indexOf(e.cause))
@@ -83,8 +92,13 @@ export function readEvent(b: Bits, tick: number, names?: readonly string[]): Gam
     case 'dry': case 'swap': return { ...base, type, tool: b.uint(3) }
     case 'shot': return { ...base, type, tool: b.uint(3), ...position(), ...contact(), tx: grid(), ty: grid(), tz: grid(), victim: b.uint(4) - 1 }
     case 'impact': case 'bounce': {
-      const kind = kinds[b.uint(3)]
-      return { ...base, type, kind, ...position(), ...contact(), ...(kind !== 'rivet' && { speed: b.uint(4) ** 2 / 12 }) }
+      const kind = kinds[b.uint(3)], e = { ...base, type, kind, ...position(), ...contact() }
+      if (kind === 'rivet') return e
+      if (kind === 'fragment') return { ...e, pellets: b.uint(9) }
+      const speed = b.uint(4) ** 2 / 12
+      if (kind !== 'puck' || type !== 'bounce') return { ...e, speed }
+      const yaw = b.uint(7) * Math.PI / 64, pitch = (b.uint(6) / 63 - .5) * Math.PI, on = tools.breaker.alt.speed
+      return { ...e, speed, vx: Math.cos(yaw) * Math.cos(pitch) * on, vy: Math.sin(pitch) * on, vz: Math.sin(yaw) * Math.cos(pitch) * on }
     }
     case 'explode': return { ...base, type, kind: kinds[b.uint(3)], ...position(), radius: b.delta(0, 0, 100) }
     case 'hit': {

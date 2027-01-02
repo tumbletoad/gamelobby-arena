@@ -8,7 +8,7 @@ import type { Space } from '../sim/space.ts'
 import { isPractice, slotsFor, type Slot } from './slots.ts'
 import { checkMap, unpackSnapshot, type Snapshot } from './snapshot.ts'
 import { packInput, repeat, retention } from './commands.ts'
-import { Prediction, predictionKey } from './predict.ts'
+import { handle, Prediction, predictionKey } from './predict.ts'
 import { Clock, playback, stepMs } from './playback.ts'
 import { Contacts } from './contacts.ts'
 import { clamp } from '../sim/math.ts'
@@ -204,6 +204,17 @@ export function createClient(options: ClientOptions): Client {
   let correction = { x: 0, y: 0, z: 0, left: 0 }
   let before: Pick<Runner, 'x' | 'y' | 'z' | 'alive'> | undefined
 
+  /** Each pellet of the own shots is heard once at each of its walls, foreseen or told. Leaves in the event those that are new, and says whether any are. One that this picture stops at somebody waits for the word of the host. */
+  function unheard(e: GameEvent, foreseen = false) {
+    if (!('pellets' in e) || e.seq === undefined) return true
+    for (let index = 0; index < 9; index++) if (e.pellets! & 1 << index) {
+      const key = e.seq + ':' + e.type + index
+      if (predicted.has(key) || foreseen && contacts.holds(handle({ seq: e.seq, kind: 'fragment', index }))) e.pellets! ^= 1 << index
+      else predicted.set(key, e.seq)
+    }
+    return e.pellets !== 0
+  }
+
   function receive(data: Uint8Array, now = performance.now()) {
     if (closed) return
     let s: Snapshot | null
@@ -248,6 +259,7 @@ export function createClient(options: ClientOptions): Client {
       // By the time a snapshot shows the new life, an old command may have turned it already.
       if (event.type === 'spawn' && event.slot === slot && event.tick > born) { born = event.tick; spawn = { yaw: event.yaw, pitch: 0 } }
       if (event.slot === slot) {
+        if (!unheard(event)) continue
         if (event.type === 'ram' && predicted.has('ram@' + event.tick)) continue
         const key = predictionKey(event), step = sameStep(event)
         if (key && step && (event.type === 'fire' || event.type === 'shot')) {
@@ -376,7 +388,7 @@ export function createClient(options: ClientOptions): Client {
     // with recent acknowledgements, use the same reserve as a long round trip.
     // Keep taking each step at its own aim. The warning still uses the usual size.
     const limit = s.ack && me.alive && !confirm ? retention : net.capacity
-    const count = Math.floor(fraction + 1e-8)
+    const count = Math.floor(fraction + 1e-8), scattered: GameEvent[] = []
     fraction = clamp(fraction - count, 0, 1)
     for (let i = 0; i < count; i++) {
       const until = now - (count - 1 - i + fraction) * interval
@@ -412,6 +424,7 @@ export function createClient(options: ClientOptions): Client {
       pending.push(c)
       last = preview(c)
       for (const e of world.run(last, contacts)) {
+        if (e.slot === slot && e.seq !== undefined && 'pellets' in e) scattered.push(e)
         const key = predictionKey(e)
         if (e.slot !== slot || !key) continue
         if (e.type === 'ram') {
@@ -474,6 +487,7 @@ export function createClient(options: ClientOptions): Client {
     between = Math.max(between, after)
     const runners = playback(self, view, history, s, space)
     contacts.draw(s, self, picture.projectiles, runners, space)
+    for (const e of scattered) if (unheard(e, true)) events.push(e)
     lastRunners = runners
     for (const p of picture.projectiles) if (p.stuck >= 0) {
       const target = runners.find(r => r.slot === p.stuck)

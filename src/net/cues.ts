@@ -36,9 +36,10 @@ export function sound(e: GameEvent): string | undefined {
     case 'shield-break': case 'shield-return': return e.type === 'shield-break' ? 'shield.break' : 'shield.return'
     case 'ram': return 'ram.' + e.on
     case 'tether': return e.on ? 'arc.alt' : 'release'
-    case 'bounce': return e.kind === 'charge' && e.speed! < rolls ? undefined : 'bounce.' + e.kind
+    case 'bounce': return e.kind === 'fragment' || e.kind === 'charge' && e.speed! < rolls ? undefined : 'bounce.' + e.kind
     case 'pickup': case 'return': case 'explode': return e.type + '.' + e.kind
-    case 'impact': return 'impact.concrete'
+    // The pellets of somebody unseen stay silent, or each shot would tell of its thrower twice more.
+    case 'impact': return e.kind === 'fragment' ? undefined : 'impact.concrete'
   }
 }
 
