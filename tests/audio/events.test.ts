@@ -3,7 +3,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { test } from 'node:test'
 import { createHearing, type HearingView, type Params } from '../../src/audio/index.ts'
 import { attenuation, doppler } from '../../src/audio/mix.ts'
-import { Tool, toolNames, feats } from '../../src/sim/types.ts'
+import { Tool, toolNames, feats, type GameEvent } from '../../src/sim/types.ts'
 import { items, move, steps, tools } from '../../src/sim/tuning.ts'
 import { createRunner } from '../../src/sim/runner.ts'
 import type { Surface } from '../../src/sim/solids.ts'
@@ -145,12 +145,12 @@ test('hands take a ledge, not a stair, and whoever comes out of deep water drips
 
 test('lasting sounds stop when the news is old and start again with the next', () => {
   const { hearing, view, runner, active, places } = recorder()
-  const own = { ...runner, slot: 0, x: 3, sliding: true }
+  const own = { ...runner, slot: 0, x: 3, vx: 14, sliding: true }
   Object.assign(runner, { sliding: true, tether: true })
   view.runners = [runner, own]
   view.projectiles = [0, 1].map(owner => ({ id: owner, owner, kind: owner ? 'slug' : 'puck', index: 0, seq: 0, age: 0, bounces: 0, stuck: -1,
     x: 0, y: 1, z: 0, vx: 9, vy: 0, vz: 0, ox: 0, oy: 0, oz: 0 }))
-  const all = ['grind.grate', 'tether', 'fly.slug', 'fly.puck']
+  const all = ['grind.grate', 'tether', 'fly.slug', 'fly.puck', 'rush']
   let now = 1000
   const pass = (seconds: number, here: number, there: number) => {
     for (let i = 0; i < seconds * 60; i++) {
@@ -167,7 +167,7 @@ test('lasting sounds stop when the news is old and start again with the next', (
   assert.deepEqual(active, new Set(all), 'a few lost packets cut nothing off')
   own.sliding = false
   pass(.2, 2, 0)
-  assert.deepEqual(active, new Set(['fly.puck']))
+  assert.deepEqual(active, new Set(['fly.puck', 'rush']))
   pass(.05, 2, 2)
   assert.deepEqual(active, new Set(all))
   Object.assign(own, { sliding: true })
@@ -352,6 +352,61 @@ test('a rod through somebody else into the listener is a hit, whichever of the t
     hearing.hear({ ...rod, tick: 2 }, view)
     hearing.frame(view, 1 / 60)
     assert.deepEqual(calls.slice(1).map(c => c.id), ['miss.rail', 'miss.rail'])
+  }
+})
+
+test('only the rod itself takes back its near miss, not what else the same shooter hits with in that step', () => {
+  const hit = { slot: 0, tick: 1, type: 'hit', amount: 20, attacker: 1, broke: false, head: false, shield: true, x: 0, y: 1, z: 0 } as const
+  for (const tool of [Tool.riveter, Tool.plumbline]) for (const cause of ['charge', 'piledriver', 'riveter', 'ram'] as const) for (const first of [true, false]) {
+    const { hearing, view, calls } = recorder(), events = [{ ...shot, tool }, { ...hit, cause }]
+    view.ear = { x: 0, y: 1.6, z: 0 }
+    for (const event of first ? events : events.reverse()) hearing.hear(event, view)
+    hearing.frame(view, 1 / 60)
+    assert.deepEqual(calls.map(c => c.id), ['shield.hit', tool === Tool.riveter ? 'miss.rivet' : 'miss.rail'], cause)
+  }
+})
+
+/** One of each event, and whether it happens at a place of its own or at its runner. */
+const at = { x: 9, y: 1, z: 9 }, normal = { nx: 0, ny: 1, nz: 0 }
+type Body<T, E = GameEvent> = E extends GameEvent ? T extends E['type'] ? Omit<E, 'tick' | 'slot' | 'type'> & { type: T } : never : never
+const everything: { [T in GameEvent['type']]: { from: 'runner' | 'place' | 'nowhere'; event: Body<T> } } = {
+  fire: { from: 'runner', event: { type: 'fire', tool: Tool.arc, alt: false } },
+  dry: { from: 'runner', event: { type: 'dry', tool: Tool.arc } },
+  swap: { from: 'runner', event: { type: 'swap', tool: Tool.riveter } },
+  shot: { from: 'place', event: { type: 'shot', tool: Tool.riveter, ...at, tx: 9, ty: 1, tz: 9, surface: 'iron', victim: -1, ...normal } },
+  impact: { from: 'place', event: { type: 'impact', kind: 'slug', ...at, ...normal, surface: 'iron' } },
+  bounce: { from: 'place', event: { type: 'bounce', kind: 'charge', ...at, ...normal, surface: 'iron' } },
+  explode: { from: 'place', event: { type: 'explode', kind: 'charge', ...at, radius: 3 } },
+  hit: { from: 'runner', event: { type: 'hit', attacker: 0, cause: 'charge', amount: 20, shield: true, broke: false, head: false, x: 0, y: 0, z: 0 } },
+  'shield-break': { from: 'runner', event: { type: 'shield-break' } },
+  'shield-return': { from: 'runner', event: { type: 'shield-return' } },
+  throw: { from: 'runner', event: { type: 'throw' } },
+  slide: { from: 'runner', event: { type: 'slide' } },
+  spawn: { from: 'runner', event: { type: 'spawn', yaw: 0 } },
+  death: { from: 'runner', event: { type: 'death', attacker: 2, cause: 'ram', vx: 0, vy: 0, vz: 0, feat: null, run: 1 } },
+  jump: { from: 'runner', event: { type: 'jump' } },
+  splash: { from: 'runner', event: { type: 'splash' } },
+  kick: { from: 'runner', event: { type: 'kick', nx: 1, nz: 0 } },
+  land: { from: 'runner', event: { type: 'land', speed: 14, surface: 'iron' } },
+  step: { from: 'runner', event: { type: 'step', rise: 1 } },
+  ram: { from: 'runner', event: { type: 'ram', on: 'air', ...at } },
+  tether: { from: 'runner', event: { type: 'tether', on: true, ...at } },
+  pickup: { from: 'runner', event: { type: 'pickup', item: 0, kind: 'health' } },
+  return: { from: 'place', event: { type: 'return', item: 0, kind: 'health' } },
+  map: { from: 'nowhere', event: { type: 'map', name: 'flood', value: 1, ...at } },
+}
+test('whatever somebody else does sounds from where the picture shows them, and not at all when it does not', () => {
+  for (const [type, { from, event }] of Object.entries(everything)) for (const slot of [0, 1, 5]) {
+    const sounds: { id: string; params?: Params }[] = [], add = (id: string, params?: Params) => { sounds.push({ id, params }) }
+    const hearing = createHearing({ play: add, loop(id, params) { add(id, params); return { update() {}, stop() {} } } })
+    const { runner } = recorder(), body = { ...runner, x: 20, z: 5 }
+    hearing.hear({ ...event, slot, tick: 9 } as GameEvent, { self: 0, ear: { x: 15, y: 1.6, z: 5 }, runners: [body, { ...body, slot: 0, x: 15 }], items: [at] })
+    const places = sounds.map(s => s.params?.position), what = `${type} of runner ${slot}`
+    if (from === 'nowhere' || from === 'runner' && slot === 5) assert.deepEqual(sounds, [], what)
+    else {
+      assert.ok(sounds.length, what)
+      for (const p of places) assert.deepEqual(p && [p.x, p.z], from === 'place' ? [9, 9] : slot ? [20, 5] : undefined, what)
+    }
   }
 })
 

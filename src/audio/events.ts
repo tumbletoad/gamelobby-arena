@@ -95,7 +95,7 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
   let ear: Readonly<Vec> | undefined
   let random = 7919
   const struck: number[] = [], bounced: number[] = []
-  /** Shots that hit the listener lately, and shots of this picture that passed close by. */
+  /** Rods that hit the listener lately, and shots of this picture that passed close by. */
   const taken: number[] = [], passing: { shot: number; id: string; params: Params }[] = []
   /** The life that the last picture showed, and the step of the snapshot that showed it first. Whatever was fired up to then passed an earlier one. */
   let life: number | undefined, since = -1
@@ -178,19 +178,21 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
     const foot = event.type === 'land' || event.type === 'slide' || event.type === 'kick' || event.type === 'jump'
     const position = own || !runner ? undefined : anchor(runner, foot ? .14 : 1.12)
     const at = { owner, position }
+    /** What comes from a runner. One whom this picture does not show has no place to sound from, and without one it would be the listener's own. */
+    function voice(id: string, more?: Params) { if (own || runner) audio.play(id, { ...at, ...more }) }
     switch (event.type) {
       case 'fire': {
-        if (event.tool === Tool.arc && !event.alt) {
+        if (event.tool === Tool.arc && !event.alt && (own || runner)) {
           const s = stride(owner)
           s.beamLeft = .126
           if (s.beam) break
           s.beam = audio.loop('beam', at)
         }
-        audio.play(report(toolNames[event.tool] + (event.alt ? '.alt' : '.fire'), position), { ...at, pitch: loose(.015) })
+        voice(report(toolNames[event.tool] + (event.alt ? '.alt' : '.fire'), position), { pitch: loose(.015) })
         break
       }
       case 'swap': case 'dry':
-        audio.play(toolNames[event.tool] + (event.type === 'swap' ? '.raise' : '.dry'), at)
+        voice(toolNames[event.tool] + (event.type === 'swap' ? '.raise' : '.dry'))
         break
       case 'shot':
         if (!own && event.victim !== view.self) passes(event)
@@ -216,9 +218,8 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
       }
       case 'explode': audio.play(report('explode.' + event.kind, event), { position: event, owner }); break
       case 'hit': {
-        if (own && event.attacker >= 0) {
-          if (taken.push(shotOf(event.attacker, event.tick)) > 32) taken.shift()
-        }
+        // Only a rod flies on through whom it hits. Whatever else hurts in the same step leaves a near miss alone.
+        if (own && event.cause === 'plumbline' && taken.push(shotOf(event.attacker, event.tick)) > 32) taken.shift()
         if (event.attacker === view.self && !own) {
           // A Breaker volley can produce nine events in a single simulation step.
           damage += event.amount
@@ -228,57 +229,56 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
         // accumulated attack of automatic fire on the same runner.
         const weight = event.broke ? .33 : event.tick - struck[owner] < steps(.105) ? .69 : 1
         struck[owner] = event.tick
-        audio.play(event.shield ? 'shield.hit' : 'armour', {
-          owner, position: own ? undefined : event, gain: (own ? 1 : .62) * weight,
-        })
+        // The host tells a hit behind a wall with the attacker's own place. So it sounds from where the picture shows the victim.
+        voice(event.shield ? 'shield.hit' : 'armour', { gain: (own ? 1 : .62) * weight })
         break
       }
-      case 'shield-break': audio.play('shield.break', { ...at, gain: own ? 1 : .76 }); break
-      case 'shield-return': audio.play('shield.return', at); break
+      case 'shield-break': voice('shield.break', { gain: own ? 1 : .76 }); break
+      case 'shield-return': voice('shield.return'); break
       case 'death':
         if (event.attacker === view.self && !own) {
           const run = Math.min(5, Math.max(0, event.run - 1))
           audio.play('eliminate', { pitch: 1 + .064 * run, gain: .74 + .052 * run })
           if (event.feat) audio.play('feat.' + event.feat)
         }
-        if (own || runner) audio.play('death', at)
+        voice('death')
         break
       case 'splash':
         // Keep the first water entry emphatic. A runner repeatedly
         // crossing the surface displaces already moving water.
-        audio.play('splash', { ...at, gain: own ? (splashAge < .84 ? .52 : .8) : 1 })
+        voice('splash', { gain: own ? (splashAge < .84 ? .52 : .8) : 1 })
         if (own) splashAge = 0
         break
       case 'jump':
         // The floor that is pushed away answers first.
-        audio.play('step.' + (strides.get(owner)?.floor ?? surface(runner)), { ...at, gain: own ? .32 : .8, pitch: loose(.04) })
-        audio.play('jump', { ...at, pitch: loose(.04) })
+        voice('step.' + (strides.get(owner)?.floor ?? surface(runner)), { gain: own ? .32 : .8, pitch: loose(.04) })
+        voice('jump', { pitch: loose(.04) })
         break
       case 'spawn': {
         // A new life brings no water, floor or stride along.
         const s = strides.get(owner)
         if (s) { hush(s); strides.delete(owner) }
-        audio.play('spawn', at)
+        voice('spawn')
         break
       }
-      case 'throw': audio.play('throw', at); break
+      case 'throw': voice('throw'); break
       case 'land': {
         const { speed } = event, gain = landingGain(speed, own), floor = runner?.water ? 'water' : event.surface ?? surface(runner)
         // Who jumps on at once leaves this floor, also when no picture showed the runner on it. The next step is a whole one.
         if (runner) { const s = stride(owner); s.floor = floor; s.distance = 0 }
-        audio.play('land.' + floor, { ...at, gain, pitch: loose(.04) })
+        voice('land.' + floor, { gain, pitch: loose(.04) })
         // All the plates come down after a deep fall. They begin no louder than the few of a light one.
         if (speed < 11) gear('gear', own, at, gain)
         else gear('gear.heavy', own, at, gain * (.6 + .4 * Math.min(1, (speed - 11) / 5)))
         break
       }
-      case 'slide': case 'kick': audio.play(event.type + '.' + surface(runner), at); break
+      case 'slide': case 'kick': voice(event.type + '.' + surface(runner)); break
       case 'step': // Higher than a stair is a ledge that the hands took. Footfalls come from distance below.
-        if (event.rise > move.step && (own || runner)) audio.play('climb', { ...at, gain: own ? .6 : 1 })
+        if (event.rise > move.step) voice('climb', { gain: own ? .6 : 1 })
         break
-      case 'ram': audio.play('ram.' + event.on, at); break
-      case 'tether': audio.play(event.on ? 'arc.alt' : 'release', at); break
-      case 'pickup': audio.play('pickup.' + event.kind, at); break
+      case 'ram': voice('ram.' + event.on); break
+      case 'tether': voice(event.on ? 'arc.alt' : 'release'); break
+      case 'pickup': voice('pickup.' + event.kind); break
       case 'return': audio.play('return.' + event.kind, { position: view.items?.[event.item], owner: event.item }); break
       case 'map': break // The map's createMachineSound handles these.
     }
@@ -325,7 +325,7 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
       const own = r.slot === view.self, quiet = own ? mute : lost
       const speed = Math.sqrt(r.vx * r.vx + r.vz * r.vz)
       const swim = r.water >= 2
-      if (own && !swim) fast = speed
+      if (own && !swim && !quiet) fast = speed
       const distance = Math.hypot(r.x - s.x, r.z - s.z), leap = s.last >= 0 && distance > speed * dt * 2 + .43
       // Nobody climbed out of the water who starts again elsewhere.
       if (leap) s.swam = false

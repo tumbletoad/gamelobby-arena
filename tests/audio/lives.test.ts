@@ -26,10 +26,10 @@ const scenes: Record<string, Scene> = {
   'a death in the same step': { shots: [0, 60], heard: [60], at: { 0: die } },
   'a new round': { shots: [0, 70], heard: [70], maybe: [0], at: { 3: w => w.restart(20) } },
   'a life that nobody saw': { shots: [0, 30, 90], heard: [90], at: { 3: die, 40: die }, asleep: [-2, 70] },
+  'a charge of the same shooter bursts as the shot passes': { shots: [0], heard: [0], at: { 0: w => hurt(w, 'charge') } },
   'a rod through somebody else': { shots: [], heard: [], at: { 0(w) {
-    const [self, by] = w.runners, at = { x: self.x, y: self.y + 1, z: self.z }
-    fire(w, 0, Tool.plumbline, 2);
-    (w as unknown as Emit).emit(self, { type: 'hit', cause: 'plumbline', amount: 20, attacker: by.slot, broke: false, head: false, shield: true, ...at })
+    fire(w, 0, Tool.plumbline, 2)
+    hurt(w, 'plumbline')
   } } },
 }
 /** The place tells which shot it was. */
@@ -37,6 +37,11 @@ const side = (step: number) => 1 + step / 128
 function fire(w: World, step: number, tool: number = Tool.riveter, victim = -1) {
   const [self, by] = w.runners, y = self.y + 1.6, z = self.z + side(step);
   (w as unknown as Emit).emit(by, { type: 'shot', tool, x: self.x - 20, y, z, tx: self.x + 20, ty: y, tz: z, surface: null, victim, nx: 0, ny: 0, nz: 0 })
+}
+
+function hurt(w: World, cause: 'charge' | 'plumbline') {
+  const [self, by] = w.runners;
+  (w as unknown as Emit).emit(self, { type: 'hit', cause, amount: 20, attacker: by.slot, broke: false, head: false, shield: true, x: self.x, y: self.y + 1, z: self.z })
 }
 
 /** Plays all scenes one after the other, `gap` steps apart. In each the packet of the step `lost` or the one after never arrives. A seat gets one in two steps. */
@@ -106,8 +111,8 @@ function play(fps: number, rtt: number, lost: number) {
   return heard
 }
 
-for (const fps of [30, 60, 144]) test(`a near miss keeps to the life it passed whichever packet is lost, at ${fps} pictures a second`, () => {
-  for (const rtt of [0, 100]) for (let lost = -4; lost <= 20; lost += 2) {
+for (const fps of [20, 30, 60, 144]) test(`a near miss keeps to the life it passed whichever packet is lost, at ${fps} pictures a second`, () => {
+  for (const rtt of [0, 100]) for (let lost = -4; lost <= 52; lost += 2) {
     for (const [name, misses] of Object.entries(play(fps, rtt, lost))) {
       const { heard, maybe = [] } = scenes[name], where = `${name}, ${rtt} ms, step ${lost} lost`
       const steps = misses.map(miss => miss.step)
