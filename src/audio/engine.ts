@@ -52,6 +52,8 @@ interface Voice {
   params: Params
   clip: Sample
   source: AudioBufferSourceNode
+  /** Of a loose loop: what it plays now and how loud, the place in its round where that began, and when that was and when it ends. */
+  part?: { gain: GainNode; from: number; since: number; until: number }
   pan?: PannerNode
   filter?: BiquadFilterNode
   /** Around the corner, as of the last look. */
@@ -92,6 +94,8 @@ interface Voice {
 
 const zero = { x: 0, y: 0, z: 0 }
 const empty: Params = {}
+/** Both halves of a change from one place of a loop to another. The two have nothing in common, so their power adds up. */
+const turnover = .3, [falls, rises] = [Math.cos, Math.sin].map(f => Float32Array.from({ length: 33 }, (_, i) => f(Math.PI * i / 64)))
 /** A blast or a signal is as good as in view when the eye sees this many metres above it. */
 const above = .6
 function copy(to: Vec, from: Vec) { to.x = from.x; to.y = from.y; to.z = from.z }
@@ -114,6 +118,7 @@ function range(bus: Bus, distance: number, obscured?: boolean) {
   // Keep the last partial bin audible even if its centre falls outside.
   return attenuation(bus, obscured ? Math.min(distance, levels[bus][3] * .9) : distance)
 }
+const pace = (rate: number) => Math.max(.45, Math.min(2.4, rate))
 const contact = (id: string) => id.startsWith('step.') || id === 'swim' || id === 'wade'
 
 export function createAudio(load: Load, options: Options = {}): ArenaAudio {
@@ -294,11 +299,35 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
     if (level !== v.gain) approach(v.volume.gain, v.gain = level, t, initial ? 0 : .018)
     if (rate !== v.pitch) {
       v.pitch = rate
-      approach(v.source.playbackRate, Math.max(.45, Math.min(2.4, rate)), t, initial ? 0 : .012)
+      approach(v.source.playbackRate, pace(rate), t, initial ? 0 : .012)
     }
+    if (v.part && !initial && !v.ended && t >= v.part.until) wander(v, t)
     if (v.lasts && !initial && t >= v.nextRing) ring(v)
     if (gain !== v.sent) { v.sent = gain; for (const s of v.sends) approach(s.node.gain, s.scale * gain, t, initial ? 0 : .03) }
     if (!initial && v.clip.loop && level < .003) silence(v, t)
+  }
+
+  /** Seconds until a loose loop goes on elsewhere: more than the change itself takes, and never a whole round. */
+  const after = (v: Voice) => Math.max(turnover * 1.5, v.clip.length * (.35 + .5 * chance()) / v.pitch)
+  /** Water or wind goes on at another place of its round, or its loudest drop would come back like a clock. */
+  function wander(v: Voice, t: number) {
+    const { clip: { buffer, length }, source: old, part } = v, was = part!, source = ctx.createBufferSource(), gain = ctx.createGain()
+    // Not near the place where it is, or both would sound like one in a pipe.
+    const from = (was.from + (t - was.since) * v.pitch + length * (.25 + .5 * chance())) % length
+    source.buffer = buffer
+    source.loop = true
+    source.loopStart = old.loopStart; source.loopEnd = old.loopEnd
+    source.playbackRate.value = old.playbackRate.value
+    approach(source.playbackRate, pace(v.pitch), t, .012)
+    source.connect(gain).connect(v.fade)
+    gain.gain.setValueCurveAtTime(rises, t, turnover)
+    was.gain.gain.setValueCurveAtTime(falls, t, turnover)
+    source.onended = old.onended
+    old.onended = () => { old.disconnect(); was.gain.disconnect() }
+    old.stop(t + turnover)
+    source.start(t, source.loopStart + from)
+    v.source = source
+    v.part = { gain, from, since: t, until: t + after(v) }
   }
 
   /** Behind a wall, and not even partly in view. */
@@ -395,7 +424,9 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
       floor: 0, nextLook: 0, nextRing: 0, lasts: looped || (clip.length > .9 && bus !== 'tool' && bus !== 'blast'), blocked: !!params.obscured, sends: [], sent: NaN, score, started: t, ended: false,
       x: NaN, y: NaN, z: NaN, seen: false, to: { ...zero }, from: { ...zero }, rest: { ...zero }, moved: t, straightOn: true, gain: NaN, pitch: NaN, cutoff: NaN }
     source.buffer = clip.buffer
-    source.connect(fade).connect(volume)
+    if (looped && clip.loose) { v.part = { gain: ctx.createGain(), from: chance() * clip.length, since: t, until: 0 }; source.connect(v.part.gain).connect(fade) }
+    else source.connect(fade)
+    fade.connect(volume)
     let last: AudioNode = volume
     if (p) {
       const pan = v.pan = ctx.createPanner()
@@ -421,7 +452,7 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
     source.onended = () => {
       v.ended = true
       for (const s of v.sends) s.end()
-      source.disconnect(); fade.disconnect(); last.disconnect()
+      v.source.disconnect(); v.part?.gain.disconnect(); fade.disconnect(); last.disconnect()
     }
     // Never repeat a take on consecutive triggers, even between owners.
     random = Math.imul(random, 1664525) + 1013904223 >>> 0
@@ -442,7 +473,8 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
       approach(fade.gain, 1, t, bus === 'bed' ? .087 : .006)
       // Re-enter wind and runoff where their clock would be now. Starting
       // from zero on every stolen voice repeats the beginning of the bed.
-      const phase = bus === 'bed' ? (t - born) * v.pitch % clip.length : 0
+      const phase = v.part ? v.part.from : bus === 'bed' ? (t - born) * v.pitch % clip.length : 0
+      if (v.part) v.part.until = t + after(v)
       source.start(t, offset + phase)
     } else source.start(t + late, offset, clip.length)
     voices.push(v)

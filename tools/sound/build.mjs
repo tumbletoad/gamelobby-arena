@@ -38,7 +38,9 @@ function build(folder, file) {
   }
   function add(id, bus, count, seconds, db, draw, drive, loop = false) {
     if (bank[id]) throw Error('Duplicate sound ' + id)
-    const cue = { file, bus, starts: [], length: seconds, loop }
+    const cue = { file, bus, starts: [], length: seconds, loop: !!loop }
+    // Nothing in it beats, so it may go on at any place.
+    if (loop === 'loose') cue.loose = true
     bank[id] = cue
     for (let i = 0; i < count; i++) {
       const s = bench(id + '/' + i, seconds, loop, i)

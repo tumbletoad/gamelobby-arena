@@ -23,7 +23,7 @@ export function pumps(add) {
     add(rise ? 'rise' : 'drain', 'machine', 1, 5.2, -24, ({ weave, lay, between, seconds }) => {
       weave(rise ? 'brook' : 'drain', { grain: .34, pitch: rise ? 1.25 : .72, high: rise ? 420 : 180, low: rise ? 4200 : 1500, db: rise ? -8 : -4 })
       for (let t = 0; t < seconds; t += between(.28, .8)) lay('bubbles', { at: t, db: between(-8, 0), pitch: rise ? between(1, 1.5) : between(.45, .7), high: 160 })
-    }, 1.3, true)
+    }, 1.3, 'loose')
   }
 }
 
@@ -37,13 +37,12 @@ export function furnace(add) {
       air({ at, db: db - 15, hz: 2810, q: 2, length: .5, rise: .2 })
     }
   }, 1.3, true)
-  // The ducts of the furnace breathe. The lift is always there, so the breath never quite ends, but only who stands near one hears it.
-  add('thermal', 'bed', 1, 7.4, -24, ({ wind, tune, ride, seconds }) => {
+  // The ducts of the furnace. Each breathes at its own pace, which the map sets.
+  add('thermal', 'bed', 1, 7.4, -24, ({ wind, tune }) => {
     // Three notes of a wide duct, and a grating that whispers over them.
     wind({ moans: [[236, 9, 0], [391, 11, -4], [655, 12, -9]], sings: [[1900, 3, -15]], rush: -12 })
     tune('high', 180)
-    ride(t => .06 + .94 * Math.sin(Math.PI * 2 * t / seconds) ** 2)
-  }, 1.1, true)
+  }, 1.1, 'loose')
   add('mirror', 'machine', 1, 4.19, -23, ({ lay, weave, tone, seconds }) => {
     weave('hoist', { take: 0, grain: .2, pitch: .9, high: 320, low: 2600, db: -14 })
     for (let i = 0; i < 31; i++) lay('pawl', { at: i * seconds / 31, db: i % 2 ? -4 : 0, pitch: .8, high: 300, fade: .03 })
@@ -70,5 +69,5 @@ export function winch(add) {
   add('cw.sump', 'machine', 1, 5.2, -24, ({ weave, lay, between, seconds }) => {
     weave('drain', { take: 2, grain: .34, pitch: .9, high: 220, low: 3600, db: -3 })
     for (let t = 0; t < seconds; t += between(.3, .8)) lay('bubbles', { at: t, db: between(-7, 0), pitch: between(.6, 1), high: 180 })
-  }, 1.3, true)
+  }, 1.3, 'loose')
 }

@@ -41,6 +41,7 @@ class Param {
     if (t === this.ctx.currentTime && this.turns.every(e => e.t <= t)) this.value = this.value
     this.turns.push({ v, t, tau }); this.turns.sort((a, b) => a.t - b.t)
   }
+  setValueCurveAtTime(curve: Float32Array, t: number, seconds: number) { for (const [i, v] of curve.entries()) this.turns.push({ v, t: t - 1e-4 + seconds * i / (curve.length - 1), tau: 1e-6 }) }
   cancelScheduledValues(t: number) { this.turns = this.turns.filter(e => e.t < t) }
 }
 class Paper {
@@ -63,7 +64,7 @@ class Paper {
     }
     return node
   }
-  createGain() { return this.node() }
+  createGain() { const node = this.node() as unknown as { gain: Param }; node.gain.value = 1; return node as object }
   createBiquadFilter() { return this.node({ type: 'lowpass' }) }
   createWaveShaper() { return this.node() }
   createDelay() { return this.node() }
@@ -633,6 +634,40 @@ test('a loop takes the echo of the place it moves to', async () => {
   const moved = await light(lip), always = await light(throat)
   assert.ok(Math.max(...always) > .05)
   moved.forEach((v, i) => assert.ok(Math.abs(v - always[i]) < .01 + .05 * always[i], `space ${i}: ${v} instead of ${always[i]}`))
+})
+
+test('water and wind go on elsewhere before a round is over, without a hole and without leaving anything behind, and what beats goes round', async () => {
+  for (const [folder, id] of [['maps/sluice', 'drain'], ['maps/heliostat', 'thermal'], ['maps/counterweight', 'cw.sump'], ['maps/heliostat', 'light']]) {
+    const { audio, ctx } = await open(folder), { length, starts } = JSON.parse(readFileSync(folder + '/sound/bank.json', 'utf8'))[id], make = ctx.createBufferSource.bind(ctx)
+    const parts: { source: { onended?(): void }; gain: { gain: Param }; t: number; place: number; end: number }[] = []
+    ctx.createBufferSource = () => {
+      const source = make(), part = { source, t: 0, place: 0, end: Infinity } as unknown as typeof parts[number]
+      return Object.assign(source, {
+        start(t: number, offset: number) { part.gain = [...ctx.wires.get(source)!][0] as { gain: Param }; part.t = t; part.place = offset - starts[0]; parts.push(part) },
+        stop(t: number) { part.end = t },
+      })
+    }
+    const pitch = 1.1, loop = audio.loop(id, { pitch })
+    audio.listener({ x: 0, y: 1.6, z: 0 }, 0, 0)
+    let edges = 0
+    for (let i = 0; i < 60 * 60; i++) {
+      ctx.currentTime += 1 / 60
+      audio.listener({ x: 0, y: 1.6, z: 0 }, 0, 0)
+      if (i < 60) { edges = ctx.edges; continue }
+      const power = parts.reduce((sum, { gain, end }) => sum + (end > ctx.currentTime ? gain.gain.value ** 2 : 0), 0)
+      if (id !== 'light') assert.ok(Math.abs(power - 1) < .12, `${id}: power ${power}`)
+      for (const part of parts) if (part.end <= ctx.currentTime) { part.source.onended?.(); part.source.onended = undefined }
+    }
+    if (id === 'light') { assert.equal(parts.length, 1); continue }
+    assert.ok(parts.length > 10 && ctx.edges <= edges + 2, `${id}: ${parts.length} parts, ${ctx.edges - edges} connections more`)
+    for (const [i, { t, place }] of parts.entries()) {
+      if (!i) continue
+      const before = parts[i - 1], lasted = (t - before.t) * pitch, leap = ((place - before.place - lasted) % length + length) % length
+      assert.ok(lasted < .9 * length, `${id}: ${lasted} s of a round of ${length}`)
+      assert.ok(leap > .24 * length && leap < .76 * length, `${id}: leaps ${leap} s`)
+    }
+    loop.stop()
+  }
 })
 
 test('a loop with a place waits for the first picture, one without does not', async () => {

@@ -7,6 +7,8 @@ interface Entry {
   starts: number[]
   length: number
   loop: boolean
+  /** A loop without a beat, such as water or wind. It goes on at another place of its round now and then. */
+  loose?: boolean
   bus: Bus
 }
 export interface Sample extends Entry { buffer: AudioBuffer; last: number }
