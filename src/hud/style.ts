@@ -39,15 +39,14 @@ export const style = `
 .hud .sign[data-way] i::before { background: none }
 .hud .sign[data-way] :is(i, .eight), .hud .sign[data-way]:not(.full) b { color: color-mix(in oklab, currentColor 80%, var(--back)) }
 .hud .sign.full i::before { background: currentColor !important }
-/* Around the crosshair only the outline of a sign stays, and a small core in a full one. */
+/* Around the crosshair only the outline of a sign stays. */
 .hud .sign :is(.solid, .ring) { transition: opacity .15s }
 .hud .sign .ring { left: -1.2em; top: -1.2em; width: 2.4em; height: 2.4em; opacity: 0 }
 .hud .sign.thin .ring { opacity: 1; transition: none }
 .hud .sign.thin .solid { opacity: 0; transition: none }
 .hud .ring path { fill: rgba(8,12,14,.6); fill-rule: evenodd }
 .hud .ring path + path { fill: currentColor }
-.hud .ring path:nth-child(4) { fill: rgba(8,12,14,.6) }
-.hud .sign.theirs .ring g:first-child, .hud .sign:not(.theirs) .ring g + g, .hud .sign:not(.full) .ring path:nth-child(n + 3), .hud .sign.above .ring path:nth-child(n + 4) { display: none } /* So that of a full one is twice as heavy. Over somebody it has no core, because others stand behind them. */
+.hud .sign.theirs .ring g:first-child, .hud .sign:not(.theirs) .ring g + g, .hud .sign:not(.full) .ring path:last-child { display: none } /* So that of a full one is twice as heavy. */
 .hud .sign .eight { left: -1em; top: -1em; width: 2em; height: 2em; opacity: 0 }
 .hud .sign.theirs .eight { opacity: 1 }
 .hud .sign.theirs:not([data-way]) i, .hud .sign.theirs i::before { background: none !important }

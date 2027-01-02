@@ -12,14 +12,17 @@ export class Page {
   append(...nodes: (Page | string)[]) { for (const node of nodes) if (node instanceof Page) { node.remove(); node.parent = this; this.children.push(node) } else this.own += node }
   prepend(node: Page) { this.append(node) }
   remove() { if (this.parent) this.parent.children = this.parent.children.filter(node => node !== this); this.parent = null }
-  replaceChildren() { this.children = []; this.own = '' }
+  replaceChildren() { this.children = []; this.own = ''; this.markup = '' }
   set textContent(value: string) { this.replaceChildren(); this.own = value }
   get textContent(): string { return this.own + this.children.map(node => node.textContent).join(' ') }
   get firstElementChild() { return this.children[0] }
   animate() { return { cancel() {} } }
   getAnimations() { return [] }
   setAttribute() {}
-  insertAdjacentHTML() {}
+  markup = ''
+  insertAdjacentHTML(position: string, html: string) {
+    if (position === 'beforeend') this.markup += html
+  }
   querySelectorAll() { return [] }
   /** Whatever was written as text exists once somebody asks for it. */
   querySelector(name: string) { return this.found.get(name) ?? this.found.set(name, new Page()).get(name)! }

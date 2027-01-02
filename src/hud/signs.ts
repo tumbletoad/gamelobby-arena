@@ -155,8 +155,8 @@ export function clear(signs: Lying[], x: number, y: number, em: number): boolean
 const octagon = (a: number) => { const b = (a * 0.4142).toFixed(2); return `M-${b}-${a}H${b}L${a}-${b}V${b}L${b} ${a}H-${b}L-${a} ${b}V-${b}Z` }
 const eight = `<svg class="eight" viewBox="-10 -10 20 20">${[8.2, 7.2, 5.9].map(a => `<path d="${octagon(a)}"/>`).join('')}</svg>`
 const square = (a: number) => `M0-${a}L${a} 0L0 ${a}L-${a} 0Z`
-/** What stays of a sign around the crosshair: its edge, with four sides or with eight, and the small core of a full one. The picture shows through it. */
-const ring = `<svg class="ring" viewBox="-12 -12 24 24">${[[square(11) + square(7.8), square(9.6) + square(7.8), square(8) + square(5.6), square(4.6), square(3.2)], [octagon(8.2) + octagon(5.9), octagon(7.2) + octagon(5.9), octagon(6) + octagon(4.4), octagon(3.6), octagon(2.5)]].map(lines => `<g>${lines.map(d => `<path d="${d}"/>`).join('')}</g>`).join('')}</svg>`
+/** What stays of a sign around the crosshair: its edge, with four sides or with eight. The picture shows through it. */
+const ring = `<svg class="ring" viewBox="-12 -12 24 24">${[[square(11) + square(7.8), square(9.6) + square(7.8), square(8) + square(5.6)], [octagon(8.2) + octagon(5.9), octagon(7.2) + octagon(5.9), octagon(6) + octagon(4.4)]].map(lines => `<g>${lines.map(d => `<path d="${d}"/>`).join('')}</g>`).join('')}</svg>`
 
 /** The arrow of a place on another floor: a chevron along the edge of the sign, in its colour and with its dark edge. Below the sign it is the same upside down. */
 const chevron = (() => {
@@ -244,7 +244,7 @@ export function createSigns(parent: HTMLElement, panel: HTMLElement, corners: re
         mark.way(!out ? '' : turn < 0 ? 'left' : turn ? 'right' : height < 0 ? 'down' : 'up')
         const middle = Math.hypot(x, y)
         mark.beside = beside(far, mark.beside)
-        // Around the crosshair no word stands, and only the small core of a full sign is filled. The outline still says where to go. After a death nobody aims.
+        // Around the crosshair nothing is filled and no word stands. The outline still says where to go. After a death nobody aims.
         mark.aimed = !out && !close && middle < (mark.aimed ? 0.23 : 0.2)
         // How many letters of room something so wide has up to the panel or the list. One on somebody first loses its name, and then all of it goes.
         const free = (half: number) => above ? ((Math.abs(x) < side + half ? low : x + half > edge + tip * em ? roof : Infinity) - y) / em : Infinity
