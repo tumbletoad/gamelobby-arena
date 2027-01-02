@@ -185,7 +185,9 @@ export async function check(id: string, root: string, ways: () => Promise<string
   rmSync(out, { recursive: true, force: true }); rmSync(out + '.js', { force: true })
 
   for (const text of new Set(hints)) console.log('Look at  ' + text)
-  for (const text of new Set(faults)) console.log('Wrong    ' + text)
-  console.log(faults.length ? `${faults.length} ${faults.length > 1 ? 'things are' : 'thing is'} wrong with ${about.name}.` : `Nothing is wrong with ${about.name}.`)
+  // Several checks can find the same fault.
+  const named = new Set(faults)
+  for (const text of named) console.log('Wrong    ' + text)
+  console.log(named.size ? `${named.size} ${named.size > 1 ? 'things are' : 'thing is'} wrong with ${about.name}.` : `Nothing is wrong with ${about.name}.`)
   return !faults.length
 }

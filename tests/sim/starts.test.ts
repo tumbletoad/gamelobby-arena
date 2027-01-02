@@ -33,6 +33,23 @@ function deal(map: MapSim, count = 30) {
 }
 const share = (found: number[], x: number) => found.filter(at => at === x).length / found.length
 
+test('without cover, the opening gives up after eight retries and announces only the final places', t => {
+  const map = field(0, [], undefined, [[-10, 0, 0], [10, 0, 0]])
+  const world = new World(map, { teams: [-1, -1], countdown: 1, settings: {}, random: createRandom(1) })
+  const spawn = t.mock.method(world, 'spawn')
+  const announced = () => world.events.filter(e => e.type === 'spawn').map(e => e.slot).sort()
+  world.step([])
+  assert.equal(spawn.mock.callCount(), 2 * (1 + 8))
+  assert.deepEqual(announced(), [0, 1])
+
+  // A return during play cannot keep dealing because an enemy is watching.
+  spawn.mock.resetCalls()
+  world.runners[0].alive = false
+  world.step([])
+  assert.equal(spawn.mock.callCount(), 1)
+  assert.deepEqual(announced(), [0])
+})
+
 test('whoever returns does not come back in sight of an enemy, nor close to one', () => {
   const found = deal(field(0, [[-28, 0, 0], [10, 0, 0]], undefined, [[0, 0, -30]]))
   assert.equal(share(found, -28), 1, found.join(' '))
@@ -107,6 +124,8 @@ test('a map without a marked place deals its starts exactly as before there were
   }
   for (const [name, teams] of [['alone', 0], ['teams', 2]] as const) {
     const random = createRandom(11), world = new World(field(teams, places), { teams: teams ? [0, 1, 0, 1] : [-1, -1, -1], settings: {}, random, countdown: 0 }), found: string[] = []
+    // On this field rivals often stand in view of each other. Each deal is looked at alone here, without the one that would follow.
+    Object.assign(world, { part() {} })
     const look = () => found.push(world.runners.map(r => places.findIndex(p => Math.hypot(p[0] - r.x, p[2] - r.z) < 0.1)).join(''))
     for (let i = 0; i < 6; i++) {
       world.restart(5); look()

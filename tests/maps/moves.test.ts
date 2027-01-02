@@ -101,7 +101,7 @@ test('going low around a landing leaves it one landing, and a kept press still j
 for (const { id } of game.maps) test(`random play on ${id}: no early jump, no eye in a solid, no run under a low ceiling, no speed from a landing`, () => {
   const random = createRandom(959), world = new World(simFor(maps.get(id)!.sim, 'deathmatch'), { teams: Array(8).fill(-1), settings: {}, random: createRandom(3), countdown: 0 })
   const commands = world.runners.map(() => press()), count = { jumps: 0, grace: 0, early: 0, inside: 0, tight: 0, upright: 0, landings: 0, faster: 0 }, blocked = world.runners.map(() => false)
-  for (let i = 0; i < 9000; i++) {
+  for (let i = 0; i < 18000; i++) {
     for (const c of commands) {
       if (random() < 0.05) Object.assign(c, { forward: random() < 0.75 ? 1 : 0, right: Math.floor(random() * 3) - 1, buttons: (random() < 0.4 ? Button.slide : 0) | (random() < 0.5 ? Button.jump : 0) | (random() < 0.1 ? Button.ram : 0) })
       c.yaw = degrees(c.yaw / 2912.7 + (random() - 0.5) * 16); c.pitch = pitchDegrees((random() - 0.5) * 120); c.seq = i; c.view = world.tick
