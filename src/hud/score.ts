@@ -4,18 +4,18 @@ import { element, readable, scale, text, toggle, type HudOptions } from './index
 
 const nth = (n: number) => n + (['st', 'nd', 'rd'][n - 1] ?? 'th')
 
-/** Who is ahead, by how much and how long it lasts. The own side is always on the left. */
+/** Who is ahead, by how much and how long it lasts. The own side is always on the left. A viewer has none and sees Ember there, or the best of all. In practice it is the only side with somebody on it. */
 export function createScore(parent: HTMLElement, { slots, self, colors, teamNames }: HudOptions) {
   const box = element(parent, 'score')
   element(box, 'back fades')
-  const teams = teamNames.length > 0, team = slots[self].team
+  const teams = teamNames.length > 0, viewer = !slots[self], team = slots[self]?.team ?? Math.min(...slots.map(s => s.team))
   const side = (name: string) => {
     const node = element(box, 'side ' + name)
     const label = element(node, 'fades', 'span'), number = element(node, '', 'b'), bar = element(node, 'bar fades')
     return { node, label, name: text(label), number: text(number), fill: scale(element(bar, '', 'i')), bar, pips: [] as ((on: boolean) => void)[] }
   }
   // A small arrow marks the own team.
-  const own = side(teams ? 'own team' : 'own'), clock = element(box, 'clock'), other = side('other')
+  const own = side(teams && !viewer ? 'own team' : 'own'), clock = element(box, 'clock'), other = side('other')
   const time = text(element(clock, '', 'span')), aim = element(clock, 'fades', 'small'), first = text(aim), passed = toggle(aim, 'hidden'), hurry = toggle(clock, 'hurry')
   const hide = [toggle(own.node, 'hidden'), toggle(other.node, 'hidden')], hideAll = toggle(box, 'hidden')
   let goal = -1, unit = '', aims = ''
@@ -62,9 +62,15 @@ export function createScore(parent: HTMLElement, { slots, self, colors, teamName
       hide[1](practice)
       if (teams) {
         const against = 1 - team
-        show(own, teamNames[team], readable(colors[self]), teamPoints[team] ?? 0)
+        show(own, teamNames[team], readable(colors[viewer ? slots.findIndex(s => s.team === team) : self]), teamPoints[team] ?? 0)
         const rival = slots.findIndex(s => s.team === against)
         if (rival >= 0) show(other, teamNames[against], readable(colors[rival]), teamPoints[against] ?? 0)
+        return
+      }
+      if (viewer) {
+        const [first, second] = slots.map((_, i) => i).sort((a, b) => points[b] - points[a] || a - b)
+        show(own, slots[first].name, readable(colors[first]), points[first])
+        if (second !== undefined) show(other, slots[second].name, readable(colors[second]), points[second])
         return
       }
       // Alone against everybody, the best of the others is the one who matters.

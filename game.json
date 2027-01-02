@@ -17,6 +17,7 @@
     "macos"
   ],
   "controls": "shooter",
+  "spectators": true,
   "minutes": [
     3,
     12
@@ -207,6 +208,60 @@
         {
           "name": "Charges",
           "text": "Two more, up to four."
+        }
+      ]
+    },
+    {
+      "title": "Watching",
+      "text": "You can watch a match instead of playing it. You take no place in the round, and you see everybody, also through walls.",
+      "entries": [
+        {
+          "name": "Fly",
+          "text": "The camera flies where you look, with the same keys as a runner.",
+          "uses": [
+            {
+              "key": "forward",
+              "text": "Hold to fly. The keys for back, left and right work the same way."
+            },
+            {
+              "key": "jump",
+              "text": "Hold to go up."
+            },
+            {
+              "key": "slide",
+              "text": "Hold to go down."
+            },
+            {
+              "key": "previousTool",
+              "text": "Faster."
+            },
+            {
+              "key": "nextTool",
+              "text": "Slower."
+            }
+          ]
+        },
+        {
+          "name": "Go along with a runner",
+          "text": "A number key picks one as well, unless you gave it to something other than a tool. Press forward, back, left or right to fly on from there.",
+          "uses": [
+            {
+              "key": "fire",
+              "text": "The runner nearest the middle of the picture, then the next."
+            },
+            {
+              "key": "alt",
+              "text": "The one before."
+            },
+            {
+              "key": "jump",
+              "text": "Through their eyes or from behind."
+            }
+          ]
+        },
+        {
+          "name": "A clean picture",
+          "text": "H hides everything but the picture, and shows it again, unless you gave H to something other than a tool."
         }
       ]
     }

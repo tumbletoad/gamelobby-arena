@@ -7,6 +7,7 @@ import { TICK } from '../sim/tuning.ts'
 import { isPractice, slotsFor, teamIds, type Slot } from './slots.ts'
 import { between, retention, unpackInput } from './commands.ts'
 import { InputQueue } from './queue.ts'
+import { Broadcaster } from './broadcast.ts'
 import { capture, checkMap, packSnapshot, type Snapshot } from './snapshot.ts'
 import type { Notice } from './events.ts'
 import { Interest } from './interest.ts'
@@ -137,6 +138,8 @@ export class ArenaAuthority implements Authority {
   private readonly commands: (Command | null)[]
   private readonly samples: Snapshot[] = []
   private events: GameEvent[] = []
+  /** There only while somebody watches. */
+  private broadcaster?: Broadcaster
   private done = false
 
   constructor(map: MapSim, match: Match, output: AuthorityOutput, makeBots?: BotFactory) {
@@ -205,6 +208,14 @@ export class ArenaAuthority implements Authority {
       this.output.send(p.snapshot(w, common, events), p.slot.id)
     }
     this.events = w.events
+    // The step is over, and whoever watches only gets to see what came out of it.
+    if (!this.output.spectators) this.broadcaster = undefined
+    else try {
+      const bytes = (this.broadcaster ??= new Broadcaster()).step(w)
+      if (bytes) this.output.sendSpectators?.(bytes)
+    } catch {
+      // A world too full for a message, or a line that refuses one, is no reason to stop the round. The next message brings the viewers back.
+    }
     if (w.finished || tick % 60 === 0 || w.overAt === tick) this.report()
   }
 
@@ -229,5 +240,6 @@ export class ArenaAuthority implements Authority {
     this.peers.clear()
     this.samples.length = 0
     this.events = []
+    this.broadcaster = undefined
   }
 }

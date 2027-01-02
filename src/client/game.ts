@@ -4,10 +4,12 @@ import type { GameSession } from 'gamelobby-sdk'
 import { createAudio, createHearing, lifeOf, silent, type HearingView } from '../audio/index.ts'
 import { createHud, readable } from '../hud/index.ts'
 import { createNews } from '../hud/news.ts'
+import { createWatch } from '../hud/watch.ts'
 import { simFor } from '../map/modes.ts'
 import type { MapPackage, MapView, ViewKit } from '../map/view.ts'
 import { createClient, type Frame } from '../net/client.ts'
 import { teamIds } from '../net/slots.ts'
+import { createViewer } from '../net/viewer.ts'
 import { createEngine, type View } from '../render/engine.ts'
 import { clock, timed, times } from '../render/trace.ts'
 import { has, ramWorks } from '../sim/hands.ts'
@@ -17,6 +19,7 @@ import { TICK } from '../sim/tuning.ts'
 import { Button, toolNames } from '../sim/types.ts'
 import { createCamera } from './camera.ts'
 import { createCast } from './cast.ts'
+import { DroneInput } from './drone.ts'
 import { Input, listen } from './input.ts'
 import { createKills } from './kills.ts'
 import { teamColors, wear } from './palette.ts'
@@ -24,6 +27,7 @@ import { plainView } from './plain.ts'
 import { readPreferences } from './preferences.ts'
 import type { Failure } from './round.ts'
 import { createSteady } from './steady.ts'
+import { createWatching } from './watch.ts'
 
 const teamNames = teamIds.map(id => id[0].toUpperCase() + id.slice(1))
 
@@ -34,12 +38,14 @@ export async function play(session: GameSession, map: MapPackage, fail: Failure)
   const screen = document.getElementById('screen')!
   let preferences = readPreferences(session.localSettings)
   const sim = simFor(map.sim, session.match.modeId), still = sim !== map.sim
-  const client = createClient({ map: sim, match: session.match, selfId: session.selfId, send: payload => session.send(payload) })
+  // Whoever only watches has the slot after the last one, no side and no runner.
+  const viewer = session.spectator === true
+  const client = viewer ? createViewer({ map: sim, match: session.match }) : createClient({ map: sim, match: session.match, selfId: session.selfId, send: payload => session.send(payload) })
   fail.keep(client)
   session.onMessage((_, payload) => client.receive(payload, performance.now()))
   const { slot, slots } = client
-  const colors = wear(slots), team = slots[slot].team
-  const input = new Input(preferences)
+  const colors = wear(slots), team = viewer ? -1 : slots[slot].team
+  const drone = viewer ? new DroneInput(preferences) : null, input = drone ?? new Input(preferences)
 
   const line = createTrace()
   let frame: Frame | null = null
@@ -72,13 +78,15 @@ export async function play(session: GameSession, map: MapPackage, fail: Failure)
   resize()
   addEventListener('resize', resize)
 
-  const hud = createHud(screen, { slots, self: slot, colors, teamNames: sim.teams ? teamNames : [], preferences, sound: audio !== silent })
-  fail.keep(hud)
-  const newsLine = () => createNews(hud.panel, team < 0 ? slot : team, (team < 0 ? colors : teamColors).map(readable))
+  const screenOf = { slots, self: slot, colors, teamNames: sim.teams ? teamNames : [], preferences, sound: audio !== silent }
+  const sheet = viewer ? createWatch(screen, screenOf) : null, own = sheet ? null : createHud(screen, screenOf), display = (sheet ?? own)!
+  fail.keep(display)
+  // A viewer reads about Ember on the left, like the score above it.
+  const newsLine = () => createNews(display.panel, viewer && sim.teams ? 0 : team < 0 ? slot : team, (sim.teams ? teamColors : colors).map(readable))
   const kit: ViewKit = {
     THREE, TSL, engine, audio, level: sim.level, file: path => session.asset('map', path),
     // When only kills count, the words of the map go nowhere.
-    ...still ? { panel: document.createElement('div'), newsLine: () => () => () => {} } : { panel: hud.panel, newsLine }, still, team, slot, names: slots.map(s => s.name), colors, plain: () => plainView(kit),
+    ...still ? { panel: document.createElement('div'), newsLine: () => () => () => {} } : { panel: display.panel, newsLine }, still, viewer, team, slot, names: slots.map(s => s.name), colors, plain: () => plainView(kit),
   }
   const [scene, cast] = await Promise.all([
     timed('map', map.view ? map.view(kit) : kit.plain()).then(scene => { fail.keep(scene); return scene }),
@@ -86,10 +94,10 @@ export async function play(session: GameSession, map: MapPackage, fail: Failure)
     timed('cast', createCast(engine, { slots, self: slot, colors, level: sim.level })).then(cast => { fail.keep(cast); if (!fail.over) engine.warm().catch(() => {}); return cast }),
   ])
   if (fail.over) return
-  const kills = still ? createKills({ ...kit, newsLine, practice: client.practice }) : null
+  const kills = still ? createKills({ ...kit, newsLine, practice: client.practice, sides: sim.teams ? teamNames : [] }) : null
   const place: MapView = kills ? { goal: kills.goal, update: frame => scene.update(frame), event: (e, frame) => scene.event?.(e, frame), dispose: () => scene.dispose() } : scene
-  hud.earns = place.earns ?? ''
-  hud.teamScoreLabel = place.teamScoreLabel ?? ''
+  display.earns = place.earns ?? ''
+  display.teamScoreLabel = place.teamScoreLabel ?? ''
   const camera = createCamera(slot), steady = createSteady()
   const ears: HearingView = { self: slot, runners: [], ear: camera.view }
 
@@ -97,20 +105,23 @@ export async function play(session: GameSession, map: MapPackage, fail: Failure)
   session.onLocalSettings(next => {
     if (fail.over) return
     preferences = readPreferences(next)
-    input.configure(preferences); hud.configure(preferences); audio.settings(preferences)
+    input.configure(preferences); display.configure(preferences); audio.settings(preferences)
     void engine.setQuality(preferences.quality)
   })
 
   const [, missing] = await Promise.all([timed('compile', engine.compile()), sounds])
   if (fail.over) return
-  if (missing) hud.missingSound(missing)
+  if (missing) display.missingSound(missing)
   // The device may be lost while the last sounds arrive. From here to the first picture nothing waits any more.
   await engine.settled()
   if (fail.over) return
   // The waiting picture looks at the place from a first spawn.
   const spawns = sim.spawns ?? sim.level.spawns, start = spawns.find(s => s.team === team) ?? spawns[0]
-  Object.assign(camera.view, { x: start.at[0], y: start.at[1] + 1.62, z: start.at[2], yaw: start.yaw * Math.PI / 180, fov: preferences.fov * Math.PI / 180 })
-  engine.render(camera.view, 0)
+  const watching = sheet && drone ? createWatching({ level: sim.level, start, input: drone, hud: sheet, place, audio, engine, cast, hearing }) : null
+  if (!watching) Object.assign(camera.view, { x: start.at[0], y: start.at[1] + 1.62, z: start.at[2], yaw: start.yaw * Math.PI / 180 })
+  const waiting = watching?.view ?? camera.view
+  waiting.fov = preferences.fov * Math.PI / 180
+  engine.render(waiting, 0)
 
   // The engine has its own while it brings back a lost device. The match keeps that of the screen.
   const tick = requestAnimationFrame
@@ -129,7 +140,14 @@ export async function play(session: GameSession, map: MapPackage, fail: Failure)
     before = now
     if (dt > 0) fps += (1 / dt - fps) * Math.min(1, dt * 3)
     frame = client.frame(now, input)
-    if (!frame) { draw(camera.view, dt); return }
+    if (!frame) { draw(waiting, dt); return }
+    if (watching) {
+      announce(frame)
+      kills?.update(frame, frame.score?.goal ?? 0)
+      draw(watching.update(frame, now, preferences, fps), dt)
+      return
+    }
+    const hud = own!
     // Only the camera knows of a death before it is certain.
     const shown = steady(frame), { self } = shown
     if (frame.missedLife) { camera.forgetDeath(frame); hud.forgetDeath() }
@@ -190,7 +208,7 @@ export async function play(session: GameSession, map: MapPackage, fail: Failure)
         if (ramWorks(space, t, self.x, self.y + self.eye, self.z, x, y, z) && (message = place.prompt(t.id, frame))) break
       }
     }
-    hud.prompt(input.scores ? null : message, ramReady(self))
+    own!.prompt(input.scores ? null : message, ramReady(self))
   }
 
   function announce(frame: Frame) {
@@ -205,12 +223,12 @@ export async function play(session: GameSession, map: MapPackage, fail: Failure)
     if (frame.phase === 'over' && !ended) {
       ended = true
       const winner = frame.outcome?.winner ?? null
-      audio.play(winner === null ? 'draw' : winner === (sim.teams ? team : slot) ? 'won' : 'lostRound')
+      audio.play(winner === null ? 'draw' : viewer || winner === (sim.teams ? team : slot) ? 'won' : 'lostRound')
     }
   }
 
   fail.keep({ dispose: listen(canvas, input, (mouse, raw) => {
-    hud.mouse(mouse, raw)
+    display.mouse(mouse, raw)
     if (mouse === 'held' || mouse === 'open') session.input({ raw })
   }) })
   // The lobby still covers the game, and browsers give a covered page one frame a second. So nothing waits for one.

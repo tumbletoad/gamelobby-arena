@@ -5,6 +5,8 @@ import type { World } from '../sim/world.ts'
 /** What the level builder writes and both simulations read. */
 export interface Level {
   solids: Solid[]
+  /** Where only the camera of a viewer may not go, because a map has no back. Nothing else knows of them. */
+  limits?: Solid[]
   /** Parts the machine moves. Solids are in the part's own space, around its pivot. */
   movers: { id: string; solids: Solid[] }[]
   /** Boxes that can hold water. Rules set the height of the surface. */

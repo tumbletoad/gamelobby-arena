@@ -98,7 +98,8 @@ export function createMachineSound(audio: ArenaAudio, level: Level, team: number
     if (e.type !== 'map') return
     if (e.name === 'horn') {
       leaf.horn(e.value)
-      audio.play(e.value === team ? 'horn.won' : 'horn.lost')
+      // A viewer has lost nothing.
+      audio.play(team < 0 || e.value === team ? 'horn.won' : 'horn.lost')
       return
     }
     // A word that got lost comes later, and nothing fills or runs faster after the horn.
@@ -110,7 +111,7 @@ export function createMachineSound(audio: ArenaAudio, level: Level, team: number
       audio.play(e.name, { position: e, owner: e.slot })
     }
     if (e.name === 'flood') {
-      const danger = Math.sign(chambers[team].at.x) === Math.sign(e.x)
+      const danger = team >= 0 && Math.sign(chambers[team].at.x) === Math.sign(e.x)
       audio.play('flood', { position: e, pitch: .79 + .003 * e.value, gain: danger ? 1.28 : .81 })
     }
   }

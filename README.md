@@ -33,6 +33,22 @@ Every key can be changed in the lobby under Preferences, also during a round. Mo
 | Tab | Scores |
 | Esc | Release the mouse |
 
+### Watching
+
+Whoever joins GameLobby as a viewer takes no place in the round and cannot change anything in it. They see everybody, also through walls, so the host decides who may watch. The keys are those of a runner.
+
+| Default | Action |
+|---|---|
+| Mouse, W A S D | Fly where you look |
+| Space, Left Shift | Up and down |
+| Wheel | Faster and slower |
+| Left button, Right button | Go along with a runner, then the next or the one before |
+| 1 to 8 | Go along with that runner |
+| Space, along with a runner | Through their eyes or from behind |
+| W A S D, along with a runner | Fly on from there |
+| H | Hide everything but the picture, and show it again |
+| Tab | Scores |
+
 ## Build and play
 
 Install Node.js 22.19 or later and npm. Check out the main branch of both projects in sibling folders.

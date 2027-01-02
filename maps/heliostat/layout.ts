@@ -262,6 +262,15 @@ export function build(): Level {
   box('clip/south', [west - 2.5, 7, 30], [36, 20, 33], clip)
   box('clip/east', [35, deep, -34], [36, 20, 34], clip)
   box('clip/north', [-36, 17, -34], [36, 20, -32], clip)
+  // Over the drop a viewer could fly around the end of the great mirror and of the south wall, and see all of it from behind.
+  b.limits(() => {
+    for (let i = 0; i < great.parts; i++) {
+      const from = arc(great.face + 2, i), to = arc(great.face + 2, i + 1)
+      prism(`limit/mirror ${i}`, [from, to, [to[0], -34], [from[0], -34]], deep, 20)
+    }
+    box('limit/north east', [arc(great.face + 2, great.parts)[0], deep, -34], [36, 20, -26])
+    box('limit/south', [-36, deep, 31], [36, 20, 34])
+  })
 
   // Things to take.
   b.item('piledriver', [1, 0, 11.6])

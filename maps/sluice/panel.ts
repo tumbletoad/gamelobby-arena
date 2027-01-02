@@ -11,7 +11,7 @@ import { createGuide, overRaft } from './ways.ts'
 // the water really goes, or a word says that it stands still.
 
 const colors = ['#ff8a6f', '#6fb8ff'], closed = '#c9d0d0'
-const names = ['Middle', 'North', 'South']
+const names = ['Middle', 'North', 'South'], teams = ['Ember', 'Tide']
 /** As they lie for a runner who comes from the own side: the pump on the left hand first. */
 const rows = [[1, 0, 2], [2, 0, 1]]
 const dry = water.middle - water.swing
@@ -50,6 +50,15 @@ export function lineOf(e: { name: string; value: number; slot: number }, own: nu
   return what === 'overtime' ? ['Overtime. The ' + (flows ? 'first side to be drier wins' : 'next pump decides')] : null
 }
 
+/** The same for a viewer, who is on neither side. Whose pump is whose stands in the panel. */
+export function toldOf(e: { name: string; value: number }, drowns: number, flows = false): [message: string, about?: number] | null {
+  const [what, which] = e.name.split('.')
+  if (what === 'flood') return e.value < 75 ? null : [`${teams[drowns]}\u2019s chamber is ${e.value >= 90 ? 'about to flood' : 'nearly full'}`, drowns]
+  if (what === 'horn') return [`${teams[1 - e.value]}\u2019s chamber is flooded`, 1 - e.value]
+  if (what === 'tie') return [`Both struck ${names[Number(which)]} at once. Nobody got it`]
+  return what === 'valve' ? null : lineOf({ ...e, slot: -1 }, 0, 0, drowns, flows)
+}
+
 /** Seconds that a line stands beside the panel. */
 const stay = 2.8
 /** So many wheels turned, and somebody knows what a wheel is for. */
@@ -63,7 +72,9 @@ export function callOf(held: readonly number[], own: number): string {
 /** Seconds before the end of the time from which the side that wins on time is named. */
 const closing = 30
 /** What decides at the end of the time: how many `floods` the own side is ahead, then the own chamber at this height. */
-export function verdict(height: number, own: number, overtime: boolean, floods = 0): [message: string, about?: number] {
+export function verdict(height: number, own: number, overtime: boolean, floods = 0, viewer = false): [message: string, about?: number] {
+  const lead = floods || drier(spare(height)), first = lead > 0 ? own : 1 - own
+  if (viewer && lead) return [`${teams[first]} is ${floods ? 'ahead' : 'drier'}. That wins on time`, first]
   if (floods) return floods > 0 ? ['We are ahead. That wins on time', own] : ['They are ahead. That wins on time', 1 - own]
   const ahead = drier(spare(height))
   if (ahead) return ahead > 0 ? ['We are drier. That wins on time', own] : ['They are drier. That wins on time', 1 - own]
@@ -76,9 +87,9 @@ const stream = (ahead: number) => { const half = [0, 2, 3.4, 4.8][ahead]; return
 /** An arrow up, for a way instead of a place. */
 const rise = 'M12 2.5l9 9.5h-5.5v9.5h-7v-9.5h-5.5z'
 
-export function createPanel({ panel, newsLine, slot, team, level }: Pick<ViewKit, 'panel' | 'newsLine' | 'slot' | 'team' | 'level'>) {
+export function createPanel({ panel, newsLine, slot, team, level, viewer = false }: Pick<ViewKit, 'panel' | 'newsLine' | 'slot' | 'team' | 'level' | 'viewer'>) {
   const own = Math.max(0, team), sides = [own, 1 - own], order = rows[own]
-  const tank = (x: number, side: number) => `<g><rect class="tank" x="${x}" y="1" width="42" height="52" stroke="${colors[side]}"/><rect class="wet" x="${x + 1.5}" y="8" width="39" height="43.5"/><path class="line" d="M${x - 3} 8h48"/><rect class="plate" x="${x - 1}" y="54" width="44" height="15"/><text class="whose" x="${x + 21}" y="65.5" style="color:${colors[side]}">${side === own ? 'Ours' : 'Theirs'}</text></g>`
+  const tank = (x: number, side: number) => `<g><rect class="tank" x="${x}" y="1" width="42" height="52" stroke="${colors[side]}"/><rect class="wet" x="${x + 1.5}" y="8" width="39" height="43.5"/><path class="line" d="M${x - 3} 8h48"/><rect class="plate" x="${x - 1}" y="54" width="44" height="15"/><text class="whose" x="${x + 21}" y="65.5" style="color:${colors[side]}">${viewer ? teams[side] : side === own ? 'Ours' : 'Theirs'}</text></g>`
   const pipe = (i: number, row: number) => { const y = 9 + row * 18; return `<g><path class="pipe" d="M46 ${y}h144"/><path class="way" d="M176 ${y - 4.8}l8 4.8l-8 4.8z"/><text x="118" y="${y + 4.8}">${names[i]}</text></g>` }
   panel.innerHTML = `<style>${style}</style><div class="lock"><svg viewBox="0 0 236 69">${order.map(pipe).join('')}${tank(2, sides[0])}${tank(192, sides[1])}<g class="net"><rect class="plate" x="46" y="54" width="144" height="15"/><path d=""/><text x="118" y="65.8"></text></g></svg></div>`
   const groups = [...panel.querySelectorAll('g')], tanks = groups.slice(3, 5), net = groups[5], arrow = net.querySelector('path')!, calm = net.querySelector('text')!, wet = [...panel.querySelectorAll<SVGElement>('.wet')], say = newsLine()
@@ -99,7 +110,7 @@ export function createPanel({ panel, newsLine, slot, team, level }: Pick<ViewKit
   const key = (i: number) => `pump${i}`
   const heldOf = (state: ViewFrame['state']) => names.map((_, i) => state[key(i)])
   /** What is to say about all pumps at once, since when, in seconds of the match, when something was last said, and how many wheels the own Ram has turned. Whoever has turned `learned` of them needs no call. */
-  const callNow = ({ state, phase }: ViewFrame) => phase !== 'live' || state.over ? '' : callOf(heldOf(state), own)
+  const callNow = ({ state, phase }: ViewFrame) => viewer || phase !== 'live' || state.over ? '' : callOf(heldOf(state), own)
   let call = '', called = 0, told = -Infinity, turned = 0
   /** Until when somebody reads the line on the own side, and whether the word about faster pumps waits for that. Only what the own Ram did and the water itself may cut in. */
   let read = -Infinity, faster = false
@@ -134,7 +145,7 @@ export function createPanel({ panel, newsLine, slot, team, level }: Pick<ViewKit
   }
 
   return {
-    goal: 'Open pumps with {ram} and flood their chamber to the red line',
+    goal: viewer ? 'Both sides pump the water at each other. A chamber filled to the red line is a point for the other side' : 'Open pumps with {ram} and flood their chamber to the red line',
     earns: `Turn a pump +${worth.wheel} · Take down a rival +${worth.kill}`,
     teamScoreLabel: 'Floods',
     // Where two lie in one direction, the first keeps its words. A pump also has its letter.
@@ -155,7 +166,7 @@ export function createPanel({ panel, newsLine, slot, team, level }: Pick<ViewKit
       })
       climb.y = overRaft(machine.poses[rafts[own]].y)
       const next = team < 0 || phase === 'over' ? null : guide.next(self, reaches)
-      climb.hidden = !reaches(own) || next?.pump === -1
+      climb.hidden = viewer || !reaches(own) || next?.pump === -1
       // One way up is enough.
       hint.hidden = !next || !climb.hidden
       if (next) {
@@ -175,7 +186,7 @@ export function createPanel({ panel, newsLine, slot, team, level }: Pick<ViewKit
       drawFlow(more, more || state.over ? '' : count(-1) < 3 ? 'Flow tied' : 'No flow')
       const left = state.ends - tick
       if (phase === 'live' && state.ends && !state.over && left > 0 && left < closing * TICK) {
-        const [line, about] = verdict(machine.water[pools[0]], own, state.overtime === 1, teamPoints[own] - teamPoints[1 - own])
+        const [line, about] = verdict(machine.water[pools[0]], own, state.overtime === 1, teamPoints[own] - teamPoints[1 - own], viewer)
         if (line !== last && time - named > 3) { last = line; named = time; tell(time, line, about) }
       }
       for (let i = 0; i < 3; i++) {
@@ -197,7 +208,7 @@ export function createPanel({ panel, newsLine, slot, team, level }: Pick<ViewKit
       if (!holds(e, drowns, frame)) return
       if (e.name === 'surge' && frame.time <= read) { faster = true; return }
       // A word that asks to close their pumps goes with the last of them.
-      const theirs = e.name === 'flood' && drowns === own && heldOf(frame.state).includes(1 - own), line = lineOf(e, own, slot, drowns, lead !== 0, theirs)
+      const theirs = !viewer && e.name === 'flood' && drowns === own && heldOf(frame.state).includes(1 - own), line = viewer ? toldOf(e, drowns, lead !== 0) : lineOf(e, own, slot, drowns, lead !== 0, theirs)
       if (line) claims.add({ holds: now => holds(e, drowns, now) && (!theirs || heldOf(now.state).includes(1 - own)), back: tell(frame.time, ...line) })
     },
   }

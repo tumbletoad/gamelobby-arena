@@ -14,16 +14,18 @@ export interface CastOptions { slots: readonly Slot[]; self: number; colors: rea
 /** Everybody and everything that moves in the world, apart from the machine of the map. */
 export async function createCast(engine: Engine, { slots, self, colors, level }: CastOptions) {
   // All load at the same time. The effects ask for a place only during play, when everybody is there.
-  const { load } = engine.assets, loading = createThings(engine, load)
+  const { load } = engine.assets, loading = createThings(engine, load), viewer = self >= slots.length
+  /** Whose hands are in the picture. For a viewer that changes with the eyes, and the effects read it anew each time. */
+  const own = {
+    level, self, colors,
+    muzzle: (slot: number, out: Vector3): Vector3 => slot === own.self ? hands.muzzle(out) : crew.muzzle(slot, out),
+    ram: (slot: number, out: Vector3): Vector3 => slot === own.self ? hands.fist(out) : crew.ram(slot, out),
+  }
   const [hands, things, crew, effects] = await Promise.all([
-    createFirstPerson(engine, { load, self, color: colors[self] }),
+    createFirstPerson(engine, { load, self, color: colors[self] ?? colors[0] }),
     loading,
     createCrew(engine, { slots, self, colors }, loading),
-    createEffects(engine, {
-      level, self, colors,
-      muzzle: (slot, out): Vector3 => slot === self ? hands.muzzle(out) : crew.muzzle(slot, out),
-      ram: (slot, out): Vector3 => slot === self ? hands.fist(out) : crew.ram(slot, out),
-    }),
+    createEffects(engine, own),
   ])
   const lying = things.lay(level.items)
   engine.scene.add(lying.root)
@@ -33,7 +35,9 @@ export async function createCast(engine: Engine, { slots, self, colors, level }:
     update(frame: Frame, view: View, preferences: Preferences, eyes = -1) {
       crew.update(frame, view, eyes)
       lying.update(frame.time, frame.items)
-      hands.update(frame, view, preferences)
+      const lent = viewer ? frame.runners[eyes] as Frame['self'] | undefined : undefined, slot = lent ? eyes : self
+      if (slot !== own.self) hands.lend(own.self = slot, colors[slot] ?? colors[0])
+      hands.update(lent ? { ...frame, self: lent } : frame, view, preferences)
       effects.update(frame, view, preferences.motion)
     },
     /** Ends what the runners share. The engine ends all that is its own. */

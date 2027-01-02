@@ -60,6 +60,7 @@ export function hull(points: Point[], look: Look = {}): Solid {
 
 export class LevelBuilder {
   readonly solids: Solid[] = []
+  private readonly limitList: Solid[] = []
   private readonly movers: Level['movers'] = []
   private readonly pools: Level['water'] = []
   private readonly spawnList: Level['spawns'] = []
@@ -108,9 +109,16 @@ export class LevelBuilder {
   /** Solids added inside `make` belong to a moving part and are placed around its pivot. */
   mover(id: string, make: () => void): void {
     const solids: Solid[] = []
+    this.into(solids, make)
+    this.movers.push({ id, solids })
+  }
+
+  /** Solids added inside `make` hold back nothing but the camera of a viewer. */
+  limits(make: () => void): void { this.into(this.limitList, make) }
+
+  private into(solids: Solid[], make: () => void): void {
     this.target = solids
     try { make() } finally { this.target = this.solids }
-    this.movers.push({ id, solids })
   }
 
   water(id: string, min: Point, max: Point): void { this.pools.push({ id, min, max }) }
@@ -125,7 +133,7 @@ export class LevelBuilder {
     const min: Point = [Infinity, Infinity, Infinity], max: Point = [-Infinity, -Infinity, -Infinity]
     for (const s of this.solids) for (let i = 0; i < 3; i++) { min[i] = Math.min(min[i], s.min[i]); max[i] = Math.max(max[i], s.max[i]) }
     return {
-      solids: this.solids, movers: this.movers, water: this.pools, spawns: this.spawnList, ...(this.freeList.length && { free: this.freeList }),
+      solids: this.solids, ...(this.limitList.length && { limits: this.limitList }), movers: this.movers, water: this.pools, spawns: this.spawnList, ...(this.freeList.length && { free: this.freeList }),
       items: this.itemList, marks: this.markList, min, max, floor,
     }
   }

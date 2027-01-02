@@ -5,10 +5,10 @@ src/sim/        The rules of physics and combat. Pure TypeScript, no DOM, no thr
 src/map/        The contract between the core and a map package, plus the level builder used at build time.
 src/net/        Authority, prediction, interpolation and the binary protocol.
 src/bots/       Navigation and opponents. Runs in the authority only.
-src/client/     Frame loop, input, camera, first-person view.
+src/client/     Frame loop, input, camera, first-person view. drone.ts and watch.ts are the camera and the picture of whoever only watches.
 src/render/     three.js WebGPURenderer, materials, light, effects.
 src/audio/      Mixer, positional sound, acoustics.
-src/hud/        The in-game screen.
+src/hud/        The in-game screen. watch.ts is the one of whoever only watches.
 src/core.ts     Browser entry of the core package.
 src/authority.ts  Node entry. Contains the core and the rules of every reviewed map. Never served.
 maps/<id>/      One package per map. Layout, rules, view, art and sound. Only src/maps.ts imports from here, and tools/maps.mjs writes that file.
@@ -20,6 +20,7 @@ tests/          Behaviour tests on the simulation, the protocol and the packages
 ## Rules that keep this working
 
 - **One simulation, two places.** The authority and the browser run the same `src/sim` code. The browser only predicts its own runner. It never decides hits, damage, items or score.
+- **Whoever watches is nobody.** A viewer's `slot` is one past the last runner and their `team` is -1. `self` is a dead runner without a slot that goes where the camera is, and `runners` holds everybody in the order of the slots. A map gets `viewer` in its `kit`, and then says nothing about an own side and asks for nothing.
 - **Bit-equal results.** Simulation code uses `+ - * /`, `Math.sqrt`, `Math.floor`, `Math.abs`, `Math.min`, `Math.max` and `Math.round` only. Use `sin` and `cos` from `sim/math.ts`. Engines disagree on the built-in ones. State is rounded to the network precision after every step, so a snapshot loses nothing.
 - **Axes.** Metres. Y is up. Yaw 0 looks along -Z and grows to the left (counter-clockwise seen from above). Pitch grows upward.
 - **A map is data plus small extensions.** `src/map/contract.ts` defines both. A map package receives core helpers through the `kit` argument and imports only types from `src/`, so the core is never packed twice.

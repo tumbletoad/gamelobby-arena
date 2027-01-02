@@ -61,10 +61,10 @@ const style = `
 /**
  * What a loss of the side `own` brings to whoever is left of it, when `now` still live, or nothing when the deck stays. The winch counts too, so the rules say where it goes and not the numbers.
  */
-export function news(own: number, now: readonly number[], crew: number, lift: number): string {
+export function news(own: number, now: readonly number[], crew: number, lift: number, whose = 'Our'): string {
   const stands = (before: number) => (own ? -1 : 1) * berth(now[0]! + (own ? 0 : before), now[1]! + (own ? before : 0), crew, lift) + 0
   const from = stands(1), to = stands(0)
-  return from === to ? '' : `Our deck rises${to > deck.most - 0.1 ? ' to the top' : Math.abs(to) < 0.1 ? ' to level' : ''}. Shields return sooner`
+  return from === to ? '' : `${whose} deck rises${to > deck.most - 0.1 ? ' to the top' : Math.abs(to) < 0.1 ? ' to level' : ''}. Shields return sooner`
 }
 
 /** Whether whoever is sent to the winch now can still turn it before everybody climbs. It never turns back sooner than after `rest`. */
@@ -74,14 +74,14 @@ const worthIt = (state: ViewFrame['state'], tick: number) => tick + clock.rest <
  * What a runner of the side `own` reads about an event, and which side it is about. The panel shows where the decks go and who has the winch.
  * A word that got lost on the way is sent again, so it can come after the round went on. Then nobody reads it.
  */
-export function lineOf(e: { name: string; value: number; tick: number }, own: number, state: ViewFrame['state']): [message: string, about?: number] | null {
+export function lineOf(e: { name: string; value: number; tick: number }, own: number, state: ViewFrame['state'], viewer = false): [message: string, about?: number] | null {
   const { ember, tide, crew, lift, fall, begun, over } = state, loss = ['weight.ember', 'weight.tide'].indexOf(e.name)
-  if (e.name === 'round') return e.tick === over ? [e.value < 0 ? 'Nobody gets the round' : e.value === own ? 'The round is ours' : 'The round is theirs', e.value] : null
+  if (e.name === 'round') return e.tick === over ? [e.value < 0 ? 'Nobody gets the round' : viewer ? teams[e.value] + ' wins the round' : e.value === own ? 'The round is ours' : 'The round is theirs', e.value] : null
   if (over || !begun || e.tick < begun) return null
   if (loss < 0 || e.value <= 0 || (loss ? tide : ember) !== e.value) return null
   if (ember === 1 && tide === 1) return ['One against one']
-  const message = loss === own && !fall ? news(own, [ember, tide], crew, lift) : ''
-  return message ? [message, own] : null
+  const message = (viewer || loss === own) && !fall ? news(loss, [ember, tide], crew, lift, viewer ? teams[loss] + '\u2019s' : 'Our') : ''
+  return message ? [message, loss] : null
 }
 
 /** Tells whether the flood came closer a moment ago. The clock at the top jumps then, and the line beside the panel says why. */
@@ -102,10 +102,13 @@ export const goalOf = (crew: number, lost: '' | 'below' | 'off' | 'above') =>
   : lost === 'above' ? 'The water took you. Hold the bridge with no rival on it'
   : crew > 1 ? 'Be the last team standing. Losing teammates can lift your deck' : 'Beat them, or climb to the bridge before the flood'
 
+/** The same for a viewer, who has no crew. */
+const watched = 'The last team standing wins the round, and the flood leaves only the bridge'
+
 /** What the line says until the flood begins. The clock at the top has the seconds, for this line and all others but the one of the last moments. */
 export const floodLine = (sooner: boolean) => sooner ? 'The flood comes sooner' : 'Flood when time runs out'
 
-export function createPanel({ panel, newsLine, team, names, level: { marks } }: Pick<ViewKit, 'panel' | 'newsLine' | 'team' | 'names' | 'level'>) {
+export function createPanel({ panel, newsLine, team, names, level: { marks }, viewer = false }: Pick<ViewKit, 'panel' | 'newsLine' | 'team' | 'names' | 'level' | 'viewer'>) {
   const own = Math.max(0, team), sides = [own, 1 - own], at = [32, 168]
   const people = names.map(() => '<path class="one" d="M0 -14.2a2.5 2.5 0 0 1 1.5 4.5c1.6 .5 2.3 1.7 2.3 3.2v4.2h-7.6v-4.2c0-1.5 .7-2.7 2.3-3.2a2.5 2.5 0 0 1 1.5-4.5z"/>').join('')
   const block = (i: number) => `<g class="deck" style="color:${colors[sides[i]]}"><rect class="block" x="${at[i] - 27}" y="0" width="54" height="80"/><path class="top" stroke="currentColor" d="M${at[i] - 27} 0h54"/><path class="shield" d="M${at[i]} 4.5l5.5 2v4.5c0 3.4-2.6 5.4-5.5 6.600c-2.9-1.2-5.5-3.2-5.5-6.600v-4.5z"/>${people}</g>`
@@ -140,7 +143,7 @@ export function createPanel({ panel, newsLine, team, names, level: { marks } }: 
   const set = (key: string, value: unknown, apply: () => void) => { if (drawn[key] !== value) { drawn[key] = value; apply() } }
   /** The step up counts for Ember as 1 and for Tide as -1. */
   const mine = own ? -1 : 1
-  const ready = (state: ViewFrame['state'], tick: number) => state.begun > 0 && state.lift !== mine && !state.over && tick >= state.rest && !climbing(state, tick)
+  const ready = (state: ViewFrame['state'], tick: number) => state.begun > 0 && (viewer || state.lift !== mine) && !state.over && tick >= state.rest && !climbing(state, tick)
   /** What sends somebody to the winch, and everything else that stands beside the panel. The first goes with the warning, all of it with the end of the round. */
   let calls: (() => void)[] = [], words: (() => void)[] = []
   const crews = [0, 0]
@@ -153,7 +156,7 @@ export function createPanel({ panel, newsLine, team, names, level: { marks } }: 
   }
 
   return {
-    get goal() { return goalOf(counts[own], lost) },
+    get goal() { return viewer ? watched : goalOf(counts[own], lost) },
     earns: `Take down a rival +${worth.kill} · Turn the winch +${worth.winch}`,
     teamScoreLabel: 'Rounds won',
     signs: [wheelSign, high, step],
@@ -248,6 +251,10 @@ export function createPanel({ panel, newsLine, team, names, level: { marks } }: 
       const sooner = hurry(state, tick)
       const [line, tint] = state.away ? [`Waiting for ${teams[state.gone]}`, '']
         : !state.begun || state.over ? ['', '']
+        : viewer ? held >= 0 ? [`${teams[held]} holds the bridge`, colors[held]]
+          : state.last ? ['Nobody holds the bridge alone', yellow]
+          : state.fall ? [close ? `The bridge decides in ${rest} s` : 'The flood rises', yellow]
+          : [floodLine(sooner), sooner || rest <= clock.notice / TICK ? yellow : '']
         // What to do next, and never as if one were out already.
         : wading ? [state.last || !next ? adrift ? 'Swim to the bridge' : 'Onto the bridge' : adrift ? next.up ? 'Swim up through the opening' : 'Swim to a green ramp' : 'Follow the green line up', yellow]
         : held >= 0 ? [held === own ? 'We hold the bridge' : self.alive ? 'They hold the bridge.\nTake it back' : 'They hold the bridge', colors[held]]
@@ -264,7 +271,7 @@ export function createPanel({ panel, newsLine, team, names, level: { marks } }: 
       // Before the last stand the water takes life only from whoever is deep in it.
       if (e.type === 'hit' && e.slot === self.slot && e.cause === 'water' && !state.last) bitten = e.tick
       if (e.type === 'death' && e.slot === self.slot && e.tick >= round) { played = true; lost = e.cause !== 'water' ? '' : !aloft ? 'below' : stand && e.tick >= stand ? 'above' : 'off' }
-      const line = e.type === 'map' && lineOf(e, own, state)
+      const line = e.type === 'map' && lineOf(e, own, state, viewer)
       if (!line) return
       const back = say(...line)
       if (!state.over) words.push(back)

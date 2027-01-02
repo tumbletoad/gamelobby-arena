@@ -1,0 +1,39 @@
+import type { Frame } from '../net/client.ts'
+import type { Cause, GameEvent } from '../sim/types.ts'
+import { arrowhead } from './friends.ts'
+import { element, readable, type HudOptions } from './index.ts'
+
+export const causes: Record<Cause, string> = {
+  riveter: 'Riveter', breaker: 'Breaker', arc: 'Arc', piledriver: 'Piledriver', plumbline: 'Plumbline',
+  charge: 'Charge', ram: 'Ram', fall: 'Fall', machine: 'Machine', water: 'Water',
+}
+
+/** The short list of who took down whom. */
+export function createFeed(parent: HTMLElement, { slots, self, colors }: Pick<HudOptions, 'slots' | 'self' | 'colors'>) {
+  const box = element(parent, 'feed'), team = slots[self]?.team ?? -1
+  const fade = [{ opacity: 1 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }]
+  /** A line that is about others. All of it is this bright, the tool as well. */
+  const faint = [{ opacity: 0.7 }, { opacity: 0.7, offset: 0.7 }, { opacity: 0 }]
+  function named(slot: number) {
+    const node = document.createElement('span')
+    node.textContent = slots[slot]?.name ?? ''
+    node.style.color = readable(colors[slot])
+    if (slot !== self && team >= 0 && slots[slot].team === team) node.insertAdjacentHTML('afterbegin', arrowhead)
+    return node
+  }
+  return {
+    box,
+    /** Writes a line, or returns false for a fall after the end, which counts for nobody. */
+    fell(e: Extract<GameEvent, { type: 'death' }>, frame: Pick<Frame, 'overAt'>): boolean {
+      if (frame.overAt && e.tick > frame.overAt) return false
+      const own = e.slot === self || e.attacker === self, line = element(box, own ? 'own' : '')
+      const how = document.createElement('em')
+      how.textContent = causes[e.cause]
+      if (e.attacker >= 0 && e.attacker !== e.slot) line.append(named(e.attacker), how, named(e.slot))
+      else line.append(how, named(e.slot))
+      while (box.children.length > 3) box.firstElementChild!.remove()
+      line.animate(own ? fade : faint, { duration: own ? 5500 : 3500 }).onfinish = () => line.remove()
+      return true
+    },
+  }
+}

@@ -23,6 +23,7 @@ export function createTable(parent: HTMLElement, { slots, self, colors, teamName
     if (frame.phase !== 'over') return ['Scores', '']
     const winner = frame.outcome?.winner ?? null
     if (winner === null) return [frame.practice ? 'Practice' : 'Draw', '']
+    if (!slots[self]) return [(teamNames[winner] ?? slots[winner].name) + ' wins', '']
     if (teamNames.length) return [teamNames[winner] + ' wins', winner === slots[self].team ? 'Victory' : 'Defeat']
     const place = 1 + frame.points.filter((points, slot) => slot !== self && points > frame.points[self]).length
     return [slots[winner].name + ' wins', winner === self ? 'Victory' : `You came ${Math.max(2, place)}${['nd', 'rd'][Math.max(2, place) - 2] ?? 'th'}`]
@@ -70,7 +71,8 @@ export function createTable(parent: HTMLElement, { slots, self, colors, teamName
       const row = element(table, (slot === self ? 'own ' : '') + (dead ? 'dead' : ''), 'tr')
       const name = parts(row)
       element(name, '', 'i').style.background = colors[slot]
-      cell(name, s.name, 'span')
+      // A viewer picks a runner by this number.
+      cell(name, slots[self] ? s.name : `${slot + 1} ${s.name}`, 'span')
       if (plain) continue
       if (s.bot) cell(name, 'bot', 'small')
       if (!same) cell(row, Math.round(frame.points[slot]))

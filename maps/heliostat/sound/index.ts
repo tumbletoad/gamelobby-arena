@@ -58,7 +58,8 @@ export function createMachineSound(audio: ArenaAudio, level: Level, _team: numbe
     if (frame.phase === 'live' && !still) {
       let other = 0
       for (let i = 0; i < points.length; i++) if (i !== self.slot) other = Math.max(other, points[i])
-      audio.score(tick, state.end, points[self.slot] - other)
+      // A viewer has no points, and hears nothing about a lead.
+      audio.score(tick, state.end, (points[self.slot] ?? other) - other)
     }
   }
 

@@ -24,6 +24,8 @@ export interface FirstPersonOptions {
 }
 
 export interface FirstPerson {
+  /** For a viewer: these are now the hands of somebody else, or of nobody. */
+  lend(slot: number, color: string): void
   event(event: GameEvent): void
   update(frame: Frame, view: View, preferences: { motion: boolean }): void
   /** Where a shot leaves the picture of the tool, as a place in the world for effects. */
@@ -102,6 +104,12 @@ export async function createFirstPerson(engine: Engine, { load, self, color }: F
   }
 
   return {
+    lend(slot, color) {
+      self = slot
+      // Whoever they were before, nothing of their movement goes on.
+      alive = false
+      arms.root.userData.runner.color.set(color)
+    },
     event(e) {
       if (e.slot !== self) return
       const rig = models[motion.shown]!.rig

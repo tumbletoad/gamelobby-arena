@@ -29,7 +29,7 @@ class Seat {
   loader?: MessagePort
   received = 0
   sent = 0
-  constructor(id: string, match: Match, local: Settings, scripts: string[], assets: unknown, input: (payload: Uint8Array) => void, failed: (why: string) => void) {
+  constructor(id: string, match: Match, local: Settings, scripts: string[], assets: unknown, input: (payload: Uint8Array) => void, failed: (why: string) => void, spectator = false) {
     this.id = id
     const frame = document.createElement('iframe')
     frame.sandbox.add('allow-scripts', 'allow-pointer-lock')
@@ -48,7 +48,7 @@ class Seat {
             else if (data.type === 'failed') { failed(id + ' failed'); stop(new Error('The game reported failure')) }
             else if (data.type === 'data') { this.sent += data.payload.byteLength; input(data.payload) }
           }
-          this.port.postMessage({ type: 'init', selfId: id, match, localSettings: local, assets })
+          this.port.postMessage({ type: 'init', selfId: id, match, localSettings: local, assets, ...spectator && { spectator: true } })
         }
       })
     })
@@ -92,10 +92,12 @@ async function open() {
   const worker = new Worker('/worker.js')
   const tell = (message: ToWorker) => worker.postMessage(message)
   const seats = match.players.map(({ id }) => new Seat(id, match, local, scripts, assets, payload => tell({ type: 'input', id, payload }), failed))
+  const viewers = Array.from({ length: number('viewers', 0) }, (_, i) => new Seat('v' + i, match, local, scripts, assets, () => failed('A viewer sent something'), failed, true))
   let result: unknown = null, late = 0
   worker.onerror = event => failed('authority: ' + event.message)
   worker.onmessage = ({ data }: MessageEvent<FromWorker>) => {
     if (data.type === 'finish') result = data.result
+    else if (data.type === 'public') for (const seat of viewers) { seat.received += data.payload.byteLength; seat.port!.postMessage({ type: 'data', sender: 'server', payload: data.payload }) }
     else if (data.type === 'late') late += data.ticks
     else if (data.type === 'hand') seats.find(seat => seat.id === data.id)?.send({ hand: data.hand })
     else for (const seat of seats) if (data.id === null || data.id === seat.id) {
@@ -105,13 +107,16 @@ async function open() {
   }
   tell({ type: 'open', match, pilots: query.get('pilots') as Skill | null, body: query.get('body') === 'bot', network: { delay: number('delay', 0), jitter: number('jitter', 0), loss: number('loss', 0) } })
   const began = performance.now()
-  await Promise.all(seats.map(seat => seat.ready))
+  await Promise.all([...seats, ...viewers].map(seat => seat.ready))
   const loaded = performance.now() - began
   return {
-    seats, problems, loaded, wait, get result() { return result }, get late() { return late },
+    seats, viewers, problems, loaded, wait, get result() { return result }, get late() { return late },
+    /** Whether anybody watches, as the simulation hears it. */
+    watch(on: boolean) { tell({ type: 'watch', on }) },
     start() {
       tell({ type: 'start' })
-      for (const seat of seats) { seat.port!.postMessage({ type: 'start' }); if (!play) seat.send({ capture: true }) }
+      if (viewers.length) tell({ type: 'watch', on: true })
+      for (const seat of [...seats, ...viewers]) { seat.port!.postMessage({ type: 'start' }); if (!play) seat.send({ capture: true }) }
     },
   }
 }

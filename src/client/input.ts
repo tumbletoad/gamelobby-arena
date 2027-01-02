@@ -35,6 +35,8 @@ type Change =
 export class Input {
   /** The actions pressed on the latest step, including taps. */
   pressed = 0
+  /** Everything that went down on that step, in the order of the hand. */
+  readonly downs: string[] = []
   /** True while the score table is wanted. */
   scores = false
   /** What the mouse sent sideways since it last rested, and how far the view turned to the right for it. `raw` says that no acceleration of the system is in it. */
@@ -49,14 +51,21 @@ export class Input {
   private pendingTool = -1
   private lastTool = 0
   private owned: Pick<Runner, 'tool' | 'toolNext' | 'owned' | 'ammo'> | null = null
-  private preferences: Preferences
+  protected preferences: Preferences
 
   constructor(preferences: Preferences) { this.preferences = preferences }
 
   configure(preferences: Preferences): void { this.preferences = preferences }
 
-  /** Point the view somewhere, for example after a spawn. */
-  face(yaw: number, pitch: number): void { this.yaw = yaw; this.pitch = pitch; for (const c of this.queue) if ('dx' in c) c.dx = c.dy = 0; this.recount() }
+  /** What a key or button stands for. */
+  protected action(code: string): string | undefined { return this.preferences.actions.get(code) }
+
+  /** Point the view somewhere, for example after a spawn. With `keep` what the mouse does after the latest step still turns it. */
+  face(yaw: number, pitch: number, keep = false): void {
+    this.yaw = yaw; this.pitch = pitch
+    if (!keep) for (const c of this.queue) if ('dx' in c) c.dx = c.dy = 0
+    this.recount()
+  }
 
   /** Keep up with what the runner carries. */
   carry(runner: Pick<Runner, 'tool' | 'toolNext' | 'owned' | 'ammo'>): void {
@@ -70,7 +79,7 @@ export class Input {
 
   /** `code` is KeyboardEvent.code, Mouse0..4, WheelUp or WheelDown. Returns whether the game uses it. */
   press(at: number, code: string, down: boolean): boolean {
-    const action = this.preferences.actions.get(code)
+    const action = this.action(code)
     if (!action) return false
     if (this.dark) return true
     if (action === 'scores') this.scores = down
@@ -79,7 +88,7 @@ export class Input {
   }
 
   /** Held keys repeat in the browser. The game ignores that, and so should the page. */
-  uses(code: string): boolean { return this.preferences.actions.has(code) }
+  uses(code: string): boolean { return !!this.action(code) }
 
   /** Leave held attacks behind. A last click on the death picture may still be in the queue. */
   leaveSpectator(): void {
@@ -94,7 +103,7 @@ export class Input {
   release(): void {
     this.queue.length = 0
     this.down.clear()
-    this.pressed = 0
+    this.pressed = this.downs.length = 0
     this.scores = false
   }
 
@@ -131,14 +140,31 @@ export class Input {
     return [...this.down].reduce((bits, action) => isHold(action) ? bits | actions[action] : bits, 0)
   }
 
-  /** Everything up to a moment, as one step. `zoom` is that of the step, so it never matters when a picture comes. */
-  take(until: number, zoom = this.zoom): Wish {
+  /** When the next key goes down or up, if that is not after `until`. */
+  next(until: number): number | undefined {
+    let at = -Infinity
+    for (const c of this.queue) {
+      if (c.at > until) return
+      at = Math.max(at, c.at)
+      if ('action' in c) return at
+    }
+  }
+
+  /** What is down after the latest step. */
+  get keys(): Pick<Wish, 'forward' | 'right' | 'buttons'> {
+    const axis = (plus: string, minus: string) => (this.down.has(plus) ? 1 : 0) - (this.down.has(minus) ? 1 : 0)
+    return { forward: axis('forward', 'back'), right: axis('right', 'left'), buttons: this.held }
+  }
+
+  /** Everything up to a moment, as one step. With `single` it ends behind the first key that goes down or up. `zoom` is that of the step, so it never matters when a picture comes. */
+  take(until: number, zoom = this.zoom, single = false): Wish {
     this.zoom = zoom
     const gain = this.gain(), up = this.preferences.invertY ? gain : -gain
     let pressed = 0
     let aim: { yaw: number; pitch: number } | null = null
     const before = this.held
     let used = 0
+    this.downs.length = 0
     for (const change of this.queue) {
       if (change.at > until) break
       used++
@@ -155,24 +181,26 @@ export class Input {
       const { action, down } = change
       if (down) {
         this.down.add(action)
+        this.downs.push(action)
         this.choose(action)
         if (isHold(action)) {
           pressed |= actions[action]
           if (actions[action] & aimed & ~before && !aim) aim = { yaw: wrapYaw(this.yaw), pitch: clampPitch(this.pitch) }
         }
       } else this.down.delete(action)
+      if (single) break
     }
     this.pressed = pressed
     this.queue.splice(0, used)
     this.yaw = ((this.yaw % ANGLE_STEPS) + ANGLE_STEPS) % ANGLE_STEPS
     const tool = this.pendingTool
     this.pendingTool = -1
-    const axis = (plus: string, minus: string) => (this.down.has(plus) ? 1 : 0) - (this.down.has(minus) ? 1 : 0)
+    const { forward, right, buttons } = this.keys
     return {
       ...(aim ?? { yaw: wrapYaw(this.yaw), pitch: clampPitch(this.pitch) }),
-      forward: axis('forward', 'back'), right: axis('right', 'left'),
+      forward, right,
       // A tap shorter than a step still counts.
-      buttons: this.held | pressed, tool,
+      buttons: buttons | pressed, tool,
     }
   }
 

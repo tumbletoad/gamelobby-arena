@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: tumbletoad/gamelobby
-          ref: 4088a28f62ebf7628c12d2cfe7010a404526f7fa
+          ref: 9393ecea250f3170d5e534b7fcf3ed5d76e106a6
           path: gamelobby
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
