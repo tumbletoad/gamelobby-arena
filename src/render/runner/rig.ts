@@ -987,7 +987,7 @@ export function follow(a: Anatomy, at: Float64Array, turn: Float64Array, ram: nu
     local(f0, a.upper[s])
     const t = Math.abs(wrap(twist(f0, 0))) < 3 ? wrap(twist(f0, 0)) : 0
     about(f1, 0, 0, 1, 0, -0.65 * t); put(a.armtwist[s], f1)
-    about(f1, 0, 0, 1, 0, -t); mul(f0, 0, f0, 0, f1, 0); part4(f1, 0, f0, 0, 0.6); put(a.pauldron[s], f1)
+    about(f1, 0, 0, 1, 0, -t); mul(f0, 0, f0, 0, f1, 0); part4(f1, 0, f0, 0, 0.55); put(a.pauldron[s], f1)
     local(f0, a.hand[s]); about(f1, 0, 0, 1, 0, 0.62 * wring(wrap(twist(f0, 0)))); put(a.foretwist[s], f1)
     local(f0, a.shin[s]); part4(f1, 0, f0, 0, 0.5); put(a.knee[s], f1)
     local(f0, a.thigh[s]); hinge(f0, s ? -1 : 1); put(a.skirt[s], f1); const i = a.skirt[s] * 3
