@@ -8,13 +8,14 @@ import type { Space } from '../sim/space.ts'
 import { isPractice, slotsFor, type Slot } from './slots.ts'
 import { checkMap, unpackSnapshot, type Snapshot } from './snapshot.ts'
 import { packInput, repeat, retention } from './commands.ts'
-import { Prediction, predictionKey } from './predict.ts'
+import { handle, Prediction, predictionKey } from './predict.ts'
 import { Clock, playback, stepMs } from './playback.ts'
 import { Contacts } from './contacts.ts'
 import { clamp } from '../sim/math.ts'
-import { ram } from '../sim/tuning.ts'
+import { ram, tools } from '../sim/tuning.ts'
 import { has, zoomOf } from '../sim/hands.ts'
 import { locate, type SoundCue } from './cues.ts'
+import { carries } from './interest.ts'
 
 export { slotsFor, type Slot } from './slots.ts'
 
@@ -204,6 +205,24 @@ export function createClient(options: ClientOptions): Client {
   let correction = { x: 0, y: 0, z: 0, left: 0 }
   let before: Pick<Runner, 'x' | 'y' | 'z' | 'alive'> | undefined
 
+  /** The own shots with pellets, by their step. Steps that lie closer together than the tool can fire are one shot that a correction moved. `met` has a bit for each pellet that was told of at its first wall, and nine more for the second. `heard` has those that were in sight. A reset keeps them, as the pellets fly on. */
+  const shots: { step: number; met: number; heard: number }[] = []
+  function shotOf(step: number) {
+    let shot = shots.find(s => Math.abs(s.step - step) < tools.breaker.wait / 2)
+    if (!shot) shots.push(shot = { step, met: 0, heard: 0 })
+    return shot
+  }
+  /** Each pellet of the own shots is heard once at each of its walls, foreseen or told. Leaves in the event those that are new, and says whether any are. Of those foreseen, one that this picture stops at somebody waits for the word of the host. */
+  function unheard(e: GameEvent, foreseen = false) {
+    if (!('pellets' in e) || e.shot === undefined) return true
+    const shot = shotOf(e.shot), wall = e.type === 'bounce' ? 0 : 9
+    let fresh = e.pellets! & ~(shot.heard >> wall)
+    if (foreseen && e.seq !== undefined) for (let index = 0; index < 9; index++) if (contacts.holds(handle({ seq: e.seq, kind: 'fragment', index }))) fresh &= ~(1 << index)
+    shot.heard |= fresh << wall
+    shot.met |= shot.heard
+    return (e.pellets = fresh) !== 0
+  }
+
   function receive(data: Uint8Array, now = performance.now()) {
     if (closed) return
     let s: Snapshot | null
@@ -248,6 +267,7 @@ export function createClient(options: ClientOptions): Client {
       // By the time a snapshot shows the new life, an old command may have turned it already.
       if (event.type === 'spawn' && event.slot === slot && event.tick > born) { born = event.tick; spawn = { yaw: event.yaw, pitch: 0 } }
       if (event.slot === slot) {
+        if (!unheard(event)) continue
         if (event.type === 'ram' && predicted.has('ram@' + event.tick)) continue
         const key = predictionKey(event), step = sameStep(event)
         if (key && step && (event.type === 'fire' || event.type === 'shot')) {
@@ -302,6 +322,7 @@ export function createClient(options: ClientOptions): Client {
     while (pending.length && pending[0].seq <= s.ack) pending.shift()
     for (const t of history.keys()) if (t <= s.tick - 192) history.delete(t)
     for (const [k, n] of predicted) if (n < s.ack - 480) predicted.delete(k)
+    while (shots.length && shots[0].step < s.tick - 480) shots.shift()
   }
 
   function frame(now: number, input: Controls): Frame | null {
@@ -344,7 +365,7 @@ export function createClient(options: ClientOptions): Client {
     if (entering) shownTo = seq
     const replay = previous !== s || entering
     if (replay) {
-      world.restore(s)
+      world.restore(s, p => { const { met } = shotOf(s.tick - p.age + 1); return met >> p.index & 1 | (met >> p.index + 9 & 1) << 1 })
       if (confirm) world.self.ramQueued = false
       for (const c of pending) world.run(preview(c))
     }
@@ -376,7 +397,7 @@ export function createClient(options: ClientOptions): Client {
     // with recent acknowledgements, use the same reserve as a long round trip.
     // Keep taking each step at its own aim. The warning still uses the usual size.
     const limit = s.ack && me.alive && !confirm ? retention : net.capacity
-    const count = Math.floor(fraction + 1e-8)
+    const count = Math.floor(fraction + 1e-8), scattered: GameEvent[] = []
     fraction = clamp(fraction - count, 0, 1)
     for (let i = 0; i < count; i++) {
       const until = now - (count - 1 - i + fraction) * interval
@@ -412,6 +433,11 @@ export function createClient(options: ClientOptions): Client {
       pending.push(c)
       last = preview(c)
       for (const e of world.run(last, contacts)) {
+        if (e.slot === slot && 'pellets' in e) {
+          // What met a wall out of sight is over too, or the next run would tell of its last pellets in another place.
+          if (carries(world, world.self, e)) scattered.push(e)
+          else shotOf(e.shot!).met |= e.pellets! << (e.type === 'bounce' ? 0 : 9)
+        }
         const key = predictionKey(e)
         if (e.slot !== slot || !key) continue
         if (e.type === 'ram') {
@@ -474,6 +500,7 @@ export function createClient(options: ClientOptions): Client {
     between = Math.max(between, after)
     const runners = playback(self, view, history, s, space)
     contacts.draw(s, self, picture.projectiles, runners, space)
+    for (const e of scattered) if (unheard(e, true)) events.push(e)
     lastRunners = runners
     for (const p of picture.projectiles) if (p.stuck >= 0) {
       const target = runners.find(r => r.slot === p.stuck)

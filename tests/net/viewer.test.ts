@@ -45,7 +45,12 @@ const told = ({ runners, projectiles, state, points, teamPoints, tally, waits, l
 /** As numbers in text, where nought has no sign. */
 const plain = <T>(value: T): T => JSON.parse(JSON.stringify(value))
 const truth = (w: World) => plain(told(capture(w)))
-const key = (e: GameEvent) => JSON.stringify(Object.entries(e).filter(([name]) => name !== 'seq').sort(([a], [b]) => a < b ? -1 : 1))
+/** What nobody's own slot learns: the number of the command, and the shot that a pellet belongs to. */
+const withheld = ['seq', 'shot']
+/** How hard a rebound was goes over in sixteen steps, and the way that a disc flies on as the nearest of its angles. */
+const coarse = (e: GameEvent) => (e.type !== 'bounce' && e.type !== 'impact') || e.speed === undefined ? e : { ...e, speed: Math.min(15, Math.round(Math.sqrt(12 * e.speed))),
+  ...(e.vx !== undefined && { vx: Math.round(Math.atan2(e.vz!, e.vx) * 64 / Math.PI) & 127, vy: Math.round((Math.atan2(e.vy!, Math.hypot(e.vx, e.vz!)) / Math.PI + .5) * 63), vz: 0 }) }
+const key = (e: GameEvent) => JSON.stringify(Object.entries(coarse(e)).filter(([name]) => !withheld.includes(name)).sort(([a], [b]) => a < b ? -1 : 1))
 
 test('On every map, in each way to play, a message tells the whole world as it is', () => {
   const seen = { projectiles: 0, stuck: 0, hurt: 0, dead: 0 }, kinds = new Set<string>()
@@ -392,7 +397,7 @@ test('Nothing but a whole message of this kind counts', () => {
   assert.ok(unpack(bytes, w))
   for (let n = 0; n < bytes.length; n++) assert.equal(unpack(bytes.subarray(0, n), w), null)
   assert.equal(unpack(new Uint8Array([...bytes, 0]), w), null)
-  for (const version of [0xb6, 0xb7, 0xb8, 0xb9, 0xba, 0xbc, 0xbe, 0xbf, 0xc0, 0xc1, 0xc5]) assert.equal(unpack(new Uint8Array([version, ...bytes.subarray(1)]), w), null)
+  for (const version of [0xb6, 0xb7, 0xb8, 0xb9, 0xba, 0xbc, 0xbe, 0xbf, 0xc0, 0xc1, 0xc4, 0xc5, 0xc6, 0xc7, 0xc8, 0xc9]) assert.equal(unpack(new Uint8Array([version, ...bytes.subarray(1)]), w), null)
   const viewer = createViewer({ map: course, match: match(2) })
   viewer.receive(new Uint8Array(40), 0)
   assert.equal(viewer.frame(1, undefined as never), null)

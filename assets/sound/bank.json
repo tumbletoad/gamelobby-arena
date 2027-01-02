@@ -696,41 +696,240 @@
     "length": 1.5,
     "loop": true
   },
-  "bounce.charge": {
+  "knock.concrete": {
     "file": "impacts",
     "bus": "impact",
     "starts": [
       105.85,
-      106.31,
-      106.77,
-      107.23,
-      107.69
+      106.25,
+      106.65,
+      107.05
+    ],
+    "length": 0.36,
+    "loop": false
+  },
+  "knock.tile": {
+    "file": "impacts",
+    "bus": "impact",
+    "starts": [
+      107.45,
+      107.85,
+      108.25,
+      108.65
+    ],
+    "length": 0.36,
+    "loop": false
+  },
+  "knock.iron": {
+    "file": "impacts",
+    "bus": "impact",
+    "starts": [
+      109.05,
+      109.45,
+      109.85,
+      110.25
+    ],
+    "length": 0.36,
+    "loop": false
+  },
+  "knock.grate": {
+    "file": "impacts",
+    "bus": "impact",
+    "starts": [
+      110.65,
+      111.05,
+      111.45,
+      111.85
+    ],
+    "length": 0.36,
+    "loop": false
+  },
+  "knock.stone": {
+    "file": "impacts",
+    "bus": "impact",
+    "starts": [
+      112.25,
+      112.65,
+      113.05,
+      113.45
+    ],
+    "length": 0.36,
+    "loop": false
+  },
+  "knock.sand": {
+    "file": "impacts",
+    "bus": "impact",
+    "starts": [
+      113.85,
+      114.25,
+      114.65,
+      115.05
+    ],
+    "length": 0.36,
+    "loop": false
+  },
+  "knock.wood": {
+    "file": "impacts",
+    "bus": "impact",
+    "starts": [
+      115.45,
+      115.85,
+      116.25,
+      116.65
+    ],
+    "length": 0.36,
+    "loop": false
+  },
+  "knock.glass": {
+    "file": "impacts",
+    "bus": "impact",
+    "starts": [
+      117.05,
+      117.45,
+      117.85,
+      118.25
+    ],
+    "length": 0.36,
+    "loop": false
+  },
+  "knock.rubber": {
+    "file": "impacts",
+    "bus": "impact",
+    "starts": [
+      118.65,
+      119.05,
+      119.45,
+      119.85
+    ],
+    "length": 0.36,
+    "loop": false
+  },
+  "bounce.charge": {
+    "file": "impacts",
+    "bus": "impact",
+    "starts": [
+      120.25,
+      120.71,
+      121.17,
+      121.63,
+      122.09
     ],
     "length": 0.42,
+    "loop": false
+  },
+  "bounce.charge.soft": {
+    "file": "impacts",
+    "bus": "impact",
+    "starts": [
+      122.55,
+      122.83,
+      123.11,
+      123.39,
+      123.67
+    ],
+    "length": 0.24,
     "loop": false
   },
   "bounce.puck": {
     "file": "impacts",
     "bus": "impact",
     "starts": [
-      108.15,
-      108.65,
-      109.15,
-      109.65,
-      110.15
+      123.95,
+      124.45,
+      124.95,
+      125.45,
+      125.95
     ],
     "length": 0.46,
+    "loop": false
+  },
+  "bounce.fragment.1": {
+    "file": "impacts",
+    "bus": "impact",
+    "starts": [
+      126.45,
+      126.69,
+      126.93,
+      127.17,
+      127.41
+    ],
+    "length": 0.2,
+    "loop": false
+  },
+  "impact.fragment.1": {
+    "file": "impacts",
+    "bus": "impact",
+    "starts": [
+      127.65,
+      127.84,
+      128.03,
+      128.22,
+      128.41
+    ],
+    "length": 0.15000000000000002,
+    "loop": false
+  },
+  "bounce.fragment.2": {
+    "file": "impacts",
+    "bus": "impact",
+    "starts": [
+      128.6,
+      128.9,
+      129.2,
+      129.5,
+      129.8
+    ],
+    "length": 0.26,
+    "loop": false
+  },
+  "impact.fragment.2": {
+    "file": "impacts",
+    "bus": "impact",
+    "starts": [
+      130.1,
+      130.35,
+      130.6,
+      130.85,
+      131.1
+    ],
+    "length": 0.21000000000000002,
+    "loop": false
+  },
+  "bounce.fragment.3": {
+    "file": "impacts",
+    "bus": "impact",
+    "starts": [
+      131.35,
+      131.71,
+      132.07,
+      132.43,
+      132.79
+    ],
+    "length": 0.32,
+    "loop": false
+  },
+  "impact.fragment.3": {
+    "file": "impacts",
+    "bus": "impact",
+    "starts": [
+      133.15,
+      133.46,
+      133.77,
+      134.08,
+      134.39
+    ],
+    "length": 0.27,
     "loop": false
   },
   "throw": {
     "file": "impacts",
     "bus": "detail",
     "starts": [
-      110.65,
-      111.07,
-      111.49,
-      111.91,
-      112.33
+      134.7,
+      135.12,
+      135.54,
+      135.96,
+      136.38
     ],
     "length": 0.38,
     "loop": false
@@ -739,11 +938,11 @@
     "file": "impacts",
     "bus": "tool",
     "starts": [
-      112.75,
-      113.59,
-      114.43,
-      115.27,
-      116.11
+      136.8,
+      137.64,
+      138.48,
+      139.32,
+      140.16
     ],
     "length": 0.8,
     "loop": false
@@ -752,11 +951,11 @@
     "file": "impacts",
     "bus": "tool",
     "starts": [
-      116.95,
-      117.79,
-      118.63,
-      119.47,
-      120.31
+      141,
+      141.84,
+      142.68,
+      143.52,
+      144.36
     ],
     "length": 0.8,
     "loop": false
@@ -765,11 +964,11 @@
     "file": "impacts",
     "bus": "tool",
     "starts": [
-      121.15,
-      121.99,
-      122.83,
-      123.67,
-      124.51
+      145.2,
+      146.04,
+      146.88,
+      147.72,
+      148.56
     ],
     "length": 0.8,
     "loop": false
@@ -778,11 +977,11 @@
     "file": "impacts",
     "bus": "tool",
     "starts": [
-      125.35,
-      126.19,
-      127.03,
-      127.87,
-      128.71
+      149.4,
+      150.24,
+      151.08,
+      151.92,
+      152.76
     ],
     "length": 0.8,
     "loop": false
@@ -791,11 +990,11 @@
     "file": "impacts",
     "bus": "tool",
     "starts": [
-      129.55,
-      130.39,
-      131.23,
-      132.07,
-      132.91
+      153.6,
+      154.44,
+      155.28,
+      156.12,
+      156.96
     ],
     "length": 0.8,
     "loop": false
@@ -804,10 +1003,10 @@
     "file": "impacts",
     "bus": "tool",
     "starts": [
-      133.75,
-      134.29,
-      134.83,
-      135.37
+      157.8,
+      158.34,
+      158.88,
+      159.42
     ],
     "length": 0.5,
     "loop": false
@@ -816,10 +1015,10 @@
     "file": "impacts",
     "bus": "tool",
     "starts": [
-      135.91,
-      136.75,
-      137.59,
-      138.43
+      159.96,
+      160.8,
+      161.64,
+      162.48
     ],
     "length": 0.8,
     "loop": false
@@ -828,10 +1027,10 @@
     "file": "impacts",
     "bus": "tool",
     "starts": [
-      139.27,
-      140.61,
-      141.95,
-      143.29
+      163.32,
+      164.66,
+      166,
+      167.34
     ],
     "length": 1.3,
     "loop": false
@@ -840,10 +1039,10 @@
     "file": "impacts",
     "bus": "tool",
     "starts": [
-      144.63,
-      145.17,
-      145.71,
-      146.25
+      168.68,
+      169.22,
+      169.76,
+      170.3
     ],
     "length": 0.5,
     "loop": false
@@ -852,10 +1051,10 @@
     "file": "impacts",
     "bus": "tool",
     "starts": [
-      146.79,
-      147.63,
-      148.47,
-      149.31
+      170.84,
+      171.68,
+      172.52,
+      173.36
     ],
     "length": 0.8,
     "loop": false
@@ -864,10 +1063,10 @@
     "file": "impacts",
     "bus": "tool",
     "starts": [
-      150.15,
-      151.49,
-      152.83,
-      154.17
+      174.2,
+      175.54,
+      176.88,
+      178.22
     ],
     "length": 1.3,
     "loop": false
@@ -876,10 +1075,10 @@
     "file": "impacts",
     "bus": "tool",
     "starts": [
-      155.51,
-      156.05,
-      156.59,
-      157.13
+      179.56,
+      180.1,
+      180.64,
+      181.18
     ],
     "length": 0.5,
     "loop": false
@@ -888,10 +1087,10 @@
     "file": "impacts",
     "bus": "tool",
     "starts": [
-      157.67,
-      158.51,
-      159.35,
-      160.19
+      181.72,
+      182.56,
+      183.4,
+      184.24
     ],
     "length": 0.8,
     "loop": false
@@ -900,10 +1099,10 @@
     "file": "impacts",
     "bus": "tool",
     "starts": [
-      161.03,
-      162.37,
-      163.71,
-      165.05
+      185.08,
+      186.42,
+      187.76,
+      189.1
     ],
     "length": 1.3,
     "loop": false
@@ -912,10 +1111,10 @@
     "file": "impacts",
     "bus": "tool",
     "starts": [
-      166.39,
-      166.93,
-      167.47,
-      168.01
+      190.44,
+      190.98,
+      191.52,
+      192.06
     ],
     "length": 0.5,
     "loop": false
@@ -924,10 +1123,10 @@
     "file": "impacts",
     "bus": "tool",
     "starts": [
-      168.55,
-      169.39,
-      170.23,
-      171.07
+      192.6,
+      193.44,
+      194.28,
+      195.12
     ],
     "length": 0.8,
     "loop": false
@@ -936,10 +1135,10 @@
     "file": "impacts",
     "bus": "tool",
     "starts": [
-      171.91,
-      173.25,
-      174.59,
-      175.93
+      195.96,
+      197.3,
+      198.64,
+      199.98
     ],
     "length": 1.3,
     "loop": false
@@ -948,10 +1147,10 @@
     "file": "impacts",
     "bus": "tool",
     "starts": [
-      177.27,
-      177.65,
-      178.03,
-      178.41
+      201.32,
+      201.7,
+      202.08,
+      202.46
     ],
     "length": 0.34,
     "loop": false
@@ -960,10 +1159,10 @@
     "file": "impacts",
     "bus": "tool",
     "starts": [
-      178.79,
-      179.37,
-      179.95,
-      180.53
+      202.84,
+      203.42,
+      204,
+      204.58
     ],
     "length": 0.54,
     "loop": false
@@ -972,10 +1171,10 @@
     "file": "impacts",
     "bus": "tool",
     "starts": [
-      181.11,
-      181.89,
-      182.67,
-      183.45
+      205.16,
+      205.94,
+      206.72,
+      207.5
     ],
     "length": 0.74,
     "loop": false
@@ -984,9 +1183,9 @@
     "file": "impacts",
     "bus": "item",
     "starts": [
-      184.26999999999998,
-      186.19,
-      188.10999999999999
+      208.32,
+      210.23999999999998,
+      212.16
     ],
     "length": 1.8,
     "loop": true
@@ -995,10 +1194,10 @@
     "file": "impacts",
     "bus": "item",
     "starts": [
-      189.99,
-      190.39,
-      190.79,
-      191.19
+      214.04,
+      214.44,
+      214.84,
+      215.24
     ],
     "length": 0.36,
     "loop": false
@@ -1007,9 +1206,9 @@
     "file": "impacts",
     "bus": "item",
     "starts": [
-      191.63,
-      192.95,
-      194.26999999999998
+      215.67999999999998,
+      217,
+      218.32
     ],
     "length": 1.2,
     "loop": true
@@ -1018,9 +1217,9 @@
     "file": "impacts",
     "bus": "item",
     "starts": [
-      195.55,
-      195.84,
-      196.13
+      219.6,
+      219.89,
+      220.18
     ],
     "length": 0.25,
     "loop": false
@@ -1029,9 +1228,9 @@
     "file": "impacts",
     "bus": "item",
     "starts": [
-      196.42,
-      196.71,
-      197
+      220.47,
+      220.76,
+      221.05
     ],
     "length": 0.25,
     "loop": false
@@ -1040,9 +1239,9 @@
     "file": "impacts",
     "bus": "item",
     "starts": [
-      197.29,
-      197.58,
-      197.87
+      221.34,
+      221.63,
+      221.92
     ],
     "length": 0.25,
     "loop": false
@@ -1051,9 +1250,9 @@
     "file": "impacts",
     "bus": "item",
     "starts": [
-      198.16,
-      198.45,
-      198.74
+      222.21,
+      222.5,
+      222.79
     ],
     "length": 0.25,
     "loop": false
@@ -1062,11 +1261,11 @@
     "file": "impacts",
     "bus": "body",
     "starts": [
-      199.03,
-      199.29,
-      199.55,
-      199.81,
-      200.07
+      223.08,
+      223.34,
+      223.6,
+      223.86,
+      224.12
     ],
     "length": 0.22,
     "loop": false
@@ -1075,10 +1274,10 @@
     "file": "impacts",
     "bus": "body",
     "starts": [
-      200.33,
-      200.73,
-      201.13,
-      201.53
+      224.38,
+      224.78,
+      225.18,
+      225.58
     ],
     "length": 0.36,
     "loop": false
@@ -1087,10 +1286,10 @@
     "file": "impacts",
     "bus": "body",
     "starts": [
-      201.97,
-      202.59,
-      203.20999999999998,
-      203.82999999999998
+      226.01999999999998,
+      226.64,
+      227.26,
+      227.88
     ],
     "length": 0.5,
     "loop": true
@@ -1099,10 +1298,10 @@
     "file": "impacts",
     "bus": "tool",
     "starts": [
-      204.41,
-      205.6,
-      206.79,
-      207.98
+      228.46,
+      229.65,
+      230.84,
+      232.03
     ],
     "length": 1.15,
     "loop": false
@@ -1111,10 +1310,10 @@
     "file": "impacts",
     "bus": "body",
     "starts": [
-      209.17,
-      209.55,
-      209.93,
-      210.31
+      233.22,
+      233.6,
+      233.98,
+      234.36
     ],
     "length": 0.34,
     "loop": false
@@ -1123,10 +1322,10 @@
     "file": "impacts",
     "bus": "body",
     "starts": [
-      210.69,
-      211.07,
-      211.45,
-      211.83
+      234.74,
+      235.12,
+      235.5,
+      235.88
     ],
     "length": 0.34,
     "loop": false
@@ -1135,11 +1334,11 @@
     "file": "impacts",
     "bus": "body",
     "starts": [
-      212.21,
-      212.63,
-      213.05,
-      213.47,
-      213.89
+      236.26,
+      236.68,
+      237.1,
+      237.52,
+      237.94
     ],
     "length": 0.38,
     "loop": false
@@ -1148,10 +1347,10 @@
     "file": "impacts",
     "bus": "body",
     "starts": [
-      214.31,
-      214.73,
-      215.15,
-      215.57
+      238.36,
+      238.78,
+      239.2,
+      239.62
     ],
     "length": 0.38,
     "loop": false

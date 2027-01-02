@@ -153,7 +153,7 @@ export async function play(session: GameSession, map: MapPackage, fail: Failure)
     input.carry(self)
 
     ears.body = self; ears.runners = shown.runners; ears.items = frame.items; ears.projectiles = frame.projectiles
-    ears.tick = frame.tick; ears.news = frame.net.serverTick; ears.life = lifeOf(frame, slot)
+    ears.tick = frame.tick; ears.news = frame.net.serverTick; ears.life = lifeOf(frame, slot); ears.round = frame.liveFrom
     for (const event of frame.events) {
       camera.event(event, preferences.motion)
       if (event.type === 'pickup' && event.slot === slot && preferences.autoSwitch) {

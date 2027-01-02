@@ -1,6 +1,7 @@
 import type { Vec } from '../sim/math.ts'
 import type { SoundCue } from '../net/cues.ts'
-import { move, steps, TICK } from '../sim/tuning.ts'
+import { rolls } from '../sim/projectiles.ts'
+import { move, steps, TICK, tools } from '../sim/tuning.ts'
 import type { Surface } from '../sim/solids.ts'
 import { Button, Tool, toolNames, type GameEvent, type Projectile, type Runner } from '../sim/types.ts'
 import type { ArenaAudio, Loop, Params, Somebody } from './engine.ts'
@@ -25,6 +26,8 @@ export interface HearingView {
   tick?: number
   /** The step of the last snapshot that arrived. The shown moment of the others creeps on without one. */
   news?: number
+  /** The step at which its round begins. */
+  round?: number
   /** Which life of the listener that snapshot shows, from `lifeOf`. */
   life?: number
 }
@@ -61,6 +64,8 @@ interface Stride {
 const far = 30
 /** A shot that passes the ear within this distance is felt as a near miss. */
 const miss = 2.4
+/** A charge and a disc sound as they were recorded when they meet a wall at this speed, in m/s straight into it. */
+const hard = { charge: 12, puck: 18 }
 /** News that arrived this many seconds ago says nothing about now. */
 const old = .1
 
@@ -96,11 +101,13 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
   let splashAge = Infinity
   let ear: Readonly<Vec> | undefined
   let random = 7919
-  const struck: number[] = [], bounced: number[] = []
+  const struck: number[] = []
+  /** The last rebounds that people unseen left behind: where, in which direction, and the seconds since. */
+  const rebounds: { x: number; z: number; angle: number; calm: number }[] = []
   /** Rods that hit the listener lately, and shots of this picture that passed close by. */
   const taken: number[] = [], passing: { shot: number; id: string; params: Params }[] = []
   /** The life that the last picture showed, and the step of the snapshot that showed it first. Whatever was fired up to then passed an earlier one. */
-  let life: number | undefined, since = -1
+  let life: number | undefined, since = -1, round: number | undefined
   const here = { top: 0, still: 0 }, there = { top: 0, still: 0 }
 
   /** No two contacts run at quite the same speed, besides the takes that the engine turns through. */
@@ -132,6 +139,10 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
     if (own || ear && at.position && away(at.position) < 9) audio.play(id, { ...at, gain, pitch: loose(.06) })
   }
   function follow(view: HearingView) {
+    if (view.round !== round) {
+      round = view.round
+      rebounds.length = 0
+    }
     if (view.life !== life) { life = view.life; since = view.news ?? -1 }
   }
   function passes(e: Extract<GameEvent, { type: 'shot' }>) {
@@ -158,7 +169,49 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
       audio.play(at.id, params)
     } else if (at.id.startsWith('fly.')) {
       glimpses.push({ sound: audio.loop(at.id, params), left: .24, at })
+    } else if (at.id === 'bounce.charge') {
+      // Nobody tells how hard it came down. The less time between two of them, the lower it jumped.
+      // Close by, the same distance may be on the other side, and then it is another charge.
+      const { x, z } = at, angle = ear ? Math.atan2(z - ear.z, x - ear.x) : 0
+      const i = rebounds.findIndex(o => Math.hypot(x - o.x, z - o.z) < 9 && Math.cos(angle - o.angle) > .7), gap = rebounds[i]?.calm ?? Infinity
+      if (i >= 0) rebounds.splice(i, 1)
+      rebounds.push({ x, z, angle, calm: 0 })
+      audio.play(gap < .5 ? 'bounce.charge.soft' : at.id, { ...params, gain: .8 * Math.min(1, Math.max(.3, gap * 1.6)) })
     } else audio.play(report(at.id, at), params)
+  }
+
+  /** Whether what `owner` threw can hurt the listener. */
+  function foe(owner: number, view: HearingView) {
+    const team = view.body?.team ?? -1
+    return owner !== view.self && !(team >= 0 && view.runners.some(r => r.slot === owner && r.team === team))
+  }
+  /** A charge or a disc that meets a wall: the thing itself, and the floor that answers, both by how hard it came. */
+  function knock(e: Extract<GameEvent, { type: 'impact' | 'bounce' }>, kind: 'charge' | 'puck', view: HearingView) {
+    const { speed = hard[kind] / 2 } = e
+    if (kind === 'charge' && speed < rolls) return
+    let gain = Math.min(1, (speed / hard[kind]) ** .75)
+    if (kind === 'puck') gain = Math.max(.35, gain)
+    if (ear && view.body?.alive !== false && threatens()) gain = .56 + gain
+    const at = { position: e, owner: e.slot }, pitch = (1.12 - .12 * Math.min(1, gain)) * loose(.03)
+    audio.play(kind === 'charge' && speed < 5 ? 'bounce.charge.soft' : 'bounce.' + kind, { ...at, gain, pitch })
+    if (e.surface) audio.play('knock.' + e.surface, { ...at, gain, pitch })
+
+    /** A charge that comes to rest within its own reach, or a disc on its way to the ear. Only that may be as loud as a step. */
+    function threatens() {
+      if (kind === 'charge') return (e.slot === view.self || foe(e.slot, view)) && away(e) < tools.charge.radius + 1.4
+      if (e.type === 'impact' || !foe(e.slot, view)) return false
+      const { vx = 0, vy = 0, vz = 0 } = e, x = ear!.x - e.x, y = ear!.y - e.y, z = ear!.z - e.z
+      const t = (x * vx + y * vy + z * vz) / (vx * vx + vy * vy + vz * vz)
+      return t > 0 && t < .7 && Math.hypot(x - vx * t, y - vy * t, z - vz * t) < 1.6
+    }
+  }
+  /** Pellets that meet a wall together are one sound, in three sizes. Two groups of one shot are two, so they go by their place. */
+  function scatter(e: Extract<GameEvent, { type: 'impact' | 'bounce' }>) {
+    let count = 0
+    for (let left = e.pellets ?? 1; left; left &= left - 1) count++
+    const size = count > 5 ? 3 : count > 2 ? 2 : 1, at = { position: e, owner: `${e.x} ${e.y} ${e.z}` }
+    audio.play(e.type + '.fragment.' + size, { ...at, pitch: loose(.05) })
+    if (e.surface) audio.play('impact.' + e.surface, { ...at, gain: .1 + .11 * size, pitch: 1.2 * loose(.05) })
   }
 
   function stride(slot: number, r: HeardRunner | undefined, { self, body: me }: HearingView) {
@@ -210,21 +263,11 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
           position: { x: event.tx, y: event.ty, z: event.tz },
         })
         break
-      case 'impact': case 'bounce': {
-        let weight = 1
-        if (event.type === 'bounce') {
-          // A charge spinning against the floor loses energy. Keep the
-          // first bounce of another thrower distinct in the same room.
-          if (event.kind === 'charge') {
-            if (event.tick - bounced[owner] < steps(.16)) weight = .48
-            bounced[owner] = event.tick
-          }
-          audio.play('bounce.' + event.kind, { position: event, owner, gain: weight })
-        }
-        if (event.surface) audio.play('impact.' + event.surface,
-          { position: event, owner, gain: .57 * weight, pitch: loose(.05) })
+      case 'impact': case 'bounce':
+        if (event.kind === 'charge' || event.kind === 'puck') knock(event, event.kind, view)
+        else if (event.kind === 'fragment') scatter(event)
+        else if (event.surface) audio.play('impact.' + event.surface, { position: event, owner, gain: .57, pitch: loose(.05) })
         break
-      }
       case 'explode': audio.play(report('explode.' + event.kind, event), { position: event, owner }); break
       case 'hit': {
         // Only a rod flies on through whom it hits. Whatever else hurts in the same step leaves a near miss alone.
@@ -291,6 +334,7 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
     ear = view.ear
     follow(view)
     splashAge += dt
+    for (let i = rebounds.length - 1; i >= 0; i--) if ((rebounds[i].calm += dt) > 1) rebounds.splice(i, 1)
     // The pawl seats 100 ms into its sample. Follow the actual cooldown,
     // including the last frame before continuous fire resets it.
     const body = view.body

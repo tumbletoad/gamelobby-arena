@@ -110,7 +110,9 @@ class Peer {
     // After a reset too: a page that was put away has confirmed nothing yet, and only this word
     // tells it which news belongs to the life before.
     let extra: Notice | undefined
-    for (const n of this.pending.values()) {
+    // In a full packet pellets wait, and not a shield that breaks.
+    for (const last of [false, true]) for (const n of this.pending.values()) {
+      if (('pellets' in n.event) !== last) continue
       if (n.retry <= tick) s.notices.push(n)
       else if (n.id === this.facing && r.alive && (q.ack || this.epochStart) && tick - n.event.tick < retention) extra = n
     }

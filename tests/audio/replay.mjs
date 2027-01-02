@@ -70,7 +70,11 @@ function meters(ctx, log, detailed, groups, desert) {
     })
     for (const key of ['dive', 'ambience', 'duck'].filter(key => main[key])) {
       const fn = main[key]
-      main[key] = (...args) => { fn(...args); for (const stem of stems) stem[key](...args) }
+      main[key] = (...args) => {
+        // A gap comes with a way to take it back.
+        const undo = [fn(...args), ...stems.map(stem => stem[key](...args))]
+        return () => { for (const one of undo) one?.() }
+      }
     }
     return main
   }

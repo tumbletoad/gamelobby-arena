@@ -14,6 +14,9 @@ export const flight: Record<ProjectileKind, Flight> = {
   charge: { radius: 0.12, life: tools.charge.life, bounces: 99, keep: tools.charge.bounce, gravity: 1 },
 }
 
+/** A charge that meets the floor slower than this, in m/s, only rolls on it. */
+export const rolls = .5
+
 const trace = createTrace()
 /** A moving part that came into a charge in this step takes it along, like a runner on a deck, but through nothing else. Otherwise a rising deck would swallow what lies on it. */
 function ride(p: Projectile, space: Space) {

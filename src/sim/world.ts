@@ -7,7 +7,7 @@ import { eyeHeight, free, moveRunner, settle } from './move.ts'
 import { ramFaces, ramWorks, take, useHands, type Outside } from './hands.ts'
 import { createRunner, equip, idle } from './runner.ts'
 import { behind, gap, meetRunner, type Body, type Meeting } from './shapes.ts'
-import { DT, TICK, body, countdown, credit, items, mixed, outro, push, quiet, ram, returns, rewind, row, strain, tools, vitals } from './tuning.ts'
+import { DT, TICK, body, countdown, credit, items, mixed, outro, push, quiet, ram, returns, rewind, row, steps, strain, tools, vitals } from './tuning.ts'
 import {
   Button, Tool, toolNames,
   type Cause, type Command, type EventBody, type Feat, type GameEvent, type Item, type Projectile, type ProjectileKind, type Runner,
@@ -28,6 +28,8 @@ export interface WorldOptions {
 
 export interface Tally { kills: number; deaths: number; damage: number; shots: number; hits: number; streak: number; best: number }
 
+/** Pellets of one shot that meet walls within so many metres and steps are told of together. */
+const together = 3, soon = steps(.06)
 type Shot = 'return' | 'bounce' | 'direct' | null
 interface ShotReport { slot: number; victim: number }
 type Blow = { args: Parameters<World['hurt']>; seq: number | undefined }
@@ -85,6 +87,8 @@ export class World implements Outside {
   private readonly practised: number
   /** One report per trigger, shared by every fragment even after a bounce. */
   private readonly reports = new WeakMap<Projectile, ShotReport>()
+  /** At which walls a pellet has been told of, a bit for the first and one for the second. */
+  protected readonly told = new WeakMap<Projectile, number>()
   /** Whoever falls in one exchange falls at its end, so two who take each other out get the same. */
   private deaths: Death[] | null = null
   /** What last broke the shield of each runner, and when. */
@@ -664,13 +668,21 @@ export class World implements Outside {
           const { machine, before } = this.space, { mover } = wall
           const sinks = p.kind === 'charge' && mover >= 0 ? Math.min(0, machine.poses[mover].y - before.poses[mover].y) * TICK : 0
           p.vy -= sinks
+          const speed = -(p.vx * nx + p.vy * ny + p.vz * nz)
           const bounced = bounce(p, nx, ny, nz)
           p.leaves &&= 0
           const quiet = p.kind === 'charge' && Math.abs(p.vy) + Math.abs(p.vx) + Math.abs(p.vz) < 1
           p.vy += sinks
-          if (p.kind !== 'fragment' && !quiet) {
-            this.emit(owner, { type: bounced ? 'bounce' : 'impact', kind: p.kind, x: p.x, y: p.y, z: p.z, nx: snap(nx), ny: snap(ny), nz: snap(nz), surface })
-          }
+          const contact = { type: bounced ? 'bounce' as const : 'impact' as const, kind: p.kind, x: p.x, y: p.y, z: p.z, nx: snap(nx), ny: snap(ny), nz: snap(nz), surface }
+          if (p.kind === 'fragment') {
+            const wall = p.bounces - Number(bounced)
+            // Another one of its shot may have told of it already.
+            if (!(this.told.get(p)! & 1 << wall)) {
+              this.seq = p.seq < 0 ? undefined : p.seq
+              this.emit(owner, { ...contact, pellets: this.gather(p, wall), shot: this.tick - p.age + 1 })
+              this.seq = undefined
+            }
+          } else if (!quiet) this.emit(owner, { ...contact, speed, ...(bounced && p.kind === 'puck' && { vx: p.vx, vy: p.vy, vz: p.vz }) })
           if (!bounced) { this.remove(p); continue }
         }
       }
@@ -680,6 +692,28 @@ export class World implements Outside {
         else this.remove(p)
       }
     }
+  }
+
+  /** Which pellets of this shot meet a wall here, now or in the next moment. Each flies ahead on its own, also around its first wall, while everybody runs on as they do now. One that somebody stops before is none of them. */
+  private gather(p: Projectile, wall: number): number {
+    let found = 1 << p.index
+    const { radius, life } = flight.fragment
+    for (const q of this.projectiles) {
+      if (q === p || q.kind !== 'fragment' || q.owner !== p.owner || q.seq !== p.seq || q.bounces > wall || this.told.get(q)! & 1 << wall) continue
+      const ahead = { ...q }, owner = this.runners[q.owner]
+      while (ahead.age < Math.min(p.age + soon, life)) {
+        const met = fly(ahead, this.space, this.from), { x, y, z } = this.from, later = (ahead.age - p.age) * DT
+        // As if they stood still and the pellet came from that much further behind.
+        if (this.runners.some(r => this.contact(r) && this.enemies(owner, r) && meetRunner(x - r.vx * later, y - r.vy * later, z - r.vz * later, ahead.x - x, ahead.y - y, ahead.z - z, r, radius, this.meeting))) break
+        if (!met || ahead.bounces < wall && bounce(ahead, met.nx, met.ny, met.nz)) continue
+        if (Math.hypot(ahead.x - p.x, ahead.y - p.y, ahead.z - p.z) <= together) {
+          this.told.set(q, this.told.get(q)! | 1 << wall)
+          found |= 1 << q.index
+        }
+        break
+      }
+    }
+    return found
   }
 
   private remove(p: Projectile): void {

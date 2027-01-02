@@ -23,8 +23,8 @@ A recording with number N is found at https://freesound.org/s/N/.
 aerror: 350745
 Alhoon: 321543
 AnthonyChan0: 159706
-Anthousai: 398778, 406271, 406272, 406273, 406274, 406275, 406276, 406277,
-  406278
+Anthousai: 337233, 337236, 398778, 406271, 406272, 406273, 406274, 406275,
+  406276, 406277, 406278
 AugustSandberg: 231245, 231247, 231248
 believesas: 187293
 Bini_trns: 354097
@@ -71,6 +71,7 @@ newagesoup: 369114
 nicktermer: 259553
 nilbul: 404829
 odilonmarcenaro: 121546
+OroborosNZ: 273650
 Ownederd: 208689
 Planet-Leader: 155516
 Polytest: 271979

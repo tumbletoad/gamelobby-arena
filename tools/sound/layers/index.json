@@ -184,7 +184,10 @@
     "349137": {"title": "Tilt Train Door Close 2B", "author": "Yoyodaman234", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/349137/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/349137.wav", "sha256": "800dcdb80e651a2f569424cf949cb5dd179b18aedd7a3221eeedf84cd0266218"},
     "349139": {"title": "Tilt Train Door Open 3A", "author": "Yoyodaman234", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/349139/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/349139.wav", "sha256": "0f54507b858e4ab2f87c77df623188ba9e5ed76302b0b4e4ab016f58ade6b411"},
     "352374": {"title": "Cruise Ship Horn, 3x", "author": "Kinoton", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/352374/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/352374.wav", "sha256": "70e67ba8b3e6fad21e3b0bb87612e3b66ff0cb735a80528e94cf9bc4e35b59b5"},
-    "386355": {"title": "Power hammer - Billeter Klunz 50kg - Exhaust vent end", "author": "ldezem", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/386355/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/386355.wav", "sha256": "435c30e1b7b52e138aa74035d25d95b7cfb332d7a1f17bc69dcb5ab9f4b016c0"}
+    "386355": {"title": "Power hammer - Billeter Klunz 50kg - Exhaust vent end", "author": "ldezem", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/386355/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/386355.wav", "sha256": "435c30e1b7b52e138aa74035d25d95b7cfb332d7a1f17bc69dcb5ab9f4b016c0"},
+    "273650": {"title": "metal tube on carpet", "author": "OroborosNZ", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/273650/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/273650.wav", "sha256": "ff76cd32e67d9b777e6badab066bbb7f039e029f4f534921e5ee7b964cf28617"},
+    "337233": {"title": "bullet shells - single - consolidated.wav", "author": "Anthousai", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/337233/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/337233.wav", "sha256": "3453f1f25af8befbf2268a87b04ddde9f91bdefa1414cf969c15372574b9a93c"},
+    "337236": {"title": "bullet shells - handfull - consolidated.wav", "author": "Anthousai", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/337236/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/337236.wav", "sha256": "09c7e63aeeb1d27f49204a97ed492216d032ba86a5189d7b44fbafdb70b8113d"}
   },
   "layers": {
     "pistol": [
@@ -769,6 +772,31 @@
       ["87376", 7.6, 1.2],
       ["87376", 8.5, 1],
       ["87376", 9.56, 1]
+    ],
+    "shell": [
+      ["337233", 1.37, 0.16],
+      ["337233", 3.238, 0.16],
+      ["337233", 7.498, 0.16],
+      ["337233", 9.458, 0.16],
+      ["337233", 11.244, 0.16],
+      ["337233", 14.188, 0.16],
+      ["337233", 16.67, 0.16],
+      ["337233", 21.396, 0.16],
+      ["337233", 23.43, 0.16]
+    ],
+    "shells": [
+      ["337236", 0.042, 0.45],
+      ["337236", 1.698, 0.45],
+      ["337236", 6.768, 0.45],
+      ["337236", 9.012, 0.45],
+      ["337236", 11.316, 0.45],
+      ["337236", 13.61, 0.45],
+      ["337236", 16.09, 0.45]
+    ],
+    "tube": [
+      ["273650", 1.742, 0.35],
+      ["273650", 3.654, 0.35],
+      ["273650", 5.51, 0.35]
     ]
   }
 }

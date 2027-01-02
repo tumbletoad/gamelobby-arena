@@ -77,6 +77,10 @@ function reach(e: GameEvent) {
   }
 }
 
+/** Whether pellets that meet a wall there are heard by one who looks from here. Only who sees the place hears them, on the host as in a prediction. */
+export const carries = (w: World, r: Runner, e: Extract<GameEvent, { type: 'impact' | 'bounce' }>) =>
+  distance2(r, e) < reach(e) ** 2 && w.space.sees(r.x, r.y + eyeHeight(r), r.z, e.x, e.y, e.z)
+
 /** Whoever has to wait longer than this watches friends meanwhile. An ordinary return is sooner. */
 const WATCH = steps(3)
 /** A friend who just fell is looked at for a moment longer. */
@@ -98,10 +102,12 @@ export function visibleSlots(w: World, a: Runner, rttMs: number, walls: (Solid |
 }
 
 
+/** In a full packet the nearest come first. The pellets of one shot stay together and in their order, because the first that meets a wall speaks for the others, on the host as in a prediction. */
 export function prioritise(a: Runner, list: Projectile[], eyes: readonly Runner[] = [a]) {
-  const far = (p: Projectile) => eyes.reduce((least, e) => Math.min(least, distance2(p, e)), Infinity)
-  if (list.length > 32) list.sort((p, q) => Number(q.owner === a.slot) - Number(p.owner === a.slot) || far(p) - far(q))
-  return list
+  if (list.length <= 32) return list
+  const far = new Map<unknown, number>(), shot = (p: Projectile) => p.kind === 'fragment' ? p.owner * 256 + p.age : p
+  for (const p of list) far.set(shot(p), eyes.reduce((least, e) => Math.min(least, distance2(p, e)), far.get(shot(p)) ?? Infinity))
+  return list.sort((p, q) => Number(q.owner === a.slot) - Number(p.owner === a.slot) || far.get(shot(p))! - far.get(shot(q))! || p.index - q.index)
 }
 
 /** Per listener. Keep only static blocker hints and sound cadence between sends. */
@@ -196,6 +202,11 @@ export class Interest {
       return
     }
     if (e.type === 'shot' && e.victim >= 0 && !(s.visible & (1 << e.victim))) return
+    if ('pellets' in e) {
+      // The place is in sight, but that does not say who shot.
+      if (this.eyes.some(r => carries(w, r, e))) this.tell(visible ? e : { ...e, slot: -1 })
+      return
+    }
     let at: Vec
     if (e.type === 'explode' || e.type === 'bounce' || e.type === 'impact') {
       at = e

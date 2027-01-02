@@ -10,7 +10,7 @@ import type { Settings } from 'gamelobby-sdk'
 
 // One command can throw a charge and fire nine fragments. Keep one handle
 // for each through prediction, contact and authoritative confirmation.
-function handle(p: Projectile) {
+export function handle(p: Pick<Projectile, 'seq' | 'kind' | 'index'>) {
   return -(1 + p.seq * 64 + kinds.indexOf(p.kind) * 10 + p.index)
 }
 
@@ -66,7 +66,8 @@ export class Prediction extends World {
     return contact
   }
 
-  restore(s: Snapshot) {
+  /** `heard` knows at which walls a pellet was told of, foreseen or by the host, a bit for the first and one for the second. No snapshot carries that. */
+  restore(s: Snapshot, heard?: (p: Projectile) => number) {
     this.current = s
     this.tick = s.tick
     this.liveFrom = s.liveFrom
@@ -84,6 +85,9 @@ export class Prediction extends World {
     this.items.forEach((item, i) => { item.wait = s.waits[i] < 0 ? Infinity : s.waits[i] })
     // Keep host IDs disjoint from the temporary IDs used during re-simulation.
     this.projectiles = s.projectiles.map(p => ({ ...p, id: -p.id }))
+    if (heard) for (const p of this.projectiles) if (p.kind === 'fragment' && p.owner === this.self.slot) {
+      this.told.set(p, heard(p))
+    }
   }
 
   protected override strikes(p: Projectile, x: number, y: number, z: number) {

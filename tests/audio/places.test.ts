@@ -45,7 +45,7 @@ for (const [fps, loss] of [[20, 0], [60, .05]]) test(`nobody else sounds without
     picture++
     const f = client.frame(now, { take: () => command })
     if (!f) continue
-    Object.assign(ears, { body: f.self, runners: f.runners, items: f.items, projectiles: f.projectiles, tick: f.tick, news: f.net.serverTick,
+    Object.assign(ears, { body: f.self, runners: f.runners, items: f.items, projectiles: f.projectiles, space: f.space, tick: f.tick, news: f.net.serverTick,
       ear: { x: f.self.x, y: f.self.y + f.self.eye, z: f.self.z } })
     for (const cue of f.cues) hearing.cue(cue, ears)
     for (const event of f.events) {
