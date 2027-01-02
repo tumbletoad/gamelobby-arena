@@ -112,10 +112,17 @@ test('a jump costs half of what is left of the energy, and gets its height from 
   near(top, leap.height * 0.2, 0.03, 'height without energy')
 })
 
-test('the energy rests for half a second after a jump and is full again two seconds after one', () => {
+test('the energy rests for half a second after a jump and is full again 1.5 to 2.5 seconds after it, the less there was the later', () => {
   const world = start(), r = put(world, 0, 0, 0, 10), seen: number[] = []
   for (let i = 0; i <= 240; i++) { world.step([press({ buttons: i === 0 ? Button.jump : 0 })]); seen.push(r.energy) }
   assert.deepEqual([0, 60, 61, 120, 179, 180, 240].map(i => seen[i]), [120, 120, 121, 180, 239, 240, 240])
+  for (const [energy, full] of [[240, 180], [120, 240], [60, 270], [0, 300]] as const) {
+    Object.assign(r, { energy, spent: 0 })
+    let steps = 0
+    world.step([press({ buttons: Button.jump })])
+    while (r.energy < 240) { world.step([press()]); steps++ }
+    assert.equal(steps, full, `from ${energy}`)
+  }
   world.kill(r, null, 'fall')
   while (!r.alive) world.step([press()])
   assert.deepEqual([r.energy, r.spent], [240, 0], 'a new life begins rested')
@@ -271,11 +278,11 @@ test('height makes a slide faster, and stairs give as much as a slope', () => {
   near(down(true), 12.5, 0.5, 'down stairs'); near(down(false), 12.5, 0.5, 'down a slope')
 })
 
-test('a slide on the flat ends within 15 m, however fast it began', () => {
-  for (const speed of [move.run, slide.pushLimit]) {
+test('a slide on the flat ends within 15 m from a run or from the push, and speed from elsewhere carries it further', () => {
+  for (const [speed, least, most] of [[move.run, 11, 15], [slide.pushLimit, 11, 15], [13, 17, 21], [17, 24, 30]] as const) {
     const world = start(), r = put(world, 0, 10, 0, 55, { vz: -speed })
     for (let i = 0; i < 5 || r.sliding; i++) world.step([press({ forward: 1, buttons: Button.slide })])
-    assert.ok(55 - r.z > 11 && 55 - r.z < 15, `${55 - r.z} m from ${speed} m/s`)
+    assert.ok(55 - r.z > least && 55 - r.z < most, `${55 - r.z} m from ${speed} m/s`)
   }
 })
 

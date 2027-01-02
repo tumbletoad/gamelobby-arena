@@ -91,7 +91,7 @@ export const slide = {
   push: 2.6,
   pushLimit: 10.4,
   rest: steps(1),
-  /** The part of its speed that a slide loses each second: on the flat, and on the way down a slope. So it ends on the flat within about 15 m. */
+  /** The part of its speed that a slide loses each second: on the flat, and on the way down a slope. So one that begins with a run ends on the flat within 15 m. */
   friction: 0.5, frictionDown: 0.3,
   steer: 1.9,
   crawl: 3.4,
