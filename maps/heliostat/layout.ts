@@ -295,7 +295,7 @@ export function build(): Level {
   b.spawn([-26.7, 0, -6.3], 320)
   b.spawn([-17.6, 0, 16.2], 20)
   b.spawn([6.8, 0, 15.8], 35)
-  b.spawn([26.5, upper, 23.1], 0)
+  b.spawn([26.5, upper, 21.9], 60)
   b.spawn([16.8, 0, 17.6], 330)
   b.spawn([-25.2, upper, 23.8], 355)
   b.spawn([7.6, upper, 25.5], 340)
