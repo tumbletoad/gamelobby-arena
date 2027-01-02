@@ -431,7 +431,9 @@ export function createClient(options: ClientOptions): Client {
       for (const c of pending) if (c.tool >= 0 && has(self, c.tool)) self.toolNext = c.tool
     }
     if (!me.alive) self.held = (self.held & ~Button.fire) | spectatorClick | ((input.held ?? 0) & Button.fire)
-    const aim = input.aim?.(zoomed(input)) ?? last
+    // The picture needs this step's zoom even when the controls have no aim callback.
+    const viewZoom = zoomed(input)
+    const aim = input.aim?.(viewZoom) ?? last
     if (aim) { self.yaw = aim.yaw; self.pitch = aim.pitch }
     net.error = Math.hypot(correction.x, correction.y, correction.z)
     self.x += correction.x; self.y += correction.y; self.z += correction.z
