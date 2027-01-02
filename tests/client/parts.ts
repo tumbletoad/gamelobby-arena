@@ -40,7 +40,9 @@ export async function createEngine(_canvas: unknown, { onlost, ongone }: { onlos
 }
 export async function createCast() { await wait('cast'); return part('cast', ['event', 'update']) }
 export const createAudio = () => part('audio', ['listener', 'play', 'state', 'settings'], { ready: wait('sounds').then(() => 'partial') })
-export const createHearing = () => part('hearing', ['cue', 'hear', 'frame'])
+/** The newest snapshot that the hearing knows of. */
+export const heard: { news?: number } = {}
+export const createHearing = () => part('hearing', ['cue', 'hear', 'rest'], { frame(ears: typeof heard) { log.push('use hearing'); heard.news = ears.news } })
 export const silent = null
 export const createHud = () => part('hud', ['event', 'update', 'watch', 'prompt', 'signs', 'forgetDeath', 'configure', 'missingSound'], { panel: {}, mouse() {} })
 export const readable = (color: string) => color

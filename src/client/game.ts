@@ -85,7 +85,9 @@ export async function play(session: GameSession, map: MapPackage, fail: Failure)
   hud.teamScoreLabel = place.teamScoreLabel ?? ''
   const hearing = createHearing(audio), camera = createCamera(slot), steady = createSteady()
   fail.keep(hearing)
-  const ears: HearingView = { self: slot, runners: [] }
+  const ears: HearingView = { self: slot, runners: [], ear: camera.view }
+  // A page out of sight gets no pictures, so nothing there would end a sound that lasts.
+  addEventListener('visibilitychange', () => { if (document.hidden && !fail.over) hearing.rest() })
 
   // Also calls at once when somebody changed them in the lobby while the map was loading.
   session.onLocalSettings(next => {
@@ -131,6 +133,7 @@ export async function play(session: GameSession, map: MapPackage, fail: Failure)
     input.carry(self)
 
     ears.body = self; ears.runners = shown.runners; ears.items = frame.items; ears.projectiles = frame.projectiles
+    ears.tick = frame.tick; ears.news = frame.net.serverTick
     for (const cue of frame.cues) hearing.cue(cue)
     for (const event of frame.events) {
       hearing.hear(event, ears)

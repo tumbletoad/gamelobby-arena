@@ -8,7 +8,7 @@ import { round } from '../../src/client/round.ts'
 import { ArenaAuthority } from '../../src/net/authority.ts'
 import { match } from '../net/match.ts'
 import { course } from '../sim/yard.ts'
-import { card, late, log, part, wait } from './parts.ts'
+import { card, heard, late, log, part, wait } from './parts.ts'
 
 const own = ['three/webgpu', 'three/tsl', '../audio/index.ts', '../hud/index.ts', '../render/engine.ts', './cast.ts'], parts = new URL('parts.ts', import.meta.url).href
 registerHooks({ resolve: (name, context, next) => next(context.parentURL?.endsWith('/src/client/game.ts') && own.includes(name) ? parts : name, context) })
@@ -142,4 +142,15 @@ test('graphics that go for good in the middle of a round close everything, and t
   await go(5)
   assert.deepEqual(log.slice(from), lines)
   assert.deepEqual([pictures.asked, pictures.came, errors(), ...said], [asked, asked, 0, 'ready', 'failed', 'graphics'])
+})
+
+test('the hearing learns which snapshot came last, and that none comes any more', async t => {
+  const { go, host } = await start(t)
+  await go(60)
+  const last = heard.news!
+  assert.ok(Number.isInteger(last) && last > host.world.tick - 10, `${last} of ${host.world.tick}`)
+  const before = log.length
+  for (let i = 0; i < 60; i++) await pass(TICK)
+  assert.ok(log.slice(before).filter(line => line === 'use hearing').length > 50)
+  assert.equal(heard.news, last)
 })

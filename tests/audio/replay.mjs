@@ -158,7 +158,7 @@ export async function render({ scene, seconds, frames, mapId }) {
     if (frames) {
       const f = frames[n], r = f.runners[0]
       Object.assign(space.machine, f.machine)
-      const view = { ...f, dt, self: r }, ears = { ...f, items, self: 0, body: r }
+      const view = { ...f, dt, self: r }, ears = { ...f, items, self: 0, body: r, ear: { x: r.x, y: r.y + r.eye, z: r.z } }
       for (const cue of f.cues) {
         if (hearing.cue) hearing.cue(cue)
         else audio.play(cue.id, { position: cue })
