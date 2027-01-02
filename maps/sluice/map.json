@@ -4,6 +4,7 @@
   "modeName": "Floods",
   "teams": 2,
   "players": [1, 8],
+  "minutes": [6, 12],
   "teamScoreLabel": "Floods",
   "work": "Pumps turned",
   "settings": [
@@ -46,6 +47,16 @@
           "label": "Fast"
         }
       ]
+    }
+  ],
+  "guide": [
+    {
+      "title": "Floods",
+      "text": "Two teams, each with a chamber of water. Three pumps stand in the hall between them. Use the Ram on a pump to open it for your side. One of theirs takes two: the first closes it, the second opens it for you. Every pump you hold sends water into their chamber. Theirs reaches the red line, and you win the flood. Two floods win the match, unless the host picked another number. In a deathmatch the machine rests, and only kills count."
+    },
+    {
+      "title": "Good to know",
+      "text": "The water changes the way. In a low chamber the tunnel under the wall is dry. In a high one the stair floats up to the balcony, so the side that is losing has the fast way."
     }
   ]
 }

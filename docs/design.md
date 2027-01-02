@@ -76,7 +76,7 @@ The light travels between stations on a visible course. A runner can ram a stati
 
 A dry dock. Two platforms hang from one great wheel, with a fixed tower between them. **Whoever falls is out until the next round. The last team standing takes the round**, and five rounds take the match.
 
-The living weigh the platforms down. While both teams are complete, the platforms hang level. When one runner falls, that side becomes lighter and rises, and the other sinks. So the smaller team gets the high ground, where the shield also returns faster, and the larger team has to climb the tower to finish it. A Ram on the yellow winch in the tower lifts the own platform one step, until the others turn it back.
+The living weigh the platforms down. With as many living players on both sides, the platforms hang level, until somebody turns the winch. When one runner falls, that side becomes lighter and rises, and the other sinks. So the team with fewer left gets the high ground, where the shield also returns faster, and the others have to climb the tower to finish it. A Ram on the yellow winch in the tower lifts the own platform one step, until the others turn it back.
 
 The wheel lets go after 22 seconds, or 26 seconds in a duel. Each loss brings that moment up to 8 seconds closer. The wheel always gives 8 seconds of warning. Both platforms sink, and water rises until even the head of the tower is under. Then everybody loses life, wherever they hide. Only a crew that has the bridge in the middle for itself loses nothing, so nobody can wait out a round.
 

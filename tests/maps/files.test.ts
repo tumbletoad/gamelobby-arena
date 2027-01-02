@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { build } from 'esbuild'
 // @ts-expect-error The build scripts are plain JavaScript.
@@ -35,4 +35,14 @@ test('A key that somebody chose in another game lands on the action that means t
     forward: 'forward', back: 'back', left: 'left', right: 'right', jump: 'jump', slide: 'crouch', fire: 'fire', alt: 'alternate', ram: 'melee', charge: 'grenade',
     nextTool: 'next', previousTool: 'previous', lastTool: 'lastWeapon', scores: 'scoreboard', tool1: 'weapon1', tool2: 'weapon2', tool3: 'weapon3', tool4: 'weapon4', tool5: 'weapon5',
   })
+})
+
+test('The guide shows every picture that was made for it and names only keys that exist', () => {
+  interface Entry { image?: string; uses?: { key: string }[] }
+  interface Section { entries?: Entry[] }
+  const game = JSON.parse(readFileSync(root + 'game.json', 'utf8')) as { guide: Section[]; maps: { guide?: Section[] }[]; localSettings: { id: string; kind: string }[] }
+  const entries = [...game.guide, ...game.maps.flatMap(map => map.guide ?? [])].flatMap(section => section.entries ?? [])
+  assert.deepEqual(entries.flatMap(entry => entry.image ?? []).sort(), readdirSync(root + 'art').filter(name => name.startsWith('guide-')).sort())
+  const keys = new Set(game.localSettings.filter(({ kind }) => kind === 'key').map(({ id }) => id))
+  assert.deepEqual(entries.flatMap(entry => entry.uses ?? []).map(({ key }) => key).filter(key => !keys.has(key)), [])
 })

@@ -4,6 +4,7 @@
   "modeName": "The light",
   "teams": 0,
   "players": [1, 8],
+  "minutes": [3, 6],
   "work": "Light seconds",
   "settings": [
     {
@@ -24,6 +25,16 @@
       "max": 20,
       "step": 1,
       "unit": "min"
+    }
+  ],
+  "guide": [
+    {
+      "title": "The light",
+      "text": "Everybody for themselves. Stand alone in the shaft of sunlight to score a point each second. Somebody else in it stops the points. Bringing down the one who holds the light gives five. No other kill counts. In a deathmatch the machine rests, and every kill counts."
+    },
+    {
+      "title": "Good to know",
+      "text": "The light moves on after a while, and arrows in the floor point to the next place. A Ram on a yellow wheel calls it there early. In the light your Ram returns three times as fast."
     }
   ]
 }

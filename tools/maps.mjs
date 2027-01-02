@@ -26,7 +26,7 @@ const modes = [
   ['deathmatch', 'Deathmatch', 'Everybody against everybody. One point for each kill, and the machine rests.', 0, number('kills', 'Kills to win', 15, 5, 50, 5)],
   ['team-deathmatch', 'Team deathmatch', 'Two teams. One point for each kill, and the machine rests.', 2, number('kills', 'Kills to win', 25, 10, 100, 5)],
 ].map(([id, name, description, count, kills]) => ({
-  id, name, description, format: format(count), teams: teams.slice(0, count), settings: [kills, number('minutes', 'Time limit', 10, 3, 20, 1, 'min')], ...joins(count),
+  id, name, description, format: format(count), minutes: [5, 10], teams: teams.slice(0, count), settings: [kills, number('minutes', 'Time limit', 10, 3, 20, 1, 'min')], ...joins(count),
 }))
 
 /** What the lobby reads about a map. */
@@ -34,7 +34,7 @@ function entry(id) {
   const about = JSON.parse(read(`maps/${id}/map.json`))
   return {
     id, name: about.name, description: about.description, format: format(about.teams), image: id + '.webp',
-    minPlayers: about.players[0], maxPlayers: about.players[1], teams: teams.slice(0, about.teams), settings: about.settings,
+    minPlayers: about.players[0], maxPlayers: about.players[1], minutes: about.minutes, guide: about.guide, teams: teams.slice(0, about.teams), settings: about.settings,
     ...joins(about.teams),
     ...about.teamScoreLabel && { teamScoreLabel: about.teamScoreLabel },
     ...about.work && { stats: [{ id: 'machine', label: about.work }] },

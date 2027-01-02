@@ -2,7 +2,7 @@
 import { build } from 'esbuild'
 import { beginGameBuild } from 'gamelobby-sdk/build'
 import { existsSync } from 'node:fs'
-import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { basisFiles, readBasis } from './basis.mjs'
 import { bundle, collect, copy, packMap, report, root, weigh } from './maps.mjs'
@@ -52,6 +52,7 @@ report('core', weigh(join(dist, 'core')))
 
 const picture = join(root, 'art/arena.webp')
 await cp(picture, join(dist, 'art/arena.webp'))
+for (const name of await readdir(join(root, 'art'))) if (name.startsWith('guide-')) await cp(join(root, 'art', name), join(dist, 'art', name))
 for (const { id, image } of maps) {
   report(id, await packMap(id, join(dist, 'maps', id)))
   // A map without a picture of its own shows that of the game.
