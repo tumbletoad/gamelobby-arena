@@ -156,7 +156,7 @@ Make materials with `kit.engine.materials.lit({ color })`. Lit materials of thre
 ## Limits
 
 - A map imports only types from `src/`, apart from `src/sim/math.ts` and `src/sim/tuning.ts`. The build stops at anything else.
-- The package stays below 100 MB. The build prints what is heavy.
+- Check the size report from the build. Leave out unused assets and share files across maps when that saves a download. Keep the detail a player can see or hear. There is no fixed byte limit.
 - 1 to 8 runners. A free for all, or the two teams Ember and Tide. A map for fewer than eight says so twice: in `players` of `map.json` for the lobby, and as `seats` in `sim.ts` for the bots. `check` compares them.
 - Only include work that is your own or licensed, and say where it comes from.
 

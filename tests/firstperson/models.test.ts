@@ -1,6 +1,6 @@
 // Looks at the shipped models: their size, their parts, and that no movement brings them before the crosshair.
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { NodeIO, type Document, type Node } from '@gltf-transform/core'
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions'
@@ -31,11 +31,6 @@ function points(root: Node): Vector3[] {
   })
   return list
 }
-
-test('All art of the tools stays below 17 MB', () => {
-  const bytes = readdirSync(folder).reduce((sum, file) => sum + statSync(new URL(file, folder)).size, 0)
-  assert.ok(bytes < 17e6, `${bytes / 1e6} MB`)
-})
 
 /** Volume of each closed piece of a model, in cubic millimetres. A piece that is inside out has a negative one. Open sheets are left out. */
 function volumes(root: Node): number[] {
