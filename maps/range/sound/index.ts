@@ -9,8 +9,7 @@ export function createMachineSound(audio: ArenaAudio) {
   let shaft: Loop | undefined
   return {
     /** `speed` of the shaft, 1 at full pace. */
-    update(speed: number, room: 'hall' | 'open') {
-      audio.room(room)
+    update(speed: number) {
       if (speed < 0.02) { shaft?.stop(); shaft = undefined; return }
       turning.gain = Math.min(1, speed)
       turning.pitch = 0.5 + speed / 2
