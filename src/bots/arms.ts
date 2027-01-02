@@ -27,8 +27,8 @@ const line = [[3, 0.55], [8, 0.7], [15, 0.9], [25, 1]] as const
 /** By seconds of flight, so it holds for any speed. */
 const blast = [[0.1, 0.57], [0.17, 0.53], [0.26, 0.45], [0.4, 0.31], [0.55, 0.21], [0.85, 0.11], [1.3, 0.06]] as const
 
-/** Damage to expect from each tool within the next moment. Waiting for a slow tool counts against it. */
-export function promise(r: Runner, tool: number, far: number, skill: Ability, grounded: boolean): number {
+/** Damage to expect from each tool within the next moment. Waiting for a slow tool counts against it. `bare`: their shield is off. */
+export function promise(r: Runner, tool: number, far: number, skill: Ability, grounded: boolean, bare: boolean): number {
   if (!has(r, tool)) return 0
   const horizon = 1.3
   const swap = tool === r.tool ? 0 : tools.swap / TICK + 0.05
@@ -44,7 +44,7 @@ export function promise(r: Runner, tool: number, far: number, skill: Ability, gr
       return each * share * between(steady, far) * time / (wait / TICK)
     }
     case Tool.breaker: return tools.breaker.damage * 9 * share * between(pellets, far) * shots(tools.breaker.wait)
-    case Tool.arc: return far > tools.arc.range - 0.7 ? 0 : tools.arc.damage * share * TICK / tools.arc.wait * time
+    case Tool.arc: return far > tools.arc.range - 0.7 ? 0 : (bare ? tools.arc.damage : tools.arc.suck) * share * TICK / tools.arc.wait * time
     // Easier against somebody on the floor.
     // Very near it hurts its owner as well.
     case Tool.piledriver: return tools.piledriver.damage * share * between(blast, far / tools.piledriver.speed) * (grounded ? 1.05 : 0.75) * (far < 3.5 ? 0.6 : 1) * shots(tools.piledriver.wait)

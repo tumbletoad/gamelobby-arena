@@ -4,6 +4,7 @@ import {
 } from 'three/webgpu'
 import { float, positionLocal, positionView, screenUV, uniform, uv, vec2, vec3, vec4 } from 'three/tsl'
 import { runnerState, type Engine } from '../../src/render/engine.ts'
+import { strike } from '../../src/render/material/runner.ts'
 import { greybox } from './greybox.ts'
 import type { StageScene } from './scenes.ts'
 
@@ -92,8 +93,8 @@ export async function hooks(engine: Engine): Promise<StageScene> {
     engine.scene.add(figure)
     return figure
   })
-  Object.assign(states[1]!, { hitPower: 1, hitAge: 0.07 })
-  states[1]!.hit.set(-3.75, 1.2, 0.46)
+  states[1]!.shield = 0.4
+  strike(states[1]!, new Vector3(0.15, 0.48, 0.26), 60)
 
   const tool = new Group(), steel = materials.lit({ color: '#6d7478', roughness: 0.35, metalness: 1 }), grip = materials.lit({ color: '#2b2f31', roughness: 0.7 })
   const barrel = new Mesh(new CylinderGeometry(0.028, 0.032, 0.5, 24).rotateX(Math.PI / 2), steel), body = new Mesh(new BoxGeometry(0.07, 0.1, 0.3), grip)

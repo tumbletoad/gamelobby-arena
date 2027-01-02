@@ -17,8 +17,11 @@ function hits(motion: boolean) {
   const hud = createHud(root as never, { slots: slots as never, self: 0, colors: ['#888', '#c33'], teamNames: [], preferences: readPreferences({ motion }), sound: true }), rim = root.all('rim')[0]!
   Object.assign(rim, { animate: (frames: Fade['frames'], time: Fade['time']) => { const one = { frames, time, over: false }; fades.push(one); return { cancel() { one.over = true } } } })
   const runners = [0, 1].map(slot => Object.assign(createRunner(slot, -1), { alive: true, z: slot * 5 }))
+  const frame = { self: runners[0], runners, time: 1, tick: 1, liveFrom: 0, overAt: 0, outcome: null, phase: 'live', authorityAlive: true, projectiles: [], items: [], space: { sees: () => true, level: {} }, state: {}, targets: [], points: [0, 0], teamPoints: [],
+    tally: runners.map(() => ({ kills: 0, deaths: 0, damage: 0, points: 0 })), events: [], cues: [], net: { rttMs: 0, pending: 0, loss: 0 } } as unknown as Frame
   return {
-    rim, fades,
+    rim, fades, root, draw: () => hud.update(frame, 0, false, { fps: 60, backend: '', picture: true }),
+    tell(e: object) { hud.event({ slot: 0, ...e } as GameEvent, { ...frame, time: 1 }) },
     hit(fields: object) { hud.event({ type: 'hit', tick: 1, slot: 0, attacker: 1, cause: 'riveter', amount: 16, shield: false, broke: false, head: false, x: 0, y: 1, z: 0, ...fields } as GameEvent, { self: runners[0], runners, time: 1 } as unknown as Frame) },
   }
 }
@@ -28,7 +31,7 @@ function edge(fields: object, motion = true) {
   hit(fields)
   assert.equal(fades.length, 1)
   const { frames, time } = fades[0]!
-  return { frames, time, held: rim.is('held'), wet: rim.is('wet') }
+  return { frames, time, held: rim.is('held'), broke: rim.is('broke'), wet: rim.is('wet') }
 }
 
 test('a hit on the shield is as strong at the edge as one on the health, and no longer', () => {
@@ -48,6 +51,65 @@ test('cold water shows as before', () => {
   }
 })
 
+test('the break of the own shield has an edge of its own, longer than any hit, and the rest of its blast does not take it away', () => {
+  const broke = edge({ broke: true, through: 5 })
+  assert.deepEqual([broke.broke, broke.held, broke.wet], [true, false, false])
+  assert.ok((broke.time as { duration: number }).duration > (edge({ amount: 100 }).time as { duration: number }).duration)
+  const { rim, fades, hit } = hits(true)
+  for (let i = 0; i < 3; i++) hit({ broke: i === 1, shield: i < 1 })
+  assert.deepEqual(fades.map(one => one.over), [true, false])
+  hit({ tick: 2 }); hit({ tick: 5 })
+  assert.deepEqual([rim.is('broke'), fades.length, fades[1]!.over], [true, 2, false], 'its pieces land in several steps')
+  hit({ tick: 3, attacker: -1, cause: 'machine' })
+  assert.deepEqual([rim.is('broke'), fades.length], [true, 2], 'nor does anything else in that moment')
+  hit({ tick: 17 })
+  assert.deepEqual([rim.is('broke'), rim.is('held'), fades.length], [false, false, 3], 'the next shot is red')
+  assert.equal(edge({ cause: 'water', broke: true }).broke, false)
+})
+
+test('the newest hit by the step of the host is at the edge, whatever comes in which order, and older ones only count', () => {
+  const { rim, fades, root, hit, tell } = hits(true)
+  // Two shots of the Riveter into what is left of a shield, and the word of the first comes last.
+  hit({ tick: 116, broke: true }); hit({ tick: 100, shield: true })
+  assert.deepEqual([rim.is('broke'), rim.is('held'), fades.length, fades[0]!.over], [true, false, 1, false])
+  hit({ tick: 132 }); hit({ tick: 116, broke: true })
+  assert.deepEqual([rim.is('broke'), fades.length], [false, 2], 'red stays')
+  hit({ tick: 125, cause: 'water', attacker: -1 })
+  assert.deepEqual([rim.is('wet'), fades.length], [false, 2])
+  tell({ type: 'spawn', tick: 400, yaw: 0 }); hit({ tick: 390 })
+  assert.equal(fades.length, 2, 'a hit of the last life')
+  tell({ type: 'pickup', tick: 420, item: 1, kind: 'plate' }); const text = root.all('taken')[0]!.textContent
+  tell({ type: 'pickup', tick: 410, item: 0, kind: 'charges' })
+  assert.ok(text); assert.equal(root.all('taken')[0]!.textContent, text)
+  const praise = (tick: number, run: number) => { tell({ type: 'death', tick, slot: 1, attacker: 0, cause: 'riveter', vx: 0, vy: 0, vz: 0, feat: null, run }); return root.all('notice')[0]!.children.at(-1)?.textContent }
+  const most = praise(500, 3)
+  assert.ok(most); assert.equal(praise(490, 2), most)
+})
+
+test('the same hits end in the same edge in every order of their word, and a break wins over the hits around it', () => {
+  const orders = <T>(all: T[]): T[][] => all.length < 2 ? [all] : all.flatMap((one, i) => orders([...all.slice(0, i), ...all.slice(i + 1)]).map(rest => [one, ...rest]))
+  const piece = { attacker: 1, cause: 'breaker', amount: 18 }, other = { attacker: 2, cause: 'riveter', amount: 15 }
+  for (const [news, look] of [
+    [[{ ...piece, tick: 67, shield: true }, { ...piece, tick: 67, broke: true }, { ...piece, tick: 67 }, { ...piece, tick: 68 }], 'broke'],
+    [[{ ...piece, tick: 67, broke: true }, { ...other, tick: 66, shield: true }, { ...other, tick: 70 }], 'broke'],
+    [[{ ...piece, tick: 67, broke: true }, { ...piece, tick: 68 }, { ...other, tick: 84 }], 'red'],
+    [[{ ...piece, tick: 67, shield: true }, { ...other, tick: 84, broke: true }, { ...piece, tick: 90, cause: 'water', attacker: -1 }], 'broke'],
+  ] as const) for (const order of orders<object>([...news])) {
+    const { rim, hit } = hits(true)
+    for (const one of order) hit(one)
+    assert.equal(['broke', 'held', 'wet'].find(name => rim.is(name)) ?? 'red', look, JSON.stringify(order))
+  }
+})
+
+test('of two kills in one step the later one of the row is praised, whichever is told first', () => {
+  const said = [[2, 3], [3, 2]].map(runs => {
+    const { root, tell } = hits(true)
+    for (const run of runs) tell({ type: 'death', tick: 500, slot: 1, attacker: 0, cause: 'charge', vx: 0, vy: 0, vz: 0, feat: null, run })
+    return root.all('notice')[0]!.children.at(-1)?.textContent
+  })
+  assert.deepEqual(said, ['Triple', 'Triple'])
+})
+
 test('with reduced motion it keeps one tone while the hits of a Riveter go on, and the red one is as it was', () => {
   const { frames, time } = edge({ shield: true }, false), wait = 1000 * 0.1333
   assert.equal(typeof time, 'number')
@@ -61,7 +123,7 @@ test('with reduced motion it keeps one tone while the hits of a Riveter go on, a
 test('only the last hit is at the edge, so no rest of a longer fade comes back in its colour', () => {
   for (const motion of [true, false]) for (const [first, then] of [[{ shield: true }, {}], [{}, { shield: true }], [{ cause: 'water' }, {}], [{ shield: true }, { cause: 'water' }], [{ shield: true }, { shield: true }]]) {
     const { rim, fades, hit } = hits(motion)
-    hit(first!); hit(then!)
+    hit(first!); hit({ tick: 2, ...then })
     assert.deepEqual(fades.map(one => one.over), [true, false], JSON.stringify([motion, first, then]))
     assert.equal(rim.is('held'), 'shield' in then!)
   }
@@ -99,4 +161,22 @@ test('the edge of the shield is seen as well as the red one, and no eye takes on
     assert.ok(between > 12, `${place}, ${name}: only ${between.toFixed(1)} between them`)
     if (name === 'usual') assert.ok(shield > health * 0.8 && shield > 10, `${place}: ${shield.toFixed(1)} for the shield, ${health.toFixed(1)} for the health`)
   }
+})
+
+test('The first picture shows a break once, for the browser to get ready and too faint for anybody to see', () => {
+  const { rim, fades, root, draw, hit } = hits(true), shards = root.all('shard'), seen: number[] = []
+  assert.equal(shards.length, 5)
+  for (const node of shards) Object.assign(node, { animate: (frames: Fade['frames']) => { seen.push(...frames.map(one => one.opacity)) } })
+  draw(); draw()
+  assert.equal(fades.length, 1)
+  assert.ok(rim.is('broke') && fades[0]!.frames.every(one => one.opacity <= 0.01))
+  assert.equal(seen.length, 15)
+  assert.ok(seen.every(opacity => opacity <= 0.01))
+  hit({ broke: true })
+  assert.equal(fades[1]!.frames[0]!.opacity, 1)
+})
+
+test('The edge of a break is softer in a calm picture', () => {
+  const [calm, full] = [false, true].map(motion => edge({ broke: true }, motion).frames[0]!.opacity)
+  assert.ok(calm! > 0.4 && calm! < 0.7 && full === 1)
 })

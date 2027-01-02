@@ -14,7 +14,7 @@ import type { MapSim } from '../../src/map/contract.ts'
 import { simFor } from '../../src/map/modes.ts'
 import { createRandom } from '../../src/sim/random.ts'
 import { eyeHeight, fits } from '../../src/sim/move.ts'
-import { TICK, body, tools } from '../../src/sim/tuning.ts'
+import { TICK, body, tools, vitals } from '../../src/sim/tuning.ts'
 import { Button, Tool, type Command, type Projectile, type Runner } from '../../src/sim/types.ts'
 import { World } from '../../src/sim/world.ts'
 import { loadMap, navPath, readNav } from '../../tools/play/maps.ts'
@@ -145,7 +145,7 @@ test('an easy bot starts to fire late and in short bursts, the others keep the t
       let before = 0, first = 0, down = 0, up = 0
       for (let i = 1; i <= 7 * TICK; i++) {
         // Both stay whole, and the riveter is all there is.
-        Object.assign(r, { owned: 1, health: 100, shield: 100 }); r.ammo.fill(50); foe.health = foe.shield = 100
+        Object.assign(r, { owned: 1, health: vitals.health, shield: vitals.shield }); r.ammo.fill(50); foe.health = vitals.health; foe.shield = vitals.shield
         step()
         const dx = foe.x - r.x, dz = foe.z - r.z
         if (!before && bot.senses.contacts[1].noticed && Math.abs(turnTo(Math.atan2(-dx, -dz), bot.hand.yaw)) < 0.05) before = i
@@ -188,7 +188,7 @@ test('whoever stays in one place gets a charge', () => {
     let thrown = false
     for (let i = 0; i < 9 * TICK; i++) {
       step()
-      foe.health = foe.shield = 100
+      foe.health = vitals.health; foe.shield = vitals.shield
       for (const e of world.events) {
         if (e.type === 'throw' && !thrown) { thrown = true; threw++ }
         if (e.type === 'explode' && e.kind === 'charge') off.push(Math.hypot(e.x - foe.x, e.y - 0.9, e.z - foe.z))
@@ -210,7 +210,7 @@ test('nobody turns away from somebody close to throw a charge at somebody else',
         // One stays in one place far ahead. The other one, if there, is beside the way to them.
         put(world, 1, me.x, 0, me.z - 13)
         if (near) put(world, 2, me.x + 3, 0, me.z - 4); else if (close.alive) world.kill(close, null, 'fall')
-        me.health = far.health = close.health = 100; me.vx = me.vz = 0
+        me.health = vitals.health; far.health = close.health = 1000; me.vx = me.vz = 0
         world.step([crew.command(0), idle(world), idle(world)])
         for (const e of world.events) if (e.type === 'throw' && e.slot === 0) count++
       }
@@ -246,7 +246,7 @@ test('on every skill a bot takes the tool that is made for the distance', () => 
       const ready = () => r.tool === tool && bot.senses.contacts[1].visible
       for (let i = 0; i < 2.5 * TICK && !ready(); i++) {
         Object.assign(r, { owned: 1 | 1 << tool }); r.ammo.fill(5)
-        Object.assign(foe, { health: 100, shield: 100 })
+        Object.assign(foe, { health: vitals.health, shield: vitals.shield })
         step()
       }
       taken += +ready()
@@ -311,6 +311,76 @@ test('a hit tells a bot that crouches behind a crate nothing about who stands on
   }
   assert.equal(hit(true), -Infinity)
   assert.ok(rival.alive && hit(false) > 0, 'standing, it sees over the crate')
+})
+
+test('a bot reads the shield of a rival from its cracks, and what it guesses of the body from its own hits', () => {
+  const world = start([-1, -1, -1]), [me, rival, third] = world.runners, watch = new Watch(world), senses = new Senses(watch, me, abilities.expert, () => 0.5), known = senses.contacts[1]
+  const wait = (steps: number) => { for (let i = 0; i < steps; i++) { world.step([idle(world), idle(world), idle(world)]); watch.step(); senses.step(0, 0) } }
+  const hit = (amount: number, by: typeof me) => { world.step([idle(world), idle(world), idle(world)]); world.hurt(rival, amount, by, 'plumbline', 0, 0, 0); watch.step(); senses.step(0, 0) }
+  put(world, 0, -18, 0.01, -12); put(world, 1, -18, 0.01, -20.45); put(world, 2, -18, 0.01, -8)
+  wait(120)
+  assert.ok(known.visible && known.noticed)
+  // More than a whole shield looks whole. After a hit that would take all of a usual one there is half a shield before a whole body.
+  rival.shield = vitals.shield + vitals.plate
+  hit(vitals.shield, me); wait(LOOK)
+  assert.equal(rival.shield, 60)
+  assert.ok(Math.abs(senses.shield(known) - 60) <= 10 && senses.left(known) === senses.shield(known) + vitals.health, String(senses.left(known)))
+  // What somebody else takes off shows as well, at the next look.
+  hit(70, third); wait(LOOK)
+  assert.deepEqual([rival.shield, senses.shield(known), senses.left(known)], [0, 0, vitals.health])
+  hit(20, me)
+  assert.deepEqual([senses.shield(known), senses.left(known)], [0, vitals.health - 20])
+  rival.health = vitals.health
+  wait(vitals.off + 2 * TICK + 10)
+  assert.ok(rival.shield === vitals.shield && senses.shield(known) === vitals.shield)
+})
+
+test('between two looks a bot learns nothing of a shield that is behind cover by then', () => {
+  // `hides`: the rival steps behind the wall in the step after the look.
+  const course = (hides: boolean, blow: (world: World, rival: Runner, me: Runner, third: Runner) => void) => {
+    const world = start([-1, -1, -1]), [me, rival, third] = world.runners, watch = new Watch(world), senses = new Senses(watch, me, abilities.expert, () => 0.5), known = senses.contacts[1]
+    const step = (z: number, x = 26) => { world.step([idle(world), idle(world), idle(world)]); put(world, 0, 22.5, 0.01, 0); put(world, 1, x, 0.01, z); put(world, 2, -18, 0.01, 0); return () => { watch.step(); senses.step(0, 0) } }
+    let looks = 0
+    for (let i = 0; i < 120 || (world.tick + 1) % LOOK; i++) step(-8)()
+    assert.ok(known.visible && known.noticed && senses.shield(known) === vitals.shield)
+    const at = hides ? 18 : 26
+    step(-8, at)()
+    const then = step(-8, at)
+    assert.equal(world.space.shows(me, rival), !hides)
+    blow(world, rival, me, third)
+    then()
+    const now = [senses.shield(known), senses.left(known)], real = rival.shield
+    for (; looks < LOOK; looks++) step(-8, at)()
+    return { now, real, later: senses.shield(known), broke: known.brokeAt > 0 }
+  }
+  const other = course(true, (world, rival, _, third) => world.hurt(rival, 65, third, 'riveter', 0, 0, 0))
+  assert.deepEqual([other.real, other.now, other.later], [vitals.shield - 65, [vitals.shield, vitals.shield + vitals.health], vitals.shield], 'hidden')
+  const seen = course(false, (world, rival, _, third) => world.hurt(rival, 65, third, 'riveter', 0, 0, 0))
+  assert.ok(Math.abs(seen.later - 55) <= 10, `in sight the next look shows it: ${seen.later}`)
+  // That somebody else broke it shows only in sight as well.
+  const broken = (world: World, rival: Runner, _: Runner, third: Runner) => world.hurt(rival, vitals.shield, third, 'riveter', 0, 0, 0)
+  assert.deepEqual([course(true, broken).broke, course(false, broken).broke], [false, true])
+  // The own break is known anywhere, but what went on into the body shows only on somebody in sight.
+  const blow = (world: World, rival: Runner, me: Runner) => { rival.shield = 30; world.hurt(rival, 50, me, 'riveter', 0, 0, 0) }
+  assert.deepEqual(course(true, blow).now, [0, vitals.health])
+  assert.deepEqual(course(false, blow).now, [0, vitals.health - 20])
+})
+
+test('a corner that hides the head and the chest hides what happens to a shield', () => {
+  // From the end of the wall in the east past it to somebody far off. A little further and only a shoulder is in the open.
+  for (const [z, seen] of [[21, true], [19.75, false]] as const) {
+    const world = start([-1, -1, -1]), [me, rival, third] = world.runners, watch = new Watch(world), senses = new Senses(watch, me, abilities.expert, () => 0.5), known = senses.contacts[1]
+    const yaw = Math.atan2(38, -38)
+    const step = (at: number, blow = () => {}) => { world.step([idle(world), idle(world), idle(world)]); put(world, 0, 31, 0.01, at); put(world, 1, -7, 0.01, 58); put(world, 2, -18, 0.01, 0); blow(); watch.step(); senses.step(yaw, 0) }
+    for (let i = 0; i < 360 || (world.tick + 1) % LOOK; i++) step(21)
+    assert.ok(known.visible && known.noticed)
+    step(z, () => { assert.ok(world.space.shows(me, rival)); world.hurt(rival, vitals.shield, third, 'riveter', 0, 0, 0) })
+    assert.equal(known.brokeAt > 0, seen, `a break by others at ${z}`)
+    // So does how much of the own hit went on into the body.
+    Object.assign(rival, { shield: 30, health: vitals.health })
+    step(21); step(z, () => world.hurt(rival, 50, me, 'riveter', 0, 0, 0))
+    assert.equal(known.dealt, seen ? 20 : 0, `the own hit at ${z}`)
+  }
 })
 
 test('a rival who ducks for a moment between two looks is not seen to duck', () => {
@@ -435,8 +505,8 @@ test('where a map asks for nothing a bot goes to what it heard, and otherwise pa
     const crew = createBots(world, { slots: [0], skill, random: createRandom(seed + 50), nav }), bot = crew.bots.get(0)!, far = (x: number, z: number) => Math.hypot(x - me.x, z - me.z), where = `${rivals} rivals, ${skill}, seed ${seed}`
     // Whoever has everything needs nothing that lies there. The others stand outside, except for a single shot of one of them.
     const step = (x = 60, z = 60, buttons = 0) => {
-      Object.assign(me, { health: 100, shield: 150 }); for (const k of ['breaker', 'arc', 'piledriver', 'plumbline'] as const) { me.owned |= 1 << Tool[k]; me.ammo[Tool[k]] = tools[k].ammo }
-      for (let slot = 1; slot <= rivals; slot++) put(world, slot, slot > 1 ? 60 + slot * 3 : x, 0.01, slot > 1 ? 60 : z, { health: 100, grounded: true })
+      Object.assign(me, { health: vitals.health, shield: vitals.shield + vitals.plate }); for (const k of ['breaker', 'arc', 'piledriver', 'plumbline'] as const) { me.owned |= 1 << Tool[k]; me.ammo[Tool[k]] = tools[k].ammo }
+      for (let slot = 1; slot <= rivals; slot++) put(world, slot, slot > 1 ? 60 + slot * 3 : x, 0.01, slot > 1 ? 60 : z, { health: vitals.health, grounded: true })
       world.step(world.runners.map((_, slot) => slot === 0 ? { ...crew.command(0) } : { ...idle(world), buttons: slot === 1 ? buttons : 0 }))
     }
     // How long each place was out of its sight at most. Among many a bot looks for nothing else only after eight seconds without anybody.
@@ -797,7 +867,7 @@ function among(teams: number[], items: MapSim['level']['items'], skill: Skill, s
   const crew = createBots(world, { slots, skill, random: createRandom(seed + 50), nav: ways.data })
   return { world, crew, step(mine: number[], acts: Record<number, Partial<Command>> = {}) {
     for (const { slot } of world.runners) { const [x, z, y = 0.01]: Spot = at[slot] ?? [60 + slot * 3, 60]; if (at[slot] || !mine.includes(slot)) put(world, slot, x, y, z, { grounded: true }) }
-    for (const r of world.runners) Object.assign(r, { health: 100, shield: 100, charges: 0 })
+    for (const r of world.runners) Object.assign(r, { health: vitals.health, shield: vitals.shield, charges: 0 })
     world.step(world.runners.map(({ slot }) => mine.includes(slot) ? { ...crew.command(slot) } : { ...idle(world), ...acts[slot] }))
   } }
 }
@@ -831,8 +901,8 @@ test('two friends who look for somebody do not look in one place', () => {
     const world = new World(map, { teams: [0, 0, 1, 1, 1], settings: {}, random: createRandom(seed), countdown: 0 }), crew = createBots(world, { slots: [0, 1], skill, random: createRandom(seed + 50), nav })
     for (const slot of [0, 1]) put(world, slot, slot, 0.01, 0)
     for (let i = 0; i < 40 * TICK; i++) {
-      for (const slot of [0, 1]) { const r = world.runners[slot]; Object.assign(r, { health: 100, shield: 150, charges: tools.charge.most }); for (const k of ['breaker', 'arc', 'piledriver', 'plumbline'] as const) { r.owned |= 1 << Tool[k]; r.ammo[Tool[k]] = tools[k].ammo } }
-      for (const slot of [2, 3, 4]) put(world, slot, 60 + slot * 3, 0.01, 60, { health: 100, grounded: true })
+      for (const slot of [0, 1]) { const r = world.runners[slot]; Object.assign(r, { health: vitals.health, shield: vitals.shield + vitals.plate, charges: tools.charge.most }); for (const k of ['breaker', 'arc', 'piledriver', 'plumbline'] as const) { r.owned |= 1 << Tool[k]; r.ammo[Tool[k]] = tools[k].ammo } }
+      for (const slot of [2, 3, 4]) put(world, slot, 60 + slot * 3, 0.01, 60, { health: vitals.health, grounded: true })
       world.step(world.runners.map(({ slot }) => slot < 2 ? { ...crew.command(slot) } : idle(world)))
       const [a, b] = [0, 1].map(slot => crew.bots.get(slot)!.plan)
       if (a.kind !== 'roam' || b.kind !== 'roam' || a.index < 0 || b.index < 0) continue
@@ -854,7 +924,7 @@ test('a beginner starts late for what the map begins to ask for, keeps moving un
     let begun = 0, goes = 0, still = 0, stood = 0
     for (let i = 0; i < 20 * TICK; i++) {
       // The other one is outside, or stands in the open and never falls.
-      put(world, 1, rival ? -8 : 60, 0.01, rival ? 6 : 60, { health: 100, shield: 100, grounded: true }); Object.assign(me, { health: 100, shield: 100 })
+      put(world, 1, rival ? -8 : 60, 0.01, rival ? 6 : 60, { health: vitals.health, shield: vitals.shield, grounded: true }); Object.assign(me, { health: vitals.health, shield: vitals.shield })
       if (hit) bot.senses.contacts[1].hurtAt = world.tick
       world.step([crew.command(0), idle(world)])
       if (world.tick < open) continue
@@ -906,7 +976,7 @@ test('whoever looks for a rival decides the same, wherever that one stands unsee
         if (places.base[n] !== STATIC || world.items.some(o => Math.hypot(o.x - x, o.z - z) < 2) || Math.hypot(x - me.x, z - me.z) < 14 || world.space.sees(me.x, me.y + 1.6, me.z, x, y + 1.2, z)) continue
         if (!i || Math.hypot(places.x[other] - x, places.z[other] - z) > 14) twin.n = n
       }
-      const hold = ({ world: { runners: [, r] }, n }: typeof twins[0]) => Object.assign(r, { x: places.x[n], y: places.y[n], z: places.z[n], vx: 0, vy: 0, vz: 0, health: 100 })
+      const hold = ({ world: { runners: [, r] }, n }: typeof twins[0]) => Object.assign(r, { x: places.x[n], y: places.y[n], z: places.z[n], vx: 0, vy: 0, vz: 0, health: vitals.health })
       // Until the flood is near, for the water takes somebody in the cellar and everybody reads that.
       for (let i = 0; i < 17 * TICK; i++) {
         const [a, b] = twins.map(twin => { hold(twin); const command = twin.crew.command(0); return { ...command } })

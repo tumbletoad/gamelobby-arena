@@ -12,7 +12,7 @@ import type { Frame } from '../../src/net/client.ts'
 import { createEngine, type Engine, type Environment, type View } from '../../src/render/engine.ts'
 import { ANGLE, ANGLE_STEPS } from '../../src/sim/math.ts'
 import { createRandom } from '../../src/sim/random.ts'
-import { TICK } from '../../src/sim/tuning.ts'
+import { TICK, vitals } from '../../src/sim/tuning.ts'
 import { Button, toolNames, type Command, type ToolName } from '../../src/sim/types.ts'
 import { World } from '../../src/sim/world.ts'
 
@@ -188,7 +188,7 @@ async function begin(cover: Cover, cast: Cast) {
     world.spawn(r)
     Object.assign(r, {
       x: actor.at[0], y: actor.at[1], z: actor.at[2], vx: actor.speed?.[0] ?? 0, vy: actor.speed?.[1] ?? 0, vz: actor.speed?.[2] ?? 0,
-      tool, toolNext: tool, owned: 31, ammo: actor.ammo === undefined ? [0, 99, 400, 99, 99] : [0, 1, 1, 1, 1].map(v => v * actor.ammo!), charges: 4, safeLeft: 0, airborne: 0, jumped: false, health: actor.health ?? 100, shield: actor.shield ?? 0,
+      tool, toolNext: tool, owned: 31, ammo: actor.ammo === undefined ? [0, 99, 400, 99, 99] : [0, 1, 1, 1, 1].map(v => v * actor.ammo!), charges: 4, safeLeft: 0, airborne: 0, jumped: false, health: actor.health ?? vitals.health, shield: actor.shield ?? 0,
     })
     if (aim) { const { yaw, pitch } = order(actor, slot, 0, 0); r.yaw = yaw; r.pitch = pitch }
   })

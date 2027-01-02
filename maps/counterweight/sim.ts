@@ -1,7 +1,7 @@
 import type { Goal, Level, Machine, MapSim, Outcome, Point, Rules, RulesOptions, Spawn } from '../../src/map/contract.ts'
 import type { Command, Runner } from '../../src/sim/types.ts'
 import type { World } from '../../src/sim/world.ts'
-import { move, TICK, vitals } from '../../src/sim/tuning.ts'
+import { move, quiet, TICK, vitals } from '../../src/sim/tuning.ts'
 import { snap } from '../../src/sim/math.ts'
 import data from './generated/level.json' with { type: 'json' }
 import { berth, bridge, crown, winch, deck, dry, head, shaft, sump, water, weight, wheel } from './plan.ts'
@@ -54,7 +54,7 @@ export const climbing = (state: State, tick: number) => state.begun > 0 && !stat
 export const travel = (d: number) => steps(0.8 + 0.33 * Math.abs(d))
 /**
  * The shields of a crew run on the height of its deck. Seconds without a hit before they return, with the deck at its lowest,
- * level and at its highest place. All the way up they charge to `most`.
+ * level and at its highest place. A broken one takes a second longer. All the way up they charge to `most`.
  */
 export const charge = { low: 9, level: 4, high: 0.5, most: vitals.shield + vitals.plate }
 /** Steps before the shields of a crew return when its deck stands at `h`. */
@@ -63,11 +63,11 @@ export const patience = (h: number) => steps(charge.level + Math.abs(h) / deck.m
  * What deep water takes, twice a second, from whoever got into it and does not stand again. The first bite comes after half a second, and the eighteenth
  * is the last for a whole runner. That makes nine seconds to climb out.
  */
-export const drown = 11.25
+export const drown = 10
 /** Steps between two bites of the water. */
 const beat = steps(0.5)
 /** What the last stand takes, twice a second, from everybody whose crew does not hold the bridge alone: `first`, and `more` each time. A whole runner has eleven seconds. */
-export const drain = { first: 4, more: 0.5 }
+export const drain = { first: 3.5, more: 0.45 }
 /** Points of one runner. The teams play for rounds alone. */
 export const worth = { kill: 2, winch: 1 }
 /** The dead stay out. `restart` brings them back. */
@@ -185,7 +185,7 @@ function rules({ settings, slots }: RulesOptions): Rules {
       }
       // In deep water no shield returns, and what a high deck charged on top is gone. So everybody has the same time in it, wherever their deck stands.
       const deep = r.water >= 2
-      if (deep) r.shieldWait = vitals.wait
+      if (deep) r.shieldWait = quiet(r.shield)
       // With the last stand the charge goes for everybody, because it is no reason to hide.
       if (deep || tick === state.fall + clock.under) r.shield = Math.min(r.shield, vitals.shield)
     },
@@ -200,7 +200,7 @@ function rules({ settings, slots }: RulesOptions): Rules {
       if (state.away) return missing(world)
       const [ember, tide] = count(world)
       // The wait after a hit is as long as the deck of the victim is low. `affect` takes it along from here.
-      if (!state.fall) for (const e of world.events) if (e.type === 'hit') world.runners[e.slot].shieldWait = patience(heightOf(state, world.runners[e.slot].team, tick))
+      if (!state.fall) for (const e of world.events) if (e.type === 'hit') { const r = world.runners[e.slot]; r.shieldWait = patience(heightOf(state, r.team, tick)) + quiet(r.shield) - vitals.wait }
       if (!state.begun) {
         state.crew = Math.max(ember, tide)
         reset(tick, wheelTime(state.crew))

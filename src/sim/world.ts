@@ -7,11 +7,12 @@ import { eyeHeight, free, moveRunner, settle } from './move.ts'
 import { ramFaces, ramWorks, take, useHands, type Outside } from './hands.ts'
 import { createRunner, equip, idle } from './runner.ts'
 import { behind, gap, meetRunner, type Body, type Meeting } from './shapes.ts'
-import { DT, TICK, body, countdown, credit, items, mixed, outro, push, ram, returns, rewind, tools, vitals } from './tuning.ts'
+import { DT, TICK, body, countdown, credit, items, mixed, outro, push, quiet, ram, returns, rewind, strain, tools, vitals } from './tuning.ts'
 import {
   Button, Tool, toolNames,
   type Cause, type Command, type EventBody, type Feat, type GameEvent, type Item, type Projectile, type ProjectileKind, type Runner,
 } from './types.ts'
+import { APART } from './volley.ts'
 
 export interface WorldOptions {
   teams: number[]
@@ -82,6 +83,8 @@ export class World implements Outside {
   private readonly reports = new WeakMap<Projectile, ShotReport>()
   /** Whoever falls in one exchange falls at its end, so two who take each other out get the same. */
   private deaths: Death[] | null = null
+  /** What last broke the shield of each runner, and when. */
+  private readonly broken: { by: number; cause: Cause; tick: number }[]
   /** Who last pushed each runner, and when. */
   private readonly pushed: { by: number; tick: number }[]
   /** The latest kill of each runner, and how many came shortly after one another. */
@@ -97,6 +100,7 @@ export class World implements Outside {
     this.tally = options.teams.map(() => ({ kills: 0, deaths: 0, damage: 0, shots: 0, hits: 0, streak: 0, best: 0 }))
     this.items = map.level.items.map(spot => ({ kind: spot.kind, x: spot.at[0], y: spot.at[1], z: spot.at[2], wait: 0 }))
     this.past = this.runners.map(() => [])
+    this.broken = this.runners.map(() => ({ by: -1, cause: 'fall', tick: -Infinity }))
     this.pushed = this.runners.map(() => ({ by: -1, tick: 0 }))
     this.runs = this.runners.map(() => ({ tick: 0, count: 0 }))
     this.spawns = map.spawns ?? map.level.spawns
@@ -386,7 +390,7 @@ export class World implements Outside {
       const victim = this.runners[s.slot]
       const spec = tools[toolNames[tool]]
       const head = s.head && 'head' in spec
-      const force = tool === Tool.arc ? tools.arc.push : spec.damage * push.damage * 0.5
+      const force = spec.push
       let damage: number = spec.damage
       if (tool === Tool.riveter) {
         const { near, far, farDamage } = tools.riveter
@@ -503,24 +507,31 @@ export class World implements Outside {
     if (amount > 0) this.hit(report, victim)
     this.throwBack(victim, vx, vy, vz)
     let rest = attacker === victim ? amount * 0.5 : amount
-    victim.shieldWait = vitals.wait
-    const shielded = victim.shield > 0
-    const absorbed = Math.min(victim.shield, rest)
-    victim.shield = snap(victim.shield - absorbed)
-    rest -= absorbed
+    const { shield, health } = victim, shielded = shield > 0
+    // The same from every shield that holds. Everybody reads the score, so a pull that followed the shield would tell of somebody out of sight how much is left.
+    const pull = cause === 'arc' ? tools.arc.suck / tools.arc.damage : 1
+    const absorbed = Math.min(shield, rest * pull)
+    victim.shield = snap(shield - absorbed)
+    victim.shieldWait = quiet(victim.shield)
+    rest -= absorbed / pull
     // A head hit counts extra only for what reaches the body.
-    const wound = rest * (rest > 0 ? head : 1)
-    const dealt = Math.min(victim.health, wound) + absorbed, spare = snap(absorbed + wound - dealt)
-    victim.health = snap(Math.max(0, victim.health - wound))
+    const wound = snap(Math.min(rest * (rest > 0 ? head : 1), shielded ? vitals.through : Infinity))
+    victim.health = snap(Math.max(0, health - wound))
+    // The score and the word of the hit both count what is really gone.
+    const taken = snap(shield - victim.shield), dealt = taken + snap(health - victim.health), spare = taken + wound - dealt
     if (attacker && attacker !== victim) {
       this.tally[attacker.slot].damage += dealt
       Object.assign(this.pushed[victim.slot], { by: attacker.slot, tick: this.tick })
     }
+    const held = victim.shield > 0, broke = shielded && !held, last = this.broken[victim.slot], by = attacker ? attacker.slot : -1
+    // The pieces of one blast do not all land in the same step. A later tick of the Arc within that time counts as well: the break keeps its moment to itself.
+    const more = !shielded && last.by === by && last.cause === cause && this.tick - last.tick < APART
+    if (broke) Object.assign(last, { by, cause, tick: this.tick })
     this.emit(victim, {
-      type: 'hit', attacker: attacker ? attacker.slot : -1, cause, amount: snap(absorbed + wound), ...(spare && { spare }), shield: shielded && victim.shield > 0,
-      broke: shielded && victim.shield === 0, head: head > 1 && wound > 0, x: snap(x), y: snap(y), z: snap(z),
+      type: 'hit', attacker: by, cause, amount: taken + wound, ...(broke && { through: wound }), ...(spare && { spare }), ...(more && { rest: true as const }),
+      ...(held && { left: strain.of(victim.shield) }), shield: held, broke, head: head > 1 && wound > 0, x: snap(x), y: snap(y), z: snap(z),
     })
-    if (shielded && victim.shield === 0) this.emit(victim, { type: 'shield-break' })
+    if (broke) this.emit(victim, { type: 'shield-break' })
     if (victim.health <= 0) this.kill(victim, attacker, cause, shot)
   }
 
@@ -674,8 +685,7 @@ export class World implements Outside {
       return true
     }
     if (p.kind === 'slug') { this.burst(p, p.owner, -ux, -uy, -uz, victim); return true }
-    const damage = p.kind === 'fragment' ? tools.breaker.damage : tools.breaker.alt.damage
-    const force = damage * push.damage * (p.kind === 'puck' ? 1 : 0.7)
+    const { damage, push: force } = p.kind === 'fragment' ? tools.breaker : tools.breaker.alt
     this.remove(p)
     this.hurt(victim, damage, owner, 'breaker', ux * force, uy * force, uz * force, 1, p.x, p.y, p.z,
       p.seq < 0 ? 'return' : p.bounces ? 'bounce' : p.kind === 'puck' ? 'direct' : null)
@@ -694,7 +704,7 @@ export class World implements Outside {
     this.emit(by, { type: 'explode', kind: p.kind, x: snap(x), y: snap(y), z: snap(z), radius })
     if (direct) {
       const speed = Math.sqrt(p.vx * p.vx + p.vy * p.vy + p.vz * p.vz) || 1
-      const force = tools.piledriver.damage * push.damage / speed
+      const force = tools.piledriver.push / speed
       this.hurt(direct, tools.piledriver.damage, by, cause, p.vx * force, p.vy * force + 1.5, p.vz * force, 1, x, y, z, p.seq < 0 ? 'return' : 'direct')
     }
     for (const r of this.runners) {
@@ -725,7 +735,7 @@ export class World implements Outside {
 
   // Upkeep.
 
-  private sustain(r: Runner): void {
+  protected sustain(r: Runner): void {
     if (r.shieldWait > 0) {
       r.shieldWait--
       if (r.shieldWait === 0 && r.shield < vitals.shield) this.emit(r, { type: 'shield-return' })

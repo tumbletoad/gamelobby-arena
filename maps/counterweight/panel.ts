@@ -1,6 +1,6 @@
 import type { Sign, ViewFrame, ViewKit } from '../../src/map/view.ts'
 import type { GameEvent } from '../../src/sim/types.ts'
-import { move, TICK, vitals } from '../../src/sim/tuning.ts'
+import { move, quiet, TICK, vitals } from '../../src/sim/tuning.ts'
 import { berth, bridge, crown, deck, dry, head, sump, water, wheel, winch } from './plan.ts'
 import { climbing, clock, heightOf, worth } from './sim.ts'
 import { createGuide, hang } from './ways.ts'
@@ -240,7 +240,7 @@ export function createPanel({ panel, newsLine, team, names, level: { marks }, vi
       whole = life
       // The news of a bite can come late, when they already stand on dry ground again.
       if (self.grounded && !self.water) dryAt = tick
-      const deep = self.water >= 2 || bitten > dryAt || self.water > 0 && vitals.wait - self.shieldWait < 0.1 * TICK && tick - struck > 0.1 * TICK
+      const deep = self.water >= 2 || bitten > dryAt || self.water > 0 && quiet(self.shield) - self.shieldWait < 0.1 * TICK && tick - struck > 0.1 * TICK
       bitten = 0
       // As in the rules, whoever hops at the surface is still in the water, until they touch a floor. A picture can miss that step, so a moment longer counts.
       if (deep) deepAt = tick

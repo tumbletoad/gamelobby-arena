@@ -64,7 +64,7 @@ export function pose(r: Runner, other: Runner, f: number): VisibleRunner {
     eye: r.eye + (other.eye - r.eye) * f,
     vx: near.vx, vy: near.vy, vz: near.vz, yaw: wrapYaw(r.yaw + angle * f), pitch: r.pitch + (other.pitch - r.pitch) * f,
     low: near.low, grounded: near.grounded, sliding: near.sliding, water: near.water, tool: near.tool,
-    tether: near.tether, tetherX: near.tetherX, tetherY: near.tetherY, tetherZ: near.tetherZ, safeLeft: near.safeLeft,
+    tether: near.tether, tetherX: near.tetherX, tetherY: near.tetherY, tetherZ: near.tetherZ, safeLeft: near.safeLeft, shield: near.shield,
   }
 }
 
@@ -124,12 +124,13 @@ export function playback(self: Runner, view: number, history: Map<number, Snapsh
     const interpolate = (b.visible & bit) && b.tick - a.tick <= mixed && next.alive === r.alive &&
       Math.abs(r.x - next.x) + Math.abs(r.y - next.y) + Math.abs(r.z - next.z) < 3
     const runner = pose(r, interpolate ? next : r, f)
-    // The host rewinds the body but checks protection now. A hidden slot
+    // The host rewinds the body but checks protection now, and a hit is told
+    // at once, so the shield is as it is now as well. A hidden slot
     // says nothing, and a nearby respawn may have skipped the dead picture.
     if (r.alive) {
       const current = latest.runners[i], life = a.tally[i].deaths
-      if ((latest.visible & bit) && current.alive && latest.tally[i].deaths === life) runner.safeLeft = current.safeLeft
-      else if (b.tally[i].deaths !== life) runner.safeLeft = r.safeLeft
+      if ((latest.visible & bit) && current.alive && latest.tally[i].deaths === life) { runner.safeLeft = current.safeLeft; runner.shield = current.shield }
+      else if (b.tally[i].deaths !== life) { runner.safeLeft = r.safeLeft; runner.shield = r.shield }
     }
     // Display the pose for this view. Limiting the distance from the last
     // picture would leave a shoved runner behind the host's hit volume.

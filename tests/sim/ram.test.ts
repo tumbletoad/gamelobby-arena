@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { ram } from '../../src/sim/tuning.ts'
+import { ram, vitals } from '../../src/sim/tuning.ts'
 import { Button } from '../../src/sim/types.ts'
 import { degrees, press, put, start } from './yard.ts'
 
@@ -57,7 +57,7 @@ test('a queued Ram uses the new aim and view for the wheel, projectile and runne
   put(w, 1, 0, 0, 6)
   w.step([press({ view: 5 })])
   assert.ok(w.events.some(e => e.type === 'ram' && e.on === 'target'))
-  assert.equal(b.shield, 100 - ram.damage)
+  assert.equal(b.shield, vitals.shield - ram.damage)
   assert.equal(shot.owner, 0)
   assert.ok(shot.vz < 0)
   assert.equal(a.ramWait, ram.wait)

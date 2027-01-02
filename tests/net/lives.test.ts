@@ -102,7 +102,7 @@ test('the attacker receives the shield break only on the exact hit that caused i
   const [a, b, c] = w.runners
   c.safeLeft = 0
   c.shield = 10
-  for (const by of [a, b, a]) w.hurt(c, 5, by, 'arc', 0, 0, 0)
+  for (const by of [a, b, a]) w.hurt(c, 5, by, 'riveter', 0, 0, 0)
   function hits(slot: number) {
     const s = capture(w)
     const listener = new Interest(event => s.notices.push({ event, id: s.notices.length + 1, retry: 0 }))

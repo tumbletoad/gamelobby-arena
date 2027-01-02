@@ -44,7 +44,8 @@ for (const id of ['sluice', 'heliostat', 'counterweight']) test(`a probe reads f
     }
     assert.ok(samples.every((s, k) => !k || s.tick > samples[k - 1].tick))
     assert.ok(!samples[0].live && samples.at(-1)!.ack > 0)
-    assert.ok(Math.hypot(samples.at(-1)!.x - samples[0].x, samples.at(-1)!.z - samples[0].z) > .5)
+    // A new round can put them back at their start in the last step.
+    assert.ok(samples.some(s => Math.hypot(s.x - samples[0].x, s.z - samples[0].z) > 5))
   })
   for (const bytes of [new Uint8Array(), new Uint8Array([1, 2, 3]), new Uint8Array(2000)]) assert.equal(probes[0](bytes), null)
   for (const c of clients) c.dispose()

@@ -15,6 +15,7 @@ export const style = `
 .hud .waits .cross > :not(.dot) { stroke-opacity: .55 } /* The line alone, so its dark rim stays and no group needs a layer. */
 .hud .waits .cross .dot:only-child { fill: none; stroke: var(--cross); stroke-width: 1 }
 .hud .mark, .hud .ramming { stroke: currentColor; stroke-width: 2.6; opacity: 0 }
+.hud .mark.broke { stroke-width: 3.6 }
 .hud .under { stroke: rgba(8,11,13,.8); stroke-width: 5.6 }
 .hud .ramming.wait { opacity: 1 }
 .hud .signs { left: 50%; top: 50%; width: 0; height: 0 }
@@ -85,6 +86,8 @@ export const style = `
 .hud .hurt path + path { fill: #ff8466 }
 .rim { --red: rgba(190,24,8,.5); position: absolute; inset: 0; opacity: 0; background: linear-gradient(var(--red), transparent 15vh, transparent calc(100% - 15vh), var(--red)), linear-gradient(90deg, var(--red), transparent 15vh, transparent calc(100% - 15vh), var(--red)) }
 .rim.held { --red: rgba(8,88,224,.5) }
+/* The break of the own shield: light at the very edge and dark inside it, so it stands out from a pale and from a dark place. */
+.rim.broke { background: linear-gradient(#e9fbff, rgba(190,236,246,.5) 1vh, rgba(8,20,26,.42) 3vh, transparent 9vh, transparent 91vh, rgba(8,20,26,.42) 97vh, rgba(190,236,246,.5) 99vh, #e9fbff), linear-gradient(90deg, #e9fbff, rgba(190,236,246,.5) 1vh, rgba(8,20,26,.42) 3vh, transparent 9vh, transparent calc(100% - 9vh), rgba(8,20,26,.42) calc(100% - 3vh), rgba(190,236,246,.5) calc(100% - 1vh), #e9fbff) }
 .rim.wet { background: linear-gradient(transparent 62%, rgba(70,150,170,.6)) }
 .hud .vitals, .hud .carry, .hud .score { text-shadow: none }
 .hud .vitals { left: 1.7em; bottom: 1.6em; padding: .8em 1.7em .95em .9em; background: linear-gradient(225deg, transparent calc(.78em - .5px), var(--plate) calc(.78em + .5px)); display: grid; gap: .75em; --shield: #8fe3f5; --health: #f6f2ea }
@@ -104,6 +107,7 @@ export const style = `
 .hud .bar i { position: absolute; inset: 0; background: currentColor; transform-origin: 0 50% }
 .hud .bar i.late { background: #ff5038; opacity: .85; transition: transform .45s cubic-bezier(.3,0,.2,1) .18s }
 .hud .bar i.extra { background: #fff }
+.hud .bar .shard { position: absolute; top: 0; bottom: 0; width: calc(20% - 2px); background: #eafcff; opacity: 0 }
 .hud .shield .bar::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(20% - 1.5px), rgba(10,14,16,.6) calc(20% - 1.5px) 20%) }
 .hud .gauge.danger, .hud .gauge.down { color: #ff7a5c }
 .hud .gauge.filling { color: #d3f7ff }

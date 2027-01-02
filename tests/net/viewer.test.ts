@@ -13,7 +13,7 @@ import { capture, type Snapshot } from '../../src/net/snapshot.ts'
 import { createViewer, delay } from '../../src/net/viewer.ts'
 import { idle } from '../../src/sim/runner.ts'
 import { TICK, vitals } from '../../src/sim/tuning.ts'
-import type { GameEvent } from '../../src/sim/types.ts'
+import type { GameEvent, Runner } from '../../src/sim/types.ts'
 import type { World } from '../../src/sim/world.ts'
 import { course, put, start } from '../sim/yard.ts'
 import { match } from './match.ts'
@@ -67,7 +67,7 @@ test('On every map, in each way to play, a message tells the whole world as it i
       for (const e of events) kinds.add(e.type)
       const { runners, projectiles } = pictures.at(-1)!
       seen.projectiles += projectiles.length; seen.stuck += projectiles.filter(p => p.stuck >= 0).length
-      seen.hurt += runners.filter(o => o.health < 100).length; seen.dead += runners.filter(o => !o.alive).length
+      seen.hurt += runners.filter(o => o.health < vitals.health).length; seen.dead += runners.filter(o => !o.alive).length
     }
     assert.equal(r.messages.length, 16 * TICK / every)
   }
@@ -210,6 +210,31 @@ test('Whatever happens comes with the first picture that holds what it did, and 
   }
 })
 
+test('What a runner has and does changes with its word, and only the body glides ahead of it', () => {
+  const kept = ({ alive, health, shield, shieldWait, safeLeft, tool, toolNext, ammo, owned, charges, held, tether }: Runner): Record<string, unknown> =>
+    plain({ alive, health, shield, shieldWait, safeLeft, tool, toolNext, ammo, owned, charges, held, tether })
+  // On a clean line, and with two messages lost again and again. Then the next picture is eight steps away.
+  for (const rate of [60, 120]) for (const lost of [false, true]) {
+    const r = round(maps[0]!, { mode: 'deathmatch' }), states: ReturnType<typeof kept>[][] = [], seen = new Set<string>()
+    r.world.rules.step = (step => (w: World) => {
+      step.call(r.world.rules, w)
+      // No bot pulls with the Arc.
+      const puller = w.runners[7]!
+      puller.tether = puller.alive && w.tick % 90 < 45
+    })(r.world.rules.step)
+    r.game.tick = (tick => (t: number) => { tick.call(r.game, t); states[t] = capture(r.world).runners.map(kept) })(r.game.tick)
+    const frames = watch(r, 20 * TICK, i => lost && i % 7 > 4 ? undefined : 20, rate)
+    frames.forEach((f, i) => {
+      f.runners.forEach((o, slot) => {
+        const now = kept(o as Runner), before = i ? kept(frames[i - 1]!.runners[slot] as Runner) : undefined
+        assert.deepEqual(now, states[f.net.serverTick]![slot], `runner ${slot} at ${f.view}, ${rate} pictures${lost ? ', two messages lost' : ''}`)
+        if (before) for (const name in now) if (JSON.stringify(now[name]) !== JSON.stringify(before[name])) seen.add(name)
+      })
+    })
+    for (const name of ['health', 'shield', 'safeLeft', 'tool', 'ammo', 'tether']) assert.ok(seen.has(name), name)
+  }
+})
+
 test('While the host is silent the picture stands on its last word and says so, and then goes on', () => {
   const r = round(maps[0]), frames = watch(r, 14 * TICK, i => i >= 100 && i < 140 ? undefined : 20)
   const still = frames.filter(f => f.now > 5600 && f.now < 7000)
@@ -344,7 +369,7 @@ test('Nothing but a whole message of this kind counts', () => {
   assert.ok(unpack(bytes, w))
   for (let n = 0; n < bytes.length; n++) assert.equal(unpack(bytes.subarray(0, n), w), null)
   assert.equal(unpack(new Uint8Array([...bytes, 0]), w), null)
-  for (const version of [0xb6, 0xb7, 0xb8, 0xb9, 0xba, 0xbc, 0xbf, 0xc1]) assert.equal(unpack(new Uint8Array([version, ...bytes.subarray(1)]), w), null)
+  for (const version of [0xb6, 0xb7, 0xb8, 0xb9, 0xba, 0xbc, 0xbe, 0xbf, 0xc0, 0xc1]) assert.equal(unpack(new Uint8Array([version, ...bytes.subarray(1)]), w), null)
   const viewer = createViewer({ map: course, match: match(2) })
   viewer.receive(new Uint8Array(40), 0)
   assert.equal(viewer.frame(1, undefined as never), null)

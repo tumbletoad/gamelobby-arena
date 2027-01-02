@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import { sim as heliostat } from '../../maps/heliostat/sim.ts'
 import { createDamage, type Drawn } from '../../src/hud/damage.ts'
 import { project } from '../../src/hud/signs.ts'
+import { LevelBuilder } from '../../src/map/build.ts'
 import { simFor } from '../../src/map/modes.ts'
 import type { Frame } from '../../src/net/client.ts'
 import type { View } from '../../src/render/engine.ts'
@@ -11,7 +12,7 @@ import { createRandom } from '../../src/sim/random.ts'
 import { createRunner } from '../../src/sim/runner.ts'
 import { Blocks, type Solid } from '../../src/sim/solids.ts'
 import { Space } from '../../src/sim/space.ts'
-import { body, countdown, TICK } from '../../src/sim/tuning.ts'
+import { body, countdown, TICK, vitals } from '../../src/sim/tuning.ts'
 import { Button } from '../../src/sim/types.ts'
 import type { World } from '../../src/sim/world.ts'
 import { play } from '../net/links.ts'
@@ -87,7 +88,7 @@ const LIP = 0.28807
 
 /** What the display says of a Riveter shot up to the high walk, and the damage that the host counts. `aim` is in radians from due south, to the left and up. */
 async function shot(shooter: number, [x, z]: readonly [number, number], aim: { yaw: number; pitch: number }, at: readonly [number, number], turn: { yaw: number; pitch: number }, more: { health?: number; low?: boolean; onHit?: (view: View, vertices: Float64Array) => void } = {}) {
-  const map = simFor(heliostat, 'deathmatch'), page = new Page(), victim = 1 - shooter, damage = createDamage(page as never, s => s === victim), crew = await bodies(2, shooter), { health = 100, low = false } = more
+  const map = simFor(heliostat, 'deathmatch'), page = new Page(), victim = 1 - shooter, damage = createDamage(page as never, s => s === victim), crew = await bodies(2, shooter), { health = vitals.health, low = false } = more
   let fire = false, number = '', dealt = 0
   play({ map, paths: [{ rtt: 0 }, { rtt: 80 }], steps: countdown + TICK,
     input: slot => ({ take: () => ({ ...slot === shooter ? { yaw: degrees(180 + aim.yaw * 180 / Math.PI), pitch: pitchDegrees(aim.pitch * 180 / Math.PI) } : { yaw: degrees(turn.yaw), pitch: pitchDegrees(turn.pitch) }, forward: 0, right: 0, buttons: slot === shooter ? fire ? Button.fire : 0 : low ? Button.slide : 0, tool: -1 }) }) as never,
@@ -109,7 +110,7 @@ async function shot(shooter: number, [x, z]: readonly [number, number], aim: { y
 
 test('A Riveter shot over that lip has its number when the helmet is in sight, and none when only the shot can reach it', async () => {
   // Low at 20.75 the shot meets somebody of whom the picture shows nothing. At 20.57 they look down and the crown comes out.
-  for (const shooter of [0, 1]) for (const [z, health, expected, dealt, low = false, pitch = 0] of [[22.5, 100, 'head 24', 24], [22.9, 10, 'kill 10', 10], [23.5, 100, '', 0], [20.57, 100, 'head 24', 24, true, -45], [20.75, 100, '', 24, true, 0]] as const) {
+  for (const shooter of [0, 1]) for (const [z, health, expected, dealt, low = false, pitch = 0] of [[22.5, 60, 'head 30', 30], [22.9, 10, 'kill 10', 10], [23.5, 60, '', 0], [20.57, 60, 'head 30', 30, true, -45], [20.75, 60, '', 30, true, 0]] as const) {
     // Somebody low is shot at two centimetres above the edge of the lip.
     const aim = { yaw: 0, pitch: low ? Math.atan(LIP + 0.02 / (z - 7)) : Math.atan2(4.5 + 1.74 - 1.62, z - 7) }
     assert.deepEqual(await shot(shooter, [11.5, 7], aim, [11.5, z], low ? { yaw: 0, pitch } : { yaw: 180, pitch: aim.pitch * 180 / Math.PI }, { health, low }), { number: expected, dealt }, `z=${z}, seat ${shooter}`)
@@ -132,7 +133,30 @@ test('A grazing hit just below the concrete lip stays hidden for both seats', as
     } }))
     assert.ok(highest > 4.49 && highest < 4.5, `seat ${shooter}, highest point at the lip ${highest}`)
   }
-  assert.deepEqual(shots, [{ dealt: 24, number: '' }, { dealt: 24, number: '' }])
+  assert.deepEqual(shots, [{ dealt: 30, number: '' }, { dealt: 30, number: '' }])
+})
+
+test('A hit on a shield, a break and a hit on health each have a number as soon as a hair of the figure shows over a wall, at every level of detail, and none before', async () => {
+  const levels = new Set<number>(), walled = (top: number) => { const b = new LevelBuilder(); b.box([-9, -9, -1.2], [9, top, -1]); return new Space(b.finish(-20)) }
+  const blows = { shield: { shield: true, amount: 15 }, broke: { shield: true, broke: true, amount: 45 }, body: { amount: 20 }, head: { head: true, amount: 30 } }
+  for (const seat of [0, 1]) for (const far of [3, 7, 15, 40]) {
+    const w = start(), me = put(w, seat, 0, 0, 0), rival = put(w, 1 - seat, 0, 0, -far), crew = await bodies(2, seat)
+    const frame = (space: Space) => ({ self: me, runners: w.runners, space, time: 1, dt: 1 / 60, phase: 'live', liveFrom: 0, events: [] }) as unknown as Frame, open = frame(walled(-8)), view = eyes(open, {})
+    for (let i = 0; i < 3; i++) crew.update(open, view)
+    const { at, level } = crew.armour(rival.slot)
+    levels.add(level)
+    // The looks go up, so the near edge of the wall, one metre away, is the one that hides.
+    let edge = -Infinity
+    for (let i = 0; i < at.length; i += 3) edge = Math.max(edge, view.y + (at[i + 1]! - view.y) / (view.z - at[i + 2]!))
+    assert.ok(edge > view.y)
+    // A millimetre of the helmet, or a tenth of a millimetre less than nothing.
+    for (const [top, shown] of [[edge - 0.001 / far, true], [edge + 0.0001, false]] as const) for (const [sign, blow] of Object.entries(blows)) {
+      const page = new Page(), damage = createDamage(page as never, s => s === rival.slot)
+      damage.hit({ ...hit(rival.slot, seat), ...blow }); damage.update(frame(walled(top)), view, true, crew.outline)
+      assert.deepEqual(reads(page), shown ? [`${sign} ${blow.amount}`] : [], `${sign} at ${far} m, level ${level}, seat ${seat}, ${shown ? 'in' : 'out of'} sight`)
+    }
+  }
+  assert.equal(levels.size, 4)
 })
 
 test('A shoulder that shows in a corner between the lip and a post has its number, for both seats', async () => {

@@ -14,12 +14,17 @@ export const stay = 0.9
 const fade = 0.2
 /** Seconds it still waits once its place is out of sight, so that it does not flicker behind a railing and soon leaves the wall in front. */
 const linger = 0.15
+/** Seconds after which the word of a hit comes no more. The host gives up a line that has not confirmed something for two. */
+const latest = 3
 /** Seconds that a special sign holds before a plain hit may take its place, so that it can be read under fast fire. */
 const hold = 0.45
 
 /** What the last blow was. Each has a sign of its own beside the number, so nobody needs the colour. A later one in this list wins over those before it. */
 export const kinds = ['body', 'shield', 'head', 'broke', 'kill'] as const
 export type Kind = typeof kinds[number]
+const special = (kind: Kind) => kind === 'head' || kind === 'broke'
+/** What one step did to somebody, in this order: the shield, its break, and then the body. */
+const course: readonly Kind[] = ['shield', 'broke', 'head', 'body']
 /** The shield as its gauge has it, and the signs that the crosshair shows for a head, a broken shield and a kill. The body, as the most usual, has the number alone. */
 const signs: Record<Kind, string> = {
   body: '',
@@ -52,7 +57,7 @@ type Hit = Extract<GameEvent, { type: 'hit' }>
 interface Mark {
   node: HTMLElement; line: HTMLElement; number: (value: number) => void; path: Element
   slot: number; sum: number; until: number; lost: number; held: number; kind: Kind; next: Kind
-  /** The hit that its sign is from, and the life of its rival that it counts: after `from` until `died`. All in steps of the match. */
+  /** The last hit that it counts, and the life of its rival that it counts: after `from` until `died`. All in steps of the match. */
   tick: number; from: number; died: number
   /** Beside the body, 1 right and -1 left, and where it gives way to the middle and to others, 1 up and -1 down. Both stay as they began. `pushed`: it stands away from another number. */
   side: number; way: number; pushed: boolean
@@ -68,10 +73,10 @@ export function createDamage(parent: HTMLElement, rival: (slot: number) => boole
   // Everything else lies over them.
   parent.prepend(box)
   const marks: Mark[] = [], spot: Spot = { x: 0, y: 0, far: 0, out: false, side: 0 }, taken: { left: number; right: number; y: number }[] = []
-  /** The step in which each rival fell last. What comes later from before it, because its packet was lost, belongs to that life. */
-  const falls: number[] = []
-  /** What one did to each rival in this life in the order of the host, seen or not. Only what the host took away counts. */
-  const blows: { tick: number; amount: number; kind: Kind }[][] = []
+  /** The steps in which each rival fell, `mine` by an own blow, and when the word of it came. A hit from before one of them, whose packet was lost, belongs to that life. */
+  const falls: { tick: number; mine: boolean; time: number }[][] = []
+  /** What one did to each rival in this life in the order of the host, seen or not, and when the word of it came. Only what the host took away counts. */
+  const blows: { tick: number; amount: number; kind: Kind; time: number }[][] = []
   /** The step in which the own life began. Nothing from before it counts any more, because a new round begins with a new life for everybody. */
   let since = -1
   let on = true, motion = true
@@ -144,58 +149,81 @@ export function createDamage(parent: HTMLElement, rival: (slot: number) => boole
     return all.slice(all.findLastIndex((blow, i) => !i || blow.tick - all[i - 1]!.tick > stay * TICK))
   }
 
+  /** The life of a rival that a step belongs to: after `from`, and up to its end if that is known. */
+  function life(slot: number, tick: number) {
+    const all = falls[slot] ?? []
+    return { from: Math.max(since, ...all.filter(fall => fall.tick < tick).map(fall => fall.tick)), end: all.find(fall => fall.tick >= tick) }
+  }
+
+  /** Writes the total and the sign. Both follow from the hits and the falls that are known by now and not from the order of their word. */
+  function write(mark: Mark) {
+    const all = burst(mark), last = all.at(-1)!, end = life(mark.slot, last.tick).end
+    mark.sum = all.reduce((sum, blow) => sum + blow.amount, 0)
+    mark.number(Math.max(1, Math.round(mark.sum)))
+    mark.tick = last.tick
+    if (end?.mine) { if (mark.kind !== 'kill') look(mark, 'kill'); return }
+    // A break and a head hold against plain hits for a moment, and a break against a head. Then the sign is that of the last hit.
+    let kind: Kind = 'body', held = -Infinity
+    for (const blow of all) if (kinds.indexOf(blow.kind) >= kinds.indexOf(kind) || blow.tick >= held) { kind = blow.kind; held = special(kind) ? blow.tick + hold * TICK : -Infinity }
+    // The word that took the shortest way tells when a step was, so a late one makes no moment longer.
+    look(mark, kind); mark.next = last.kind; mark.held = Math.min(...all.map(blow => blow.time - blow.tick / TICK)) + held / TICK
+  }
+
   function add(e: Hit) {
     const now = scene.time, kind: Kind = e.broke ? 'broke' : e.shield ? 'shield' : e.head ? 'head' : 'body'
-    const stands = marks.find(m => m.slot === e.slot && now < m.until + fade), from = Math.max(since, falls[e.slot] ?? -1)
-    let mark = stands && e.tick <= stands.died ? stands : undefined
+    if (e.tick <= since) return
+    const list = blows[e.slot] = [...blows[e.slot] ?? [], { tick: e.tick, amount: e.amount - (e.spare ?? 0), kind, time: now }].sort((a, b) => a.tick - b.tick || course.indexOf(a.kind) - course.indexOf(b.kind))
+    // What lies before a pause that nothing can fill any more belongs to no number.
+    const newest = list.at(-1)!.tick, old = list.findLastIndex((blow, i) => i > 0 && blow.tick < newest - latest * TICK && blow.tick - list[i - 1]!.tick > stay * TICK)
+    if (old > 0) list.splice(0, old)
+    const { from, end } = life(e.slot, newest)
     // A hit of an earlier life came late. Its number is gone.
-    if (e.tick <= (mark?.from ?? from)) return
-    const list = blows[e.slot] = [...(blows[e.slot] ?? []).filter(blow => blow.tick > (stands?.from ?? from)), { tick: e.tick, amount: e.amount - (e.spare ?? 0), kind }].sort((a, b) => a.tick - b.tick)
-    // Nothing comes so late that it belongs before the oldest of so many. So that one goes into the next, or away when it was another burst.
-    if (list.length > 64) { const old = list.shift()!; if (list[0]!.tick - old.tick <= stay * TICK) list[0]!.amount += old.amount }
-    const r = scene.runners.find(r => r.slot === e.slot), at = r ? sees(e.slot) : null, fresh = !mark
+    if (e.tick <= from) return
+    const stands = marks.find(m => m.slot === e.slot && now < m.until + fade), r = scene.runners.find(r => r.slot === e.slot), at = r ? sees(e.slot) : null
+    let mark = stands?.from === from ? stands : undefined
+    const late = !!mark && e.tick < mark.tick
     if (!mark) {
-      // A number never tells where somebody is whom one does not see.
-      if (!r || !at) return
+      // A number never tells where somebody is whom one does not see. After a fall one begins only as long as it would have stood there in time.
+      if (!r || !at || end && (now >= end.time + stay || end.tick - list.at(-1)!.tick > (stay + fade) * TICK)) return
       mark = marks.find(m => m.slot === e.slot) ?? marks.find(m => now >= m.until + fade) ?? marks[marks.push(make()) - 1]!
       const up = e.y - r.y
       // On the wire the place is that of the blow, and the picture shows its rival a moment earlier. So only the height counts, if it can be true.
-      Object.assign(mark, { slot: e.slot, held: 0, side: 1, pushed: false, tick: -1, from, died: Infinity, rests: false, up: up > 0.2 && up < r.eye + 0.3 ? up : r.eye * 0.72, px: NaN })
+      Object.assign(mark, { slot: e.slot, side: 1, pushed: false, tick: -1, from, died: end?.tick ?? Infinity, rests: !!end, lost: Infinity, kind: 'body', up: up > 0.2 && up < r.eye + 0.3 ? up : r.eye * 0.72, px: NaN })
+      if (end) { mark.until = now + stay; follow(mark, r, at) }
     }
-    const all = burst(mark), last = all.at(-1)!
-    mark.sum = all.reduce((sum, blow) => sum + blow.amount, 0)
-    mark.number(Math.max(1, Math.round(mark.sum)))
-    // One that comes late only adds. The sign is that of the last blow, also when that came before its rival was in sight, and that of a kill stays.
-    if (mark.kind === 'kill' && !fresh || e.tick < mark.tick) return
-    mark.tick = last.tick
+    write(mark)
+    // One that comes late only adds, and after a kill nothing gives it more time.
+    if (late || end?.mine) return
     // Out of sight it counts on where it stands, but that does not keep it there. Where somebody fell it may stay, because it tells of no place.
     if (mark.died < Infinity ? mark.lost === Infinity : at) { mark.until = now + stay; mark.lost = Infinity; if (mark.died === Infinity) follow(mark, r!, at!) }
-    // The sign of the total before says nothing about a new one.
-    if (all.length === 1) mark.held = 0
-    const sign = fresh ? kinds[Math.max(...all.filter(blow => blow.tick === last.tick).map(blow => kinds.indexOf(blow.kind)))]! : kind
-    if (fresh || kinds.indexOf(sign) >= kinds.indexOf(mark.kind) || now >= mark.held) { look(mark, sign); mark.held = sign === 'head' || sign === 'broke' ? now + hold : 0 }
-    else mark.next = sign
     // A steady stream only counts up. It would shake otherwise.
     if (motion && (now - mark.popped > 0.12 || kind === 'broke')) mark.line.animate([{ transform: 'scale(1.18)' }, { transform: 'none' }], { duration: 110, easing: 'ease-out' })
     mark.popped = now
   }
 
-  function end({ slot, tick, mine }: typeof fell[number], now: number) {
-    falls[slot] = Math.max(tick, falls[slot] ?? -1)
-    const mark = marks.find(m => m.slot === slot && now < m.until + fade && m.from < tick && m.died === Infinity)
+  function fall({ slot, tick, mine }: typeof fell[number], now: number) {
+    const all = falls[slot] ??= []
+    if (tick <= since || all.some(one => one.tick === tick)) return
+    all.push({ tick, mine, time: now }); all.sort((a, b) => a.tick - b.tick)
+    if (all.length > 4) all.shift()
+    const mark = marks.find(m => m.slot === slot && now < m.until + fade)
     if (!mark) return
+    const { from, end } = life(slot, blows[slot]!.at(-1)!.tick)
+    // The word of an earlier death came after that of the first hits on the next life. Those alone count now.
+    if (from !== mark.from) { mark.from = from; write(mark) }
+    if (end?.tick !== tick) return
     mark.died = tick
     // Where somebody fell in sight it stays at the place without them. A kill out of sight gives it no longer than it had.
     mark.rests = mark.lost === Infinity
     if (!mine) return
-    look(mark, 'kill')
+    write(mark)
     if (mark.rests) mark.until = now + stay
     if (motion) mark.line.animate([{ transform: 'scale(1.3)' }, { transform: 'none' }], { duration: 160, easing: 'ease-out' })
   }
 
   function clear() {
-    came.length = fell.length = blows.length = 0
-    for (const mark of marks) { mark.until = -Infinity; mark.slot = -1 }
+    came.length = fell.length = blows.length = falls.length = 0
+    for (const mark of marks.splice(0)) mark.node.remove()
   }
 
   let half = innerHeight / 2, wide = innerWidth / 2, em = 0.031
@@ -217,7 +245,12 @@ export function createDamage(parent: HTMLElement, rival: (slot: number) => boole
     /** Somebody went down in this step, `mine` by an own blow. */
     fell(slot: number, tick: number, mine: boolean) { if (on && rival(slot)) fell.push({ slot, tick, mine }) },
     /** The own life began in step `tick`. */
-    begin(tick: number) { clear(); since = tick },
+    begin(tick: number) {
+      since = tick
+      for (const list of [...blows, ...falls]) if (list) for (let i = list.length; i--;) if (list[i]!.tick <= tick) list.splice(i, 1)
+      // Hits of the new life may have been told first.
+      for (const mark of marks) if (mark.tick <= tick) { mark.until = -Infinity; mark.slot = -1 } else if (mark.from < tick) { mark.from = tick; write(mark) }
+    },
     configure({ damageNumbers, motion: moves }: Preferences) {
       on = damageNumbers; motion = moves
       if (on) return
@@ -231,7 +264,7 @@ export function createDamage(parent: HTMLElement, rival: (slot: number) => boole
       const now = scene.time
       for (const mark of marks) if (now < mark.until + fade) watch(mark)
       for (const e of came) add(e)
-      for (const fall of fell) end(fall, now)
+      for (const one of fell) fall(one, now)
       came.length = fell.length = taken.length = 0
       for (const mark of marks) {
         if (mark.next !== mark.kind && now >= mark.held) look(mark, mark.next)

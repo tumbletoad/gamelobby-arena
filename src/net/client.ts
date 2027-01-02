@@ -39,7 +39,9 @@ export type VisibleRunner = Pick<Runner, 'slot' | 'team' | 'alive' | 'x' | 'y' |
   'yaw' | 'pitch' | 'eye' | 'low' | 'grounded' | 'sliding' | 'water' | 'tether' | 'tetherX' | 'tetherY' | 'tetherZ' | 'tool'> &
   { surface?: Surface | null; held?: number
     /** Above zero while shots pass them. Of anybody else the host only tells whether, as 1. */
-    safeLeft?: number }
+    safeLeft?: number
+    /** Of anybody else only about as much as their shield shows, see `strain`. */
+    shield?: number }
 
 export interface NetStats {
   rttMs: number
@@ -135,6 +137,9 @@ function sameStep(e: GameEvent): string | undefined {
 /** A correction can move a guessed move by so many steps. Nobody does the same one twice that soon. Stairs can follow each other at once. */
 const beside = (e: GameEvent) => e.type === 'step' ? 0 : e.type === 'jump' ? 15 : 5
 
+/** What only the body of a runner does. The camera, the hands and the feet answer to it, and it means nothing to the next body. */
+const bodily = new Set<GameEvent['type']>(['fire', 'dry', 'throw', 'ram', 'jump', 'land', 'kick', 'slide', 'step', 'splash'])
+
 export function createClient(options: ClientOptions): Client {
   const { map, match, selfId, send } = options
   const slots = slotsFor(match, map)
@@ -163,6 +168,8 @@ export function createClient(options: ClientOptions): Client {
   let lastBody: Snapshot | undefined
   let spawn: Frame['spawn'] = null
   let closed = false, delivered = 0, seq = 0, mask = 0, born = -1
+  /** The step in which the life of each runner began, as far as anybody told. What a hit or the own body did before is over, however late the word of it comes. Every snapshot brings the word of the own start until one arrives. */
+  const past = slots.map(() => -1)
   let start: number | undefined
   let prior = 0, nextSend = 0, sentSeq = 0, fraction = 0
   const sends: number[] = []
@@ -237,6 +244,7 @@ export function createClient(options: ClientOptions): Client {
       if (id <= delivered || arrived.has(id)) continue
       arrived.add(id)
       if (event.type === 'cue') { cues.push(locate(event, s.runners[event.ears < 0 ? slot : event.ears])); continue }
+      if (event.type === 'spawn') past[event.slot] = Math.max(past[event.slot], event.tick)
       // By the time a snapshot shows the new life, an old command may have turned it already.
       if (event.type === 'spawn' && event.slot === slot && event.tick > born) { born = event.tick; spawn = { yaw: event.yaw, pitch: 0 } }
       if (event.slot === slot) {
@@ -321,7 +329,10 @@ export function createClient(options: ClientOptions): Client {
     const events: GameEvent[] = []
     let waiting = 0
     for (const e of due) {
-      if (e.slot === slot || e.type === 'hit' || e.type === 'death' || e.tick <= view) events.push(e)
+      // A new round is a new life for everybody, and nobody is hurt before it starts.
+      if ((e.type === 'hit' || e.type === 'shield-break' || e.type === 'shield-return') && e.tick <= Math.max(past[e.slot], s.liveFrom)) continue
+      if (e.slot === slot && e.tick <= past[slot] && bodily.has(e.type)) continue
+      if (e.slot === slot || e.type === 'hit' || e.type === 'shield-break' || e.type === 'death' || e.tick <= view) events.push(e)
       else due[waiting++] = e
     }
     due.length = waiting

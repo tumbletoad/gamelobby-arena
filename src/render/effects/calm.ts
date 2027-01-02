@@ -33,7 +33,8 @@ export class Calm {
     return this.quiet ? SOFT : 1
   }
 
-  private together(a: { x: number; y: number; z: number }, x: number, y: number, z: number): boolean {
+  /** Whether the eye sees a place in the same part of the picture as another one. */
+  together(a: { x: number; y: number; z: number }, x: number, y: number, z: number): boolean {
     if (Math.hypot(a.x - x, a.y - y, a.z - z) < PLACE) return true
     const { eye } = this, ax = a.x - eye.x, ay = a.y - eye.y, az = a.z - eye.z, bx = x - eye.x, by = y - eye.y, bz = z - eye.z
     return ax * bx + ay * by + az * bz > ANGLE * Math.hypot(ax, ay, az) * Math.hypot(bx, by, bz)

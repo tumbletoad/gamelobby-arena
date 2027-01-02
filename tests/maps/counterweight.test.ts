@@ -135,8 +135,8 @@ test('the higher the deck, the sooner shields return, and only at the top they c
       for (const slot of [0, 1]) if (!back[slot] && world.runners[slot].shield > 33) back[slot] = (world.tick - from) / TICK
     }
     for (const slot of [0, 1]) assert.ok(Math.abs(back[slot] - patience(heightOf(world.rules.state, slot, from)) / TICK) < 0.1, `${lost} behind, slot ${slot} waited ${back[slot]}`)
-    assert.equal(high.shield, lost === 2 ? charge.most : 100)
-    assert.equal(low.shield, 100)
+    assert.equal(high.shield, lost === 2 ? charge.most : vitals.shield)
+    assert.equal(low.shield, vitals.shield)
   }
 })
 
@@ -252,7 +252,7 @@ test('whoever is on the lowest deck when the wheel lets go still gets to the hea
     put(world, 0, -u, height(world, 0) + 0.02, s, { yaw: degrees(270) })
     put(world, 1, 33.4, head + 0.02, 12.3)
     const bots = createBots(world, { nav, slots: [0], skill: 'easy', random: createRandom(7) }), from = world.tick
-    while (r.y < head - 0.1) { world.step([bots.command(0), press()]); assert.ok(world.tick < from + 20 * TICK && r.health + r.shield === 200, `${r.health} left at ${[r.x, r.y, r.z]} after ${(world.tick - from) / TICK} s, from ${[u, s]}`) }
+    while (r.y < head - 0.1) { world.step([bots.command(0), press()]); assert.ok(world.tick < from + 20 * TICK && r.health + r.shield === vitals.health + vitals.shield, `${r.health} left at ${[r.x, r.y, r.z]} after ${(world.tick - from) / TICK} s, from ${[u, s]}`) }
   }
 })
 
@@ -405,19 +405,19 @@ test('hopping at the surface is swimming, and takes as much as swimming', () => 
   const world = begin([0, 1]), { state } = world.rules, r = world.runners[0]
   Object.assign(state, { drop: world.tick + 1 }); world.step([])
   put(world, 0, -14, sump + 0.02, -9); put(world, 1, 8, head + 0.02, 8)
-  while (r.health + r.shield === 200) world.step([press(), press()])
-  assert.equal(r.shield, 100 - drown)
+  while (r.health + r.shield === vitals.health + vitals.shield) world.step([press(), press()])
+  assert.equal(r.shield, vitals.shield - drown)
   put(world, 0, -8, head + 0.02, 8); run(world, 2 * TICK)
-  assert.equal(r.shield, 100 - drown)
+  assert.equal(r.shield, vitals.shield - drown)
 })
 
-test('the browser knows shield and wait in every step as the host does, however late the news arrives', () => {
+test('the browser knows shield and wait in every step as the host does, however late the news arrives, and only the return waits for its word', () => {
   // Snapshots go out every four steps. The browser returns to the one that has just arrived and runs its own commands again, up to the present.
   const every = 4, blank = 28
   for (const delay of [0, 12, 24]) {
     const world = begin([0, 1, 0, 1]), { state } = world.rules, from = world.tick, at = (seconds: number) => from + seconds * TICK
     const sent = new Map<number, Uint8Array[]>(), commands = new Map<number, Command[]>(), browsers = [0, 1].map(slot => new Prediction(sim, [0, 1, 0, 1], {}, slot))
-    const seen = { sooner: 0, later: 0, refill: 0, top: 0, capped: 0, deep: 0, equal: 0 }, unknown = [0, 0], waits = [0, 0], shields = [0, 0]
+    const seen = { sooner: 0, later: 0, refill: 0, top: 0, capped: 0, deep: 0, held: 0, equal: 0 }, unknown = [0, 0], waits = [0, 0], shields = [0, 0], back = [0, 0], left = [0, 0]
     put(world, 0, 0, sump + 0.02, 4, { shield: 40, shieldWait: 700 }); put(world, 1, 0, sump + 0.02, -4, { shield: 40, shieldWait: 300 })
     const turn = (slot: number) => world.rules.rammed!(0, world.runners[slot], world), hit = (slot: number) => world.hurt(world.runners[slot], 15, null, 'machine', 0, 0, 0)
     const { step } = world.rules
@@ -447,25 +447,33 @@ test('the browser knows shield and wait in every step as the host does, however 
           for (let t = world.tick - delay + 1; t <= world.tick; t++) browser.run(commands.get(t)![slot])
         } else if (browser.tick) browser.run(now[slot])
         const more = r.shieldWait - waits[slot], before = shields[slot]
+        if (waits[slot] && !r.shieldWait) { back[slot] = world.tick; left[slot] = before }
         waits[slot] = r.shieldWait; shields[slot] = r.shield
         // A hit, and what this test marks as moved, is news. Everything else has to be known before a word of it arrives.
         if (!browser.tick || !r.alive || unknown[slot] && world.tick < unknown[slot] + blank) return
+        // Only the return itself waits for the word of the host, because a hit that is still on its way would put it off.
+        if (!r.shieldWait && browser.self.shieldWait) {
+          assert.ok(world.tick - back[slot] < delay + every, `slot ${slot}, ${delay} steps late: the shield is back for ${world.tick - back[slot]} steps`)
+          assert.deepEqual([browser.self.shieldWait, browser.self.shield], [1, left[slot]])
+          seen.held++
+          return
+        }
         assert.deepEqual([browser.self.shieldWait, browser.self.shield], [r.shieldWait, r.shield], `slot ${slot}, ${delay} steps late, ${(world.tick - from) / TICK} s`)
         seen.equal++
         if (more < -1 && r.shieldWait) seen.sooner++
         if (more > -1 && more < 10 && r.shieldWait > 1 && !state.fall) seen.later++
-        if (r.shield > before) { if (r.shield > 100) seen.top++; else seen.refill++ }
-        if (before > 100 && r.shield === 100) seen.capped++
+        if (r.shield > before) { if (r.shield > vitals.shield) seen.top++; else seen.refill++ }
+        if (before > vitals.shield && r.shield === vitals.shield) seen.capped++
         if (r.water >= 2) seen.deep++
       })
     }
-    for (const [what, n] of Object.entries(seen)) assert.ok(n > (what === 'capped' ? 0 : 50), `${what}: ${n} steps`)
+    for (const [what, n] of Object.entries(seen)) assert.ok(n > (what === 'capped' || what === 'held' ? 0 : 50), `${what}: ${n} steps`)
   }
 })
 
 test('deep water leaves a whole runner nine seconds at every height of the deck, and gives no shield back', () => {
   // The own deck at the bottom, level and at the top, where shields charge past full and return after half a second.
-  for (const h of [-deck.most, 0, deck.most]) for (const shield of [100, charge.most]) for (const phase of [0, 17, 41]) {
+  for (const h of [-deck.most, 0, deck.most]) for (const shield of [vitals.shield, charge.most]) for (const phase of [0, 17, 41]) {
     const world = begin([0, 1]), { state } = world.rules, r = world.runners[0]
     Object.assign(state, { from: h, to: h, drop: world.tick + 1 })
     world.step([]); run(world, phase)
@@ -524,8 +532,8 @@ test('two who hide get nothing, and whoever took a hit falls first', () => {
     assert.equal(ends[0], ends[1], name)
   }
   // One hit that never came back decides it, for both sides alike. More shield than others from a high deck does not.
-  assert.equal(flood([[-8, head, 8], [8, head, -8]], [still, still], [{ health: 80 }, {}]).winner, 1)
-  assert.equal(flood([[-8, head, 8], [8, head, -8]], [still, still], [{}, { health: 80 }]).winner, 0)
+  assert.equal(flood([[-8, head, 8], [8, head, -8]], [still, still], [{ health: vitals.health - 20 }, {}]).winner, 1)
+  assert.equal(flood([[-8, head, 8], [8, head, -8]], [still, still], [{}, { health: vitals.health - 20 }]).winner, 0)
   assert.equal(flood([[-8, head, 8], [8, head, -8]], [still, still], [{ shield: charge.most }, {}]).winner, -1)
 })
 
@@ -547,7 +555,7 @@ test('the top of the bridge stays dry, and only who stands there has it', () => 
   const world = begin([0, 1]), { state } = world.rules, r = world.runners[0]
   Object.assign(state, { drop: world.tick + 1 })
   put(world, 1, 12, head + 0.02, 8)
-  while (!state.last || waterAt(state, world.tick) < water.full) { put(world, 0, -12, head + 0.02, 8, { health: 100, shield: 100 }); put(world, 1, 12, head + 0.02, 8, { health: 100, shield: 100 }); world.step([press(), press()]) }
+  while (!state.last || waterAt(state, world.tick) < water.full) { put(world, 0, -12, head + 0.02, 8, { health: vitals.health, shield: vitals.shield }); put(world, 1, 12, head + 0.02, 8, { health: vitals.health, shield: vitals.shield }); world.step([press(), press()]) }
   for (const [x, z, hold, wet] of [[0, 0, 1, 0], [-dry + 0.1, 1.5, 1, 0], [-bridge.long, 0, 0, 1], [-7, 0, 0, 1]] as const) {
     put(world, 0, x, crown + 0.02, z); run(world, TICK / 2)
     assert.deepEqual([state.hold, r.water], [hold, wet], `at ${x} ${z}`)
@@ -1447,7 +1455,7 @@ test('the machine never crushes, shakes or traps anybody', () => {
       if (i % 700 === 0) { rules.state.ember = 0; for (const r of world.runners) if (r.alive && random() < 0.4) drop(world, r.slot) }
       if (i % 300 === 0) for (const r of world.runners) if (r.alive) {
         const side = r.team ? 1 : -1, edge = random() < 0.5
-        put(world, r.slot, side * (deck.u + (edge ? (random() < 0.5 ? -1 : 1) * (deck.long + 0.3) : (random() - 0.5) * 14)), height(world, r.team) + 0.05, edge ? (random() - 0.5) * 20 : (random() < 0.5 ? -1 : 1) * (deck.wide + 0.3), { health: 100, shield: 100 })
+        put(world, r.slot, side * (deck.u + (edge ? (random() < 0.5 ? -1 : 1) * (deck.long + 0.3) : (random() - 0.5) * 14)), height(world, r.team) + 0.05, edge ? (random() - 0.5) * 20 : (random() < 0.5 ? -1 : 1) * (deck.wide + 0.3), { health: vitals.health, shield: vitals.shield })
         if (!fits(world.space, r, r.x, r.y, r.z, true)) put(world, r.slot, side * (deck.u - 3), height(world, r.team) + 0.05, 0)
       }
       if (random() < 0.002) { const r = world.runners.find(r => r.alive); if (r) { rules.state.rest = 0; ramWinch(world, r.slot) } }

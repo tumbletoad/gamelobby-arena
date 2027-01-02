@@ -15,6 +15,8 @@ interface Path {
   /** One second of silence, or of held and then shuffled packets. */
   stall?: 'hold' | 'drop'
   every?: number
+  /** Steps that what the host sends in this step takes longer, Infinity when it is lost. */
+  held?: (step: number) => number
   drift?: number
 }
 interface Options {
@@ -33,15 +35,15 @@ export function play({ map, steps, paths, input, afterTick, picture }: Options) 
   const traffic = paths.map(() => ({ up: 0, down: 0, largest: 0, sends: 0, snapshots: 0, drops: 0, duplicates: 0 }))
   let now = 0
 
-  function transmit(i: number, deliver: () => void) {
+  function transmit(i: number, deliver: () => void, held = 0) {
     const { rtt, jitter = 0, loss = 0, duplicate = 0, stall } = paths[i]
     const blocked = stall && now >= 6 * TICK && now < 7 * TICK
-    if ((blocked && stall === 'drop') || random() < loss) { traffic[i].drops++; return }
+    if ((blocked && stall === 'drop') || random() < loss || held === Infinity) { traffic[i].drops++; return }
     const copies = random() < duplicate ? 2 : 1
     traffic[i].duplicates += copies - 1
     for (let j = 0; j < copies; j++) {
       const ms = rtt / 2 + (random() * 2 - 1) * jitter
-      const t = (blocked ? 7 * TICK : now) + Math.max(0, Math.round(ms * TICK / 1000))
+      const t = (blocked ? 7 * TICK : now) + Math.max(0, Math.round(ms * TICK / 1000)) + held
       if (t === now) { deliver(); continue }
       if (!packets.has(t)) packets.set(t, [])
       packets.get(t)!.push(deliver)
@@ -55,7 +57,7 @@ export function play({ map, steps, paths, input, afterTick, picture }: Options) 
       traffic[i].down += data.length
       traffic[i].largest = Math.max(traffic[i].largest, data.length)
       traffic[i].snapshots++
-      transmit(i, () => clients[i].receive(data, clock(i)))
+      transmit(i, () => clients[i].receive(data, clock(i)), paths[i].held?.(now))
     },
     update() {}, finish() {},
   })

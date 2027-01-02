@@ -1,7 +1,7 @@
 import type { GameEvent, Runner } from '../sim/types.ts'
 import type { World } from '../sim/world.ts'
 import { eyeHeight } from '../sim/move.ts'
-import { TICK } from '../sim/tuning.ts'
+import { strain, TICK, vitals } from '../sim/tuning.ts'
 import { turnTo } from './hand.ts'
 import type { Ability } from './skill.ts'
 
@@ -26,8 +26,12 @@ export interface Contact {
   notice: number
   /** Step at which the current view of it began. */
   since: number
-  /** Its shield broke in front of us, or it was hurt by us, at this step. */
+  /** Its shield broke in front of us at this step. */
   brokeAt: number
+  /** Its shield as its cracks show it, and the step at which they did. */
+  shield: number
+  shieldAt: number
+  /** What our hits took from the body lately, and the step of the last one. */
   dealt: number
   dealtAt: number
   /** It hurt us at this step. */
@@ -116,7 +120,7 @@ export class Senses {
     this.watch = watch; this.me = me; this.skill = skill; this.random = random
     this.contacts = watch.world.runners.map(r => ({
       slot: r.slot, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, seenX: 0, seenY: 0, seenZ: 0, low: false, grounded: true, tick: -Infinity, blur: 0,
-      visible: false, noticed: false, notice: 0, since: 0, brokeAt: -Infinity, dealt: 0, dealtAt: -Infinity, hurtAt: -Infinity,
+      visible: false, noticed: false, notice: 0, since: 0, brokeAt: -Infinity, shield: vitals.shield, shieldAt: -Infinity, dealt: 0, dealtAt: -Infinity, hurtAt: -Infinity,
     }))
   }
 
@@ -127,7 +131,7 @@ export class Senses {
 
   /** Nothing of an old life says where the next one is, not even a glimpse that nobody had noticed yet. */
   private lose(c: Contact) {
-    c.tick = -Infinity; c.visible = c.noticed = false; c.notice = 0; c.dealt = 0; c.brokeAt = c.hurtAt = c.dealtAt = -Infinity
+    c.tick = -Infinity; c.visible = c.noticed = false; c.notice = 0; c.dealt = 0; c.brokeAt = c.shieldAt = c.hurtAt = c.dealtAt = -Infinity
   }
 
   private gone(slot: number) {
@@ -149,7 +153,11 @@ export class Senses {
         continue
       }
       const phase = other.slot + me.slot * 2
-      if ((now + phase) % LOOK === 0) this.look(other, c, yaw, pitch, now)
+      if ((now + phase) % LOOK === 0) {
+        this.look(other, c, yaw, pitch, now)
+        // Only the look itself sees the cracks. What happens to a shield until the next one may happen behind cover.
+        if (c.visible && c.noticed) { c.shield = strain.shield(strain.of(other.shield)); c.shieldAt = now }
+      }
       if (c.visible && c.noticed) {
         // Followed with the delay of the eye and the hand. Only what a look has reached is known, and every look since `since` has. What was between two looks stays unknown.
         const back = Math.min(Math.round(skill.lag * TICK), now - c.since), on = (now - back + phase) % LOOK
@@ -159,11 +167,12 @@ export class Senses {
       if (now - c.dealtAt > 5 * TICK) c.dealt = 0
     }
     this.listen(now)
-    this.feel(now)
+    this.feel(now, yaw, pitch)
   }
 
-  private look(other: Runner, c: Contact, yaw: number, pitch: number, now: number) {
-    const { me, skill } = this, { space } = this.watch.world
+  /** Whether the eyes have somebody before them in this step, how far off and how far beside the middle. All that a bot sees of others goes by this. */
+  private glance(other: Runner, yaw: number, pitch: number) {
+    const { me } = this, { space } = this.watch.world
     const ex = me.x, ey = me.y + eyeHeight(me), ez = me.z
     const dx = other.x - ex, dy = other.y + other.eye * 0.74 - ey, dz = other.z - ez
     const flat = Math.sqrt(dx * dx + dz * dz), far = Math.sqrt(flat * flat + dy * dy)
@@ -173,6 +182,11 @@ export class Senses {
       visible = space.sees(ex, ey, ez, other.x, other.y + other.eye * 0.7, other.z) ||
         space.sees(ex, ey, ez, other.x, other.y + other.eye, other.z)
     }
+    return { visible, far, aside }
+  }
+
+  private look(other: Runner, c: Contact, yaw: number, pitch: number, now: number) {
+    const { skill } = this, { visible, far, aside } = this.glance(other, yaw, pitch)
     if (visible && !c.visible) c.since = now
     c.visible = visible
     if (visible) {
@@ -220,8 +234,10 @@ export class Senses {
   }
 
   /** Hits tell where they came from, and what one's own hits did. */
-  private feel(now: number) {
+  private feel(now: number, yaw: number, pitch: number) {
     const { me, watch } = this, { world } = watch
+    // The last look can be older than this step, and what happens to a shield shows only on somebody in sight now.
+    const shows = (slot: number) => slot !== me.slot && this.contacts[slot].visible && this.contacts[slot].noticed && this.glance(world.runners[slot], yaw, pitch).visible
     for (const e of world.events) {
       if (e.type === 'hit') {
         if (e.slot === me.slot && e.attacker >= 0 && e.attacker !== me.slot) {
@@ -236,10 +252,13 @@ export class Senses {
           }
         } else if (e.attacker === me.slot && e.slot !== me.slot) {
           const c = this.contacts[e.slot]
-          c.dealt += e.amount; c.dealtAt = now
+          const through = e.broke && shows(e.slot) ? e.through ?? 0 : 0
+          c.dealt += e.shield ? 0 : e.broke ? through : e.amount; c.dealtAt = now
+          // Every hit tells whether there is still a shield, also behind a wall.
+          if (!e.shield) { c.shield = 0; c.shieldAt = now }
         }
-      } else if (e.type === 'shield-break' && e.slot !== me.slot && this.contacts[e.slot].visible) this.contacts[e.slot].brokeAt = now
-      else if (e.type === 'shield-return' && this.contacts[e.slot]?.visible) { this.contacts[e.slot].dealt = 0; this.contacts[e.slot].brokeAt = -Infinity }
+      } else if (e.type === 'shield-break' && shows(e.slot)) this.contacts[e.slot].brokeAt = now
+      else if (e.type === 'shield-return' && shows(e.slot)) this.contacts[e.slot].brokeAt = -Infinity
     }
   }
 
@@ -252,10 +271,9 @@ export class Senses {
     mine.tick = now - TICK; mine.blur = 4
   }
 
-  /** Rough health and shield left of an opponent, from what was seen. */
-  left(c: Contact): number {
-    const now = this.watch.world.tick
-    if (now - c.brokeAt < 4.5 * TICK) return Math.max(10, 100 - Math.max(0, c.dealt - 100))
-    return Math.max(100, 200 - c.dealt)
-  }
+  /** Rough shield of an opponent. What was seen counts for as long as a broken one stays off. */
+  shield(c: Contact): number { return this.watch.world.tick - c.shieldAt < vitals.off + 0.5 * TICK ? c.shield : vitals.shield }
+
+  /** Rough health and shield left of an opponent, from what was seen and from the own hits on the body. */
+  left(c: Contact): number { return this.shield(c) + Math.max(6, vitals.health - c.dealt) }
 }

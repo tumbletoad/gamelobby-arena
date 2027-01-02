@@ -20,6 +20,7 @@ export async function createCast(engine: Engine, { slots, self, colors, level }:
     level, self, colors,
     muzzle: (slot: number, out: Vector3): Vector3 => slot === own.self ? hands.muzzle(out) : crew.muzzle(slot, out),
     ram: (slot: number, out: Vector3): Vector3 => slot === own.self ? hands.fist(out) : crew.ram(slot, out),
+    flare: (slot: number, strength: number) => crew.flare(slot, strength),
   }
   const [hands, things, crew, effects] = await Promise.all([
     createFirstPerson(engine, { load, self, color: colors[self] ?? colors[0] }),

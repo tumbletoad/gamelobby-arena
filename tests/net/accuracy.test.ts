@@ -31,26 +31,26 @@ function duel(x: number, distance: number, health: number) {
 }
 
 test('a kill with an outer Breaker fragment counts when the centre misses', () => {
-  const { w, shooter, finish } = duel(0.6, 8, 20)
+  const { w, shooter, finish } = duel(0.6, 8, tools.breaker.damage)
   take(shooter, 'breaker')
   shooter.tool = shooter.toolNext = Tool.breaker
   w.step([press({ buttons: Button.fire })])
-  assert.deepEqual(finish().p0, { kills: 1, deaths: 0, damage: 20, accuracy: 100 })
+  assert.deepEqual(finish().p0, { kills: 1, deaths: 0, damage: tools.breaker.damage, accuracy: 100 })
 })
 
-test('five fragments land, but the charge thrown with them is a separate miss', () => {
-  const { w, shooter, finish } = duel(0, 3, 100)
+test('fragments land, but the charge thrown with them is a separate miss', () => {
+  const { w, shooter, finish } = duel(0, 3, vitals.health)
   take(shooter, 'breaker')
   shooter.tool = shooter.toolNext = Tool.breaker
   w.step([press({ buttons: Button.fire | Button.charge })])
-  assert.deepEqual(finish().p0, { kills: 1, deaths: 0, damage: 100, accuracy: 50 })
+  assert.deepEqual(finish().p0, { kills: 1, deaths: 0, damage: vitals.health, accuracy: 50 })
   assert.deepEqual([w.tally[0].shots, w.tally[0].hits], [2, 1])
 })
 
 test('a charge earns accuracy when its blast hurts an opponent', () => {
-  const { w, finish } = duel(0, 5, 85)
+  const { w, finish } = duel(0, 5, vitals.health)
   w.step([press({ buttons: Button.charge })])
-  assert.deepEqual(finish().p0, { kills: 1, deaths: 0, damage: 85, accuracy: 100 })
+  assert.deepEqual(finish().p0, { kills: 1, deaths: 0, damage: vitals.health, accuracy: 100 })
 })
 
 test('one blast earns at most one hit and none for self damage or protected opponents', () => {
@@ -66,12 +66,12 @@ test('one blast earns at most one hit and none for self damage or protected oppo
 })
 
 test('returning a slug with the Ram earns a kill but cannot turn a missed shot into a hit', () => {
-  const { w, shooter, finish } = duel(0, 8, 100)
+  const { w, shooter, finish } = duel(0, 8, vitals.health)
   take(shooter, 'piledriver')
   shooter.tool = shooter.toolNext = Tool.piledriver
   w.step([press({ buttons: Button.fire }), press({ buttons: Button.fire })])
   while (w.projectiles.length && w.projectiles[0].z > -5) w.step([])
   w.step([null, press({ yaw: degrees(180), buttons: Button.ram })])
-  assert.deepEqual(finish().p1, { kills: 1, deaths: 0, damage: 100, accuracy: 0 })
+  assert.deepEqual(finish().p1, { kills: 1, deaths: 0, damage: vitals.health, accuracy: 0 })
   assert.deepEqual(w.tally.map(t => [t.shots, t.hits]), [[1, 0], [1, 0]])
 })

@@ -42,6 +42,9 @@ export class Prediction extends World {
     if (args[0] === args[2]) super.hurt(...args)
   }
 
+  /** The own shield begins to return when the host says so. A hit that is still on its way would put it off, and then nothing may have come back yet. */
+  protected override sustain(r: Runner) { if (r.shieldWait !== 1) super.sustain(r) }
+
   /** Expose the picture that caused this press to the shared Ram test only.
    * Other runners never take simulated turns, hits, or pickups here. */
   override shove(r: Runner, cmd: Command, x: number, y: number, z: number) {

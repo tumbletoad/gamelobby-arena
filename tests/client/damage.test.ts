@@ -9,10 +9,10 @@ import type { Frame } from '../../src/net/client.ts'
 import { createRandom } from '../../src/sim/random.ts'
 import { createRunner } from '../../src/sim/runner.ts'
 import { Button } from '../../src/sim/types.ts'
-import { TICK, countdown } from '../../src/sim/tuning.ts'
+import { TICK, countdown, vitals } from '../../src/sim/tuning.ts'
 import { play } from '../net/links.ts'
-import { course, put } from '../sim/yard.ts'
-import type { Cause } from '../../src/sim/types.ts'
+import { course, put, start } from '../sim/yard.ts'
+import type { Cause, GameEvent } from '../../src/sim/types.ts'
 import { Page } from './page.ts'
 
 let ready = false
@@ -69,6 +69,23 @@ test('A broken shield and a head hit stay readable for a moment under fast fire,
     draw(0.5)
     assert.deepEqual(says(), ['body 36'])
   }
+})
+
+test('The sign of a break or a head hit stands also when the word of it comes after that of the next hit', () => {
+  for (const [first, more] of [['broke', { broke: true }], ['head', { head: true }]] as const) {
+    const { draw, hit, says } = display()
+    hit(16, { tick: 1301 }); draw()
+    assert.deepEqual(says(), ['body 16'])
+    hit(20, { ...more, tick: 1300 }); draw(0.1)
+    assert.deepEqual(says(), [first + ' 36'])
+    draw(0.5)
+    assert.deepEqual(says(), ['body 36'], 'and then that of the last one')
+    hit(20, { ...more, tick: 1240 }); draw()
+    assert.deepEqual(says(), ['body 56'], 'its moment is long over')
+  }
+  const { draw, hit, says } = display()
+  hit(16, { tick: 1301, broke: true }); hit(20, { tick: 1300, head: true }); draw()
+  assert.deepEqual(says(), ['broke 36'], 'a break goes before a head')
 })
 
 test('A number goes soon after the last hit, and the next hit begins anew', () => {
@@ -142,7 +159,7 @@ test('The total of a kill is what the host has, for a host and for a guest on a 
       input: slot => ({ take: () => ({ yaw: 0, pitch: 0, forward: 0, right: 0, buttons: 0, tool: -1, ...slot === shooter && ready && { buttons: Button.fire } }) }) as never,
       afterTick(w) {
         ready = w.tick >= countdown
-        if (w.tick === countdown - 1) { put(w, shooter, 0, 0, 0); put(w, victim, 0, 0, -6) }
+        if (w.tick === countdown - 1) { put(w, shooter, 0, 0, 0); put(w, victim, 0, 0, -6, { health: 55 }) }
         if (!host && w.tally[shooter].kills) host = w.tally[shooter].damage
       },
       picture(slot, f) {
@@ -154,6 +171,17 @@ test('The total of a kill is what the host has, for a host and for a guest on a 
       } })
     assert.equal(says.at(-1), `kill ${Math.round(host)}`, `seat ${shooter}, loss ${loss}`)
     assert.ok(blows > host, 'the blow itself stays as hard as it was')
+  }
+})
+
+test('What goes through a break and finds less than that left is not counted', () => {
+  for (const [shield, health, amount, counts] of [[50, 20, 200, 70], [50, 20, 60, 60], [50, 20, 70, 70], [0, 20, 100, 20], [50, 60, 200, 50 + vitals.through]] as const) {
+    const world = start(), me = put(world, 0, 0, 0, 0), rival = put(world, 1, 0, 0, -6, { shield, health }), { draw, hit, says } = display()
+    world.hurt(rival, amount, me, 'piledriver', 0, 0, 0)
+    const blow = world.events.find((e): e is Extract<GameEvent, { type: 'hit' }> => e.type === 'hit')!
+    hit(blow.amount, { spare: blow.spare, broke: blow.broke }); draw()
+    assert.equal(world.tally[0]!.damage, counts, `${amount} on ${shield} and ${health}`)
+    assert.match(says()[0]!, new RegExp(` ${counts}$`))
   }
 })
 
@@ -234,7 +262,7 @@ test('A number that fades still takes the last blow, and out of sight that does 
   assert.deepEqual(late.says(), [], 'gone when it would have been')
   // In sight the kill is worth a look, so the number comes back in full.
   const near = display()
-  near.hit(160); near.draw(); near.draw(stay + 0.1); near.hit(40, { tick: 1300 }); near.kill(1, { tick: 1300 }); near.draw(0.01); near.draw(0.5)
+  near.hit(160); near.draw(); near.draw(stay + 0.1); near.hit(40, { tick: 1460 }); near.kill(1, { tick: 1460 }); near.draw(0.01); near.draw(0.5)
   assert.deepEqual(near.says(), ['kill 200'])
   // They went behind something, and the place where they were stays in sight.
   const soon = display()
@@ -271,7 +299,7 @@ test('A kill out of sight gives a number that goes no more time, and one in sigh
     hit(160); draw(); draw(stay + 0.1)
     const before = light()
     assert.ok(before > 0.3 && before < 0.7)
-    world.wall = !sight; hit(40, { spare: 10, tick: 1300 }); kill(1, { tick: 1300 }); draw(0.01)
+    world.wall = !sight; hit(40, { spare: 10, tick: 1460 }); kill(1, { tick: 1460 }); draw(0.01)
     assert.deepEqual(says(), ['kill 190'])
     assert.ok(sight ? light() > 0.95 : light() <= before, `${light()} after ${before}`)
     draw(0.12)
@@ -316,18 +344,20 @@ test('The sign is that of the last blow of the host, also when that came first a
   assert.deepEqual(says(), [])
   world.wall = false; hit(16, { tick: 1200, shield: true }); draw(0.05)
   assert.deepEqual(says(), ['broke 36'])
-  draw(0.3); hit(10, { tick: 1204, shield: true }); draw(0.3)
+  draw(0.3); hit(10, { tick: 1204, shield: true }); draw(0.05)
   assert.deepEqual(says(), ['broke 46'], 'and one that comes later still only adds')
+  draw(0.3)
+  assert.deepEqual(says(), ['body 46'], 'the rest of that step went on into the body')
 })
 
 /** What the numbers promise, written down a second time from the whole past and not from picture to picture. `must`: it has to stand there in full. `never`: nothing may be there. */
 test('Whatever comes, and whenever: the total, the sign, the place and the time of a number are right', () => {
   const random = createRandom(7), chance = (p: number) => random() < p
-  const count = { kills: 0, hidden: 0, must: 0, never: 0, dead: 0, back: 0, fading: 0 }
+  const count = { kills: 0, hidden: 0, must: 0, never: 0, dead: 0, back: 0, fading: 0, after: 0 }
   for (let round = 0; round < 600; round++) {
     const { draw, hit, kill, light, runners, shown, world } = display(), rival = runners[1]!, dt = 1 / [20, 30, 60, 144][round % 4]!
     const start = world.time, blows: { at: number; tick: number; amount: number; kind: 'body' | 'shield' | 'broke' | 'head'; came: number }[] = []
-    let way = 3, out = 0, tab = 0, fall = Infinity, told = Infinity
+    let way = 3, out = 0, tab = 0, fall = Infinity, told = Infinity, heard = Infinity
     // The last time it got its full time, since when they are out of sight, when it goes for that, and where they were seen last.
     let lit = -Infinity, dark = Infinity, goes = Infinity, place = 0, was: number | undefined, dead = false, fellInSight = false, unsure = false
     rival.x = 4
@@ -363,9 +393,11 @@ test('Whatever comes, and whenever: the total, the sign, the place and the time 
         if (Math.abs(time - Math.min(lit + stay, goes) - 0.2) < 0.01) unsure = true
         // After the kill a late one only adds.
         if (!dead && sees() && (newest || !there)) { lit = time; place = rival.x; goes = dark = Infinity; unsure = false }
+        // Word of the blow can come after that of the fall it made. Then it stands there as if it had come first, unless that is long ago.
+        else if (dead && !there && mode === 'sight' && time < heard + stay && fall - Math.max(...blows.filter(o => o.came < Infinity).map(o => o.tick)) <= (stay + 0.2) * TICK) { lit = time; place = rival.x; goes = dark = Infinity; fellInSight = true; unsure = false; count.after++ }
       }
       if (!dead && time >= told) {
-        fellInSight = sees(); kill(1, { tick: fall }); dead = true; rival.alive = false; count.kills++
+        fellInSight = sees(); kill(1, { tick: fall }); dead = true; heard = time; rival.alive = false; count.kills++
         if (fellInSight && stands() && goes === Infinity) { lit = time; place = rival.x }
         else if (fellInSight && stands()) unsure = true
       }
@@ -390,7 +422,7 @@ test('Whatever comes, and whenever: the total, the sign, the place and the time 
       else if (before !== undefined && time >= goes) { count.fading++; assert.equal(x, before, name) }
     }
   }
-  assert.ok(count.kills === 600 && count.back > 100 && Math.min(count.hidden, count.must, count.never, count.dead, count.fading) > 3000, JSON.stringify(count))
+  assert.ok(count.kills === 600 && count.back > 100 && count.after > 3 && Math.min(count.hidden, count.must, count.never, count.dead, count.fading) > 3000, JSON.stringify(count))
 })
 
 test('The steps of the host say which hits belong together, whenever they arrive', () => {
@@ -423,7 +455,7 @@ test('A new round shows nothing from the one before, also not what comes late', 
 })
 
 test('A guest on a bad line sees no number between two rounds', () => {
-  let late = 0
+  let late = 0, hits = 0, told = 0
   // A hit every 16 steps from step 28, and the new round right behind one of them.
   for (const loss of [0.2, 0.3, 0.4]) for (let wait = 30; wait < 120; wait += 16) {
     const root = new Page(), names = [0, 1].map(i => ({ id: 'p' + i, name: 'P' + i, team: -1, bot: false }))
@@ -433,6 +465,7 @@ test('A guest on a bad line sees no number between two rounds', () => {
       input: slot => ({ take: () => ({ yaw: 0, pitch: 0, forward: 0, right: 0, buttons: 0, tool: -1, ...slot === 1 && ready && { buttons: Button.fire } }) }) as never,
       afterTick(w) {
         ready = w.tick >= countdown && !round
+        hits += w.events.filter(e => e.type === 'hit').length
         if (w.tick === countdown - 1) { put(w, 1, 0, 0, 0); put(w, 0, 0, 0, -6) }
         // They see each other at once, so nothing but the rule keeps the numbers away.
         if (w.tick === countdown + wait) { round = w.tick; w.restart(countdown); put(w, 1, 0, 0, 0); put(w, 0, 0, 0, -6) }
@@ -441,7 +474,7 @@ test('A guest on a bad line sees no number between two rounds', () => {
         if (slot !== 1) return
         for (const e of f.events) {
           if (round && e.type === 'spawn' && e.slot === 1 && e.tick >= round) born = true
-          if (born && e.type === 'hit' && e.attacker === 1) late++
+          if (e.type === 'hit') { told++; if (round && f.liveFrom > round) late++ }
           hud.event(e, f)
         }
         const { x, y, z, eye } = f.self
@@ -450,7 +483,8 @@ test('A guest on a bad line sees no number between two rounds', () => {
       } })
     assert.ok(born)
   }
-  assert.ok(late > 0, 'some hits did come after the new round began')
+  assert.ok(told < hits, 'the word of some came too late')
+  assert.equal(late, 0, 'and nobody hears of it in the new round')
 })
 
 test('It never covers the middle, and goes around it without a jump, whatever its rival does there', () => {
@@ -520,6 +554,27 @@ test('However many stand together, each total can be read', () => {
     assert.equal(all.length, 7)
     for (const [i, a] of all.entries()) for (const b of all.slice(i + 1)) assert.ok(Math.abs(a.y - b.y) >= 20 || Math.abs(a.x - b.x) >= 40, `${gap}: ${a.says} at ${a.x}, ${a.y} and ${b.says} at ${b.x}, ${b.y}`)
   }
+})
+
+test('After the setting went off and on the late word of the own life finds no old number', () => {
+  const { draw, hit, hud, says, frame } = display(), own = (tick: number) => hud.event({ type: 'spawn', tick, slot: 0, yaw: 0 } as never, frame())
+  hit(20, { tick: 1210 }); draw()
+  hud.configure(readPreferences({ damageNumbers: false })); hud.configure(readPreferences({ damageNumbers: true }))
+  own(1200); draw(0.02)
+  assert.deepEqual(says(), [])
+  hit(15, { tick: 1230 }); draw()
+  assert.deepEqual(says(), ['body 15'])
+})
+
+test('A late hit joins what it stands between, however many hits there are', () => {
+  const sum = (late: boolean) => {
+    const { draw, hit, says } = display(), ticks = [1200, 1300, ...Array.from({ length: 80 }, (_, i) => 1400 + i)]
+    for (const tick of ticks) if (!late || tick !== 1300) hit(1, { tick })
+    if (late) hit(1, { tick: 1300 })
+    draw()
+    return says()
+  }
+  assert.deepEqual([sum(false), sum(true)], [['body 82'], ['body 82']])
 })
 
 test('The scores and the setting take it away, and the last blow of a match keeps it', () => {

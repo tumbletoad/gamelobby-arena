@@ -58,6 +58,8 @@ const HEEL = [-0.104, 0.105, 0.064] as const, BALL = [-0.104, -0.105, 0.070] as 
 const DRAWN = [['thigh', 0, 0.55], ['foot', 0, -0.5], ['toe', 0, -0.4], ['shin', 1, -0.35], ['foot', 1, -0.35]] as const, UNDER = [0.03, -0.065] as const
 /** Half the thickness of a knee with its cap. */
 const KNEE = 0.12
+/** Metres from a bone to the armour over it, about. */
+const THICK = 0.15
 /** Metres that the steps move up a slope of one in one. */
 const CLIMB = 0.45
 
@@ -75,6 +77,8 @@ export class Anatomy {
   readonly lengths: { upper: number; fore: number; thigh: number; shin: number }
   /** 1 for the pelvis and the legs. */
   readonly lower: Uint8Array
+  /** What carries the shell of a shield: each bone of it, and the joint at its other end. The head and the shoulders are only their own joint: a raised arm is no chest. */
+  readonly trunk: readonly (readonly [bone: number, end: number])[]
   readonly run: Clip[]; readonly walk: Clip[]; readonly low: Clip[]
   readonly holds: Hold[]
   /** Way of the right hand and turn of the tool while it is put away and drawn. */
@@ -93,6 +97,8 @@ export class Anatomy {
     const far = (b: number) => Math.hypot(bones.offset[b * 3], bones.offset[b * 3 + 1], bones.offset[b * 3 + 2])
     this.lengths = { upper: far(this.fore[0]), fore: far(this.hand[0]), thigh: far(this.shin[0]), shin: far(this.foot[0]) }
     this.lower = Uint8Array.from(bones.names, n => /^(root|pelvis|thigh|shin|foot|toe|knee|skirt)/.test(n) ? 1 : 0)
+    this.trunk = [[this.pelvis, this.spine1], [this.spine1, this.spine2], [this.spine2, this.chest], [this.chest, this.neck], [this.head, this.head],
+      ...[0, 1].flatMap(s => [[this.thigh[s]!, this.shin[s]!], [this.shin[s]!, this.foot[s]!], [this.upper[s]!, this.upper[s]!]] as const)]
     const set = (kind: string) => WAYS.map(w => bones.clip(`${kind}_${w}`))
     this.run = set('run'); this.walk = set('walk'); this.low = set('low')
     this.holds = TOOLS.map(t => this.hold(bones.clip('hold_' + t)))
@@ -299,6 +305,8 @@ export class RunnerRig {
     this.flinch.f = (-dx * s - dz * c) / l; this.flinch.r = (dx * c - dz * s) / l
     this.flinch.power = clamp(0.35 + amount / 55, 0.4, 1.25); this.flinch.time = 0
   }
+  /** Their shield burst: a blow through the whole body, the way the hit that did it pushed. */
+  stagger() { const { flinch } = this; if (flinch.time > 0) { flinch.f = -1; flinch.r = 0 } flinch.power = 1.6; flinch.time = 0 }
   win(which: 'a' | 'b') { this.play(this.whole, 'win_' + which, 0.2, 0.2, true) }
   /** Hands the body over to gravity. (vx, vy, vz) is its speed at that moment. Whoever `drowned` is not thrown. */
   die(vx: number, vy: number, vz: number, drowned = false) {
@@ -894,6 +902,25 @@ export class RunnerRig {
   /** Parts that follow others: plates, twist bones and the Ram. Also used by the ragdoll. */
   loose(ram = this.base.ram, vent = true) { follow(this.anatomy, this.at, this.turn, ram, vent ? this.base.turns : null) }
 
+  /**
+   * Where a place, seen from the root, would be on a runner at rest. It stays with the nearest bone of the trunk, the legs or the head. Hands and tools are in front of them.
+   * From beside the body, as the middle of a blast, it moves onto the armour of that bone.
+   */
+  still(place: { x: number; y: number; z: number }) {
+    const { at, turn } = this, { bones: { restAt, restTurn }, trunk } = this.anatomy
+    let b = 0, least = Infinity, cx = 0, cy = 0, cz = 0
+    for (const [bone, end] of trunk) {
+      const i = bone * 3, x = at[i]!, y = at[i + 1]!, z = at[i + 2]!, dx = at[end * 3]! - x, dy = at[end * 3 + 1]! - y, dz = at[end * 3 + 2]! - z
+      const t = clamp(((place.x - x) * dx + (place.y - y) * dy + (place.z - z) * dz) / (dx * dx + dy * dy + dz * dz || 1), 0, 1), px = x + dx * t, py = y + dy * t, pz = z + dz * t
+      const far = Math.hypot(place.x - px, place.y - py, place.z - pz)
+      if (far < least) { least = far; b = bone; cx = px; cy = py; cz = pz }
+    }
+    const on = Math.min(1, THICK / (least || 1)), x = cx + (place.x - cx) * on, y = cy + (place.y - cy) * on, z = cz + (place.z - cz) * on, i = b * 3, j = b * 4
+    q2[0] = -turn[j]!; q2[1] = -turn[j + 1]!; q2[2] = -turn[j + 2]!; q2[3] = turn[j + 3]!
+    spin(q3, 0, q2, 0, x - at[i]!, y - at[i + 1]!, z - at[i + 2]!)
+    spin(q3, 0, restTurn, j, q3[0]!, q3[1]!, q3[2]!, restAt[i]!, restAt[i + 1]!, restAt[i + 2]!)
+    place.x = q3[0]!; place.y = q3[1]!; place.z = q3[2]!
+  }
   /** Writes the matrices for the renderer. */
   skin(out: Float32Array) { skin(this.anatomy.bones, this.at, this.turn, out) }
 

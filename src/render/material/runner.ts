@@ -3,13 +3,14 @@ import {
   Color, CustomBlending, DoubleSide, DstAlphaFactor, EqualDepth, LightingNode, NodeMaterial, NormalGAPacking, OneFactor, OneMinusDstAlphaFactor, Vector3, Vector4, ZeroFactor,
   type NodeBuilder, type Object3D, type Texture,
 } from 'three/webgpu'
-import { float, mix, modelPosition, modelWorldMatrix, normalMap as leaning, normalView, normalViewGeometry, normalWorld, positionView, positionViewDirection, positionWorld, screenSize, screenUV, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl'
+import { cameraProjectionMatrix, float, Fn, If, mix, normalGeometry, normalMap as leaning, normalView, normalViewGeometry, normalWorld, positionGeometry, positionView, positionViewDirection, screenSize, screenUV, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl'
 import type { Light } from '../light/rig.ts'
-import { luminance, noise, rgb, type Scalar, type Vec3 } from '../tsl.ts'
+import { luminance, rgb, type Scalar, type Vec3 } from '../tsl.ts'
 import { LitMaterial } from './lit.ts'
+import { crazing, SPAN, TILE } from './strain.ts'
 
-/** A hit on the shield: place as the runner carries it along, from the soles and with its yaw, seconds since then, strength from 0 to 1. */
-export interface Struck { at: Vector3; age: number; power: number }
+/** Where a shield was hit: the place on a runner at rest, so that it stays on the plate, seconds since the last hit there, and from 0 to 1 how much all of them took. */
+export interface Strain { at: Vector3; age: number; power: number }
 /** Put it on a mesh or on any object above it as `userData.runner`, and change its fields at any time. */
 export interface RunnerState {
   color: Color
@@ -23,33 +24,30 @@ export interface RunnerState {
   friend: boolean
   /** The next picture takes over nothing from the last one: a new life, somebody else's eyes, or a long time out of sight. */
   fresh: boolean
-  /** Shield from 0 to 1. */
+  /** Shield from 0 to 1, as it looks. */
   shield: number
-  /** The last hit on the shield, as in `Struck`. */
-  hit: Vector3
-  hitAge: number
-  hitPower: number
-  /** Those before it, the youngest first. With them even the hits of the Arc run to their end. */
-  earlier: readonly Struck[]
+  /** Seconds since it broke, and how bright its white may be. */
+  burst: number
+  flash: number
+  strains: readonly Strain[]
 }
 /**
  * How much of a runner the flat colour covers, how far it has opened to a thin veil, how strong that is at the edge of the picture, and the light on it. `ring` is how much shows of the ring
  * around the aim, and `by` the colour of whoever stops a shot there. That may be another one than the runner before the eye. See `near.ts` of the runner.
  */
 export interface Veil { cover: number; open: number; edge: number; light: number; ring: number; by: Color }
-export const runnerState = (color: Color): RunnerState => ({ color, edge: 1, lift: 1, veil: { cover: 0, open: 0, edge: 0, light: 0.17, ring: 0, by: color }, friend: false, fresh: true, shield: 1, hit: new Vector3(), hitAge: 10, hitPower: 0, earlier: Array.from({ length: 3 }, () => ({ at: new Vector3(), age: 10, power: 0 })) })
+export const runnerState = (color: Color): RunnerState => ({ color, edge: 1, lift: 1, veil: { cover: 0, open: 0, edge: 0, light: 0.17, ring: 0, by: color }, friend: false, fresh: true, shield: 1, burst: 10, flash: 0, strains: Array.from({ length: 4 }, () => ({ at: new Vector3(), age: 10, power: 0 })) })
 
-/** A new hit on the shield. Those before it go on where they are, so nothing jumps. Pellets that land together make one strong hit. */
-export function strike(state: RunnerState, at: Vector3, damage: number): void {
-  const together = !state.hitAge && at.distanceTo(state.hit) < 0.45, { earlier } = state
-  if (!together) for (let i = earlier.length - 1; i >= 0; i--) {
-    const to = earlier[i]!, from = earlier[i - 1] ?? { at: state.hit, age: state.hitAge, power: state.hitPower }
-    to.at.copy(from.at); to.age = from.age; to.power = from.power
-  }
-  state.hit.copy(at)
-  state.hitPower = Math.min(1, (together ? state.hitPower : 0.35) + damage / 80)
-  state.hitAge = 0
+/** A hit on the shield. What is close to an earlier one adds to it, and a fifth place takes over from the nearest one, so no part of the shell springs back. */
+export function strike({ strains }: RunnerState, at: Vector3, damage: number): void {
+  const near = (one: Strain) => one.power ? one.at.distanceTo(at) : 0.17
+  const one = strains.reduce((best, one) => near(one) < near(best) ? one : best)
+  one.at.copy(at)
+  one.power = Math.min(1, Math.max(one.power, 0.4) + damage / 90)
+  one.age = 0
 }
+/** Nothing of a hit is left. */
+export function relax({ strains }: RunnerState): void { for (const one of strains) { one.power = 0; one.age = 10 } }
 
 export interface RunnerMaps {
   map?: Texture | null
@@ -109,12 +107,55 @@ const dust = perRunner(1, (state, self) => { self.value = dusty(state.color) }) 
 const edge = perRunner(1, (state, self) => { self.value = state.edge }) as Scalar
 const lift = perRunner(1, (state, self) => { self.value = state.lift }) as Scalar
 const shield = perRunner(1, (state, self) => { self.value = state.shield }) as Scalar
-/** Place and age of the last hits, and their strengths. */
-const struck = [
-  perRunner(new Vector4(0, 0, 0, 10), (state, self) => { const { x, y, z } = state.hit; self.value.set(x, y, z, state.hitAge) }),
-  ...[0, 1, 2].map(i => perRunner(new Vector4(0, 0, 0, 10), (state, self) => { const { at, age } = state.earlier[i]!; self.value.set(at.x, at.y, at.z, age) })),
-]
-const powers = perRunner(new Vector4(), (state, self) => { const [a, b, c] = state.earlier; self.value.set(state.hitPower, a!.power, b!.power, c!.power) })
+/** How white the shell is that many seconds after it broke. It lasts 33 ms, and the first picture has all of it at any rate. */
+export const flare = (age: number) => Math.min(1, Math.max(0, (0.033 - age) / 0.015))
+const burst = perRunner(0, (state, self) => { self.value = state.flash * flare(state.burst) }) as Scalar
+/** Place of every hit and how far its lines reach, in metres. They spread in a tenth of a second and go back as the shield fills. */
+const strained = [0, 1, 2, 3].map(i => perRunner(new Vector4(), (state, self) => {
+  const { at, age, power } = state.strains[i]!, weak = 1 - state.shield
+  self.value.set(at.x, at.y, at.z, weak > 0.004 ? power * (0.26 + 1.25 * weak) * (1 - Math.exp(-age * 28)) : 0)
+}))
+/** How fresh the dents are. */
+const dents = perRunner(new Vector4(), (state, self) => { const [a, b, c, d] = state.strains.map(({ age, power }) => power && Math.exp(-age * 24)); self.value.set(a, b, c, d) })
+let lines: Texture | undefined
+
+/**
+ * The thin skin under pressure that every runner wears. A whole one is not to be seen. One that gives way shows lines as in clear plastic bent too far: each is light with a dark edge, so
+ * it stands out on any armour and before any wall, and no hue is taken from the teams. It lies on the plates themselves. That costs no second skin, and it follows every limb.
+ */
+const shell = (Fn as any)(([paint]: [Vec3]) => {
+  const out = vec4(paint, 1).toVar()
+  If((shield as any).lessThan(0.996).and((shield as any).greaterThan(0)), () => {
+    const at = positionGeometry, way = normalGeometry.abs().toConst()
+    // Metres in a point of the picture, also through a scope.
+    const point = positionView.z.negate().mul(2).div((cameraProjectionMatrix as any).element(1).y.mul((screenSize as any).y)).toConst()
+    const near = (d: Scalar, width: Scalar) => d.smoothstep(width.mul(0.5), width.mul(1.3)).oneMinus()
+    // The hit that reaches furthest here, and the way from it.
+    const best = vec4(0, 0, 0, -1).toVar()
+    for (const one of strained) {
+      const off = at.sub(one.xyz).toConst(), reach = (one.w as Scalar).sub(off.length()).div((one.w as Scalar).max(0.01)).toConst()
+      If((reach as any).greaterThan(best.w), () => { best.assign(vec4(off, reach)) })
+    }
+    const reach = best.w as Scalar, outward = at.sub(best.xyz).mul(vec3(1, 0, 1)).toConst(), away = best.xyz.length().toConst()
+    // Seen from outside, rays go around the place of the hit.
+    const turn = (best.y as any).atan(best.x.mul(outward.z).sub(best.z.mul(outward.x)).div(outward.length().max(0.01))).div(Math.PI * 2) as Scalar
+    const rays = (texture(lines!, vec2(turn, away.div(TILE))) as any).x.mul(SPAN * Math.PI * 2).mul(away.max(0.02)) as Scalar
+    const flat = (way.x as any).greaterThan(way.y.max(way.z)).select(at.zy, (way.y as any).greaterThan(way.z).select(at.xz, at.xy))
+    const net = (texture(lines!, flat.div(TILE)) as any).y.mul(SPAN * TILE) as Scalar
+    const long = reach.smoothstep(0, 0.25).toConst(), fine = reach.smoothstep(0.3, 0.8).toConst(), wide = point.mul(0.9).add(0.001).toConst()
+    // Far away the lines run together. There they leave the armour its colour.
+    const thin = point.smoothstep(0.012, 0.04).mul(-0.5).add(1).toConst()
+    const light = near(rays, wide.mul(long.mul(0.6).add(0.6))).mul(long).max(near(net, wide.mul(0.7)).mul(fine).mul(0.8)).mul(thin).toConst()
+    const dark = near(rays, wide.mul(3)).mul(long).max(near(net, wide.mul(2)).mul(fine)).mul(thin).toConst()
+    // Under the finger of a shot the shell gives in: dark in the middle, with a pale edge.
+    const dent = strained.map((one, i) => { const d = at.sub(one.xyz).length().toConst(), fresh = [dents.x, dents.y, dents.z, dents.w][i] as Scalar, size = point.mul(3).add(0.05); return vec2(d.div(size).pow2().negate().exp(), d.sub(size.mul(1.7)).div(size.mul(0.45)).pow2().negate().exp()).mul(fresh) }).reduce((a, b) => a.max(b)).toConst() as any
+    const milk = reach.clamp(0, 1).mul(0.16)
+    out.rgb.assign(mix(mix(paint, vec3(0.62, 0.68, 0.69), milk), vec3(0.012), dark.mul(0.8).max(dent.x.mul(0.85))))
+    out.rgb.assign(mix(out.rgb, vec3(0.86, 0.91, 0.92), light.max(dent.y)))
+  })
+  return out.rgb
+})
+
 /** The first four numbers of `Veil`. */
 export const veiled = perRunner(new Vector4(), (state, self) => { const { cover, open, edge, light } = state.veil; self.value.set(cover, open, edge, light) })
 const plain = rgb(perRunner(new Color(), (state, self) => { flat(state.color, self.value) })), spare = new Color()
@@ -204,29 +245,15 @@ export class RunnerMaterial extends LitMaterial {
     const lies = ((parts as any).z as Scalar).mul(dust)
     this.painted = ((parts as any).x as Scalar).mul(lies.mul(-0.7).add(1))
     const base = mix(map ? (texture(map, uv()) as any).rgb as Vec3 : vec3(0.32), vec3(DUST.r, DUST.g, DUST.b), lies)
-    this.colorNode = mix(base, base.mul(coat).mul(2), this.painted) as any
+    lines ??= crazing()
+    this.colorNode = shell(mix(base, base.mul(coat).mul(2), this.painted))
 
     // The edge light is brightest from above and never on the side that faces the eye. It lifts a runner off any background.
     // Joints and the inside of a collar stay dark, or the armour would look lit from within.
     const open = orm ? ((texture(orm, uv()) as any).x as Scalar).smoothstep(0.35, 0.85) : float(1)
     const facing = normalView.dot(positionViewDirection).clamp(0, 1).toConst()
     const rim = facing.oneMinus().pow(3.2).mul(normalWorld.y.mul(0.35).add(0.75)).mul(open).mul(edge)
-    // The shield answers a hit in two parts, and between them the armour keeps its colour: the place itself, no wider than a hand and gone after two pictures,
-    // and a narrow front that runs from there over the plates in the colour of the runner. From four metres on both get wider and stronger, or they would be lost far away.
-    const beyond = positionView.z.negate().sub(4).clamp(0, 14).toConst(), here = positionWorld.sub(modelPosition).toConst()
-    const [run, spot] = struck.map((one, i) => {
-      const age = one.w as Scalar, place = modelWorldMatrix.mul(vec4(one.xyz, 1)).xyz.sub(modelPosition).toConst(), out = place.mul(vec3(1, 0, 1)).toConst(), away = here.sub(place).toConst()
-      // The place lies a little before the plates or between them. How deep hardly counts, so both parts show on whatever is there.
-      const distance = away.sub(out.mul(away.dot(out).div(out.dot(out).max(1e-4)).mul(0.7))).length().toConst(), power = [powers.x, powers.y, powers.z, powers.w][i] as Scalar
-      return [
-        distance.sub(age.mul(4.2)).sub(beyond.mul(0.01)).div(beyond.mul(0.009).add(0.026)).pow2().negate().exp().mul(age.mul(5).oneMinus().max(0)).mul(power),
-        distance.div(beyond.mul(0.01).add(0.045)).pow2().negate().exp().mul(age.mul(-45).exp()).mul(power),
-      ] as const
-    }).reduce((a, b) => [a[0].add(b[0]), a[1].add(b[1])]) as [Scalar, Scalar]
-    // Pale colours give more light than deep ones, so they get less of it.
-    const front = run.mul(noise(here.mul(38)).mul(0.7).add(0.55)).mul(beyond.mul(0.12).add(1)).div(luminance(pure).mul(1.2).add(0.35))
-    const answer = pure.mul(front).add(mix(pure, vec3(1), float(0.5).div(beyond.mul(0.3).add(1))).mul(spot.mul(beyond.mul(0.25).add(5))))
-    this.emissiveNode = color.mul(rim.mul(1.5)).add(answer).add(color.mul((parts as any).y).mul(shield.mul(1.6).add(0.25))) as any
+    this.emissiveNode = color.mul(rim.mul(1.5)).add(color.mul((parts as any).y).mul((shield as any).greaterThan(0).select(float(1.85), float(0.03)))).add(vec3(0.92, 1, 1).mul(burst.mul(facing.oneMinus().mul(0.9).add(0.5)))) as any
     this.urgencyNode = float(0.8)
   }
   override setupMaterialLightings(builder: NodeBuilder) { return [...super.setupMaterialLightings(builder), new Fill(...fill.armour, this.painted)] as any }

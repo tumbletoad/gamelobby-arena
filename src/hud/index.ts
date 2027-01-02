@@ -4,6 +4,7 @@ import { TICK, tools, vitals } from '../sim/tuning.ts'
 import { canFire } from '../sim/hands.ts'
 import { ramReady } from '../sim/runner.ts'
 import { Tool, toolNames, type GameEvent } from '../sim/types.ts'
+import { byAge, newer, rank, type Rank } from '../sim/volley.ts'
 import type { ItemKind } from '../map/contract.ts'
 import type { Sign } from '../map/view.ts'
 import type { View } from '../render/engine.ts'
@@ -94,6 +95,8 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   const shield = gauge('shield', '<path d="M12 2.2 20.5 5v6.6c0 5-3.4 8.400-8.500 10.200-5.100-1.800-8.500-5.200-8.500-10.200V5z"/><path class="crack" d="M12.400 3 9 9.500 13 12.100 9.700 20.900h1.900L15.300 11.500 11.500 9 14.500 3z"/>')
   const health = gauge('health', '<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>')
   const extra = scale(element(shield.bar, 'extra', 'i'))
+  /** What flies off the gauge when the own shield breaks: its five parts, full once more. */
+  const shards = [-1.3, 0.9, -1.7, 1.2, -1].map((rise, i) => { const node = element(shield.bar, 'shard'); node.style.left = `${i * 20}%`; return { node, rise, aside: (i - 2) * 0.7 } })
 
   const carry = element(hud, 'carry')
   const toolName = text(element(carry, 'name'))
@@ -181,36 +184,102 @@ export function createHud(root: HTMLElement, options: HudOptions) {
     lesson = notice.animate([{ opacity: 0 }, { opacity: 1, offset: 0.05 }, { opacity: 1, offset: 0.9 }, { opacity: 0 }], stay * 1000)
   }
 
+  /** The gauge comes apart. `light` is how much of it one sees. */
+  function shatter(light = 1) {
+    for (const { node, rise, aside } of shards) node.animate([{ opacity: light, transform: 'none' }, { opacity: light, offset: 0.25 },
+      { opacity: 0, transform: preferences.motion ? `translate(${aside}em, ${rise}em) rotate(${aside * rise * 30}deg)` : 'none' }], { duration: 560, easing: 'cubic-bezier(.1,.7,.4,1)' })
+  }
+  // The browser builds shaders at the first look of its kind, and a picture waits for them. So a shield breaks once as the first picture comes, for both sides of it and too faint to see.
+  let tried = false
+  function rehearse() {
+    tried = true
+    const faint = 0.01
+    shatter(faint); aim.broke(faint); aim.hit(0, false, true, faint)
+    rim.classList.add('broke'); rim.animate([{ opacity: faint }, { opacity: 0 }], 520)
+  }
+
+  type Blow = Extract<GameEvent, { type: 'hit' | 'death' }>
+  /**
+   * One look and the news that it may show. Word comes late and in any order, so each piece is kept for a while and the look follows from all of them: the newest one by `rank` that
+   * happened in this life and that nothing in `above` covers. Whatever comes in which order, the same news end in the same look.
+   */
+  function look(show: (e: Blow, frame: Frame) => void, drop: () => void, above: (() => Rank | undefined)[] = []) {
+    /** From old to new. */
+    const all: { e: Blow; rank: Rank }[] = []
+    let shown: typeof all[number] | undefined
+    const newest = () => all.findLast(one => one.rank.tick > born)
+    return {
+      rank: () => newest()?.rank,
+      tell(e: Blow) { all.push({ e, rank: rank(e) }); all.sort((a, b) => byAge(a.rank, b.rank)); if (all.length > 32) all.shift() },
+      settle(frame: Frame) {
+        const best = newest(), now = best && above.every(other => { const over = other(); return !over || newer(best.rank, over) }) ? best : undefined
+        if (now === shown) return
+        shown = now
+        if (now) show(now.e, frame); else drop()
+      },
+    }
+  }
+  // At the crosshair a break covers older hits, and a kill covers older breaks as well. What is newer stands beside them.
+  const kills = look(() => aim.kill(), () => aim.drop('kill'))
+  const breaks = look(() => aim.broke(), () => aim.drop('broke'), [kills.rank])
+  const strikes = look(e => { if (e.type === 'hit') aim.hit(e.amount, e.head, e.shield) }, () => aim.drop('hit'), [kills.rank, breaks.rank])
+  const edge = look(redden, () => fading?.cancel())
+  const settle = (frame: Frame) => { for (const one of [kills, breaks, strikes, edge]) one.settle(frame) }
+  /** The newest pickup and the newest row of kills that were named. */
+  const latest: { pickup?: Rank; praise?: Rank } = {}
+  function news(what: keyof typeof latest, one: Rank) {
+    if (!newer(one, latest[what])) return false
+    latest[what] = one
+    return true
+  }
+  /** The step in which the own life began. Nothing of the one before shows in it. */
+  let born = -1
+  /** The edge of the picture says what the last hit took. */
+  function redden(e: Blow) {
+    if (e.type !== 'hit') return
+    const wet = e.cause === 'water'
+    rim.classList.toggle('held', e.shield); rim.classList.toggle('broke', e.broke && !wet); rim.classList.toggle('wet', wet)
+    const opacity = wet ? 0.7 : e.broke ? preferences.motion ? 1 : 0.6 : Math.min(0.9, 0.2 + e.amount / 110)
+    // The edge has the colour of the last hit. So the rest of a longer fade must not come back in it.
+    fading?.cancel()
+    // For a calm picture the edge of the shield keeps one tone from hit to hit instead of beating with them.
+    fading = e.shield && !wet && !preferences.motion ? rim.animate([{ opacity }, { opacity, offset: 0.6 }, { opacity: 0 }], 480)
+      : rim.animate([{ opacity }, { opacity: 0 }], { duration: wet ? 900 : e.broke ? 520 : 320, easing: 'ease-out' })
+    if (!e.shield && !e.broke && preferences.motion) health.box.animate([{ transform: 'translateX(.5em)' }, { transform: 'translateX(-.3em)' }, { transform: 'none' }], 160)
+  }
+  /** What still moves from the last life stops in the first picture of this one, before anything new. This goes by the body, because the word of a new life can come later or get lost. */
+  let begun = -1
+  function meet({ spawn, time }: Frame) {
+    if (!spawn || time === begun) return
+    begun = time
+    fading?.cancel(); hurt.replaceChildren(); wounds.length = wetUntil = 0
+    for (const node of [shield.box.firstElementChild!, ...shards.map(one => one.node)]) for (const a of node.getAnimations()) a.cancel()
+  }
   function event(e: GameEvent, frame: Frame) {
+    meet(frame)
     teacher.event(e, frame)
     switch (e.type) {
       case 'hit':
-        if (e.attacker === self && e.slot !== self) { aim.hit(e.amount, e.head); damage.hit(e); if (e.broke) aim.broke() }
-        if (e.slot === self && e.attacker >= 0 && e.attacker !== self) point(e, frame)
+        if (e.attacker === self && e.slot !== self) damage.hit(e)
         if (e.slot === self) {
-          const wet = e.cause === 'water'
-          if (wet) wetUntil = frame.time + 0.8
-          rim.classList.toggle('held', e.shield); rim.classList.toggle('wet', wet)
-          const opacity = wet ? 0.7 : Math.min(0.9, 0.2 + e.amount / 110)
-          // The edge has the colour of the last hit. So the rest of a longer fade must not come back in it.
-          fading?.cancel()
-          // For a calm picture the edge of the shield keeps one tone from hit to hit instead of beating with them.
-          fading = e.shield && !wet && !preferences.motion ? rim.animate([{ opacity }, { opacity, offset: 0.6 }, { opacity: 0 }], 480)
-            : rim.animate([{ opacity }, { opacity: 0 }], { duration: wet ? 900 : 320, easing: 'ease-out' })
-          if (!e.shield && preferences.motion) health.box.animate([{ transform: 'translateX(.5em)' }, { transform: 'translateX(-.3em)' }, { transform: 'none' }], 160)
-        }
+          if (e.attacker >= 0 && e.attacker !== self && e.tick > born) point(e, frame)
+          if (e.cause === 'water') wetUntil = frame.time + 0.8
+          edge.tell(e)
+        } else if (e.attacker === self) (e.broke ? breaks : strikes).tell(e)
+        settle(frame)
         break
       case 'shield-break':
-        if (e.slot === self) shield.box.animate(preferences.motion
-          ? [{ color: '#fff', transform: 'scale(1.12)' }, { transform: 'none' }]
-          : [{ opacity: 0.6 }, { opacity: 1 }], { duration: 380, easing: 'ease-out' })
+        if (e.slot !== self || e.tick <= born) break
+        shield.box.firstElementChild!.animate([{ color: '#fff', transform: preferences.motion ? 'scale(1.35)' : 'none' }, { transform: 'none' }], { duration: 420, easing: 'ease-out' })
+        shatter()
         break
       case 'death': {
         if (!fell(e, frame)) break
         damage.fell(e.slot, e.tick, e.attacker === self)
         if (e.attacker === self && e.slot !== self) {
-          aim.kill()
-          if (runs[e.run]) say('', 2200, runs[e.run])
+          kills.tell(e); settle(frame)
+          // Of two kills in one step the later one in the row is praised.
+          if (runs[e.run] && news('praise', { tick: e.tick, at: e.tick, kind: e.run, amount: 0 })) say('', 2200, runs[e.run])
         }
         if (e.slot === self) {
           respawnTotal = Math.max(1, frame.self.respawnLeft); told = true
@@ -225,7 +294,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
         break
       }
       case 'pickup':
-        if (e.slot !== self || !(e.kind in labels)) break
+        if (e.slot !== self || !(e.kind in labels) || !news('pickup', { tick: e.tick, at: e.tick, kind: e.item, amount: 0 })) break
         taken.textContent = labels[e.kind]!
         taken.animate([{ opacity: 0, transform: 'translate(-50%, .5em)' }, { opacity: 1, transform: 'translate(-50%, 0)', offset: 0.1 }, { opacity: 1, transform: 'translate(-50%, 0)', offset: 0.7 }, { opacity: 0, transform: 'translate(-50%, 0)' }], { duration: 1300 })
         break
@@ -235,12 +304,15 @@ export function createHud(root: HTMLElement, options: HudOptions) {
         ammoLine.classList.remove('dry'); void ammoLine.offsetWidth; ammoLine.classList.add('dry')
         break
       case 'spawn':
-        if (e.slot === self) { hurt.replaceChildren(); aim.clear(); damage.begin(e.tick) }
+        // No hit of the last life shows in this one.
+        if (e.slot !== self || e.tick <= born) break
+        born = e.tick
+        damage.begin(born); settle(frame)
     }
   }
 
   /** Shows where a hit came from, turning with the view until it fades. */
-  const wounds: { node: SVGElement; x: number; z: number; until: number }[] = []
+  const wounds: { node: SVGElement; x: number; z: number; until: number; last: Rank }[] = []
   /** Of plain filled shapes, as everything here. For a mask, a blur or a filter the browser builds a shader when it first shows, and the game stands still for that long. */
   function arrow() {
     const node = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
@@ -252,9 +324,10 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   function point(e: Extract<GameEvent, { type: 'hit' }>, frame: Frame) {
     const from = frame.runners.find(r => r.slot === e.attacker)
     const x = from ? from.x : e.x, z = from ? from.z : e.z
-    const known = wounds.find(w => Math.abs(w.x - x) + Math.abs(w.z - z) < 3)
-    const wound = known ?? { node: arrow(), x, z, until: 0 }
-    wound.x = x; wound.z = z; wound.until = frame.time + 0.9
+    const known = wounds.find(w => Math.abs(w.x - x) + Math.abs(w.z - z) < 3), last = { tick: e.tick, at: e.tick, kind: 0, amount: e.amount }
+    if (known && !newer(last, known.last)) return
+    const wound = known ?? { node: arrow(), x, z, until: 0, last }
+    wound.last = last; wound.x = x; wound.z = z; wound.until = frame.time + 0.9
     if (!known) wounds.push(wound)
     wound.node.animate([{ opacity: Math.min(1, 0.55 + e.amount / 100) }, { opacity: 0 }], { duration: 900, easing: 'cubic-bezier(.5,0,.9,.6)', fill: 'forwards' })
   }
@@ -341,15 +414,17 @@ export function createHud(root: HTMLElement, options: HudOptions) {
     const r = frame.self
     const alive = r.alive
     clock = frame.time
+    meet(frame)
+    if (!tried) rehearse()
     teach(teacher.update(frame, clock >= saidUntil && !scores && (hands === 'held' || hands === 'open') && keyName(preferences, 'alt') !== ''))
     if (alive && told) forget()
     else if (!alive && !told) waits(r.respawnLeft)
-    health.number(Math.ceil(r.health)); health.now(r.health / 100); health.late(r.health / 100)
-    health.danger(alive && r.health <= 35)
-    const base = Math.min(1, r.shield / 100)
-    shield.number(Math.ceil(r.shield)); shield.now(base); shield.late(base); extra(Math.max(0, (r.shield - 100) / 100))
+    health.number(Math.ceil(r.health)); health.now(r.health / vitals.health); health.late(r.health / vitals.health)
+    health.danger(alive && r.health <= vitals.faint)
+    const base = Math.min(1, r.shield / vitals.shield)
+    shield.number(Math.ceil(r.shield)); shield.now(base); shield.late(base); extra(Math.max(0, r.shield / vitals.shield - 1))
     shield.danger(alive && r.shield <= vitals.low)
-    const filling = alive && r.shieldWait === 0 && r.shield < 100
+    const filling = alive && r.shieldWait === 0 && r.shield < vitals.shield
     shield.filling(filling); shield.down(r.shield === 0)
     // Names what takes it, next to the number that falls.
     const wet = alive && frame.time < wetUntil

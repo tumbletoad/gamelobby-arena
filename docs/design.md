@@ -40,19 +40,19 @@ There is no fall damage.
 
 ## Staying alive
 
-100 health and 100 shield. The shield starts to return four seconds after the last hit and is full 1.6 seconds later. Health only returns from pickups. A shield about to fail, a shield breaking and a shield returning each have their own sound. A head hit counts extra once the shield is down.
+120 shield and 60 health. The shield is the fight and the body is the finish. The shield starts to return four seconds after the last hit, or five when it is broken, and a whole one fills in two seconds. Health only returns from pickups. The hit that breaks a shield lets at most 30 through to the body, so nobody at full health dies by it. A shield about to fail, a shield breaking and a shield returning each have their own sound. A head hit counts extra once the shield is down.
 
-A perfect Riveter kill takes about 1.6 seconds, a little less with head hits. The victim has time to turn, move or ram.
+A perfect Riveter takes the shield in 0.9 seconds and the body in another half, or in a quarter of a second with head hits. The victim has time to turn, move or ram, and whoever broke a shield can finish. [The test](../tests/sim/shield.test.ts) holds the time to kill for every tool.
 
 ## Tools
 
 | Tool | Main | Second | Question |
 |---|---|---|---|
-| **Riveter** (start) | Fast, exact single rivets. 16 damage, 7.5 per second, falling to 8 between 20 and 32 m. | A hot rivet that sticks to anything and goes off when shot, for 45 damage and a push. | Can you keep your aim on them? Can you set up the next shot? |
-| **Breaker** | Nine fragments of 20 damage in a fixed pattern. They bounce once. | One heavy puck that keeps its speed over three bounces. | Did you get close enough, or read the corner? |
-| **Arc** | A continuous beam, 14 m long, 130 damage per second. | Holds on to a surface and pulls you, for as long as you have charge. | Can you track them, and where will you swing? |
-| **Piledriver** | A slug that explodes on contact. 100 damage direct, 3.4 m blast, strong push. | Sets your slug off in the air. | Where will they land? |
-| **Plumbline** | A perfectly straight line. 100 damage, 1.8 seconds between shots, passes through people. | Magnifies. | Do they know you are here? |
+| **Riveter** (start) | Fast, exact single rivets. 15 damage, 7.5 per second, falling to 7.5 between 20 and 32 m. | A hot rivet that sticks to anything and goes off when shot, for 45 damage and a push. | Can you keep your aim on them? Can you set up the next shot? |
+| **Breaker** | Nine fragments of 18 damage in a fixed pattern. They bounce once. | One heavy puck that keeps its speed over three bounces. | Did you get close enough, or read the corner? |
+| **Arc** | A continuous beam, 14 m long. It sucks a shield off at 160 damage per second. A body takes 80. | Holds on to a surface and pulls you, for as long as you have charge. | Can you track them, and where will you swing? |
+| **Piledriver** | A slug that explodes on contact. 120 damage direct, 3.4 m blast, strong push. | Sets your slug off in the air. | Where will they land? |
+| **Plumbline** | A perfectly straight line. 120 damage, 1.8 seconds between shots, passes through people. | Magnifies. | Do they know you are here? |
 | **Ram** (everyone) | Pushes you off surfaces, people away, projectiles back and machines into action. It hurts little, 15 damage up close, so it opens a fight and does not end one. Returns after 3.5 seconds. | | Which of its uses do you need most right now? |
 
 Runners carry two charges, thrown along an arc. They bounce and burst after 1.4 seconds or when shot.
@@ -100,6 +100,10 @@ Sluice is a cold, clear coast: low side light, raw concrete, green iron and rust
 
 Sound is half of the awareness. Footsteps, slides, kicks and rams have a direction, a distance and a surface. Every tool is recognisable by its first 50 milliseconds. Your own hits have a sound that rises with damage. The machine of the map is audible everywhere and its state can be heard. Walls muffle. Halls ring.
 
+A shield is a clear skin under pressure, close to the armour. Whole, nobody sees it. Hits leave light and dark lines that spread from their places, at most four at a time, and stay until the shield is filled again. The more there is to see, the sooner it goes. Then it is white for an instant and flies apart in clear plates. As long as it is off, the small lights of the armour are out and its seams let off mist. Light beside dark reads in front of every wall, and no colour of a team or a tool is needed for it. All of this follows what the host says and nothing is guessed, because a burst that did not happen is worse than one that comes a little later.
+
+Whoever loses their own shield sees a pale edge once around the picture and their gauge fly apart. Unless the picture is set to be calm, it also drops a few centimetres and leans away from the hit. No hit ever moves the aim.
+
 ## Watching
 
 Whoever watches begins high over the first place of a map and flies freely with the keys of a runner. The camera starts and stops softly, and the wheel sets its speed. It stops at everything that stands still, also at the unseen limits for runners and those that a map has only for the camera, so a map never shows its back. It passes what the machine moves, because a door or a deck would push it.
@@ -110,7 +114,7 @@ Names, shield and health stand over everybody, also through walls. They get smal
 
 ## The screen
 
-No menus, no lobby and no settings in the game. The screen shows health and shield, the current tool and its ammunition, the Ram, the state of the machine and who scored. The centre stays empty except for the crosshair. Its arms are dimmer and stand further out while a heavy tool works, and close in the step in which the next shot can leave. The dot between them never changes. A friend in view wears a white arrowhead, one behind a wall does not.
+No menus, no lobby and no settings in the game. The screen shows health and shield, the current tool and its ammunition, the Ram, the state of the machine and who scored. The centre stays empty except for the crosshair. Its arms are dimmer and stand further out while a heavy tool works, and close in the step in which the next shot can leave. The dot between them never changes. What a shot did shows around it: four open corners on a shield, corners that spring apart when it breaks, and a cross on the body. A friend in view wears a white arrowhead, one behind a wall does not.
 
 A small number beside each opponent shows how much damage you deal. Hits within 0.9 seconds of each other become one total, and a kill ends it. It is the damage that the host counts, so a last blow adds only the health that was left. A sign shows what the last blow did: a shield for a hit on the shield, a broken shield when it is gone, a chevron for the head and a diamond for a kill. A hit on the body has no sign. The number never covers the crosshair. You only get one for an opponent you can see, and never for a friend. Where an opponent goes out of sight it stops, soon goes, and until then still counts. You can turn the numbers off in the settings.
 

@@ -14,6 +14,7 @@ import { Volume } from '../../src/render/light/volume.ts'
 import { ANGLE, ANGLE_STEPS } from '../../src/sim/math.ts'
 import { createRandom } from '../../src/sim/random.ts'
 import type { Surface } from '../../src/sim/solids.ts'
+import { vitals } from '../../src/sim/tuning.ts'
 import { Button, Tool, type Command, type Runner } from '../../src/sim/types.ts'
 import { World } from '../../src/sim/world.ts'
 import { clock as stopwatch } from './clock.ts'
@@ -177,10 +178,14 @@ export const acts: Record<string, Act> = {
   'ram-first-machine': looks(Tool.riveter, Button.ram, every(0.008, 0.03), 1, { set(stand, _, [x, y, z]) { stand(0, x, y, z + 21.8) }, act: (step, [x, y, z]) => ({ 0: { at: [x, y + 1.4, z + 20], buttons: press(Button.ram, 0)(step) } }) }),
   'ram-seen': { ...looks(Tool.riveter, Button.ram, every(0.008, 0.03)), set(stand, _, [x, y, z]) { stand(0, x, y, z + 4); stand(ACTOR, x - 0.3, y, z + 1.8) },
     act: (step, [x, y, z]) => ({ 0: { at: [x - 0.3, y + 1.5, z + 1.8] }, [ACTOR]: { at: [x, y + 1.6, z + 4], buttons: press(Button.ram, 0)(step) } }) },
-  shield: wounds(Tool.riveter, Button.fire, [0.012, 0.04, 0.08, 0.13, 0.2, 0.3, 0.42, 0.6], 1, { shield: 90 }),
-  'shield-low': wounds(Tool.riveter, Button.fire, [0.012, 0.04, 0.08, 0.13, 0.2, 0.3, 0.42, 0.6], 1, { shield: 24 }, { lead: 40 }),
-  'shield-break': wounds(Tool.riveter, Button.fire, [0.012, 0.035, 0.07, 0.12, 0.18, 0.28, 0.45, 0.8], 1, { shield: 5 }),
-  'shield-return': { ...wounds(Tool.riveter, 0, every(0.03, 0.085), 0, { shield: 0, shieldWait: 1 }) },
+  /** From the first shot to the burst, one picture after each hit, and every hit somewhere else. */
+  shield: wounds(Tool.riveter, Button.fire, [0.05, 0.19, 0.32, 0.46, 0.59, 0.72, 0.86, 0.95], 400, {}, { act: (step, [x, y, z]) => ({
+    [ACTOR]: { at: [x + 0.17 * Math.sin(step * 0.21), y + 1.05 + 0.3 * Math.sin(step * 0.13), z + 3], buttons: step < 400 ? Button.fire : 0 }, [victim]: { yaw: Math.PI } }) }),
+  'shield-hit': wounds(Tool.riveter, Button.fire, [0.012, 0.03, 0.05, 0.08, 0.12, 0.18, 0.3, 0.6], 1, { shield: 90 }),
+  'shield-low': wounds(Tool.riveter, Button.fire, [0.012, 0.03, 0.05, 0.08, 0.12, 0.18, 0.3, 0.6], 1, { shield: 30 }, { lead: 40 }),
+  'shield-break': wounds(Tool.riveter, Button.fire, [0.012, 0.03, 0.05, 0.08, 0.13, 0.2, 0.35, 0.8], 1, { shield: 5 }, { lead: 40 }),
+  'shield-off': wounds(Tool.riveter, 0, every(0.1, 0.13), 0, { shield: 0 }, { lead: 60 }),
+  'shield-return': wounds(Tool.riveter, 0, every(0.05, 0.28), 0, { shield: 0, shieldWait: 1 }),
   spawn: { ...wounds(Tool.riveter, 0, [0.01, 0.05, 0.1, 0.17, 0.25, 0.36, 0.5, 0.8], 0), set() {},
     act: (step, [x, y, z], world) => { if (!step) { const r = world.runners[victim]!; world.spawn(r); Object.assign(r, { x, y, z: z + 3 }) } return {} } },
   death: wounds(Tool.riveter, Button.fire, [0.025, 0.05, 0.08, 0.12, 0.2, 0.34, 0.6, 1.4], 1, { shield: 0, health: 5 }),
@@ -331,7 +336,7 @@ export async function effects(engine: Engine): Promise<StageScene> {
     const orders = (step: number) => Object.fromEntries(Array.from({ length: 8 }, (_, slot) => {
       const r = world.runners[slot]!
       if (!r.alive) place(slot)
-      r.ammo.fill(99); r.shield = 100; r.health = 100; r.charges = 4
+      r.ammo.fill(99); r.shield = vitals.shield; r.health = vitals.health; r.charges = 4
       const at: Point = [x - 7 + slot * 2 + Math.sin(step * 0.03 + slot) * 2, 1.4 + Math.sin(step * 0.05 + slot), 0]
       // Nobody pulls the trigger at the same moment as somebody else.
       return [slot, { at, buttons: (step < slot * 7 % 16 ? 0 : Button.fire) | (step % 90 === slot * 3 ? Button.charge | Button.ram : 0) }]

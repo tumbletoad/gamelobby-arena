@@ -22,7 +22,7 @@ function die(height: number, water: number, cause: string) {
   const plates: Tumbler[] = [], drops: { look: SpriteLook; y: number; vy: number; after: number }[] = [], shining: string[] = []
   const kit = {
     time: 1, wears: [[1, 1, 1], [1, 1, 1]], eye: new Vector3(-3, 1.6, 0), space, options: { self: 0 },
-    floor: () => 0, away: () => 3, flash: () => shining.push('light'), shields: { drop() {} }, rings: { add() {} }, bits: { add: () => shining.push('bit'), spray: () => shining.push('bit') },
+    floor: () => 0, away: () => 3, flash: () => shining.push('light'), rings: { add() {} }, bits: { add: () => shining.push('bit'), spray: () => shining.push('bit') },
     armour: { take(plate: Plate) { const t = tumbler(forge(cuts[plate]).mould); plates.push(t); return t } },
     sprites: { add(look: SpriteLook, _x: number, y: number, _z: number, _vx: number, vy: number, _vz: number, _scale: number, _tint: unknown, after = 0) { drops.push({ look, y, vy, after }) }, spray(look: SpriteLook) { drops.push({ look, y: 0, vy: 0, after: 0 }) } },
   }

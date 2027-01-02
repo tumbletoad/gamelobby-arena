@@ -293,6 +293,7 @@ test('spawn and instant restart discard every pose of the previous life', () => 
     w.step([])
     if (mode === 'restart') w.restart(0)
     else {
+      b.shield = 0
       w.hurt(b, 500, a, 'arc', 0, 0, 0)
       if (mode === 'direct') w.spawn(b)
       else { b.respawnLeft = 0; w.step([]) }

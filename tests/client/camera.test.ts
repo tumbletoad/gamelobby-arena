@@ -96,6 +96,54 @@ test('A landing dips less than five centimetres, equally at every frame rate, an
   assert.equal(lowest(120, false), 0)
 })
 
+test('When the own shield breaks the picture drops and leans away from the hit, the aim stays, and a calm picture does nothing', () => {
+  const moved = (side: number, motion: boolean, fields: object = {}) => {
+    const { frame, camera } = setup(), from = { ...camera.update(frame, { yaw: 0, pitch: 300 }, preferences(motion)) }
+    camera.event({ tick: 1, slot: 0, type: 'hit', attacker: 1, cause: 'riveter', amount: 15, shield: false, broke: true, through: 3, head: false, x: from.x + side, y: 1, z: from.z, ...fields }, motion)
+    let dip = 0, roll = 0
+    for (let i = 0; i < 120; i++) {
+      const view = camera.update(frame, { yaw: 0, pitch: 300 }, preferences(motion))
+      assert.deepEqual([view.yaw, view.pitch, view.x, view.z], [from.yaw, from.pitch, from.x, from.z])
+      dip = Math.max(dip, from.y - view.y)
+      if (Math.abs(view.roll) > Math.abs(roll)) roll = view.roll
+    }
+    assert.ok(Math.abs(from.y - camera.update(frame, { yaw: 0, pitch: 300 }, preferences(motion)).y) < 1e-4, 'and it is back after a second')
+    return { dip, roll }
+  }
+  const right = moved(1, true), left = moved(-1, true)
+  assert.ok(right.dip > 0.03 && right.dip < 0.05, String(right.dip))
+  assert.ok(right.roll * left.roll < 0 && Math.abs(right.roll) > 0.02, `${right.roll} ${left.roll}`)
+  for (const still of [moved(1, false), moved(1, true, { broke: false }), moved(1, true, { slot: 1 })]) assert.deepEqual(still, { dip: 0, roll: 0 })
+})
+
+test('A shield that broke right before a death or a new round moves nothing in the next life, and one that breaks in its first picture does', () => {
+  const broke = { tick: 1, slot: 0, type: 'hit', attacker: 1, cause: 'riveter', amount: 15, shield: false, broke: true, through: 3, head: false, x: 1, y: 1, z: 0 } as const
+  /** `late` is how many pictures after the death the word of the break comes. `told`: the picture knows of the new life by more than the body. */
+  const next = (way: 'death' | 'round', late: number, anew: boolean, told: boolean) => {
+    const { self, frame, camera } = setup(), show = (more: object = {}) => { Object.assign(frame, { spawn: null, ...more }); return camera.update(frame, { yaw: 0, pitch: 0 }, preferences()) }
+    Object.assign(frame, { tally: [{ deaths: 0 }], liveFrom: 0 })
+    show()
+    if (!late) camera.event(broke, true)
+    if (way === 'death') {
+      show(); Object.assign(self, { alive: false, respawnLeft: 200 })
+      for (let i = 0; i < 240; i++) { if (i && i === late) camera.event(broke, true); show({ authorityAlive: false }) }
+      self.alive = true
+    } else for (let i = 0; i < 4; i++) show()
+    let roll = 0, dip = 0
+    for (let i = 0; i < 60; i++) {
+      if (!i && anew) camera.event(broke, true)
+      const view = show({ authorityAlive: true, spawn: !i && told ? { yaw: 0, pitch: 0 } : null })
+      roll = Math.max(roll, Math.abs(view.roll)); dip = Math.max(dip, self.y + self.eye - view.y)
+    }
+    return roll > 0.02 && dip > 0.03 ? 'moves' : roll || dip ? `${roll} ${dip}` : 'still'
+  }
+  for (const late of [0, 1, 120, 239]) for (const told of [true, false]) {
+    assert.equal(next('death', late, false, told), 'still', `a death, ${late} pictures later`)
+    assert.equal(next('death', late, true, told), 'moves', 'and a break of the new life')
+  }
+  assert.deepEqual([next('round', 0, false, true), next('round', 0, true, true)], ['still', 'moves'])
+})
+
 test('After a death the picture stays inside the room', () => {
   const { self, frame, camera } = setup()
   camera.update(frame, ahead, preferences())

@@ -98,7 +98,7 @@ test('whoever comes back waits until the machine has left their place', () => {
   assert.ok(!r!.alive)
   assert.deepEqual(seen.filter(type => type === 'spawn' || type === 'death'), ['spawn'], 'neither a life nor a death while it stands there')
   world.rules.state.lift = 5; go(1)
-  assert.ok(r!.alive && r!.health === 100)
+  assert.ok(r!.alive && r!.health > 0)
 })
 
 test('a side with more runners than places never starts among the enemy', () => {

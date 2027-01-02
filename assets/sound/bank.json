@@ -1896,10 +1896,10 @@
     "bus": "alarm",
     "starts": [
       26.08,
-      27.87,
-      29.66
+      28.27,
+      30.46
     ],
-    "length": 1.75,
+    "length": 2.15,
     "loop": false
   },
   "pickup.breaker": {

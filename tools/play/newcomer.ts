@@ -7,7 +7,7 @@ import { createBots, type Skill } from '../../src/bots/index.ts'
 import type { Goal, Target } from '../../src/map/contract.ts'
 import { ANGLE, clampPitch, wrapYaw } from '../../src/sim/math.ts'
 import { createRandom } from '../../src/sim/random.ts'
-import { TICK, ram, steps } from '../../src/sim/tuning.ts'
+import { TICK, ram, steps, vitals } from '../../src/sim/tuning.ts'
 import { Button, toolNames, type Command, type Runner } from '../../src/sim/types.ts'
 import type { World } from '../../src/sim/world.ts'
 import { loadMap, readNav } from './maps.ts'
@@ -107,7 +107,7 @@ export function createNewcomer(world: World, slot: number, data: NavData, random
     let near = 13
     world.items.forEach((o, i) => {
       const { kind } = o, at = { x: o.x, y: o.y + 0.6, z: o.z }, { far } = to(at)
-      const useful = kind === 'health' ? r.health < 75 : kind === 'health-large' ? r.health < 70 : kind === 'plate' ? r.shield < 90 : kind !== 'charges' && r.ammo.every((n, t) => !t || !n)
+      const useful = kind === 'health' ? r.health < 0.75 * vitals.health : kind === 'health-large' ? r.health < 0.7 * vitals.health : kind === 'plate' ? r.shield < 0.9 * vitals.shield : kind !== 'charges' && r.ammo.every((n, t) => !t || !n)
       if (!o.wait && useful && far < near && Math.abs(o.y - r.y) < 3 && sees(at)) { near = far; item = i }
     })
   }

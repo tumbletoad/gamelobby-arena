@@ -4,7 +4,7 @@ import game from '../../game.json' with { type: 'json' }
 import { modes, simFor } from '../../src/map/modes.ts'
 import { maps } from '../../src/maps.ts'
 import { createRandom } from '../../src/sim/random.ts'
-import { TICK, body } from '../../src/sim/tuning.ts'
+import { TICK, body, vitals } from '../../src/sim/tuning.ts'
 import { World } from '../../src/sim/world.ts'
 import { playRound } from '../../tools/play/round.ts'
 
@@ -138,7 +138,7 @@ for (const play of plays) {
     for (let i = 0; i < 40 * TICK; i++) world.step([])
     assert.deepEqual(look(), before)
     for (const [i, r] of runners.entries()) {
-      assert.ok(r.alive && r.health === 100 && r.shield === 100, `Runner ${i} is whole`)
+      assert.ok(r.alive && r.health === vitals.health && r.shield === vitals.shield, `Runner ${i} is whole`)
       assert.ok(Math.hypot(r.x - places[i][0], r.y - places[i][1], r.z - places[i][2]) < 0.1, `Runner ${i} stands where they started`)
       assert.equal(r.safeLeft, 0, `Runner ${i} can be harmed`)
     }

@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { TICK, vitals } from '../../src/sim/tuning.ts'
 
 const crc = Uint32Array.from({ length: 256 }, (_, i) => {
   let n = i << 24
@@ -58,4 +59,14 @@ test('every sound file is one mono Opus stream covering all indexed takes', () =
       }
     }
   }
+})
+
+test('the core bank was built from the recipes of today, and the sound of a returning shield ends when the shield is full', async () => {
+  const index: Record<string, { file: string; starts: number[]; length: number }> = JSON.parse(readFileSync('assets/sound/bank.json', 'utf8'))
+  const refill = vitals.shield / vitals.refill / TICK, { length } = index['shield.return']!
+  assert.ok(length > refill && length < refill + 0.3, `the built sound takes ${length} s, the shield ${refill} s`)
+  // A recipe may follow a number of the game. Who changes that has to build again: node tools/sound/build.mjs assets/sound
+  const wanted: Record<string, unknown> = {}
+  for (const file of ['tools', 'impacts', 'runner', 'body', 'signals']) (await import(`../../tools/sound/${file}.mjs`))[file]((id: string, _bus: string, takes: number, seconds: number) => { wanted[id] = [file, takes, seconds] })
+  assert.deepEqual(Object.fromEntries(Object.entries(index).map(([id, cue]) => [id, [cue.file, cue.starts.length, cue.length]])), wanted)
 })

@@ -32,11 +32,11 @@
       "entries": [
         {
           "name": "Shield",
-          "text": "Takes every hit first. It returns when nobody has hit you for a few seconds. Get out of sight, wait, fight again."
+          "text": "Takes every hit first, and the one that breaks it lets at most 30 damage through. It returns when nobody has hit you for a few seconds, and a broken one takes a little longer. Get out of sight, wait, fight again. Cracks on an opponent show how much of their shield is gone, and shrink as it fills."
         },
         {
           "name": "Health",
-          "text": "What is left once the shield is gone. It does not come back by itself. With the Riveter and the Plumbline a hit to the head hurts more, but only the part of it that gets past the shield. Break the shield first, then aim high."
+          "text": "What is left once the shield is gone. It does not come back by itself. It is only half as strong as a full shield, so finish a fight soon after the shield breaks. With the Riveter a hit to the head counts double then."
         },
         {
           "name": "Damage numbers",
@@ -85,7 +85,7 @@
         {
           "name": "Arc",
           "image": "guide-arc.webp",
-          "text": "A beam for middle distance. It works as long as you stay on them.",
+          "text": "A beam for middle distance. It takes twice as much from a shield as from a body.",
           "uses": [
             {
               "key": "fire",
@@ -199,11 +199,11 @@
         },
         {
           "name": "Health",
-          "text": "Small gives 25, large gives 50."
+          "text": "A small one gives almost half of it back, a large one nearly all."
         },
         {
           "name": "Plate",
-          "text": "Adds 50 to your shield, up to 150 in all."
+          "text": "Adds half a shield, also on top of a full one."
         },
         {
           "name": "Charges",
@@ -518,6 +518,7 @@
     {
       "id": "motion",
       "label": "Tool sway and bob",
+      "description": "Turn off for a calm picture: no sway, lean or dip, and softer flashes when a shield is hit or breaks.",
       "kind": "toggle",
       "default": true
     },
