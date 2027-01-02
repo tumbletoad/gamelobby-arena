@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { press, put, start } from '../sim/yard.ts'
 import { Button } from '../../src/sim/types.ts'
 import { snap } from '../../src/sim/math.ts'
-import { rewind } from '../../src/sim/tuning.ts'
+import { mixed, rewind } from '../../src/sim/tuning.ts'
 
 test('fractional history samples have the same timestamp during and between steps', () => {
   const w = start()
@@ -25,7 +25,29 @@ test('fractional history samples have the same timestamp during and between step
       // Two pictures that are not around the view do not count.
       assert.equal(w.at(0, w.tick - 2.5, w.tick - 90, w.tick).x, w.at(0, w.tick - 2.5).x)
       assert.equal(w.at(0, w.tick - 2.5, w.tick - 9, w.tick - 5).x, w.at(0, w.tick - 2.5).x)
+      // Somebody whom the later one hides stays at the earlier one.
+      assert.equal(w.at(0, w.tick - 2.5, w.tick - 4, w.tick - 2, 0).x, seen[w.tick - 4])
     }
+  }
+})
+
+test('whatever pictures a guest names, nobody is hit where they were longer ago than the limit', () => {
+  for (const leaps of [false, true]) {
+    const w = start(), r = put(w, 0, 0, 0, 0), seen: number[] = []
+    let stood = 0
+    for (let i = 0; i < 90; i++) {
+      // Whoever leaps stands still in a picture as well, up to the one behind the leap.
+      if (leaps && i === 70) r.x += 6
+      w.step([press({ right: 1 })])
+      seen[w.tick] = r.x
+      if (i <= rewind + mixed + 4) continue
+      for (let from = w.tick - rewind - mixed; from < w.tick; from++) for (let to = from + 1; to <= Math.min(w.tick, from + mixed); to++) for (const visible of [0, -1]) for (const view of [w.tick - rewind - 3, (from + to) / 2, to - 0.25]) {
+        const { x } = w.at(0, view, from, to, visible)
+        assert.ok(x >= seen[w.tick - rewind] - 1e-9, `${x} is before ${seen[w.tick - rewind]}, from ${from - w.tick} to ${to - w.tick}, looking at ${view - w.tick}`)
+        if (x === seen[from] && view > from + 0.3) stood++
+      }
+    }
+    assert.ok(stood > 1000, 'many stand still')
   }
 })
 

@@ -315,7 +315,9 @@ export class World implements Outside {
     const time = Math.max(view, this.tick - rewind), first = this.lastRemembered + 1 - history.length
     if (from < first || from > time || to <= time) { from = Math.max(first, Math.floor(time)); to = from + 1; visible = -1 }
     const a = history[from - first], b = history[to - first] ?? r
-    const still = !(visible & 1 << slot) || Math.abs(b.x - a.x) + Math.abs(b.y - a.y) + Math.abs(b.z - a.z) > 3
+    const still = !(visible & 1 << slot) || Math.abs(b.x - a.x) + Math.abs(b.y - a.y) + Math.abs(b.z - a.z) >= 3
+    // Somebody may stand still in a picture from long ago. Nobody is hit there any more.
+    if (still && from < this.tick - rewind) return this.at(slot, view)
     const f = still ? 0 : Math.max(0, time - from) / (to - from)
     blend(was, a, b, f)
     was.alive &&= time <= from || b.alive

@@ -4,7 +4,7 @@ import type { Frame, VisibleRunner } from '../../src/net/client.ts'
 import { idle } from '../../src/sim/runner.ts'
 import { helmetAt } from '../../src/sim/shapes.ts'
 import { Button } from '../../src/sim/types.ts'
-import { body } from '../../src/sim/tuning.ts'
+import { body, rewind } from '../../src/sim/tuning.ts'
 import { visibleSlots } from '../../src/net/interest.ts'
 import { course, degrees, put } from '../sim/yard.ts'
 import { play } from './links.ts'
@@ -17,8 +17,8 @@ type Path = Parameters<typeof play>[0]['paths'][number]
  * `hides`: runs behind a wall again and again. The guest gets no second picture of that step, so the rival stands still there.
  */
 function lookBack(act: 'slides' | 'jumps' | 'hides', path: Path) {
-  const seen = new Map<number, VisibleRunner>()
-  const count = { compared: 0, even: 0, odd: 0, middle: 0, eye: 0, place: 0, helmet: 0, state: 0, off: 0 }
+  const seen = new Map<number, VisibleRunner>(), past: { x: number; y: number; z: number }[] = []
+  const count = { compared: 0, even: 0, odd: 0, middle: 0, eye: 0, place: 0, helmet: 0, state: 0, off: 0, old: 0, limited: 0 }
   let buttons = 0, eye: number = body.eye, grounded = true, moment = -99, turn = 0, shown = true
   play({
     map: course, steps: act === 'slides' ? 6000 : 9000, paths: [path, { rtt: 50, every: act === 'slides' ? 2 : 1 }],
@@ -37,7 +37,15 @@ function lookBack(act: 'slides' | 'jumps' | 'hides', path: Path) {
         const step = w.step.bind(w)
         w.step = commands => {
           const c = commands[0], p = c && c.seq >= 0 && seen.get(c.view)
-          if (p && w.tick - moment < 40) {
+          if (c && w.tick > 480 + rewind && w.tick % again > rewind + 1) {
+            // No lost picture lets a shot reach back to a place that was left before the limit. The steps are 6 cm apart. Right after the test itself moved somebody they have two places.
+            const was = w.at(1, c.view, c.from, c.to, c.visible)
+            count.old = Math.max(count.old, Math.min(...past.slice(w.tick - rewind, w.tick + 1).map(r => Math.hypot(was.x - r.x, was.y - r.y, was.z - r.z))))
+          }
+          // There the two sides may differ: the picture still shows somebody hidden where they stood before the limit.
+          const limited = c?.visible !== undefined && !(c.visible & 2) && c.from! < w.tick - rewind
+          if (limited) count.limited++
+          if (p && !limited && w.tick - moment < 40) {
             const was = w.at(1, c.view, c.from, c.to, c.visible), eye = Math.abs(was.eye - p.eye), place = Math.hypot(was.x - p.x, was.y - p.y, was.z - p.z)
             const a = helmetAt(was, { x: 0, y: 0, z: 0 }), b = helmetAt(p as never, { x: 0, y: 0, z: 0 }), helmet = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
             const state = was.grounded !== p.grounded || was.sliding !== p.sliding
@@ -63,6 +71,7 @@ function lookBack(act: 'slides' | 'jumps' | 'hides', path: Path) {
       const sees = act !== 'hides' || w.tick < 600 || (visibleSlots(w, w.runners[0], path.rtt) & 2) > 0
       if (act === 'slides' ? eye - r.eye > 0.2 : act === 'hides' ? shown && !sees : w.tick > 600 && r.grounded && !grounded) { moment = w.tick; count[w.tick % 2 ? 'odd' : 'even']++ }
       eye = r.eye; grounded = r.grounded; shown = sees
+      past[w.tick] = { x: r.x, y: r.y, z: r.z }
     },
   })
   return count
@@ -75,6 +84,16 @@ for (const act of ['slides', 'jumps', 'hides'] as const) test(`the host looks ba
     assert.ok(count.even > 3 && count.odd > 3, 'the body changes on both kinds of steps')
     // Nobody sees more than the beginning of it where somebody hides.
     assert.ok(count.compared > (act === 'hides' ? 20 : 200) && count.middle > (act === 'hides' ? 5 : 20), 'commands saw the moment')
+    assert.ok(count.old < 0.12, `${count.old} m from everywhere within the limit`)
     assert.equal(count.off, 0, `up to ${count.eye} m at the eye, ${count.place} m at the feet and ${count.helmet} m at the helmet, ${count.state} times on the wrong side of a landing or a slide`)
+  }
+})
+
+test('no lost picture lets a guest hit somebody where they stood before the limit', t => {
+  for (const act of ['jumps', 'hides'] as const) for (const path of [{ rtt: 100, loss: 0.3 }, { rtt: 120, jitter: 20, loss: 0.5 }]) {
+    const { old, limited } = lookBack(act, path)
+    t.diagnostic(JSON.stringify({ act, path, old, limited }))
+    assert.ok(old < 0.12, `${old} m from everywhere within the limit`)
+    if (act === 'hides') assert.ok(limited > 5, 'pictures from before the limit')
   }
 })
