@@ -1,16 +1,32 @@
+import { body } from './tuning.ts'
 import type { Runner } from './types.ts'
 
 /** Upright capsules around a runner, from the soles up. Simple enough to follow by eye. */
 export interface Volume { bottom: number; top: number; radius: number; head: boolean }
-export const standing: Volume[] = [
+const standing: Volume[] = [
   { bottom: 1.62, top: 1.66, radius: 0.165, head: true },
   { bottom: 0.92, top: 1.38, radius: 0.285, head: false },
   { bottom: 0.18, top: 0.86, radius: 0.215, head: false },
 ]
-export const lowered: Volume[] = [
+/** The legs are inside the trunk here. */
+const lowered: Volume[] = [
   { bottom: 0.86, top: 0.9, radius: 0.17, head: true },
   { bottom: 0.3, top: 0.62, radius: 0.33, head: false },
+  { bottom: 0.3, top: 0.5, radius: 0.215, head: false },
 ]
+const shape = standing.map(v => ({ ...v }))
+
+/** The body of a runner whose eye is at this height. It changes as evenly as the eye, so a shot meets what the picture shows. */
+export function bodyAt(eye: number): readonly Volume[] {
+  const tall = (eye - body.eyeLow) / (body.eye - body.eyeLow)
+  for (let i = 0; i < shape.length; i++) {
+    const v = shape[i], a = lowered[i], b = standing[i]
+    v.bottom = a.bottom + (b.bottom - a.bottom) * tall
+    v.top = a.top + (b.top - a.top) * tall
+    v.radius = a.radius + (b.radius - a.radius) * tall
+  }
+  return shape
+}
 
 /** Fraction along a segment where it first meets an upright capsule, or 2. */
 export function meetCapsule(x: number, y: number, z: number, dx: number, dy: number, dz: number,
@@ -44,9 +60,9 @@ export interface Meeting { t: number; head: boolean }
 
 /** First contact of a segment, thickened by `extra`, with a runner at the given place. */
 export function meetRunner(x: number, y: number, z: number, dx: number, dy: number, dz: number,
-  rx: number, ry: number, rz: number, low: boolean, extra: number, out: Meeting): boolean {
+  rx: number, ry: number, rz: number, eye: number, extra: number, out: Meeting): boolean {
   out.t = 2; out.head = false
-  for (const v of low ? lowered : standing) {
+  for (const v of bodyAt(eye)) {
     const t = meetCapsule(x, y, z, dx, dy, dz, rx, rz, ry + v.bottom, ry + v.top, v.radius + extra)
     if (t < out.t) { out.t = t; out.head = v.head }
   }

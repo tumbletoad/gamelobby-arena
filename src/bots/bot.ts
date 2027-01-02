@@ -3,7 +3,7 @@ import { ANGLE, clampPitch, wrapYaw } from '../sim/math.ts'
 import { has } from '../sim/hands.ts'
 import { eyeHeight } from '../sim/move.ts'
 import { Blocks, createTrace } from '../sim/solids.ts'
-import { TICK, move, ram, slide, swim, tools, items as itemRules } from '../sim/tuning.ts'
+import { TICK, leap, move, ram, slide, swim, tools, items as itemRules } from '../sim/tuning.ts'
 import { Button, Tool, type Command, type Projectile, type Runner } from '../sim/types.ts'
 import type { World } from '../sim/world.ts'
 import { burst, meet, promise, suits, wanted, type Shot } from './arms.ts'
@@ -93,6 +93,8 @@ export class Bot {
   private readonly pilot = new Pilot()
   private readonly drive = createDrive()
   private link = -1
+  /** Too late for another mind: the feet have left the edge, or cannot stop before it. */
+  private get onTheWay(): boolean { return this.pilot.committed || (!this.r.grounded && this.r.water < 1) || this.slips(false) }
   private readonly blocked = new Map<number, number>()
   private targetX = 0; private targetY = 0; private targetZ = 0
   /** The next dozen metres of the way: x, y, z of each place. */
@@ -445,7 +447,7 @@ export class Bot {
       // Until there is a way to the new place, the way to one near by will do.
       if (plan.node < 0 || flatOf(best.x - plan.x, best.z - plan.z) > 10) this.field = null
       this.routed = -1000
-      if (this.link >= 0 && !this.pilot.committed) this.link = -1
+      if (this.link >= 0 && !this.onTheWay) this.link = -1
     } else best.since = plan.since
     this.plan = best
   }
@@ -1355,7 +1357,7 @@ export class Bot {
     this.awayX = x; this.awayZ = z; this.awayUntil = now + steps(8)
     if (plan.node >= 0) this.given.set(plan.node, now + steps(12))
     plan.node = -1; plan.worth = 0
-    if (this.link >= 0 && !this.pilot.committed) { this.bar(this.link, 20); this.link = -1 }
+    if (this.link >= 0 && !this.onTheWay) { this.bar(this.link, 20); this.link = -1 }
     this.taste = Math.floor(this.random() * TASTES)
     this.stuckCounts++
   }
@@ -1431,14 +1433,20 @@ export class Bot {
     return t.t === 1 && !t.inside
   }
 
-  /** Running on would end in the deep: presses against the motion, whatever else it wants. */
-  private brink(): boolean {
+  /** Running on leads over an edge, and there is just room to stop. `deep`: only an edge with nothing below. */
+  private slips(deep = true): boolean {
     const { r, crew } = this, speed = flatOf(r.vx, r.vz)
     if (!crew.routes || !r.grounded || r.ride >= 0 || r.water >= 1 || speed < 2) return false
-    const x = r.vx / speed, z = r.vz / speed, look = 0.35 + speed * 0.09
+    const x = r.vx / speed, z = r.vz / speed, look = 0.45 + speed * 0.05 + speed * speed / (2 * move.turn)
     const reach = crew.routes.nav.walk(r.x, r.y, r.z, r.x + x * look, r.z + z * look)
-    if (reach.whole || reach.end !== 'drop' || !this.empty(reach.x + x * 0.9, reach.y, reach.z + z * 0.9)) return false
-    this.wishX = -x; this.wishZ = -z
+    return !reach.whole && reach.end === 'drop' && (!deep || this.empty(reach.x + x * 0.9, reach.y, reach.z + z * 0.9))
+  }
+
+  /** Presses against the motion at such an edge, whatever else it wants. */
+  private brink(): boolean {
+    if (!this.slips()) return false
+    const { r } = this, speed = flatOf(r.vx, r.vz)
+    this.wishX = -r.vx / speed; this.wishZ = -r.vz / speed
     return true
   }
 
@@ -1463,7 +1471,7 @@ export class Bot {
   private hopEnds(): boolean {
     const { r } = this, speed = flatOf(r.vx, r.vz), run = Math.max(speed, 5)
     const test = (x: number, z: number) => {
-      for (const t of [0.4, 0.7, 0.95]) for (const side of [0, 0.8, -0.8]) if (this.empty(r.x + x * run * t - z * side, r.y, r.z + z * run * t + x * side)) return false
+      for (const t of [0.6, 1, 1.4]) for (const side of [0, 0.8, -0.8]) if (this.empty(r.x + x * run * leap.seconds * t - z * side, r.y, r.z + z * run * leap.seconds * t + x * side)) return false
       return true
     }
     return (speed < 1 || test(r.vx / speed, r.vz / speed)) && ((!this.wishX && !this.wishZ) || test(this.wishX, this.wishZ))
@@ -1473,7 +1481,7 @@ export class Bot {
   private climb(far: number) {
     const { r } = this
     const up = this.targetY - r.y
-    if (up < move.step || up > 1.9 || far > 3 || r.vx * this.wishX + r.vz * this.wishZ > 1.5) { this.pushing = 0; return }
+    if (up < move.step || up > leap.height + move.ledge || far > 3 || r.vx * this.wishX + r.vz * this.wishZ > 1.5) { this.pushing = 0; return }
     if (++this.pushing > 12 && r.grounded) { this.buttons |= Button.jump; this.pushing = 0 }
   }
   private pushing = 0
@@ -1489,10 +1497,10 @@ export class Bot {
     if (this.coming >= 0 && far < 5 || this.straight < 7 || engaged || skill.strafe === 0 || far < 6) return
     const speed = flatOf(r.vx, r.vz)
     const along = (r.vx * this.wishX + r.vz * this.wishZ) / (speed || 1)
-    if (speed < 7 || along < 0.85) return
+    if (speed < move.run * 0.86 || along < 0.85) return
     if (r.grounded) {
       // A slide first, for its push. Then hop.
-      if (r.slideRest === 0 && speed < slide.pushLimit - 0.6 && now > this.slideUntil + 40 && this.random() < skill.strafe) this.slideUntil = now + 3
+      if (r.slideRest === 0 && speed < slide.pushLimit - 0.6 && now > this.slideUntil + 40 && this.random() < skill.strafe && this.hopEnds()) this.slideUntil = now + 3
       if (now < this.slideUntil) { this.buttons |= Button.slide; return }
       if (this.random() < 0.02 + skill.strafe * 0.9 && this.bouncy > 0.55 && this.hopEnds()) { this.buttons |= Button.jump; this.side = -this.side }
       return
@@ -1540,7 +1548,7 @@ export class Bot {
     // Now and then a jump, more when hurt.
     const hurt = now - foe.hurtAt < 60
     if (r.grounded && this.random() < (hurt ? 0.011 : 0.004) * this.bouncy * (0.4 + skill.weave / 2) && this.hopEnds()) this.buttons |= Button.jump
-    if (r.grounded && r.slideRest === 0 && hurt && flatOf(r.vx, r.vz) > 6.5 && this.random() < 0.006 * skill.tricks) this.slideUntil = now + steps(0.3)
+    if (r.grounded && r.slideRest === 0 && hurt && flatOf(r.vx, r.vz) > move.run * 0.8 && this.random() < 0.006 * skill.tricks) this.slideUntil = now + steps(0.3)
     if (now < this.slideUntil) this.buttons |= Button.slide
   }
 

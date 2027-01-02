@@ -501,7 +501,7 @@
       "label": "Jump",
       "kind": "key",
       "default": "Space",
-      "description": "Hold to keep jumping. Press beside a wall to kick off.",
+      "description": "One press is one jump. In the air beside a wall it kicks you off.",
       "shared": "jump"
     },
     {

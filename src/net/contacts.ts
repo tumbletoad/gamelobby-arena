@@ -41,7 +41,7 @@ export class Contacts {
       let nearest = 2
       for (const r of runners) {
         if (!r.alive || r.slot === self.slot || s.runners[r.slot].safeLeft || (self.team >= 0 && r.team === self.team)) continue
-        if (!meetRunner(x, y, z, dx, dy, dz, r.x, r.y, r.z, r.low, flight[p.kind].radius, this.meeting)) continue
+        if (!meetRunner(x, y, z, dx, dy, dz, r.x, r.y, r.z, r.eye, flight[p.kind].radius, this.meeting)) continue
         if (this.meeting.t === 0 && (startAge || behind(x, z, dx, dz, r.x, r.z))) continue
         if (!space.sees(self.x, self.y + self.eye, self.z, r.x, r.y + r.eye * .7, r.z)) continue
         nearest = Math.min(nearest, this.meeting.t)

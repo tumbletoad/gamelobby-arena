@@ -3,9 +3,8 @@ import { Blocks, SolidSet, clearTrace, createTrace, type Trace } from './solids.
 import { cos, sin } from './math.ts'
 import { body } from './tuning.ts'
 
-interface Place { x: number; y: number; z: number; low?: boolean }
+interface Place { x: number; y: number; z: number; /** Height of the eye above the soles. Left out it is that of whoever stands. */ eye?: number }
 const outline = [[0, 0], [body.half, body.half], [-body.half, body.half], [body.half, -body.half], [-body.half, -body.half]]
-const standing = [0.1, 0.9, body.eye, body.tall], crouching = [0.1, 0.5, body.eyeLow, body.low]
 
 /** The level and its machine at one step. Answers every question about where things are. */
 export class Space {
@@ -78,10 +77,10 @@ export class Space {
     return this.ray(this.probe, x0, y0, z0, x0 + dx * k, y0 + dy * k, z0 + dz * k, Blocks.shots).t === 1
   }
 
-  /** True when somebody at one place sees any part of a body at the other. Both may be `low`. */
+  /** True when somebody at one place sees any part of a body at the other. */
   shows(a: Place, b: Place): boolean {
-    const eye = a.y + (a.low ? body.eyeLow : body.eye)
-    for (const [x, z] of outline) for (const up of b.low ? crouching : standing) if (this.sees(a.x, eye, a.z, b.x + x, b.y + up, b.z + z)) return true
+    const eye = a.y + (a.eye ?? body.eye), head = b.eye ?? body.eye
+    for (const [x, z] of outline) for (const up of [0.1, head * 0.56, head, head + body.crown]) if (this.sees(a.x, eye, a.z, b.x + x, b.y + up, b.z + z)) return true
     return false
   }
 

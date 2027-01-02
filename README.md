@@ -22,8 +22,8 @@ Every key can be changed in the lobby under Preferences, also during a round. Mo
 |---|---|
 | Mouse | Look |
 | W A S D | Run |
-| Space | Jump. Hold it to jump again on landing. Press it beside a wall to kick off. |
-| Left Shift | Slide. Hold it while running. In water it dives. |
+| Space | Jump, once for each press. In the air beside a wall it kicks you off. |
+| Left Shift | Slide. Hold it while running, best down stairs and slopes. In a jump it draws up your feet, so you get onto higher edges. In water it dives. |
 | Left button | Fire |
 | Right button | Second fire of the tool |
 | E | The Ram. Shoves whatever is in front of it: the floor, a wall, a person, a projectile, a valve. |

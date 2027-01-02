@@ -1,7 +1,7 @@
 // Follows everything that flies from picture to picture. It finds the exact corner of a bounce between two pictures,
 // and lets a path begin at the mouth of the tool although the simulation starts it at the eye. No three.js, so it can be tested.
 import { flight } from '../../sim/projectiles.ts'
-import { DT, move } from '../../sim/tuning.ts'
+import { DT, gravity } from '../../sim/tuning.ts'
 import type { Projectile, ProjectileKind } from '../../sim/types.ts'
 
 export interface Track {
@@ -109,7 +109,7 @@ export class Tracks {
 
   private advance(track: Track, p: Projectile, time: number): void {
     const dt = Math.max(1e-4, time - track.time)
-    const pull = p.stuck === -1 && track.stuck === -1 ? move.gravity * flight[p.kind].gravity : 0
+    const pull = p.stuck === -1 && track.stuck === -1 ? gravity * flight[p.kind].gravity : 0
     const steps = Math.max(0, p.age - track.age) * DT, fall = pull * steps
     const dx = p.vx - track.vx, dy = p.vy - (track.vy - fall), dz = p.vz - track.vz
     const turned = Math.hypot(dx, dy, dz)

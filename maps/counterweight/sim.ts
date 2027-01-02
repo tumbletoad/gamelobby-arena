@@ -312,7 +312,7 @@ function rules({ settings, slots }: RulesOptions): Rules {
     // What the water is about to cover is gone for this round, so nobody dives for it. What lies on the head stays.
     const wet = waterAt(state, tick) + 2
     for (const item of world.items) if (item.y < Math.min(wet, head - 0.5)) item.wait = never
-    // Whoever holds Space jumps in the step that finds the floor and never ends one standing. After a jump the time in the air starts right above the coyote time.
+    // Whoever jumps again right after a landing hardly stands. After a jump the time in the air starts right above the coyote time.
     // The floor must have come after the water: pushing off from the flooded ground is still swimming.
     for (const { slot, alive, water: wet, airborne } of world.runners) {
       out[slot] = wet >= 2 ? 0 : out[slot] + 1

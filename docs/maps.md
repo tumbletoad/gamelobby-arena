@@ -42,15 +42,16 @@ Every solid is convex. Surfaces are `concrete`, `tile`, `iron`, `grate`, `stone`
 | Move | Reach |
 |---|---|
 | Walk up | 0.46 m |
-| Jump | 1.16 m up, 5.5 m across at run speed |
-| Jump with ledge help | 1.7 m up |
-| Slide jump, good strafe jump | 7 m across, 8 m and more for experts |
-| Jump and wall kick | about 2.2 m up in total |
+| Jump | 1.9 m up, 7.3 m across at run speed |
+| Jump with ledge help | 2.2 m up |
+| Jump, low on the way, with ledge help | 2.7 m up |
+| Slide jump | 8.5 m across, 12 m after a way down |
+| Jump and wall kick | about 2.8 m up in total |
 | Ram jump | about 5 m up, needs the Ram |
 | Slug jump | about 8 m up, costs shield |
 | Tether | 17 m to any surface |
 
-A runner is 0.8 m wide, 1.8 m tall and 1.0 m when low. Run speed is 8.1 m/s. Experts travel at 11 to 14.
+A runner is 0.8 m wide, 1.8 m tall and 1.0 m when low. Run speed is 7.3 m/s. Experts travel at 9 to 13.
 
 What makes a shape good:
 

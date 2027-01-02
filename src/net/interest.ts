@@ -53,7 +53,7 @@ function clear(w: World, walls: (Solid | null)[], key: number,
 
 /** Full circle because look direction can change between any two steps. */
 function sight(w: World, a: Runner, b: Runner, seconds: number, walls: (Solid | null)[], base: number) {
-  const key = base + b.slot * 7, y = a.y + eyeHeight(a), top = b.y + (b.low ? 1.04 : 1.81)
+  const key = base + b.slot * 7, y = a.y + eyeHeight(a), top = b.y + b.eye + body.crown + .01
   const chest = top - .53
   if (clear(w, walls, key, a.x, y, a.z, b.x, chest, b.z) ||
       clear(w, walls, key + 1, a.x, y, a.z, b.x, top, b.z) ||

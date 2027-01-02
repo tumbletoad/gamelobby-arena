@@ -283,7 +283,7 @@ export function build(): Level {
     b.mark('pump/' + i, [x, high, z])
   }
   b.box([-14, 9, -0.6], [14, 9.8, 0.6], look('hall/crane/beam', 'iron'))
-  // Too steep to stand on. The beam is there to hang from.
+  // The beam is there to hang from. Its sides are too steep to stand on, and only a Ram from the bridge brings one onto its narrow back, in view of half the map.
   b.hull([-14, 14].flatMap(x => [[x, 9.8, -0.6], [x, 9.8, 0.6], [x, 10.9, 0]] as Point[]), look('hall/crane/ridge', 'iron'))
   for (const part of ['west', 'east']) b.mover('piston/' + part, () => b.cylinder(0, 0, 1.1, -2.6, 0, 16, look('hall/engine/piston', 'iron')))
   b.item('piledriver', [0, high, 0])

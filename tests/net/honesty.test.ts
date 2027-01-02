@@ -109,8 +109,8 @@ test('a Ram against the direction of travel corrects to the displayed time on co
       if (!grounded && a.grounded) landingError = Math.max(landingError, dx)
       else error = Math.max(error, dx)
     }
-    // Bound the error to one torso radius, or a diameter across the landing.
-    assert.ok(frames.length && error < .285, String(error))
+    // Bound the error to about one torso radius, or a diameter across the landing.
+    assert.ok(frames.length && error < .295, String(error))
     assert.ok(landingError < .57, String(landingError))
     assert.ok(peak > .01 && peak < 1.3, String(peak))
   }

@@ -150,7 +150,7 @@ function lift(r: Runner): void {
     const dx = r.x - v.x, dz = r.z - v.z
     if (dx * dx + dz * dz > v.radius * v.radius) continue
     // Falling is caught hard, rising is carried up to the speed of the air.
-    r.vy = r.vy < 0 ? r.vy + 1.5 : Math.min(Math.max(v.speed, r.vy), Math.max(r.vy, 4.8) + 0.42)
+    r.vy = r.vy < 0 ? r.vy + 1.5 : Math.min(Math.max(v.speed, r.vy), Math.max(r.vy, 4.1) + 0.33)
     if (r.vy > 0) { r.grounded = false; r.ride = -1; r.jumped = true; r.kicks = 0 }
     if (r.y < v.high - 1.5) { const keep = 1 - v.hold / TICK; r.vx *= keep; r.vz *= keep }
   }

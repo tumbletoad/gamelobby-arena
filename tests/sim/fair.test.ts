@@ -147,12 +147,12 @@ test('a jump tapped just before the landing still counts, a tap long before does
   assert.deepEqual(taps(20), { jumps: 0, up: false })
 })
 
-test('the eye sinks and rises in about a tenth of a second without a jump', () => {
+test('the eye sinks in about a tenth of a second and rises a little slower, without a jump', () => {
   const world = start()
   const r = put(world, 0, 0, 0, 40)
   world.step([press()])
   assert.equal(r.eye, body.eye)
-  for (const [buttons, end] of [[Button.slide, body.eyeLow], [0, body.eye]] as const) {
+  for (const [buttons, end, most] of [[Button.slide, body.eyeLow, 14], [0, body.eye, 20]] as const) {
     let last = r.eye, settled = 0
     for (let i = 1; i <= 60; i++) {
       world.step([press({ buttons })])
@@ -161,7 +161,7 @@ test('the eye sinks and rises in about a tenth of a second without a jump', () =
       if (!settled && Math.abs(r.eye - end) < 0.1) settled = i
     }
     assert.equal(r.eye, end)
-    assert.ok(settled <= 14, 'settled after ' + settled)
+    assert.ok(settled <= most, 'settled after ' + settled)
   }
 })
 
@@ -180,7 +180,7 @@ test('ramps of any slope and direction are climbed without a stop', () => {
       world.step([press({ forward: 1, yaw: degrees(turn * 180 / Math.PI + 180) })])
       if (s > 40) slowest = Math.min(slowest, flat(r))
     }
-    assert.ok(slowest > 6.3 && r.y > rise * 0.75, `rise ${rise.toFixed(2)}, turn ${turn.toFixed(2)}: ${slowest.toFixed(1)} m/s, height ${r.y.toFixed(2)}`)
+    assert.ok(slowest > move.run * 0.78 && r.y > rise * 0.75, `rise ${rise.toFixed(2)}, turn ${turn.toFixed(2)}: ${slowest.toFixed(1)} m/s, height ${r.y.toFixed(2)}`)
   }
 })
 

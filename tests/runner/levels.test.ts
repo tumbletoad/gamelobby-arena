@@ -55,12 +55,13 @@ function look(level: Level, bent: Float32Array[], middle: number[], way: number[
   return { depth, back, part, uv, facing }
 }
 
-/** Compares a level with the near one. A point counts as wrong when nothing around it, one point to every side, shows the same place of the body. */
+/** Compares a level with the near one. Each moment has its own sides, so a few of them show what they show among all. A point counts as wrong when nothing around it, one point to every side, shows the same place of the body. */
 function compare(level: Level, n: number, some = all) {
   const point = POINTS[n]!, wide = Math.ceil(2.8 / point), points = { all: 0, open: 0, other: 0 }, open = { patch: 0, where: 'nowhere' }, other = { patch: 0, where: 'nowhere' }, seams: Record<string, number> = {}
   // Texture that passes under a point. The maps have about one texel of 2048 for a millimetre.
   const slip = 0.004 + point * 1.6
-  for (const [m, [name, matrices]] of some.entries()) {
+  for (const moment of some) {
+    const [name, matrices] = moment, m = all.indexOf(moment)
     const one = near.map(s => bend(s, matrices)), two = level.map(s => bend(s, matrices)), middle = [0, 1, 2].map(k => { let sum = 0; for (let i = k; i < one[0]!.length; i += 3) sum += one[0]![i]!; return sum * 3 / one[0]!.length })
     for (let s = 0; s < SIDES; s++) {
       const y = 0.97 - 1.94 * ((s + m * 0.7548) / SIDES % 1), turn = (m * SIDES + s) * 2.1 + 0.5, r = Math.sqrt(1 - y * y), way = [r * Math.cos(turn), y, r * Math.sin(turn)]

@@ -38,7 +38,7 @@ export const feel = {
   /** The tool trails behind a turn, up to `most`. At `full` radians per second it is three quarters there, so careful aim hardly moves it. */
   sway: { rate: 16, damping: 0.62, full: 3.6, mostYaw: 2.8 * deg, mostPitch: 2.0 * deg, shift: 0.18, roll: 0.6 },
   /** One step per stride, on the same metre as the sound of the feet. Fades above running speed, where the feet hardly matter. */
-  bob: { stride: 1.87, x: 0.0060, y: 0.0050, roll: 0.75 * deg, from: 0.6, full: 7, fade: 8.5, gone: 14, left: 0.3, rate: 9 },
+  bob: { stride: 1.87, x: 0.0060, y: 0.0050, roll: 0.75 * deg, from: 0.6, full: 6.3, fade: 7.8, gone: 13, left: 0.3, rate: 9 },
   lean: { rate: 11, x: 0.0010, z: 0.0008, roll: 0.3 * deg },
   air: { rate: 13, y: 0.0022, most: 0.022, pitch: 0.16 * deg },
   land: { rate: 17, damping: 0.5, perSpeed: 0.0021, most: 0.030, pitch: 0.8 },

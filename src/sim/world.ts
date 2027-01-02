@@ -29,7 +29,7 @@ type Shot = 'return' | 'bounce' | 'direct' | null
 interface ShotReport { slot: number; victim: number }
 type Blow = { args: Parameters<World['hurt']>; seq: number | undefined }
 interface Death { victim: Runner; attacker: Runner | null; cause: Cause; shot: Shot; dropped: boolean; seq: number | undefined }
-interface Past { x: number; y: number; z: number; low: boolean; alive: boolean }
+interface Past { x: number; y: number; z: number; eye: number; alive: boolean }
 
 /** The whole round. Only the authority runs one. */
 export class World implements Outside {
@@ -296,12 +296,12 @@ export class World implements Outside {
 
   // What tools do.
 
-  private readonly was: Past = { x: 0, y: 0, z: 0, low: false, alive: false }
+  private readonly was: Past = { x: 0, y: 0, z: 0, eye: body.eye, alive: false }
 
   /** Where a runner was at an earlier step, as its opponent saw it. */
   at(slot: number, view: number): Past {
     const r = this.runners[slot], history = this.past[slot], was = this.was
-    if (view >= this.tick || !history.length) { was.x = r.x; was.y = r.y; was.z = r.z; was.low = r.low; was.alive = r.alive; return was }
+    if (view >= this.tick || !history.length) { was.x = r.x; was.y = r.y; was.z = r.z; was.eye = r.eye; was.alive = r.alive; return was }
     // During step() the newest record is the previous step. Between steps it is this one.
     const place = Math.max(0, history.length - 1 + Math.max(view, this.tick - rewind) - this.lastRemembered)
     const i = Math.floor(place)
@@ -311,7 +311,7 @@ export class World implements Outside {
     was.x = jumped ? a.x : a.x + (b.x - a.x) * f
     was.y = jumped ? a.y : a.y + (b.y - a.y) * f
     was.z = jumped ? a.z : a.z + (b.z - a.z) * f
-    was.low = f < 0.5 ? a.low : b.low
+    was.eye = a.eye + (b.eye - a.eye) * f
     was.alive = a.alive && (f === 0 || b.alive)
     return was
   }
@@ -332,7 +332,7 @@ export class World implements Outside {
       if (other === r || !this.contact(other)) continue
       const was = this.at(other.slot, cmd.view)
       if (!was.alive) continue
-      if (meetRunner(ex, ey, ez, dx, dy, dz, was.x, was.y, was.z, was.low, tool === Tool.arc ? 0.06 : 0, this.meeting) && this.meeting.t < wall.t) {
+      if (meetRunner(ex, ey, ez, dx, dy, dz, was.x, was.y, was.z, was.eye, tool === Tool.arc ? 0.06 : 0, this.meeting) && this.meeting.t < wall.t) {
         // Runners walk through each other. An eye inside a rival meets only one who stands before it, and never the head.
         const inside = this.meeting.t === 0
         if (inside && behind(ex, ez, dx, dz, was.x, was.z)) continue
@@ -394,7 +394,7 @@ export class World implements Outside {
       this.reports.set(p, { slot: r.slot, victim: -1 })
     } else this.reports.set(p, this.reports.get(this.launched[this.launched.length - index])!)
     // It passes whoever stands behind the hands that are inside them, until it is out.
-    for (const o of this.runners) if (this.contact(o) && this.enemies(r, o) && meetRunner(p.x, p.y, p.z, vx * DT, vy * DT, vz * DT, o.x, o.y, o.z, o.low, flight[kind].radius, this.meeting) && this.meeting.t === 0 && behind(p.x, p.z, vx, vz, o.x, o.z)) p.leaves = (p.leaves ?? 0) | 1 << o.slot
+    for (const o of this.runners) if (this.contact(o) && this.enemies(r, o) && meetRunner(p.x, p.y, p.z, vx * DT, vy * DT, vz * DT, o.x, o.y, o.z, o.eye, flight[kind].radius, this.meeting) && this.meeting.t === 0 && behind(p.x, p.z, vx, vz, o.x, o.z)) p.leaves = (p.leaves ?? 0) | 1 << o.slot
     this.launched.push(p)
   }
 
@@ -432,7 +432,7 @@ export class World implements Outside {
     for (const other of this.runners) {
       if (other === r || !this.contact(other)) continue
       const was = this.at(other.slot, cmd.view)
-      if (!was.alive || !facing(was.x, was.y + (was.low ? 0.5 : 0.95), was.z, ram.reach + 0.35)) continue
+      if (!was.alive || !facing(was.x, was.y + was.eye * 0.6, was.z, ram.reach + 0.35)) continue
       if (!this.space.open(ex, ey, ez, other.x, other.y + 0.8, other.z, 0)) continue
       const lift = ram.lift + Math.max(0, y) * 5
       if (this.enemies(r, other)) this.hurt(other, ram.damage, r, 'ram', x * ram.shove, y * ram.shove * 0.6 + lift, z * ram.shove, 1, other.x, other.y + 1, other.z)
@@ -443,7 +443,7 @@ export class World implements Outside {
   }
 
   private throwBack(r: Runner, vx: number, vy: number, vz: number): void {
-    r.vx += vx; r.vy += vy; r.vz += vz
+    r.vx += vx; r.vy += vy > 0 ? vy * push.up : vy; r.vz += vz
     if (vx * vx + vy * vy + vz * vz > push.strong * push.strong) r.loose = push.loose
     if (vy > 1) { r.grounded = false; r.ride = -1; r.jumped = true; r.tether = false }
     settle(r)
@@ -607,7 +607,7 @@ export class World implements Outside {
       const bit = 1 << r.slot
       if (!this.contact(r) || (r.slot === p.owner && (p.age < 30 || p.kind !== 'charge'))) { if (p.leaves) p.leaves &= ~bit; continue }
       if (!this.enemies(owner, r) && r !== owner) continue
-      const met = meetRunner(x, y, z, dx, dy, dz, r.x, r.y, r.z, r.low, flight[p.kind].radius, this.meeting), { t } = this.meeting
+      const met = meetRunner(x, y, z, dx, dy, dz, r.x, r.y, r.z, r.eye, flight[p.kind].radius, this.meeting), { t } = this.meeting
       if (p.leaves && p.leaves & bit) { if (met && t === 0) continue; p.leaves &= ~bit }
       if (met && t < best) { best = t; victim = r }
     }
@@ -655,7 +655,7 @@ export class World implements Outside {
     }
     for (const r of this.runners) {
       if (!r.alive || r === direct || (r !== by && !this.enemies(by, r))) continue
-      const height = r.low ? body.low : body.tall
+      const height = r.eye + body.crown
       const far = Math.sqrt(gap(r, height, x, y, z))
       if (far >= radius) continue
       const middle = r.y + height * 0.55
@@ -714,8 +714,8 @@ export class World implements Outside {
     this.lastRemembered = this.tick
     for (const r of this.runners) {
       const history = this.past[r.slot]
-      const entry = history.length > rewind + 2 ? history.shift()! : { x: 0, y: 0, z: 0, low: false, alive: false }
-      entry.x = r.x; entry.y = r.y; entry.z = r.z; entry.low = r.low; entry.alive = r.alive
+      const entry = history.length > rewind + 2 ? history.shift()! : { x: 0, y: 0, z: 0, eye: body.eye, alive: false }
+      entry.x = r.x; entry.y = r.y; entry.z = r.z; entry.eye = r.eye; entry.alive = r.alive
       history.push(entry)
     }
   }

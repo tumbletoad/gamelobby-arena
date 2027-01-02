@@ -45,7 +45,7 @@ export const grows = (last: number, passes: boolean, dt: number) => last + clamp
 
 /** Whoever shoots and whoever stands there, as the picture shows them. */
 export type Shooter = Pick<Runner, 'slot' | 'team' | 'alive' | 'x' | 'y' | 'z' | 'eye' | 'tool'>
-export type Target = Pick<Runner, 'slot' | 'team' | 'alive' | 'x' | 'y' | 'z' | 'low'> & { safeLeft?: number }
+export type Target = Pick<Runner, 'slot' | 'team' | 'alive' | 'x' | 'y' | 'z' | 'eye'> & { safeLeft?: number }
 /** What flies or lies around, as the picture shows it. */
 export type Loose = Pick<Projectile, 'kind' | 'age' | 'x' | 'y' | 'z'>
 /** How thick a shot is for `World.line`, for the tools whose shot meets one runner in the moment in which it leaves. A Plumbline goes through everybody, and shards and slugs fly for a while. For those nobody says anything. */
@@ -66,7 +66,7 @@ export function stops<T extends Target>(by: Shooter, view: Point & { yaw: number
   let first: T | null = null, least = space.ray(wall, x, y, z, x + dx, y + dy, z + dz).t
   for (const r of close) {
     if (r.slot === by.slot || !r.alive || r.safeLeft || by.team !== -1 && by.team === r.team) continue
-    if (!meetRunner(x, y, z, dx, dy, dz, r.x, r.y, r.z, r.low, thick, met) || met.t >= least) continue
+    if (!meetRunner(x, y, z, dx, dy, dz, r.x, r.y, r.z, r.eye, thick, met) || met.t >= least) continue
     // An eye inside a rival meets only one who stands before it.
     if (met.t === 0 && behind(x, z, dx, dz, r.x, r.z)) continue
     first = r; least = met.t

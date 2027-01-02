@@ -3,6 +3,7 @@ import { STATIC, Way, type Nav } from '../../src/bots/nav.ts'
 import type { Routes } from '../../src/bots/routes.ts'
 import { Pilot, createDrive, keysFor } from '../../src/bots/pilot.ts'
 import { Button, Tool, type Runner } from '../../src/sim/types.ts'
+import { move } from '../../src/sim/tuning.ts'
 import type { World } from '../../src/sim/world.ts'
 import { Player, turnTo } from './hand.ts'
 import { Follower, seen, type Style } from './runner.ts'
@@ -131,7 +132,7 @@ export class Traveller extends Player {
     // Early or late at the edge, and a view that is a little off.
     this.offX = this.miss(); this.offY = this.miss()
     Object.assign(pilot.leg, {
-      way: nav.way[k], ax: nav.x[a], ay: nav.y[a], az: nav.z[a], bx: nav.x[b], by: nav.y[b], bz: nav.z[b], at: nav.at[k] + this.normal() * this.hand.slip * 8.1,
+      way: nav.way[k], ax: nav.x[a], ay: nav.y[a], az: nav.z[a], bx: nav.x[b], by: nav.y[b], bz: nav.z[b], at: nav.at[k] + this.normal() * this.hand.slip * move.run,
       px: p >= 0 ? nav.points[p] : 0, py: p >= 0 ? nav.points[p + 1] : 0, pz: p >= 0 ? nav.points[p + 2] : 0,
     })
     pilot.begin()

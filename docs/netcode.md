@@ -16,11 +16,11 @@ A fresh Ram press up to ten steps (83 ms) early waits for the cooldown to end. T
 
 ## What arrives
 
-Use the same game build for the authority and its players. Snapshot version `0xba` adds a flag to each hit. On a lethal hit with damage to spare, the flag is followed by `spare`, the amount beyond the target’s remaining health. The HUD subtracts it from `amount` before adding the damage to the total. The input format stays the same.
+Use the same game build for the authority and its players. Snapshot version `0xbc` tells the local runner two more waits: until their legs can jump again and until they can go low again. Readers refuse every other version. The input format stays the same.
 
-Since version `0xb5`, the snapshot includes one private bit when the local runner is alive and has one to ten steps of Ram cooldown left. Every other snapshot omits it.
+Since version `0xba`, each hit carries a flag. On a lethal hit with damage to spare, the flag is followed by `spare`, the amount beyond the target’s remaining health. The HUD subtracts it from `amount` before adding the damage to the total. Since `0xb5`, the snapshot includes one private bit when the local runner is alive and has one to ten steps of Ram cooldown left. Every other snapshot omits it.
 
-A shot can start inside a rival standing behind the thrower. Until it clears that rival, the host and that player both let it pass. In the four-bit attachment field, 0 means a surface, 1 means flight, 2–9 name the eight runners and 10 means flight through the recipient. Each player learns only their own exemption. This extension to 0xb5 adds no bytes. Older readers reject code 10.
+A shot can start inside a rival standing behind the thrower. Until it clears that rival, the host and that player both let it pass. In the four-bit attachment field, 0 means a surface, 1 means flight, 2–9 name the eight runners and 10 means flight through the recipient. Each player learns only their own exemption. This code adds no bytes.
 
 Alternating seats receive 60 snapshots/s against acknowledged history, following [Quake III](https://github.com/id-Software/Quake-III-Arena/blob/master/code/server/sv_snapshot.c). Each contains complete local state, public poses, rules, phase, points, tallies and visible items. Local and nearby projectiles take priority within 1,376 bytes. Events repeat until acknowledged and play once.
 

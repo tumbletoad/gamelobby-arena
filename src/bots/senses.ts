@@ -165,13 +165,13 @@ export class Senses {
   private look(other: Runner, c: Contact, yaw: number, pitch: number, now: number) {
     const { me, skill } = this, { space } = this.watch.world
     const ex = me.x, ey = me.y + eyeHeight(me), ez = me.z
-    const dx = other.x - ex, dy = other.y + (other.low ? 0.6 : 1.2) - ey, dz = other.z - ez
+    const dx = other.x - ex, dy = other.y + other.eye * 0.74 - ey, dz = other.z - ez
     const flat = Math.sqrt(dx * dx + dz * dz), far = Math.sqrt(flat * flat + dy * dy)
     const aside = Math.abs(turnTo(yaw, Math.atan2(-dx, -dz))), above = Math.abs(Math.atan2(dy, flat) - pitch)
     let visible = (aside < HALF_WIDE || flat < 0.6) && above < HALF_HIGH
     if (visible) {
-      visible = space.sees(ex, ey, ez, other.x, other.y + (other.low ? 0.55 : 1.15), other.z) ||
-        space.sees(ex, ey, ez, other.x, other.y + (other.low ? 0.85 : 1.6), other.z)
+      visible = space.sees(ex, ey, ez, other.x, other.y + other.eye * 0.7, other.z) ||
+        space.sees(ex, ey, ez, other.x, other.y + other.eye, other.z)
     }
     if (visible && !c.visible) c.since = now
     c.visible = visible

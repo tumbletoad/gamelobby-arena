@@ -49,6 +49,11 @@ const Ground_ = 0, Air = 1, Slide = 2, Swim = 3, Tread = 4, Hang = 5
 const GAP = 0.45
 /** Points of the sole in the frame of the foot, and of the toes in theirs: up and back from the joint, half the width. */
 const HEEL = [-0.104, 0.105, 0.064] as const, BALL = [-0.104, -0.105, 0.070] as const, TIP = [-0.100, -0.150] as const, TOES = [[-0.034, -0.07], [-0.018, -0.128]] as const
+/**
+ * Whoever is low in the air draws both legs up: how far each part turns about its own hinge from the pose of the kneel, in radians. Right is 0, left is 1.
+ * Then both knees lie before the body and both heels under it. The hips come closer to the middle too, by so many metres to the right and to the back.
+ */
+const DRAWN = [['thigh', 0, 0.55], ['foot', 0, -0.5], ['toe', 0, -0.4], ['shin', 1, -0.35], ['foot', 1, -0.35]] as const, UNDER = [0.03, -0.065] as const
 /** Half the thickness of a knee with its cap. */
 const KNEE = 0.12
 /** Metres that the steps move up a slope of one in one. */
@@ -226,6 +231,8 @@ export class RunnerRig {
   private facing = 0
   /** Radians a second that the runner turns, a little late. */
   private turning = 0
+  /** How much of the body is low in the air. */
+  private aloft = 0
   /** Seconds since the last turn. Then the feet come under the body again. */
   private calm = 0
   private dive = 0
@@ -319,11 +326,16 @@ export class RunnerRig {
 
     // How it moves: a share for every state, all of them ease toward the one that holds now.
     const now = r.tether && !r.grounded ? Hang : r.sliding && r.water < 2 ? Slide : r.water >= 2 && !r.grounded ? (Math.hypot(speed, r.vy) > 1.5 ? Swim : Tread) : r.grounded ? Ground_ : Air
-    const pull = ease(dt, now === Slide ? 0.075 : now === Air ? 0.05 : now === Ground_ ? 0.055 : 0.11)
+    const pull = ease(dt, now === Slide ? 0.075 : now === Air ? 0.05 : now === Ground_ ? 0.055 + 0.03 * this.state[Slide] : 0.11)
     let sum = 0
     for (let i = 0; i < 6; i++) sum += this.state[i] += ((i === now ? 1 : 0) - this.state[i]) * pull
     for (let i = 0; i < 6; i++) this.state[i] /= sum
-    this.crouch += (clamp((EYE - r.eye) / (EYE - EYE_LOW), 0, 1) - this.crouch) * ease(dt, 0.02)
+    // As low as the eye in every picture, because shots look for the body there.
+    this.crouch = clamp((EYE - r.eye) / (EYE - EYE_LOW), 0, 1)
+    this.aloft = this.state[Air] * this.crouch
+    // Nobody lies in a slide before the eye is down.
+    const early = this.state[Slide] - this.crouch
+    if (early > 0) { this.state[Slide] -= early; this.state[Ground_] += early }
 
     const travel = speed > 0.2 ? Math.atan2(-right, ahead) : 0
     this.pose(r, travel, speed, ahead, right, dt)
@@ -346,15 +358,13 @@ export class RunnerRig {
   /** Starts the moves that follow from the state alone. */
   private notice(r: RunnerInput, speed: number) {
     const { was, whole, accent } = this
-    if (r.sliding && !was.sliding && r.grounded) this.play(whole, 'slide_enter', 0.11, 0.07)
-    if (!r.sliding && was.sliding && r.grounded) this.play(whole, 'slide_exit', 0.03, 0.16)
-    if (!r.grounded && (whole.clip?.name.startsWith('land') || whole.clip?.name.startsWith('slide'))) whole.clip = null
+    if (!r.grounded && whole.clip?.name.startsWith('land')) whole.clip = null
     if (whole.clip?.name.startsWith('land') && speed > 3.5) whole.time = Math.max(whole.time, whole.clip.seconds - whole.out)
     if (r.grounded && whole.clip && /^(jump|kick)/.test(whole.clip.name) && whole.time > 0.05) whole.time = Math.max(whole.time, whole.clip.seconds - whole.out * 0.6)
     const push = (which: Float32Array, x: number, z: number, power: number) => { const l = Math.hypot(x, z) || 1; accent.which = which; accent.time = 0; accent.x = x / l; accent.z = z / l; accent.power = power }
     if (r.grounded && was.grounded && !r.sliding && this.crouch < 0.5) {
       this.pace += (speed - this.pace) * 0.2
-      if (speed > 2.4 && was.speed <= 2.4) push(this.anatomy.accents.start, r.vx, r.vz, 1)
+      if (speed > 2.4 && was.speed <= 2.4) push(this.anatomy.accents.start, r.vx, r.vz, 0.5)
       if (speed < 5 && was.speed >= 5) push(this.anatomy.accents.stop, was.vx, was.vz, 1)
     }
     if (r.tool !== this.swapTo) { this.swapTo = r.tool; this.swap = 0 }
@@ -374,7 +384,7 @@ export class RunnerRig {
     const backward = (ways[3] + ways[4] + ways[5]) / sum, sideways = (ways[2] + ways[6]) / sum
     this.moving += (smooth(0.3, 1.5, speed) - this.moving) * ease(dt, 0.06)
     this.backing = backward
-    const go = this.moving, low = this.crouch, fast = smooth(2.4, 5.8, speed)
+    const { aloft } = this, go = this.moving, low = this.crouch, fast = smooth(2.4, 5.8, speed)
     const share = { run: (1 - low) * fast, walk: (1 - low) * (1 - fast), low }
     let stride = 0, stand = 0
     for (const k of ['run', 'walk', 'low'] as const) {
@@ -404,22 +414,24 @@ export class RunnerRig {
       }
     }
     if (state[Air] > 0.004) {
-      const down = smooth(2.5, -5, r.vy)
-      base.add(bones.clip('rise'), (this.clock / 1.1) % 1, state[Air] * (1 - down))
-      base.add(bones.clip('fall'), (this.clock / 0.9) % 1, state[Air] * down)
+      const up = state[Air] - aloft, down = smooth(2.5, -5, r.vy)
+      base.add(bones.clip('rise'), (this.clock / 1.1) % 1, up * (1 - down))
+      base.add(bones.clip('fall'), (this.clock / 0.9) % 1, up * down)
+      if (aloft > 0.004) base.add(bones.clip('low'), (this.clock / 3.2) % 1, aloft)
     }
     if (state[Slide] > 0.004) base.add(bones.clip('slide'), (this.clock / 0.9) % 1, state[Slide])
     if (state[Swim] > 0.004) base.add(bones.clip('swim'), (this.clock / 1.1) % 1, state[Swim])
     if (state[Tread] > 0.004) base.add(bones.clip('tread'), (this.clock / 1.5) % 1, state[Tread])
     if (state[Hang] > 0.004) base.add(bones.clip('hang'), (this.clock / 1.7) % 1, state[Hang])
     base.done()
+    if (aloft > 0.004) for (const [part, side, angle] of DRAWN) { const b = a[part][side] * 4; about(q0, 0, 1, 0, 0, angle * aloft); mul(base.turns, b, base.turns, b, q0, 0) }
 
     const { whole, arm } = this
     for (const m of [whole, arm]) {
       if (!m.clip) continue
       m.time += dt * m.speed
       if (m.time >= m.clip.seconds) { if (m.stay) m.time = m.clip.seconds; else { m.clip = null; continue } }
-      const k = strength(m)
+      const k = this.share(m)
       spare.clear()
       spare.add(m.clip, m.time / m.clip.seconds, 1)
       // A blow of the arm moves the legs only in a stand.
@@ -428,6 +440,8 @@ export class RunnerRig {
     this.busy = Math.max(0, this.busy - dt)
     void ahead; void right
   }
+  /** How much a move shows. The clips of a jump, a kick and a landing have somebody upright, so they fade as the body goes low. */
+  private share(m: Move) { return strength(m) * (/^(jump|kick|land)/.test(m.clip?.name ?? '') ? 1 - this.crouch : 1) }
   private stride = 1
   private stand = 0.2
 
@@ -460,7 +474,7 @@ export class RunnerRig {
     const swim = state[Swim]
     this.dive += ((swim > 0.01 ? Math.atan2(r.vy, Math.max(speed, 0.5)) : 0) - this.dive) * ease(dt, 0.15)
 
-    let ahead = clamp(this.az * 0.0065, -0.17, 0.15), right = clamp(this.ax * 0.0080, -0.20, 0.20), high = 0
+    let ahead = clamp(this.az * 0.0035, -0.12, 0.10), right = clamp(this.ax * 0.0080, -0.20, 0.20), high = 0
     if (accent.which) {
       accent.time += dt
       const f = Math.min(Math.floor(accent.time * 60), accent.which.length / 2 - 1), k = ground
@@ -526,8 +540,8 @@ export class RunnerRig {
     const hang = state[Hang], yaw = hang > 0.01 ? clamp(this.aimTurn, -1.5, 1.5) * hang : 0
     if (yaw) { about(q1, 0, 0, 1, 0, yaw); mul(H, 0, q1, 0, H, 0) }
     const strike = strength(arm), show = whole.stay ? strength(whole) : 0
-    let hold = state[Ground_] * (0.80 - 0.45 * this.crouch) + state[Air] * 0.66 + state[Slide] * 0.52 + state[Swim] * 0.30 + state[Tread] * 0.72 + state[Hang] * 0.5
-    if (whole.clip && !whole.stay) hold *= 1 - 0.25 * strength(whole)
+    let hold = state[Ground_] * (0.80 - 0.45 * this.crouch) + state[Air] * 0.66 - this.aloft * 0.31 + state[Slide] * 0.52 + state[Swim] * 0.30 + state[Tread] * 0.72 + state[Hang] * 0.5
+    if (whole.clip && !whole.stay) hold *= 1 - 0.25 * this.share(whole)
     hold *= (1 - 0.72 * strike) * (1 - show)
     mix4(q0, 0, turn, a.chest * 4, H, 0, hold)
     // A shot pushes the chest back.
@@ -557,6 +571,30 @@ export class RunnerRig {
     const i = a.head * 3, n = a.neck
     spin(at, i, turn, n * 4, bones.offset[i], bones.offset[i + 1], bones.offset[i + 2], at[n * 3], at[n * 3 + 1], at[n * 3 + 2])
     copy4(turn, a.head * 4, q3, 0)
+    if (this.aloft > 0.004) this.closer(q3)
+    this.level(r.eye)
+  }
+  /** The helmet may lean and bob by a hand's breadth, and knees that bend on flat ground count with it. Beyond that the whole body comes along, so others hit the head where they see it. */
+  private level(eye: number) {
+    const a = this.anatomy, { at, turn } = this, h = a.head * 4, x = turn[h], z = turn[h + 2]
+    const off = at[a.head * 3 + 1] + 0.051 * (1 - 2 * (x * x + z * z)) - eye - 0.04, knees = clamp(this.drop - this.deep, -0.12, 0) * this.state[Ground_], over = off - clamp(off, -0.14 - knees, 0.1)
+    if (over) for (const b of [a.pelvis, a.spine1, a.spine2, a.chest, a.neck, a.head]) at[b * 3 + 1] -= over
+  }
+  /** Low in the air the hips come closer to the middle, and the back turns about them as one piece. The helmet stays over its spot and at its height. `face` is the turn of the helmet, which does not change. */
+  private closer(face: Float64Array) {
+    const a = this.anatomy, { offset } = a.bones, { at, turn, aloft } = this, p = a.pelvis * 3, n = a.neck * 3, h = a.head * 3
+    const px = at[p], py = at[p + 1], pz = at[p + 2], x = px + UNDER[0] * aloft, z = pz + UNDER[1] * aloft
+    mix4(q2, 0, turn, a.chest * 4, face, 0, 0.45)
+    spin(v0, 0, q2, 0, offset[h], offset[h + 1], offset[h + 2], at[n], at[n + 1], at[n + 2])
+    spin(v0, 0, face, 0, 0, 0.051, 0, v0[0], v0[1], v0[2])
+    const ux = v0[0] - px, uy = v0[1] - py, uz = v0[2] - pz, wx = v0[0] - x, wz = v0[2] - z, wy = Math.sqrt(Math.max(0.04, ux * ux + uy * uy + uz * uz - wx * wx - wz * wz)), y = v0[1] - wy
+    const nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx, wide = Math.hypot(nx, ny, nz)
+    if (wide < 1e-9) return
+    about(q1, 0, nx / wide, ny / wide, nz / wide, Math.atan2(wide, ux * wx + uy * wy + uz * wz))
+    for (const b of [a.pelvis, a.spine1, a.spine2, a.chest, a.neck]) {
+      const i = b * 3
+      spin(at, i, q1, 0, at[i] - px, at[i + 1] - py, at[i + 2] - pz, x, y, z); mul(turn, b * 4, q1, 0, turn, b * 4)
+    }
   }
   private sample = 2
   /** The lean of the chest at speed, and how far the shoulders come ahead behind the tool. */
@@ -654,7 +692,7 @@ export class RunnerRig {
 
     // How much each arm belongs to its clip. The left one is free in slides, in the water and in a long fall, unless the tool is in use. In a jump it stays on the tool.
     const calm = 1 - smooth(0, 0.35, this.busy)
-    const loose = clamp((state[Slide] * 0.95 + state[Swim] + state[Tread] * 0.9 + state[Air] * smooth(-8, -9.5, r.vy)) * calm + (whole.clip && !whole.stay ? strength(whole) * (/^(kick|land_heavy|slide_exit)/.test(whole.clip.name) ? 0.9 : 0) * calm : 0), 0, 1)
+    const loose = clamp((state[Slide] * 0.95 + state[Swim] + state[Tread] * 0.9 + (state[Air] - this.aloft) * smooth(-8, -9.5, r.vy)) * calm + (whole.clip && !whole.stay ? this.share(whole) * (/^(kick|land_heavy)/.test(whole.clip.name) ? 0.9 : 0) * calm : 0), 0, 1)
     this.armLeft_ += (loose - this.armLeft_) * ease(dt, 0.07)
     this.armLeft = Math.max(this.armLeft_, strike, show); this.armRight = show
     for (let s = 0; s < 2; s++) {
@@ -700,7 +738,7 @@ export class RunnerRig {
 
   private legs(r: RunnerInput, travel: number, speed: number, dt: number) {
     const a = this.anatomy, { bones, lengths } = a, { at, turn, state, base, feet } = this, t = base.turns, p = a.pelvis
-    const ground = state[Ground_], s = Math.sin(r.yaw), c = Math.cos(r.yaw), whole = strength(this.whole)
+    const ground = state[Ground_], s = Math.sin(r.yaw), c = Math.cos(r.yaw), whole = this.share(this.whole)
     // Where the clip has its feet, from the pelvis before any lean.
     const wx = Math.sin(-travel), wz = -Math.cos(travel)
     let lowest = 0
@@ -708,7 +746,7 @@ export class RunnerRig {
       const th = a.thigh[i], sh = a.shin[i], fo = a.foot[i], to = a.toe[i], f = feet[i]
       const free = ground < 0.02
       // Clip pose in the model: q0 thigh, q1 shin, q2 foot. v0 hip, v1 ankle, v2 ball.
-      const lead = free ? turn : t, hx = free ? at[p * 3] : base.hips[0], hy = free ? at[p * 3 + 1] : base.hips[1], hz = free ? at[p * 3 + 2] : base.hips[2]
+      const lead = free ? turn : t, hx = free ? at[p * 3] : base.hips[0] + UNDER[0] * this.aloft, hy = free ? at[p * 3 + 1] : base.hips[1], hz = free ? at[p * 3 + 2] : base.hips[2] + UNDER[1] * this.aloft
       spin(v0, 0, lead, p * 4, bones.offset[th * 3], bones.offset[th * 3 + 1], bones.offset[th * 3 + 2], hx, hy, hz)
       mul(q0, 0, lead, p * 4, t, th * 4); mul(q1, 0, q0, 0, t, sh * 4); mul(q2, 0, q1, 0, t, fo * 4)
       spin(v1, 0, q0, 0, bones.offset[sh * 3], bones.offset[sh * 3 + 1], bones.offset[sh * 3 + 2], v0[0], v0[1], v0[2])
@@ -806,7 +844,7 @@ export class RunnerRig {
         sink = Math.max(Math.min(sink, e[o + 1] + Math.sqrt(Math.max(0, flat)) - v0[1]), sink - 0.12)
       }
     }
-    this.drop += (sink - this.drop) * lean_
+    this.drop += (sink - this.drop) * lean_; this.deep += (lowest * 0.9 - this.deep) * lean_
     if (ground >= 0.02) {
       const shift = this.drop * ground
       if (Math.abs(shift) > 1e-4) for (let b = p; b < bones.count; b++) if (!a.lower[b] || b === p) at[b * 3 + 1] += shift
@@ -835,6 +873,8 @@ export class RunnerRig {
     void speed
   }
   private over = 0
+  /** The part of `drop` that follows the floor under the feet. */
+  private deep = 0
   private readonly ankle = new Float64Array(16)
   private readonly toes = new Float64Array(8)
 

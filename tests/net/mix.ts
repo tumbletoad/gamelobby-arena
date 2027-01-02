@@ -7,7 +7,7 @@ import { idle } from '../../src/sim/runner.ts'
 import { meetRunner } from '../../src/sim/shapes.ts'
 import { createTrace } from '../../src/sim/solids.ts'
 import { Button } from '../../src/sim/types.ts'
-import { TICK } from '../../src/sim/tuning.ts'
+import { TICK, body } from '../../src/sim/tuning.ts'
 import type { Frame } from '../../src/net/client.ts'
 import { course, put } from '../sim/yard.ts'
 import { play } from './links.ts'
@@ -92,7 +92,7 @@ function trial(mode: typeof modes[number], rtt: number, every: number, seed: num
     drawn++
     const r = actual(at)
     if (!meetRunner(a.x, a.y, a.z, 2 * (p.x - a.x), 2 * (p.y + 1.18 - a.y), 2 * (p.z - a.z),
-      r.x, r.y, r.z, false, 0, hit) || hit.t >= wall) ghosts++
+      r.x, r.y, r.z, body.eye, 0, hit) || hit.t >= wall) ghosts++
   }
   for (let i = 1; i < pictures.length; i++) {
     const a = pictures[i - 1], b = pictures[i]

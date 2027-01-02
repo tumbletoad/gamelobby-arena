@@ -1,7 +1,7 @@
 // A small rigid body for things of metal that fall, ring on the floor, tip over and lie still. No three.js, so it can be tested.
 import { Blocks, createTrace } from '../../sim/solids.ts'
 import type { Space } from '../../sim/space.ts'
-import { move } from '../../sim/tuning.ts'
+import { gravity } from '../../sim/tuning.ts'
 
 /** What a kind of body is made of. */
 export interface Mould {
@@ -105,7 +105,7 @@ function beside(space: Space, b: Tumbler): void {
 
 function step(b: Tumbler, dt: number, wet: boolean): void {
   const drag = Math.exp(-(wet ? EDGE : 0.12) * dt), turning = Math.exp(-(wet ? 3 : 0.25) * dt)
-  b.vy -= move.gravity * (wet ? SINK : 1) * dt
+  b.vy -= gravity * (wet ? SINK : 1) * dt
   b.vx *= drag; b.vy *= drag; b.vz *= drag
   if (wet) {
     const fx = 2 * (b.qx * b.qz + b.qy * b.qw), fy = 2 * (b.qy * b.qz - b.qx * b.qw), fz = 1 - 2 * (b.qx * b.qx + b.qy * b.qy)
@@ -197,7 +197,7 @@ function meet(b: Tumbler, { nx, ny, nz, d }: Plane): boolean {
   const lift = -before * HOP - (b.vx * nx + b.vy * ny + b.vz * nz)
   if (deepest > 0 && before < -HARD) {
     if (lift > 0) { b.vx += nx * lift; b.vy += ny * lift; b.vz += nz * lift }
-    if (ny > 0.7) turnUp(b, 2 * b.vy / move.gravity)
+    if (ny > 0.7) turnUp(b, 2 * b.vy / gravity)
   }
   b.x += nx * deepest; b.y += ny * deepest; b.z += nz * deepest
   return deepest > 0

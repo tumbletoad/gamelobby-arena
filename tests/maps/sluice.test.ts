@@ -15,7 +15,7 @@ import { Blocks, createTrace } from '../../src/sim/solids.ts'
 import { eyeHeight, fits } from '../../src/sim/move.ts'
 import { Space } from '../../src/sim/space.ts'
 import { World } from '../../src/sim/world.ts'
-import { body, TICK } from '../../src/sim/tuning.ts'
+import { body, move, TICK } from '../../src/sim/tuning.ts'
 import { createRunner } from '../../src/sim/runner.ts'
 import { clock, full, gears, sim, spare, tie, worth } from '../../maps/sluice/sim.ts'
 import { createPanel, verdict } from '../../maps/sluice/panel.ts'
@@ -730,7 +730,7 @@ test('every spawn looks at a way out, and holding forward leads somewhere', () =
     assert.ok(hit.t * 60 > 12, `view of ${spawn.at}: ${(hit.t * 60).toFixed(1)} m`)
     for (let i = 0; i < 240; i++) world.step([press({ yaw, forward: 1 })])
     const far = Math.hypot(r.x - spawn.at[0], r.z - spawn.at[2])
-    assert.ok(far > 13, `two seconds from ${spawn.at}: ${far.toFixed(1)} m`)
+    assert.ok(far > 1.6 * move.run, `two seconds from ${spawn.at}: ${far.toFixed(1)} m`)
   }
 })
 

@@ -2,6 +2,7 @@ import { LevelBuilder } from '../../src/map/build.ts'
 import type { MapSim } from '../../src/map/contract.ts'
 import { plainRules } from '../../tests/sim/yard.ts'
 import { Button, Tool, type Runner } from '../../src/sim/types.ts'
+import { move as pace } from '../../src/sim/tuning.ts'
 import { Course, Player, headingOf, speedOf, turnTo, type Hand, type Start } from './hand.ts'
 
 // Single moves on plain ground: how far and how high each one goes.
@@ -49,7 +50,7 @@ class Leap extends Player {
   protected override start(): void {
     this.jumpedAt = -1; this.kicked = false
     // The feet hold 0.4 m past the edge, and a jump still counts for 0.07 s after it.
-    this.edge = 0.3 - (this.moves.before ?? 0) - this.normal() * this.hand.slip * 8.1
+    this.edge = 0.3 - (this.moves.before ?? 0) - this.normal() * this.hand.slip * pace.run
     this.delay = this.late(); this.off = this.miss(); this.aimed = this.miss(); this.spin = (this.moves.circle?.[2] ?? 0) * this.rough(); this.slideAt = Math.max(0, this.late())
   }
 
@@ -125,7 +126,7 @@ const made = new Map<string, Course>()
 export function leap(move: Move, hand: Hand, seed: number): Reach {
   const course = made.get(move.course) ?? courses[move.course]()
   made.set(move.course, course)
-  const player = new Leap(move.moves), begin: Start = { x: 0, y: 0, z: move.moves.speed ? -0.25 : 14, yaw: 0, speed: move.moves.speed ?? 8.1 }
+  const player = new Leap(move.moves), begin: Start = { x: 0, y: 0, z: move.moves.speed ? -0.25 : 14, yaw: 0, speed: move.moves.speed ?? pace.run }
   if (move.moves.slug !== undefined) begin.more = { owned: 31, ammo: [0, 0, 0, 8, 0], tool: Tool.piledriver, toolNext: Tool.piledriver }
   if (move.moves.tether !== undefined) begin.more = { owned: 31, ammo: [0, 0, 140, 0, 0], tool: Tool.arc, toolNext: Tool.arc }
   let z = 0, speed = 0, left = -1, time = 0

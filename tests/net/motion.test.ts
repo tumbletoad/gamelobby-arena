@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { idle } from '../../src/sim/runner.ts'
 import { Button } from '../../src/sim/types.ts'
+import { move } from '../../src/sim/tuning.ts'
 import type { Vec } from '../../src/sim/math.ts'
 import { course, pitchDegrees, put } from '../sim/yard.ts'
 import { play } from './links.ts'
@@ -37,7 +38,7 @@ function trace(action: typeof actions[number], rtt: number, every: number) {
       if (!change && w.tick >= 596) {
         if (action === 'ram' && w.events.some(e => e.type === 'ram' && e.on === 'surface')) change = w.tick
         if (action === 'start' && r.vx > 0) change = w.tick
-        if (action === 'reverse' && r.vx < 8) change = w.tick
+        if (action === 'reverse' && r.vx < move.run - .1) change = w.tick
       }
       actual[w.tick] = { x: r.x, y: r.y, z: r.z }
     },

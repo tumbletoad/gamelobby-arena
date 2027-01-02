@@ -3,7 +3,7 @@ import { Vector3 } from 'three/webgpu'
 import type { Frame, VisibleRunner } from '../../net/client.ts'
 import { aim, ANGLE } from '../../sim/math.ts'
 import { Blocks, createTrace } from '../../sim/solids.ts'
-import { move, ram as push, vitals } from '../../sim/tuning.ts'
+import { gravity, ram as push, vitals } from '../../sim/tuning.ts'
 import type { GameEvent } from '../../sim/types.ts'
 import { graphite, painted, type Plate } from './armour.ts'
 import type { BitLook } from './bits.ts'
@@ -192,7 +192,7 @@ export class Runners {
       face(b, ox, ou, oz, head ? -1 : 1)
       b.wx = (random() - 0.5) * 20; b.wy = (random() - 0.5) * 6; b.wz = (random() - 0.5) * 20
       const fall = Math.max(0.1, y - Math.max(floor, y - 4))
-      turnUp(b, (b.vy + Math.sqrt(b.vy * b.vy + 2 * move.gravity * fall)) / move.gravity)
+      turnUp(b, (b.vy + Math.sqrt(b.vy * b.vy + 2 * gravity * fall)) / gravity)
     }
   }
 

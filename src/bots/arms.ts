@@ -2,7 +2,7 @@ import { Blocks, createTrace } from '../sim/solids.ts'
 import type { Space } from '../sim/space.ts'
 import type { Runner } from '../sim/types.ts'
 import { Tool } from '../sim/types.ts'
-import { TICK, move, tools } from '../sim/tuning.ts'
+import { TICK, gravity, tools } from '../sim/tuning.ts'
 import { has } from '../sim/hands.ts'
 import type { Ability } from './skill.ts'
 
@@ -81,7 +81,7 @@ export function burst(space: Space, r: Runner, ey: number, yaw: number, pitch: n
   let x = r.x, y = ey, z = r.z
   let vx = -Math.sin(yaw) * flat + r.vx * 0.5, vy = Math.sin(pitch) * speed + lift + Math.max(0, r.vy) * 0.3, vz = -Math.cos(yaw) * flat + r.vz * 0.5
   for (let t = 0; t < life; t += 3) {
-    vy -= move.gravity * step
+    vy -= gravity * step
     const dx = vx * step, dy = vy * step, dz = vz * step
     const hit = space.sweep(trace, x, y, z, x + dx, y + dy, z + dz, 0.12, 0.12, 0.12, Blocks.shots)
     x += dx * hit.t; y += dy * hit.t; z += dz * hit.t

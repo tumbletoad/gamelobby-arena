@@ -127,6 +127,8 @@ export class Follower extends Player {
       room = (reach.far > Math.max(3.5, speed * 0.4) || (reach.end === 'drop' && qy < floor - 0.8)) && seen(world.space, r.x, floor, r.z, qx, qz).t > 0.6
     }
 
+    // Every jump needs a press of its own.
+    const fresh = !(r.held & Button.jump)
     if (r.grounded) {
       if (!this.airborne) {
         // Before the first jump, and after every pause.
@@ -144,13 +146,13 @@ export class Follower extends Player {
         want.buttons |= Button.slide
         if (!hop || t < this.slideUntil) { this.look(way, 0.25); return }
       }
-      if (hop && room && t >= this.jumpAt && speed > 5) want.buttons |= Button.jump
-      this.airborne = (want.buttons & Button.jump) !== 0
+      this.airborne = hop && room && t >= this.jumpAt && speed > 5
+      if (this.airborne && fresh) want.buttons |= Button.jump
       if (!this.airborne) { this.look(way, 0.25); return }
     } else if (r.water >= 2) { this.look(way, 0.2); want.buttons |= Button.jump; return }
 
-    // In the air the button stays down for the next landing, unless a slide comes first.
-    if (hop && room && t >= this.jumpAt && !(style.slide && r.slideRest < 50 && speed < slide.pushLimit - 0.4)) want.buttons |= Button.jump
+    // In the air the next press comes shortly before the landing, unless a slide comes first.
+    if (fresh && r.vy < 0 && r.y - floor < 0.05 - r.vy * 0.08 && hop && room && t >= this.jumpAt && !(style.slide && r.slideRest < 50 && speed < slide.pushLimit - 0.4)) want.buttons |= Button.jump
     if (!strafe || (!room && Math.abs(turnTo(course, way)) < 0.2) || speed < 4) { this.look(way, 0.25); return }
 
     // One sweep after the other. The strafe key and the mouse go to the same side, and the path follows.

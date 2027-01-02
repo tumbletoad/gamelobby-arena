@@ -5,7 +5,7 @@ import { fits } from '../../src/sim/move.ts'
 import { Space } from '../../src/sim/space.ts'
 import { Blocks, createTrace } from '../../src/sim/solids.ts'
 import { createRandom } from '../../src/sim/random.ts'
-import { body } from '../../src/sim/tuning.ts'
+import { body, kick, leap, move, slide, stance } from '../../src/sim/tuning.ts'
 import { LevelBuilder } from '../../src/map/build.ts'
 import type { Point } from '../../src/map/contract.ts'
 import { course, degrees, flat, pitchDegrees, plainRules, press, put, start } from './yard.ts'
@@ -13,57 +13,87 @@ import { course, degrees, flat, pitchDegrees, plainRules, press, put, start } fr
 const near = (actual: number, expected: number, slack: number, what: string) =>
   assert.ok(Math.abs(actual - expected) <= slack, `${what}: ${actual.toFixed(3)}, expected ${expected} ± ${slack}`)
 
-test('running reaches full speed within a quarter second and stops quickly', () => {
-  const world = start()
-  const r = put(world, 0, 0, 0, 0)
-  for (let i = 0; i < 30; i++) world.step([press({ forward: 1 })])
-  assert.ok(flat(r) > 7.2, 'speed after 0.25 s: ' + flat(r))
-  for (let i = 0; i < 60; i++) world.step([press({ forward: 1 })])
-  near(flat(r), 8.1, 0.1, 'top speed')
+test('running begins with a little weight, reaches full speed within a quarter second and stops quickly', () => {
+  const world = start(), r = put(world, 0, 0, 0, 0), after = (steps: number, forward = 1) => { for (let i = 0; i < steps; i++) world.step([press({ forward })]); return flat(r) }
+  near(after(6) / move.run, 0.36, 0.08, 'share of the speed after 0.05 s')
+  assert.ok(after(24) > move.run * 0.95, 'speed after 0.25 s: ' + flat(r))
+  near(after(60), move.run, 0.01, 'top speed')
   const z = r.z
-  for (let i = 0; i < 60; i++) world.step([press()])
-  assert.equal(flat(r), 0)
-  assert.ok(z - r.z < 1.4, 'stopping distance ' + (z - r.z))
+  assert.equal(after(60, 0), 0)
+  assert.ok(z - r.z < 1, 'stopping distance ' + (z - r.z))
 })
 
-test('a jump clears a crate of 1.1 m and a held button jumps on every landing without losing speed', () => {
-  const world = start()
-  const r = put(world, 0, 0, 0, 10)
-  let top = 0, jumps = 0
-  for (let i = 0; i < 240; i++) {
-    world.step([press({ forward: 1, buttons: Button.jump })])
-    top = Math.max(top, r.y)
-    jumps += world.events.filter(e => e.type === 'jump').length
+test('a jump is as high and as long as its two numbers say', () => {
+  const world = start(), r = put(world, 0, 0, 0, 10)
+  let top = 0, steps = 0
+  for (let i = 0; i < 180; i++) { world.step([press({ buttons: i < 12 ? Button.jump : 0 })]); top = Math.max(top, r.y); if (!r.grounded) steps++ }
+  near(top, leap.height, 0.04, 'height'); near(steps / 120, leap.seconds, 0.03, 'seconds')
+})
+
+/** A box to jump on, `high` metres high and up to z = 0. Runners begin in front of it. */
+const block = (high: number) => {
+  const b = new LevelBuilder()
+  b.box([-20, -1, -20], [20, 0, 20])
+  b.box([-3, 0, -6], [3, high, 0])
+  b.mover('lift', () => b.box([-2, -0.25, -2], [2, 0, 2]))
+  b.spawn([0, 0, 9], 0)
+  return start([-1], { id: 'crate', teams: 0, level: b.finish(-30), rules: plainRules })
+}
+
+test('one press is one jump, also for a button that stays down on a crate, and a second press beside it is no kick', () => {
+  for (const high of [0.8, 1.1, 1.5]) {
+    const w = block(high), r = put(w, 0, 0, 0, 3)
+    let jumps = 0
+    for (let i = 0; i < 300; i++) { w.step([press({ forward: i < 90 ? 1 : 0, buttons: i >= 15 ? Button.jump : 0 })]); jumps += w.events.filter(e => e.type === 'jump').length }
+    assert.equal(jumps, 1); near(r.y, high, 0.01, 'stands on the crate')
+    for (let second = 20; second < 60; second += 4) {
+      const v = block(high), q = put(v, 0, 0, 0, 3)
+      for (let i = 0; i < 75; i++) {
+        v.step([press({ forward: 1, buttons: i >= 15 && i < 18 || i >= second && i < second + 3 ? Button.jump : 0 })])
+        assert.ok(!v.events.some(e => e.type === 'kick'), `a kick off a crate of ${high} m, second press after ${second} steps`)
+      }
+      assert.ok(q.y > high - 0.01)
+    }
   }
-  near(top, 1.16, 0.03, 'jump height')
-  assert.ok(jumps >= 3)
-  assert.ok(flat(r) >= 7.5, 'speed after hops ' + flat(r))
 })
 
-test('a tap in the last tenth of a second before a landing jumps at the landing', () => {
-  /** Falls onto the floor and taps `early` steps before the first one that finds it. Returns whether that step jumps. */
-  const fall = (early: number, landing = Infinity): number | boolean => {
-    const world = start(), r = put(world, 0, 0, 3, 0, { airborne: 60 })
+test('a press shortly before a landing jumps as soon as the legs are ready, an early one does not', () => {
+  /** Falls onto the floor and presses `early` steps before the first one that finds it. Returns how many steps later it jumps. */
+  const fall = (early: number, landing = Infinity, jumped = false): number => {
+    const world = start(), r = put(world, 0, 0, 3, 0, { airborne: 60, jumped })
     for (let i = 1; i < 400; i++) {
       world.step([press({ buttons: i === landing - early ? Button.jump : 0 })])
-      if (landing === Infinity ? r.grounded : i === landing) return landing === Infinity ? i : world.events.some(e => e.type === 'jump')
+      if (landing === Infinity && r.grounded) return i
+      if (i >= landing && world.events.some(e => e.type === 'jump')) return i - landing
     }
-    throw new Error('No landing')
+    return -1
   }
-  const landing = fall(0) as number
-  assert.deepEqual([13, 12, 11, 1].map(early => fall(early, landing)), [false, true, true, true])
+  const landing = fall(0)
+  assert.deepEqual([move.buffer + 1, move.buffer, 11, 1].map(early => fall(early, landing)), [-1, 0, 0, 0])
+  assert.deepEqual([move.buffer, 5, 1].map(early => fall(early, landing, true)), [move.rest, move.rest, move.rest].map(n => n - 1), 'after a jump the legs rest first')
+})
+
+test('a well timed jump keeps nearly all of its speed, a landing without one falls back to a run', () => {
+  const hop = (tap: boolean) => {
+    const world = start(), r = put(world, 0, 10, 0, 40, { vz: -11 })
+    for (let i = 0; i < 200; i++) world.step([press({ forward: 1, buttons: i < 4 || tap && !r.grounded && r.vy < 0 && r.y < 0.3 && !(r.held & Button.jump) ? Button.jump : 0 })])
+    return flat(r)
+  }
+  assert.ok(hop(true) > 10, 'timed ' + hop(true))
+  near(hop(false), move.run, 0.05, 'not timed')
 })
 
 test('turning with a strafe key gains speed, standing still in the air does not', () => {
   const world = start()
-  const r = put(world, 0, 0, 0, 40)
+  const r = put(world, 0, 10, 0, 50)
   for (let i = 0; i < 60; i++) world.step([press({ forward: 1 })])
-  let yaw = 0
+  let yaw = 0, way = 1
   for (let i = 0; i < 360; i++) {
-    yaw += (Math.floor(i / 60) % 2 ? 1 : -1) * 0.7
-    world.step([press({ yaw: degrees(yaw), right: Math.floor(i / 60) % 2 ? -1 : 1, buttons: Button.jump })])
+    if (r.grounded && !r.jumpRest) way = -way
+    yaw += way * 0.7
+    world.step([press({ yaw: degrees(yaw), right: -way, buttons: r.grounded && !(r.held & Button.jump) ? Button.jump : 0 })])
   }
-  assert.ok(flat(r) > 10.5 && flat(r) <= 18.5, 'strafed speed ' + flat(r))
+  assert.ok(flat(r) > 8.7 && flat(r) <= move.hardLimit, 'strafed speed ' + flat(r))
 })
 
 test('holding forward bends an air path towards the view without losing speed', () => {
@@ -83,6 +113,62 @@ test('a slide carries further than running into a stop and fits under a low roof
   assert.ok(flat(r) > 3.4, 'still quick ' + flat(r))
 })
 
+test('height makes a slide faster, and stairs give as much as a slope', () => {
+  const down = (stairs: boolean) => {
+    const b = new LevelBuilder()
+    b.box([-20, -1, -60], [20, 0, 20])
+    b.box([-4, 0, 0], [4, 4, 12])
+    if (stairs) for (let i = 1; i < 23; i++) b.box([-4, 0, -i * 0.35], [4, 4 - i * 4 / 23, (1 - i) * 0.35]); else b.ramp([0, 0, -8], [0, 4, 0], 8, 0.5)
+    b.mover('lift', () => b.box([-2, -0.25, -2], [2, 0, 2]))
+    b.spawn([0, 4, 9], 0)
+    const w = start([-1], { id: 'way down', teams: 0, level: b.finish(-30), rules: plainRules }), r = put(w, 0, 0, 4, 8)
+    let top = 0
+    for (let i = 0; i < 320; i++) { w.step([press({ forward: 1, buttons: r.z < 1 ? Button.slide : 0 })]); top = Math.max(top, flat(r)) }
+    return top
+  }
+  const world = start(), r = put(world, 0, 0, 0, 40)
+  let level = 0
+  for (let i = 0; i < 200; i++) { world.step([press({ forward: 1, buttons: i > 40 ? Button.slide : 0 })]); level = Math.max(level, flat(r)) }
+  near(level, move.run + slide.push, 0.1, 'on the flat')
+  near(down(true), 12.5, 0.5, 'down stairs'); near(down(false), 12.5, 0.5, 'down a slope')
+})
+
+test('a second slide right after the first gets no push', () => {
+  const world = start(), r = put(world, 0, 0, 0, 50), pushes: number[] = []
+  let was = 0
+  for (let i = 0; i < 600; i++) {
+    world.step([press({ forward: 1, buttons: i > 40 && i % 70 < 35 ? Button.slide : 0 })])
+    if (flat(r) > was + 1) pushes.push(i)
+    was = flat(r)
+  }
+  assert.ok(pushes.length >= 2 && pushes.every((at, i) => !i || at - pushes[i - 1] >= slide.rest), 'pushes at ' + pushes)
+})
+
+test('low in the air draws the feet up, sinks the head only a little and takes a higher crate', () => {
+  const jump = (low: boolean) => {
+    const world = start(), r = put(world, 0, 0, 0, 40)
+    let feet = 0, head = 0
+    for (let i = 0; i < 90; i++) { world.step([press({ buttons: (i < 6 ? Button.jump : 0) | (low && i > 20 ? Button.slide : 0) })]); feet = Math.max(feet, r.y); head = Math.max(head, r.y + r.eye) }
+    return { feet, head }
+  }
+  const tall = jump(false), low = jump(true), drop = body.eye - body.eyeLow
+  near(low.feet - tall.feet, drop * stance.tuck, 0.03, 'the feet come higher')
+  near(tall.head - low.head, drop * (1 - stance.tuck), 0.06, 'the head sinks')
+  const onto = (low: boolean) => {
+    const w = block(2.45), r = put(w, 0, 0, 0, 2)
+    for (let i = 0; i < 140; i++) w.step([press({ forward: 1, buttons: (i < 6 ? Button.jump : 0) | (low && i > 20 && !r.grounded ? Button.slide : 0) })])
+    return r.y > 2.4
+  }
+  assert.deepEqual([onto(false), onto(true)], [false, true])
+})
+
+test('low cannot be tapped faster than twice a second', () => {
+  const world = start(), r = put(world, 0, 0, 0, 40)
+  let times = 0, was = false
+  for (let i = 0; i < 360; i++) { world.step([press({ buttons: i % 16 < 8 ? Button.slide : 0 })]); if (r.low && !was) times++; was = r.low }
+  assert.ok(times <= 6, times + ' times in 3 s')
+})
+
 test('standing up waits for room', () => {
   const world = start()
   const r = put(world, 0, -35, 0, 5, { low: true })
@@ -98,7 +184,7 @@ test('a wall kick turns around and rises, and never works twice on the same wall
   const r = put(world, 0, 19.5, 2, 0, { vx: 6, vz: -5, airborne: 60 })
   world.step([press({ buttons: Button.jump })])
   assert.ok(r.vx < -4, 'away from the wall ' + r.vx)
-  assert.ok(r.vy > 5)
+  assert.ok(r.vy > kick.up[0] - 0.2)
   assert.ok(r.vz < -4.8, 'speed along the wall stays')
   world.step([press()])
   Object.assign(r, { x: 19.5, vx: 3 })
@@ -126,19 +212,27 @@ test('two facing walls can be climbed three kicks high', () => {
 test('kerbs and stairs are walked, a crate needs a jump, a ledge just missed is taken', () => {
   const world = start()
   const r = put(world, 0, -8, 0, -10)
-  for (let i = 0; i < 100; i++) world.step([press({ forward: 1 })])
+  for (let i = 0; i < 115; i++) world.step([press({ forward: 1 })])
   assert.ok(r.z < -15.9, 'over the kerb ' + r.z)
   put(world, 0, 42, 0, 8, { yaw: 0 })
   let slowest = 99
   for (let i = 0; i < 120; i++) { world.step([press({ forward: 1, yaw: degrees(180) })]); if (i > 30) slowest = Math.min(slowest, flat(r)) }
   near(r.y, 1.08, 0.02, 'top of the stairs')
-  assert.ok(slowest > 6.5, 'stairs do not stop a runner ' + slowest)
+  assert.ok(slowest > move.run * 0.8, 'stairs do not stop a runner ' + slowest)
   put(world, 0, -18, 0, -10)
   for (let i = 0; i < 90; i++) world.step([press({ forward: 1 })])
   assert.ok(r.z > -15.7, 'crate stops a walk')
   put(world, 0, -28, 0, -12)
   for (let i = 0; i < 120; i++) world.step([press({ forward: 1, buttons: i > 10 && i < 40 ? Button.jump : 0 })])
   assert.ok(r.y > 1.55 || r.z < -20, `ledge of 1.6 m taken with a jump, y ${r.y} z ${r.z}`)
+})
+
+test('whoever runs at a wall at an angle goes on along it', () => {
+  for (const [turn, least] of [[-20, 0.99], [-45, 0.99], [-65, 0.95], [-80, 0.3], [-90, 0]]) {
+    const world = start(), r = put(world, 0, 18, 0, 20), yaw = degrees(turn)
+    for (let i = 0; i < 150; i++) world.step([press({ yaw, forward: 1 })])
+    assert.ok(Math.abs(r.x - 19.6) < 0.02 && flat(r) >= move.run * least && flat(r) < move.run * 1.01, `${-turn} degrees: ${flat(r)} m/s at ${r.x}`)
+  }
 })
 
 test('a ramp is climbed at full speed and a jump on it goes higher', () => {
@@ -194,17 +288,12 @@ test('nobody hangs in the air beside a sill that shares its front with a pier', 
   }
 })
 
-test('a jump takes a ledge of up to 1.7 m, also by somebody who already leans on the wall', () => {
-  for (const high of [1.3, 1.5, 1.7]) {
-    const b = new LevelBuilder()
-    b.box([-20, -1, -20], [20, 0, 20])
-    b.box([-3, 0, -6], [3, high, 0])
-    b.mover('lift', () => b.box([-2, -0.25, -2], [2, 0, 2]))
-    b.spawn([0, 0, 9], 0)
-    const w = start([-1], { id: 'crate', teams: 0, level: b.finish(-30), rules: plainRules })
+test('a jump takes a ledge of up to 2.2 m, also by somebody who already leans on the wall', () => {
+  for (const high of [1.3, 1.7, 2.2]) {
+    const w = block(high)
     for (const far of [0.41, 0.6, 1]) {
       const r = put(w, 0, 0, 0, far)
-      for (let i = 0; i < 120; i++) w.step([press({ forward: 1, buttons: i >= 20 && i < 26 ? Button.jump : 0 })])
+      for (let i = 0; i < 150; i++) w.step([press({ forward: 1, buttons: i >= 20 && i < 26 ? Button.jump : 0 })])
       near(r.y, high, 0.05, `the feet after a jump at ${high} m from ${far} m away`)
     }
   }

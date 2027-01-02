@@ -988,7 +988,7 @@ test('the sign stays over a corner on the way also for somebody close by, becaus
 })
 
 test('whoever is in deep water reads "Swim", also when no picture shows the steps in which they are deep in it', () => {
-  /** Somebody who starts dry in the flood and holds Space from `go` seconds on. Two panels look, one every second step and one every fifth. */
+  /** Somebody who starts dry in the flood and goes from `go` seconds on, with Space as soon as the feet are wet. Two panels look, one every second step and one every fifth. */
   const swim = (x: number, y: number, z: number, go: number, most: number, shots = false) => {
     const world = begin([0, 1]), { state } = world.rules, [self, rival] = world.runners
     while (!state.begun) world.step([])
@@ -1002,7 +1002,7 @@ test('whoever is in deep water reads "Swim", also when no picture shows the step
     for (let out = 0, adrift = false; world.tick < state.fall + most * TICK && self.alive;) {
       put(world, 1, 0, crown, 0, { grounded: true }); rival.health = 100
       const goes = world.tick >= state.fall + go * TICK
-      world.step([press({ yaw: degrees(Math.atan2(self.x + 4.4, self.z - 3) * 180 / Math.PI), forward: goes ? 1 : 0, buttons: goes || shots || self.water >= 2 ? Button.jump : 0 })])
+      world.step([press({ yaw: degrees(Math.atan2(self.x + 4.4, self.z - 3) * 180 / Math.PI), forward: goes ? 1 : 0, buttons: self.water >= 2 || (shots || goes && self.water) && world.tick % 12 < 6 ? Button.jump : 0 })])
       if (shots && world.tick % 24 === 0) world.hurt(self, 1, rival, 'riveter', 0, 0, 0)
       // What the rules ask in every step.
       out = self.water >= 2 ? 0 : out + 1
@@ -1027,7 +1027,7 @@ test('whoever is in deep water reads "Swim", also when no picture shows the step
     assert.ok(seen.blind < 0.2 * TICK, `from ${[x, y, z]} another line stood there for ${(seen.blind / TICK).toFixed(2)} s`)
   }
   // Somebody under fire who hops over a floor with little water on it is not swimming.
-  const { swam, wet, wrong } = swim(-9, winch, 9, 99, 20.4, true)
+  const { swam, wet, wrong } = swim(-9, winch, 9, 99, 21, true)
   assert.ok(wet > TICK / 4, 'the water is over their feet at times')
   assert.deepEqual([swam, wrong], [0, 0])
 })

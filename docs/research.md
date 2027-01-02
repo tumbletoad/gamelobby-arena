@@ -24,7 +24,9 @@ A label on a table covers the whole table unless a cell says otherwise. Quake 3 
 
 ### Base values
 
-| | Q3 [M] | CPM [M] | UT99 [M] | UT2004 [M] | Halo 3 [M] | Arena now |
+"Arena first" is the game this research began with. Since then the run is slower and the jump higher. The numbers of today stand in [the design](design.md#movement) and in `src/sim/tuning.ts`.
+
+| | Q3 [M] | CPM [M] | UT99 [M] | UT2004 [M] | Halo 3 [M] | Arena first |
 |---|---|---|---|---|---|---|
 | Run, m/s | 10.0 | 10.0 | 7.6 | 8.8 | 6.9 forward, 6.1 strafe | 8.1 |
 | Ground acceleration, m/s² | 100 | 150 | 39 | 41 | 29 | 89 |
@@ -49,8 +51,8 @@ Speed with perfect turning, from our own model of the formulas [I]:
 | Seconds in the air | 0 | 0.68 | 1 | 2 | 3 | 4 | 6 |
 |---|---|---|---|---|---|---|---|
 | Q3, m/s | 10.0 | 15.3 | 17.3 | 22.3 | 26.4 | 29.9 | 36.0 |
-| Arena now, diagonal keys, m/s | 8.1 | 12.4 | 13.9 | 16.4 | 17.5 | 18.0 | 18.4 |
-| Arena now, strafe key only, m/s | 8.1 | 10.2 | 11.1 | 13.4 | 15.0 | 16.0 | 17.2 |
+| Arena first, diagonal keys, m/s | 8.1 | 12.4 | 13.9 | 16.4 | 17.5 | 18.0 | 18.4 |
+| Arena first, strafe key only, m/s | 8.1 | 10.2 | 11.1 | 13.4 | 15.0 | 16.0 | 17.2 |
 
 - The best angle between motion and push grows from about 50° to 74° as speed rises [I]. That moving target is the skill.
 - **Circle jump.** The same effect on the ground, before the first jump. It settles near 12.8 m/s in Q3 within 0.3 s, and near 10.8 m/s in Arena [I].
