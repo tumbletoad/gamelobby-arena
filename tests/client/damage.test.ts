@@ -2,9 +2,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
+import { sim as heliostat } from '../../maps/heliostat/sim.ts'
 import { readPreferences } from '../../src/client/preferences.ts'
 import { beside, stay } from '../../src/hud/damage.ts'
 import { createHud } from '../../src/hud/index.ts'
+import { simFor } from '../../src/map/modes.ts'
 import type { Frame } from '../../src/net/client.ts'
 import { createRandom } from '../../src/sim/random.ts'
 import { createRunner } from '../../src/sim/runner.ts'
@@ -12,7 +14,7 @@ import { meetRunner } from '../../src/sim/shapes.ts'
 import { Button } from '../../src/sim/types.ts'
 import { TICK, countdown } from '../../src/sim/tuning.ts'
 import { play } from '../net/links.ts'
-import { course, put, start } from '../sim/yard.ts'
+import { course, degrees, pitchDegrees, put, start } from '../sim/yard.ts'
 import type { Cause } from '../../src/sim/types.ts'
 import { Page } from './page.ts'
 
@@ -139,6 +141,36 @@ test('A shoulder at either edge of the passage counts, even when the centre is h
     view.x -= side
     draw(0.01); draw(0.4)
     assert.deepEqual(says(), [])
+  }
+})
+
+test('Heliostat shows a Riveter shot over the lip of the high walk for both seats', () => {
+  const map = simFor(heliostat, 'deathmatch')
+  for (const shooter of [0, 1]) for (const [z, health, expected] of [[22.5, 100, 'head 24'], [22.9, 100, 'head 24'], [22.9, 10, 'kill 10'], [23.5, 100, '']] as const) {
+    const root = new Page(), victim = 1 - shooter
+    const slots = [0, 1].map(i => ({ id: 'p' + i, name: 'P' + i, team: -1, bot: false }))
+    const hud = createHud(root as never, { slots: slots as never, self: shooter, colors: ['#888', '#c33'], teamNames: [], preferences: readPreferences({ damageNumbers: true }), sound: true })
+    const angle = Math.atan2(4.5 + 1.77 - 1.62, z - 7)
+    let fire = false, number = '', dealt = 0
+    play({ map, paths: [{ rtt: 0 }, { rtt: 80 }], steps: countdown + TICK,
+      input: slot => ({ take: () => ({ yaw: degrees(180), pitch: pitchDegrees(angle * 180 / Math.PI), forward: 0, right: 0, buttons: slot === shooter && fire ? Button.fire : 0, tool: -1 }) }) as never,
+      afterTick(w) {
+        if (w.tick === countdown - 1) {
+          put(w, shooter, 11.5, 0.001, 7)
+          put(w, victim, 11.5, 4.501, z, { health, shield: 0, shieldWait: TICK })
+        }
+        fire = w.tick >= countdown + 20 && w.tick < countdown + 24
+        dealt = w.tally[shooter].damage
+      },
+      picture(slot, f) {
+        if (slot !== shooter) return
+        for (const e of f.events) hud.event(e, f)
+        const { x, y, z, eye } = f.self
+        hud.signs(undefined, { x, y: y + eye, z, yaw: Math.PI, pitch: angle, fov: 1.7, zoom: 1 } as never, f, false)
+        for (const tag of root.all('damage')[0]!.children) if (Number(tag.style.opacity) > 0.05) number = tag.children[0]!.className + ' ' + tag.children[0]!.textContent.trim()
+      } })
+    assert.equal(Math.round(dealt), expected ? Math.min(24, health) : 0, `host damage at z=${z}, seat ${shooter}`)
+    assert.equal(number, expected, `display at z=${z}, seat ${shooter}`)
   }
 })
 

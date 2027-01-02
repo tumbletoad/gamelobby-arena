@@ -99,7 +99,7 @@ export function createDamage(parent: HTMLElement, rival: (slot: number) => boole
     return !project(at, view, wide / half, 1, spot).out && (space.water(x, y, z) > y) === below && space.sees(view.x, view.y, view.z, x, y, z)
   }
 
-  /** Try the centre first. A runner peeking around a corner can also be hit on either side of a capsule. */
+  /** Try the centre first, then the tips above or below cover and the sides beside a wall. */
   function sees(r: Frame['runners'][number], { space }: Scene, view: View): boolean {
     const below = space.water(view.x, view.y, view.z) > view.y
     const volumes = r.low ? lowered : standing
@@ -108,6 +108,12 @@ export function createDamage(parent: HTMLElement, rival: (slot: number) => boole
       sample.y = r.y + (v.bottom + v.top) / 2
       if (inSight(sample, space, view, below)) return true
     }
+    const head = volumes[0]!, feet = volumes[volumes.length - 1]!
+    sample.y = r.y + head.top + head.radius
+    if (inSight(sample, space, view, below)) return true
+    // Both leg capsules reach just below the floor.
+    sample.y = r.y + Math.max(0.01, feet.bottom - feet.radius)
+    if (inSight(sample, space, view, below)) return true
     const dx = r.x - view.x, dz = r.z - view.z, distance = Math.hypot(dx, dz)
     if (!distance) return false
     for (const v of volumes) {
