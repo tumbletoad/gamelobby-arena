@@ -8,6 +8,7 @@ import { Space } from '../../src/sim/space.ts'
 import { createRunner, equip, idle } from '../../src/sim/runner.ts'
 import { Tool } from '../../src/sim/types.ts'
 import { Blocks, createTrace } from '../../src/sim/solids.ts'
+import { body, stance } from '../../src/sim/tuning.ts'
 import { ANGLE, ANGLE_STEPS } from '../../src/sim/math.ts'
 import type { Cause, EventBody, GameEvent } from '../../src/sim/types.ts'
 import { Interest } from '../../src/net/interest.ts'
@@ -27,12 +28,30 @@ const ahead = { yaw: ANGLE_STEPS / 4, pitch: 0 }
 test('The picture sits exactly in the eye, and a stair is spread out', () => {
   const { self, frame, camera } = setup()
   assert.equal(camera.update(frame, ahead, preferences()).y, self.eye)
-  self.eye = 1.1
-  const low = camera.update(frame, ahead, preferences()).y
-  assert.equal(low, 1.1, 'shots leave from the middle of the picture during a crouch')
+  let low = self.eye
+  while (self.eye > 1.1) {
+    self.eye -= stance.down * frame.dt
+    low = camera.update(frame, ahead, preferences()).y
+    assert.equal(low, self.eye, 'shots leave from the middle of the picture during a crouch')
+  }
   self.y += 0.3
   camera.event({ tick: 1, slot: 0, type: 'step', rise: 0.3 }, true)
   assert.ok(Math.abs(camera.update(frame, ahead, preferences()).y - low) < 0.06, 'the stair is spread out')
+})
+
+test('A low ceiling takes the eye down at once, and the picture follows within a few hundredths of a second', () => {
+  for (const rate of [60, 144, 240]) {
+    const { self, frame, camera } = setup(), over: number[] = []
+    Object.assign(frame, { dt: 1 / rate })
+    camera.update(frame, ahead, preferences())
+    self.eye -= 0.5
+    for (let t = 0; t < 0.08; t += frame.dt) over.push(camera.update(frame, ahead, preferences()).y - self.eye)
+    assert.ok(over[0] > 0.25 && over[0] < 0.5, `${over[0]} m at first`)
+    assert.ok(over.every((y, i) => !i || y < over[i - 1]), 'it only comes down')
+    // At ten metres a second the eye is under the ceiling 0.04 s after the body. Then the picture has to be under it as well.
+    assert.ok(over[Math.round(0.04 * rate)] < body.crown, `${over[Math.round(0.04 * rate)]} m after 0.04 s`)
+    assert.ok(over.at(-1)! < 0.02)
+  }
 })
 
 test('Over a kerb the eye rises and falls gently in the pictures of the real client, whatever part of a step they show', () => {

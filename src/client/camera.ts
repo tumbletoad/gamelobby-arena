@@ -2,7 +2,7 @@ import type { Frame } from '../net/client.ts'
 import type { View } from '../render/engine.ts'
 import { ANGLE, clamp } from '../sim/math.ts'
 import { Blocks, createTrace } from '../sim/solids.ts'
-import { TICK, body } from '../sim/tuning.ts'
+import { TICK, body, stance } from '../sim/tuning.ts'
 import { Tool, type GameEvent } from '../sim/types.ts'
 import type { Preferences } from './preferences.ts'
 
@@ -10,6 +10,8 @@ import type { Preferences } from './preferences.ts'
 const feel = {
   /** Seconds to forget most of a stair. */
   settle: 0.055,
+  /** The same for a low ceiling, which takes the eye down faster than legs would. */
+  duck: 0.02,
   dipPerSpeed: 0.0035, dipMost: 0.045, dipRate: 15,
   strafeRoll: 0.0011, slideRoll: 0.02, kickRoll: 0.022, rollRate: 11,
   zoomTime: 0.035,
@@ -65,7 +67,7 @@ export function createCamera(slot: number) {
   let held = false, sunk = 0
   /** Whether the player chose whom to watch, and for how long the watched one has had no opponent in view. */
   let chosen = false, quiet = 0, glance = 0
-  let offset = 0, dip = 0, dipSpeed = 0, roll = 0, away = 0, killer = -1, alive = false, gone = 0, watching = -1, fallen = 0, way = 0, fell = false, dropped = false
+  let offset = 0, ducked = 0, eye = 0, dip = 0, dipSpeed = 0, roll = 0, away = 0, killer = -1, alive = false, gone = 0, watching = -1, fallen = 0, way = 0, fell = false, dropped = false
   /** The way the look back faces: to who did it, or else as the fallen one did. */
   let course = 0
 
@@ -75,19 +77,19 @@ export function createCamera(slot: number) {
     if (e.type === 'step') offset -= e.rise
     else if (e.type === 'land' && motion) dipSpeed -= Math.min(feel.dipMost, e.speed * feel.dipPerSpeed) * feel.dipRate * Math.E
     else if (e.type === 'kick' && motion) roll += Math.sign(e.nx * Math.cos(view.yaw) - e.nz * Math.sin(view.yaw)) * -feel.kickRoll
-    else if (e.type === 'spawn') { offset = dip = dipSpeed = roll = 0 }
+    else if (e.type === 'spawn') { offset = eye = ducked = dip = dipSpeed = roll = 0 }
   }
 
   function beginLife() {
     alive = true; begun = held = fell = dropped = marked = chosen = false
-    killer = watching = carrier = -1; way = gone = away = fallen = lag.left = 0
+    killer = watching = carrier = -1; eye = ducked = way = gone = away = fallen = lag.left = 0
   }
 
   /** No living picture survived. Start from this body before hearing who took it down. */
   function forgetDeath({ self, space }: Frame) {
     beginLife()
     news = false
-    offset = dip = dipSpeed = roll = view.roll = 0
+    offset = eye = ducked = dip = dipSpeed = roll = view.roll = 0
     view.zoom = 1
     // We never saw the ledge of this fall. Do not borrow the old one.
     view.x = stood.x = self.x; view.z = stood.z = self.z
@@ -107,6 +109,8 @@ export function createCamera(slot: number) {
       news = false
       if (r.grounded) { stood.x = r.x; stood.y = r.y; stood.z = r.z }
       offset = clamp(offset * Math.exp(-dt / feel.settle), -0.7, 0.7)
+      ducked = ducked * Math.exp(-dt / feel.duck) + Math.max(0, eye - r.eye - stance.down * dt - 0.01)
+      eye = r.eye
       // Exact critically damped spring, the same at every frame rate.
       const e = Math.exp(-feel.dipRate * dt), push = dipSpeed + feel.dipRate * dip
       dip = (dip + push * dt) * e
@@ -117,7 +121,7 @@ export function createCamera(slot: number) {
       const lean = !preferences.motion ? 0 : r.sliding ? feel.slideRoll * (side < 0 ? 1 : -1) : r.grounded ? -side * feel.strafeRoll : 0
       roll += (lean - roll) * (1 - Math.exp(-feel.rollRate * dt))
       view.roll = roll
-      const y = r.y + r.eye + offset + dip
+      const y = r.y + r.eye + offset + ducked + dip
       if (frame.spawn) lag.left = 0
       else if (held) ease(r.x, y, r.z, feel.catchUp)
       held = false
@@ -146,7 +150,7 @@ export function createCamera(slot: number) {
    * stays in the eye, sinks a little and turns only with the hand.
    */
   function hold(r: Frame['self'], aim: { yaw: number; pitch: number }, dt: number, motion: boolean): View {
-    const y = r.y + r.eye + offset + dip
+    const y = r.y + r.eye + offset + ducked + dip
     if (!held) { held = true; sunk = 0; ease(r.x, y, r.z, feel.catchUp) }
     if (motion) sunk += (feel.sink - sunk) * (1 - Math.exp(-feel.sinkRate * dt))
     view.yaw = aim.yaw * ANGLE; view.pitch = aim.pitch * ANGLE

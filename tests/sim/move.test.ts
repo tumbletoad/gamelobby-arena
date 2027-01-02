@@ -83,6 +83,17 @@ test('a well timed jump keeps nearly all of its speed, a landing without one fal
   near(hop(false), move.run, 0.05, 'not timed')
 })
 
+test('the landing of a jump costs a fifth of what is above a run, and a step off an edge costs nothing', () => {
+  for (const [jumped, left] of [[true, 1 - move.landing], [false, 1]] as const) {
+    const world = start(), r = put(world, 0, 10, 0.3, 40, { vz: -11, airborne: 60, jumped }), before = 11 - move.run
+    // A press that waits for the legs keeps the floor from braking.
+    let i = 0
+    while (!r.grounded && i++ < 60) world.step([press({ forward: 1, buttons: r.y < 0.1 ? Button.jump : 0 })])
+    assert.ok(r.grounded || !jumped, 'it landed')
+    near(flat(r) - move.run, before * left, 0.05, jumped ? 'a jump' : 'an edge')
+  }
+})
+
 test('turning with a strafe key gains speed, standing still in the air does not', () => {
   const world = start()
   const r = put(world, 0, 10, 0, 50)
