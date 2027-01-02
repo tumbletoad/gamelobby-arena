@@ -112,6 +112,9 @@ export function mixer(ctx: BaseAudioContext, destination: AudioNode) {
     }
     bus.connect(name === 'feet' ? water : world)
   }
+  // Your own feet and those of your friends. Under fire they cover more of a rival's step than the guns do.
+  const kin = ctx.createGain()
+  kin.connect(buses.feet)
   /** Who gives way, and by how much for a step and for a signal. */
   const giving = names.map(name => {
     const [, , , , gain, threat] = levels[name]
@@ -129,10 +132,11 @@ export function mixer(ctx: BaseAudioContext, destination: AudioNode) {
     const now = ctx.currentTime, t = now + late
     if (foot && widen(contacts, t, t + hold.contact, now)) {
       for (const [cut, depth] of [[world, -9], [feedback, -4]] as const) follow(cut.gain, 0, [[contacts, depth]], .002, .041, now)
+      follow(kin.gain, 1, [[contacts, .4]], .002, .041, now)
     }
     if (!widen(foot ? steps : signals, t, t + hold[foot ? 'step' : 'signal'], now)) return
     follow(back.gain, 1, [[steps, .2], [signals, .2]], .005, .12, now)
     for (const { fader, gain, step, signal } of giving) follow(fader, gain, [[steps, gain * step], [signals, gain * signal]], .005, .12, now)
   }
-  return { master, buses, back, dive, duck, disconnect: () => ceiling.disconnect() }
+  return { master, buses, back, kin, dive, duck, disconnect: () => ceiling.disconnect() }
 }

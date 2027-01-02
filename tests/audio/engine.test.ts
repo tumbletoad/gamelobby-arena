@@ -202,6 +202,31 @@ test('every signal and every step gets its whole gap, whichever was asked for fi
   near(whole.tool, levels.tool[5]); near(whole.machine, .28); near(whole.back, .2); assert.ok(done.tool > .97 && done.machine > .97)
 })
 
+test('your own steps and those of friends give way while a rival sets a foot down near you, and the rival never does', async () => {
+  const { audio, ctx } = await open('maps/sluice'), at = { x: 9, y: 0, z: 7 }
+  audio.listener({ x: 9, y: 1.6, z: 3 }, 0, 0)
+  /** What the newest sound goes through on its way out. Its echo leaves later. */
+  const way = (id: string, params: object) => {
+    audio.play(id, params)
+    const nodes: { gain: Param }[] = [ctx.sources.at(-1) as never]
+    for (let next; next = ctx.wires.get(nodes.at(-1)!);) nodes.push([...next][0] as { gain: Param })
+    return nodes
+  }
+  const own = way('step.concrete', { owner: 0, gain: .42 }), friend = way('step.iron', { owner: 2, gain: .51, position: at })
+  const kin = own.find(node => friend.includes(node))!
+  ctx.currentTime = 1
+  const rival = way('step.tile', { owner: 1, gain: 1.15, position: at })
+  assert.ok(!rival.includes(kin) && rival.includes(own[own.indexOf(kin) + 1]))
+  ctx.currentTime = 1.06
+  assert.ok(Math.abs(kin.gain.value - .4) < .02)
+  ctx.currentTime = 1.4
+  assert.ok(kin.gain.value > .97)
+  // One's own feet never ask for room themselves.
+  way('step.concrete', { owner: 0, gain: .42 }); way('step.iron', { owner: 2, gain: .51, position: at })
+  ctx.currentTime = 1.46
+  assert.ok(kin.gain.value > .97)
+})
+
 test('a hidden rival is heard from the opening their sound comes through, and one in view from where the eye is', async t => {
   for (const folder of readdirSync('maps', { withFileTypes: true }).filter(f => f.isDirectory()).map(f => 'maps/' + f.name).filter(f => existsSync(f + '/sim.ts'))) {
     const { audio, ctx, sim } = await open(folder), { pair, pairs, comes, sees } = hide(sim, folder), known = ({ 'maps/sluice': [22.5, 11, 15], 'maps/heliostat': [-18, -7, -11] } as Record<string, number[]>)[folder]

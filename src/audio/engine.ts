@@ -471,7 +471,9 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
       }
       last = last.connect(pan)
     }
-    last.connect(mix.buses[bus])
+    // A rival's step is louder than any of these.
+    const quiet = (params.gain ?? 1) <= .52, kin = bus === 'feet' && (!p || quiet && contact(id))
+    last.connect(kin ? mix.kin : mix.buses[bus])
     source.onended = () => {
       v.ended = true
       for (const s of v.sends) s.end()
@@ -500,7 +502,7 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
       source.start(t, offset + phase)
     } else source.start(t + late, offset, clip.length)
     voices.push(v)
-    if (p && bus === 'feet' && distance < 17 && (params.gain ?? 1) > .52) mix.duck(true, late)
+    if (p && bus === 'feet' && distance < 17 && !quiet) mix.duck(true, late)
     else if (bus === 'alarm' || bus === 'objective') mix.duck(false, late)
     return v
   }
