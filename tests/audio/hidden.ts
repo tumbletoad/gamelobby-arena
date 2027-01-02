@@ -54,7 +54,7 @@ export function hide(map: MapSim, folder: string) {
     const ear = { x: listener.x, y: listener.y + a.eye, z: listener.z }, feet = { x: rival.x, y: rival.y + .14, z: rival.z }
     if (!!(visibleSlots(world, a, 0) & 2) !== shown || (shown && shape.open(ear.x, ear.y, ear.z, feet.x, feet.y, feet.z))) return
     const told = shown ? feet : locate(cue(0, 'step.concrete', listener, rival), listener)
-    return { ear, yaw, told, shot: shown ? { ...feet, y: rival.y + 1.12 } : told, runner: shown ? { ...b } : undefined }
+    return { ear, yaw, told, shot: shown ? { ...feet, y: rival.y + 1.12 } : told, runner: shown ? { ...b, side: 'rival' } : undefined }
   }
   /** Up to `count` pairs within the reach of a step, the same ones for the same seed. An open arena has few or none, so the search ends. */
   function* pairs(count: number, shown = false, seed = 77): Generator<Pair> {

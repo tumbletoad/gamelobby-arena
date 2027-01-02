@@ -161,13 +161,14 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
     } else audio.play(report(at.id, at), params)
   }
 
-  function stride(slot: number, r?: HeardRunner) {
+  function stride(slot: number, r: HeardRunner | undefined, { self, body: me }: HearingView) {
     let state = strides.get(slot)
     if (!state) {
-      state = { x: 0, z: 0, distance: 0, right: false, last: -1, body: { x: 0, y: 0, z: 0, vx: 0, vz: 0, eye: 0, yaw: 0, pitch: 0, grounded: true, sliding: false }, beamLeft: 0, ground: '', floor: surface(r), swam: false, zoom: false, detonating: false }
+      state = { x: 0, z: 0, distance: 0, right: false, last: -1, body: { side: 'rival', x: 0, y: 0, z: 0, vx: 0, vz: 0, eye: 0, yaw: 0, pitch: 0, grounded: true, sliding: false }, beamLeft: 0, ground: '', floor: surface(r), swam: false, zoom: false, detonating: false }
       strides.set(slot, state)
     }
-    if (r) { const { body } = state; body.x = r.x; body.y = r.y; body.z = r.z; body.vx = r.vx; body.vz = r.vz; body.eye = r.eye; body.yaw = r.yaw; body.pitch = r.pitch; body.grounded = r.grounded; body.sliding = r.sliding }
+    if (r) { const { body } = state; body.x = r.x; body.y = r.y; body.z = r.z; body.vx = r.vx; body.vz = r.vz; body.eye = r.eye; body.yaw = r.yaw; body.pitch = r.pitch; body.grounded = r.grounded; body.sliding = r.sliding
+      body.side = slot === self ? 'own' : r.team !== undefined && r.team >= 0 && r.team === me?.team ? 'friend' : 'rival' }
     return state
   }
   function hush(s: Stride) {
@@ -185,19 +186,18 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
       const s = strides.get(owner)
       if (s) { hush(s); strides.delete(owner) }
     }
-    const position = own || !runner ? undefined : anchor(runner, foot ? .14 : 1.12)
-    const at = { owner, position, runner: position && stride(owner, runner).body }
+    const at = { owner, position: own || !runner ? undefined : anchor(runner, foot ? .14 : 1.12), runner: runner && stride(owner, runner, view).body }
     /** What comes from a runner. One whom this picture does not show has no place to sound from, and without one it would be the listener's own. */
     function voice(id: string, more?: Params) { if (own || runner) audio.play(id, { ...at, ...more }) }
     switch (event.type) {
       case 'fire': {
         if (event.tool === Tool.arc && !event.alt && (own || runner)) {
-          const s = stride(owner, runner)
+          const s = stride(owner, runner, view)
           s.beamLeft = .126
           if (s.beam) break
           s.beam = audio.loop('beam', at)
         }
-        voice(report(toolNames[event.tool] + (event.alt ? '.alt' : '.fire'), position), { pitch: loose(.015) })
+        voice(report(toolNames[event.tool] + (event.alt ? '.alt' : '.fire'), at.position), { pitch: loose(.015) })
         break
       }
       case 'swap': case 'dry':
@@ -268,7 +268,7 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
       case 'land': {
         const { speed } = event, gain = landingGain(speed, own), floor = runner?.water ? 'water' : event.surface ?? surface(runner)
         // Who jumps on at once leaves this floor, also when no picture showed the runner on it. The next step is a whole one.
-        if (runner) { const s = stride(owner, runner); s.floor = floor; s.distance = 0 }
+        if (runner) { const s = stride(owner, runner, view); s.floor = floor; s.distance = 0 }
         voice('land.' + floor, { gain, pitch: loose(.04) })
         // All the plates come down after a deep fall. They begin no louder than the few of a light one.
         if (speed < 11) gear('gear', own, at, gain)
@@ -324,8 +324,8 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
     let fast = 0
     for (const r of view.runners) {
       if (!r.alive) continue
-      const s = stride(r.slot, r)
-      const own = r.slot === view.self, runner = own ? undefined : s.body, quiet = own ? mute : lost
+      const s = stride(r.slot, r, view)
+      const own = r.slot === view.self, runner = s.body, quiet = own ? mute : lost
       const speed = Math.sqrt(r.vx * r.vx + r.vz * r.vz)
       const swim = r.water >= 2
       if (own && !swim && !quiet) fast = speed
@@ -340,9 +340,8 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
           s.distance %= step
           s.right = !s.right
           const id = swim ? 'swim' : r.water ? 'wade' : 'step.' + surface(r) + (speed < 4.6 ? '.soft' : '')
-          const ally = r.team !== undefined && r.team >= 0 && r.team === body?.team
           const at = { position: own ? undefined : anchor(r, .14), owner: r.slot, runner }
-          audio.play(id, { ...at, gain: own ? (s.right ? .42 : .36) : ally ? .51 : 1.15,
+          audio.play(id, { ...at, gain: own ? (s.right ? .42 : .36) : runner.side === 'friend' ? .51 : 1.15,
             pitch: (.94 + Math.min(.13, speed * .008) + (own && !swim ? (s.right ? -.024 : .017) : 0)) * loose(.025) })
           if (!swim) gear('gear', own, at, own ? .36 : .5)
         }

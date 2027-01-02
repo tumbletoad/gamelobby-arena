@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { test } from 'node:test'
 import { createAudio, createHearing, type HearingView, type Load, type Params, type Settings } from '../../src/audio/index.ts'
-import { levels, mixer } from '../../src/audio/mix.ts'
+import { levels, mixer, type Bus } from '../../src/audio/mix.ts'
 import { start } from '../../src/audio/rooms.ts'
 import type { MapSim } from '../../src/map/contract.ts'
 import { DroneInput } from '../../src/client/drone.ts'
@@ -43,12 +43,17 @@ class Param {
     this.turns.push({ v, t, tau }); this.turns.sort((a, b) => a.t - b.t)
   }
   setValueCurveAtTime(curve: Float32Array, t: number, seconds: number) { for (const [i, v] of curve.entries()) this.turns.push({ v, t: t - 1e-4 + seconds * i / (curve.length - 1), tau: 1e-6 }) }
-  cancelScheduledValues(t: number) { this.turns = this.turns.filter(e => e.t < t) }
+  cancelScheduledValues(t: number) {
+    const late = this.turns.filter(e => e.t >= t)
+    // A device that is past that moment by now stays where that took it.
+    if (late.some(e => e.t <= this.ctx.currentTime)) this.value = this.value
+    else this.turns = this.turns.filter(e => e.t < t)
+  }
 }
 class Paper {
   currentTime = 0; sampleRate = 8000; destination = {}
   panners: { panningModel: string; positionX: Param; positionY: Param; positionZ: Param }[] = []
-  sources: { onended?(): void; start(): void }[] = []
+  sources: { onended?(): void; start(t: number): void; begins: number }[] = []
   /** Every connection as it stands, from both ends. */
   wires = new Map<object, Set<object>>()
   private feeds = new Map<object, Set<object>>()
@@ -60,7 +65,7 @@ class Paper {
       connect(to: object) { wires.set(node, (wires.get(node) ?? new Set()).add(to)); feeds.set(to, (feeds.get(to) ?? new Set()).add(node)); return to }, disconnect(to?: object) {
         if (!to) { for (const next of wires.get(node) ?? []) cut(node, next); wires.delete(node) }
         else if (!cut(node, to)) throw Error('InvalidAccessError')
-      }, start() {}, stop() {}, ...more,
+      }, begins: NaN, start(t: number) { node.begins = t }, stop() {}, ...more,
       ...Object.fromEntries(['gain', 'frequency', 'Q', 'delayTime', 'playbackRate', 'positionX', 'positionY', 'positionZ', 'pan'].map(k => [k, new Param(this)])),
     }
     return node
@@ -139,16 +144,18 @@ test('speakers get an echo for speakers from the start, and headphones get their
 
 test('guns give way to a signal longer and further than to a step, and a signal to nothing', () => {
   const ctx = new Paper(), mix = mixer(ctx as unknown as OfflineAudioContext, {} as AudioNode)
-  const at = (t: number, bus: 'tool' | 'objective' | 'machine') => { ctx.currentTime = t; return mix.buses[bus].gain.value / levels[bus][4] }
-  mix.duck(true)
+  const at = (t: number, bus: Bus) => { ctx.currentTime = t; return mix.buses[bus].gain.value / levels[bus][4] }
+  mix.duck('step')
   const step = at(.1, 'tool')
   assert.ok(Math.abs(step - levels.tool[5]) < .02 && at(.1, 'objective') === 1 && at(.1, 'machine') < .3)
+  // The last minute and a change of the lead are told while people run around.
+  assert.ok(at(.1, 'score') > .9)
   ctx.currentTime = 2
-  mix.duck(false)
+  mix.duck('signal')
   const signal = at(2.1, 'tool')
   assert.ok(signal < step - .1)
   // A step in between neither ends it early nor leaves anything down.
-  mix.duck(true)
+  mix.duck('step')
   assert.ok(Math.abs(at(2.19, 'tool') - signal) < .02 && at(2.19, 'objective') === 1)
   for (const bus of ['tool', 'objective', 'machine'] as const) assert.ok(at(4, bus) > .99)
 })
@@ -156,19 +163,20 @@ test('guns give way to a signal longer and further than to a step, and a signal 
 test('every signal and every step gets its whole gap, whichever was asked for first', () => {
   /** Asks at times, each for something heard `late` seconds later, and reads what the groups, the echo and the contact band do then. */
   const played = (asks: [at: number, foot: boolean, late?: number][], times: number[]) => {
-    const ctx = new Paper(), mix = mixer(ctx as unknown as OfflineAudioContext, {} as AudioNode), [band] = ctx.wires.get(mix.back)! as Set<{ gain: Param }>
-    const all = [...asks.map(([at, foot, late]) => ({ at, run: () => mix.duck(foot, late) })), ...times.map(at => ({ at, run: undefined }))].sort((a, b) => a.at - b.at), heard: Record<'tool' | 'machine' | 'back' | 'band', number>[] = []
+    const ctx = new Paper(), mix = mixer(ctx as unknown as OfflineAudioContext, {} as AudioNode), [band] = ctx.wires.get(mix.back)! as Set<{ gain: Param }>, [own] = ctx.wires.get(mix.buses.confirm)! as Set<{ gain: Param }>
+    const all = [...asks.map(([at, foot, late]) => ({ at, run: () => { mix.duck(foot ? 'step' : 'signal', late) } })), ...times.map(at => ({ at, run: undefined }))].sort((a, b) => a.at - b.at), heard: Record<'tool' | 'machine' | 'back' | 'band' | 'own' | 'kin' | 'confirm' | 'alarm', number>[] = []
     for (const { at, run } of all) {
       ctx.currentTime = at
       if (run) run()
-      else heard.push({ tool: mix.buses.tool.gain.value / levels.tool[4], machine: mix.buses.machine.gain.value / levels.machine[4], back: mix.back.gain.value, band: band.gain.value })
+      else heard.push({ tool: mix.buses.tool.gain.value / levels.tool[4], machine: mix.buses.machine.gain.value / levels.machine[4], back: mix.back.gain.value, band: band.gain.value, own: own.gain.value, kin: mix.kin.gain.value,
+        confirm: mix.buses.confirm.gain.value / levels.confirm[4], alarm: mix.buses.alarm.gain.value / levels.alarm[4] })
     }
     return heard
   }
   const near = (a: number, b: number, by = .02) => assert.ok(Math.abs(a - b) < by, `${a} is not ${b}`)
   // One signal holds for 200 ms and one step for 136, and no longer.
   const [held, free] = played([[0, false]], [.199, .5]), [stood, gone] = played([[0, true]], [.135, .4])
-  near(held.tool, .3); near(held.back, .2); assert.ok(free.tool > .9 && free.back > .9)
+  near(held.tool, .3); near(held.back, .2); assert.equal(held.kin, 1); assert.ok(free.tool > .9 && free.back > .9)
   near(stood.tool, levels.tool[5]); near(stood.machine, .28); assert.ok(gone.tool > .9 && gone.machine > .9)
   // The second signal while the first still sounds.
   const [second, after] = played([[0, false], [.12, false]], [.319, .7])
@@ -182,6 +190,8 @@ test('every signal and every step gets its whole gap, whichever was asked for fi
   for (const asks of [[[0, true, .005], [0, true, .045]], [[0, true, .045], [0, true, .005]], [[.005, true], [.045, true]]]) {
     const [end, over] = played(asks as [number, boolean, number?][], [.18, .5])
     near(end.tool, levels.tool[5]); near(end.machine, .28); near(end.back, .2); assert.ok(over.tool > .9)
+    const [long, free] = played(asks as [number, boolean, number?][], [.118, .5])
+    near(long.kin, .4); near(long.band, -9, .1); assert.ok(free.kin > .97 && free.kin <= 1)
   }
   // A step and a signal together, in both orders, at once and one after the other.
   for (const late of [0, .05]) {
@@ -189,6 +199,130 @@ test('every signal and every step gets its whole gap, whichever was asked for fi
     const [a, b] = [[[0, true, late], [0, false]], [[0, false], [0, true, late]]].map(asks => played(asks as [number, boolean, number?][], times))
     a.forEach((v, i) => { for (const k of ['tool', 'machine', 'back', 'band'] as const) near(v[k], b[i][k], 1e-9) })
     near(a[3].tool, .3); near(a[3].back, .2)
+    // Feet never give way to a signal.
+    for (const { kin } of [a[4], b[4]]) assert.ok(kin > .9)
+  }
+  // The contact band opens for 74 ms and comes back, for the confirmation as well. Nothing ever turns down the confirmation or an alarm.
+  const [open, shut, still] = played([[0, true], [.02, false]], [.07, .3, .5])
+  near(open.band, -9, .1); near(open.own, -4, .1); near(shut.band, 0, .1); near(shut.own, 0, .1)
+  for (const v of [open, shut, still]) { near(v.confirm, 1, 1e-9); near(v.alarm, 1, 1e-9) }
+  // Somebody steps while everything comes back from the step before: it goes down again from where it was, and the new gap is a whole one.
+  const [back, again, whole, done] = played([[0, true], [.2, true]], [.2, .203, .33, .8])
+  assert.ok(back.tool > levels.tool[5] + .1 && back.tool < .8 && back.machine > .4 && back.machine < .8)
+  assert.ok(again.tool < back.tool && again.tool > levels.tool[5] + .05, 'no leap')
+  near(whole.tool, levels.tool[5]); near(whole.machine, .28); near(whole.back, .2); assert.ok(done.tool > .97 && done.machine > .97)
+})
+
+test('a gap that is taken back before it begins leaves those of others as they were', () => {
+  for (const foot of ['step', 'signal'] as const) {
+    const ctx = new Paper(), mix = mixer(ctx as unknown as OfflineAudioContext, {} as AudioNode), tool = () => mix.buses.tool.gain.value / levels.tool[4], low = foot === 'step' ? levels.tool[5] : .3
+    mix.duck(foot, .1)()
+    const one = mix.duck(foot, .1)
+    mix.duck(foot, .1); mix.duck(foot, .15)
+    one()
+    ctx.currentTime = .099
+    assert.equal(tool(), 1)
+    ctx.currentTime = .12
+    assert.ok(Math.abs(tool() - low) < .02, 'the other one that begins then')
+    ctx.currentTime = .28
+    assert.ok(Math.abs(tool() - low) < .02)
+    ctx.currentTime = 2
+    mix.duck(foot, .1)()
+    ctx.currentTime = 2.15
+    assert.ok(tool() > .99)
+  }
+})
+
+test('nothing stays back for a gap that is taken back in the very moment it begins', () => {
+  // The device does not wait for the page: from one look at its clock to the next a millisecond goes by.
+  for (const what of ['step', 'signal'] as const) for (let begins = .1; begins < .106; begins += .0005) {
+    const ctx = new Paper(), mix = mixer(ctx as unknown as OfflineAudioContext, {} as AudioNode), back = mix.duck(what, begins)
+    let clock = .1, runs = true
+    Object.defineProperty(ctx, 'currentTime', { get: () => runs ? clock += .001 : clock })
+    back()
+    runs = false; clock = 2
+    for (const [bus, { gain }] of Object.entries(mix.buses)) assert.ok(gain.value > levels[bus as Bus][4] * .99, `${bus} after a ${what}`)
+    assert.ok(mix.kin.gain.value > .99 && mix.back.gain.value > .99)
+  }
+})
+
+test('everything makes room while a rival moves near you, whatever they do, and never for you or a friend', async () => {
+  const { audio, ctx } = await open('maps/sluice'), ear = { x: 9, y: 1.6, z: 3 }, hearing = createHearing(audio)
+  const self = { slot: 0, team: 0, alive: true, x: 9, y: 0, z: 3, vx: 0, vy: 0, vz: 0, grounded: true, sliding: false, water: 0, tether: null, surface: 'concrete' }
+  audio.listener(ear, 0, 0)
+  /** What the first sound since then goes through on its way out. Its echo leaves later. */
+  const way = () => {
+    const nodes: { gain: Param }[] = [ctx.sources[0] as never]
+    for (let next; next = ctx.wires.get(nodes.at(-1)!);) nodes.push([...next][0] as { gain: Param })
+    return nodes
+  }
+  const moves = { stride: null, jump: {}, land: { speed: 9, surface: 'concrete' }, slide: {}, kick: {}, splash: {}, hop: { type: 'land', speed: .5, surface: 'concrete' } }
+  /** Lets somebody move `away` metres from the ear. Returns their way out, and how loud the own feet are from then on and the guns in between. */
+  function moved(move: keyof typeof moves, who: 'own' | 'friend' | 'rival' | 'nobody', away = 4) {
+    ctx.currentTime += 9
+    hearing.rest()
+    for (const old of ctx.sources.splice(0)) old.onended!()
+    const other = { ...self, slot: who === 'own' ? 0 : 1, team: who === 'rival' ? 1 : 0, z: who === 'own' ? 3 : 3 + away }
+    const view = () => ({ self: 0, ear, body: { team: 0, alive: true, tool: -1, ready: [], ammo: [], toolWait: 0 }, runners: who === 'own' ? [{ ...other }] : [self, { ...other }] }) as never
+    if (who === 'nobody') hearing.cue({ id: 'step.concrete', x: other.x, y: .1, z: other.z } as never, view())
+    else if (moves[move]) hearing.hear({ tick: 1, slot: other.slot, type: move, ...moves[move] } as never, view())
+    else for (other.vx = 8; !ctx.sources.length && other.x < 20; other.x += .8) hearing.frame(view(), .1)
+    const { begins } = ctx.sources[0], now = ctx.currentTime, at = (t: number, node: { gain: Param }) => { ctx.currentTime = begins + t; return node.gain.value }
+    return { out: way(), levels: [now - begins, .01, .072, .106, .45].map(t => at(t, kin)), guns: at(.072, tool) / levels.tool[4] }
+  }
+  audio.play('riveter.fire'); const tool = way()[3]; ctx.sources.length = 0
+  audio.play('step.concrete'); const kin = way()[3]
+  const still = [1, 1, 1, 1, 1]
+  for (const move of Object.keys(moves) as (keyof typeof moves)[]) {
+    for (const who of ['own', 'friend'] as const) {
+      const { out, levels, guns } = moved(move, who)
+      assert.ok(out.includes(kin), `${move} of ${who}`); assert.deepEqual([...levels, guns], [...still, 1])
+    }
+    const { out, levels: [before, soon, held, open, after], guns } = moved(move, 'rival')
+    assert.ok(!out.includes(kin) && out.length > 4, `${move} of a rival`)
+    assert.ok(guns < .43, move)
+    assert.ok(before === 1 && soon < .42 && held < .401 && held > .399 && open > .65 && open < .75 && after > .999 && after <= 1, `${move}: ${[before, soon, held, open, after]}`)
+  }
+  // Somebody unseen may be a rival. Steps from afar are heard, but ask for nothing.
+  assert.ok(moved('stride', 'nobody').levels[2] < .41 && moved('stride', 'rival', 16).levels[2] < .41)
+  const { levels: far, guns } = moved('stride', 'rival', 18)
+  assert.deepEqual([...far, guns], [...still, 1])
+})
+
+test('nothing steps back for a sound that had to go before it began', async () => {
+  const { audio, ctx } = await open('maps/sluice'), ear = { x: 9, y: 1.6, z: 3 }, friend = { ...createRunner(1, 0), side: 'friend' } as const
+  audio.listener(ear, 0, 0)
+  const ways = (since: number) => { const nodes = [ctx.sources[since] as object]; for (let next; next = ctx.wires.get(nodes.at(-1)!);) nodes.push([...next][0]); return nodes as { gain: Param }[] }
+  audio.play('step.concrete'); audio.play('riveter.fire')
+  const kin = ways(0)[3], tool = ways(1)[3], full = tool.gain.value
+  assert.equal(full, levels.tool[4])
+  // Every place for feet is taken, and then somebody jumps before the step of somebody unseen has come all the way.
+  for (let owner = 2; owner < 12; owner++) audio.play('step.iron', { owner, runner: friend, position: { x: 9, y: 0, z: 5 } })
+  const lasts = (after: number) => {
+    ctx.currentTime += 5
+    audio.play('step.tile', { obscured: true, position: { x: 9, y: 0, z: 15 } })
+    ctx.currentTime += after
+    audio.play('jump', { owner: 0 })
+    ctx.sources.at(-1)!.onended!()
+    ctx.currentTime += .08 - after
+    return [kin.gain.value, tool.gain.value]
+  }
+  const before = ctx.sources.length, gone = lasts(.02)
+  assert.equal(ctx.sources.length, before + 2)
+  assert.deepEqual(gone, [1, full])
+  // What was heard already keeps its whole gap, and everything comes back after it.
+  const heard = lasts(.04)
+  assert.ok(heard[0] < .41 && heard[1] < full * .7)
+  ctx.currentTime += .6
+  assert.ok(kin.gain.value > .99 && tool.gain.value > full * .98)
+  // So with a signal from afar. The one that takes its place keeps its own gap of 200 ms, and no more.
+  for (let owner = 2; owner < 5; owner++) audio.play('shield.return', { owner, position: { x: 9, y: 1, z: 4 } })
+  for (const stolen of [false, true]) {
+    ctx.currentTime += 5
+    audio.play('shield.break', { owner: 1, position: { x: 9, y: 1, z: 48 } })
+    if (stolen) audio.play('shield.break')
+    ctx.currentTime += .3
+    assert.equal(tool.gain.value > full * .6, stolen)
   }
 })
 
@@ -400,7 +534,7 @@ test('the search for hidden rivals ends in an open arena', async () => {
 
 test('what a rival does comes around the corner from where the picture shows them', async () => {
   const { sim } = await import('../../maps/sluice/sim.ts'), { pair } = hide(sim, 'maps/sluice')
-  const { ear, told } = pair({ x: 22.5, y: 0, z: 11 }, { x: 22.5, y: 0, z: 15 }, 90)!, rival = Object.assign(createRunner(1, 1), { x: told.x, y: 0, z: told.z }), yaw = .9
+  const { ear, told } = pair({ x: 22.5, y: 0, z: 11 }, { x: 22.5, y: 0, z: 15 }, 90)!, rival = Object.assign(createRunner(1, 1), { side: 'rival' as const, x: told.x, y: 0, z: told.z }), yaw = .9
   const places = async (sound: (audio: ReturnType<typeof createAudio>) => void) => {
     const { audio, ctx } = await open('maps/sluice')
     audio.listener(ear, yaw, 0)
@@ -485,7 +619,7 @@ test('a rival who steps out of cover takes a lasting sound along, and it never l
       if (sees(shot) || !free) continue
       ctx.currentTime += 5
       look()
-      const before = ctx.panners.length, runner = Object.assign(createRunner(1, 1), { x: shot.x, y: shot.y - 1.12, z: shot.z }), beam = audio.loop('beam', { position: shot, runner })
+      const before = ctx.panners.length, runner = Object.assign(createRunner(1, 0), { side: 'friend' as const, x: shot.x, y: shot.y - 1.12, z: shot.z }), beam = audio.loop('beam', { position: shot, runner })
       if (ctx.panners.length === before) { beam.stop(); continue }
       const pan = ctx.panners[before], place = () => { const v = [pan.positionX.value, pan.positionY.value, pan.positionZ.value], m = Math.hypot(...v); return v.map(c => c / m) }
       for (let i = 0; i < 60; i++) look()
@@ -524,7 +658,7 @@ test('whoever comes into view takes a lasting sound to their side within two pic
     ['maps/counterweight', [0, 9, 6, 5.394], [-3, 13.38, -9]], ['maps/counterweight', [10.5, 3, -7.5, 5.436], [24, 5.88, 0]],
   ] as [string, number[], number[], number?, object?][]) {
     const { audio, ctx, sim, machine } = await open(folder), { shape } = hide(sim, folder), rules = sim.rules({ settings: {}, slots: 8, level: sim.level, random: () => .5 }), along = (v: number, way: number | undefined, f: (n: number) => number, i: number) => way === undefined ? v : v + f(way) * 7.3 * i / 60
-    const ear = (i: number) => ({ x: along(x, way, Math.cos, i), y, z: along(z, way, Math.sin, i) }), runner = createRunner(1, 0)
+    const ear = (i: number) => ({ x: along(x, way, Math.cos, i), y, z: along(z, way, Math.sin, i) }), runner = Object.assign(createRunner(1, 0), { side: 'friend' as const })
     const go = (i: number) => { Object.assign(runner, { x: along(a, theirs, Math.cos, i), y: b, z: along(c, theirs, Math.sin, i) }); return { x: runner.x, y: b + 1.12, z: runner.z } }
     const seen = (i: number) => { const chest = go(i), e = ear(i), p = pointsOf(e, runner); return Array.from({ length: 7 }, (_, k) => shape.sees(e.x, e.y, e.z, p[3 * k], p[3 * k + 1], p[3 * k + 2])).some(Boolean) || shape.open(e.x, e.y, e.z, chest.x, p[1], chest.z) }
     Object.assign(rules.state, state)
@@ -545,7 +679,7 @@ test('with too many lasting sounds for one picture nobody waits long, and who mo
   const { audio, ctx, sim } = await open('maps/heliostat'), { pairs } = hide(sim, 'maps/heliostat'), { ear } = [...pairs(1)][0]
   let now = 0
   const crew = Array.from({ length: 20 }, (_, i) => {
-    const way = i * Math.PI / 10, moves = i % 2 === 0, looks: number[] = [], runner = Object.assign(createRunner(i + 1, 0), { x: ear.x + 9 * Math.cos(way), y: ear.y - 1.62, z: ear.z + 9 * Math.sin(way) })
+    const way = i * Math.PI / 10, moves = i % 2 === 0, looks: number[] = [], runner = Object.assign(createRunner(i + 1, 0), { side: 'friend' as const, x: ear.x + 9 * Math.cos(way), y: ear.y - 1.62, z: ear.z + 9 * Math.sin(way) })
     // Only a look at somebody asks where their head turns.
     Object.defineProperty(runner, 'yaw', { get() { looks.push(now); return 0 } })
     return { runner, looks, moves, loop: audio.loop(i < 9 ? 'beam' : 'grind.concrete', { position: runner, runner }) }
@@ -565,7 +699,7 @@ test('a camera that is suddenly somebody else hears everything from there at onc
     const { audio, ctx, sim } = await open(folder), { pairs } = hide(sim, folder), list = [...pairs(60)]
     let turned = 0
     for (const [i, { ear, shot }] of list.entries()) {
-      const before = list[(i + 1) % list.length].ear, runner = Object.assign(createRunner(1, 1), { x: shot.x, y: shot.y - 1.12, z: shot.z }), look = (at: Vec) => { ctx.currentTime += 1 / 60; audio.listener(at, 1, 0) }
+      const before = list[(i + 1) % list.length].ear, runner = Object.assign(createRunner(1, 1), { side: 'rival' as const, x: shot.x, y: shot.y - 1.12, z: shot.z }), look = (at: Vec) => { ctx.currentTime += 1 / 60; audio.listener(at, 1, 0) }
       if (Math.hypot(before.x - ear.x, before.y - ear.y, before.z - ear.z) < 4) continue
       ctx.currentTime += 5
       look(before)
