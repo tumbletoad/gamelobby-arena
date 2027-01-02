@@ -98,6 +98,9 @@ function ride(r: Runner, space: Space) {
   space.carry(r.ride, r)
 }
 
+/** How far the feet of somebody with the eye at this height are drawn up in the air. Who goes lower than that bends down. */
+const drawn = (eye: number) => Math.min(stance.tuck, body.eye - eye)
+
 /** Low while sliding or crouching. Standing up needs room. The eye, the body that others see and the one they hit follow evenly. */
 function posture(r: Runner, cmd: Command, space: Space) {
   if (r.lowRest > 0) r.lowRest--
@@ -107,18 +110,19 @@ function posture(r: Runner, cmd: Command, space: Space) {
   // Whoever comes up on the way in under a low roof stays low.
   else if (!r.low && r.grounded && r.eye < body.eye && !room(r, space)) r.low = true
   if (!r.low) r.sliding = false
-  const target = r.low ? body.eyeLow : body.eye, left = target - r.eye
+  // In the air the feet come up to the body, and go down again where nothing is under them. Feet that touch the floor stay there.
+  const flies = !r.grounded && r.water < 2 && !under(r, space)
+  const target = !r.low ? body.eye : flies ? Math.min(r.eye, body.eye - stance.tuck) : body.eyeLow, left = target - r.eye
   if (!left) return
   // Starts and ends softly.
   const part = (r.eye - body.eyeLow) / (body.eye - body.eyeLow)
   const most = (r.low ? stance.down : stance.up) * (0.4 + 2.4 * part * (1 - part)) * DT
   const change = Math.abs(left) <= most ? left : left < 0 ? -most : most
-  // In the air the feet come up to the body, and go down again where nothing is under them. Feet that touch the floor stay there.
-  if (!r.grounded && r.water < 2 && !under(r, space)) {
-    const pull = -change * stance.tuck
+  const eye = snap(r.eye + change)
+  if (flies) {
+    const pull = drawn(eye) - drawn(r.eye)
     r.y += pull * sweep(space, r, 0, pull, 0).t
   }
-  const eye = snap(r.eye + change)
   // Something came over the head on the way up. Then it is low again, until there is room for all of it.
   if (r.low || fits(space, r, r.x, r.y, r.z, eye + body.crown)) r.eye = eye
   else r.low = true
@@ -132,7 +136,7 @@ function duck(r: Runner, space: Space) {
 
 /** Whether somebody low can stand up here. In the air the legs may also go down. */
 function room(r: Runner, space: Space): boolean {
-  const missing = body.tall - height(r), down = r.grounded || r.water >= 2 ? 0 : missing * stance.tuck
+  const missing = body.tall - height(r), down = r.grounded || r.water >= 2 ? 0 : drawn(r.eye)
   const over = sweep(space, r, 0, missing, 0)
   if (over.inside) return false
   const free = over.t * missing
@@ -195,7 +199,9 @@ function takeoff(r: Runner): number {
 }
 
 function jump(r: Runner, emit: Emit) {
-  r.vy = Math.max(0, r.vy) * (r.grounded && ground.ny < 0.999 ? 1 : 0) + rise(leap.height * takeoff(r))
+  r.vy = Math.max(0, r.vy) * (r.grounded && ground.ny < 0.999 ? 1 : 0) + rise((leap.height + drawn(r.eye)) * takeoff(r))
+  // Whoever jumps can draw the legs up, however short ago they stood up.
+  r.lowRest = 0
   r.grounded = false
   r.ride = -1
   r.jumped = true

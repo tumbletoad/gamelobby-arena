@@ -80,8 +80,8 @@ export const stance = {
   down: 9.5, up: 6.5,
   /** Whoever went low can go low again only after this time. So nobody bobs out of every aim. */
   rest: steps(0.5),
-  /** In the air this part of the way comes from below: the feet are drawn up, and the head sinks only by what is left. */
-  tuck: 0.625,
+  /** In the air going low draws the feet up by so many metres. The head stays where it is, so the view does not move. */
+  tuck: 0.5,
 }
 
 export const slide = {

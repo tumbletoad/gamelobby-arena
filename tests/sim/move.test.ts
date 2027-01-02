@@ -290,22 +290,63 @@ test('a second slide right after the first gets no push', () => {
   assert.ok(pushes.length >= 2 && pushes.every((at, i) => !i || at - pushes[i - 1] >= slide.rest), 'pushes at ' + pushes)
 })
 
-test('low in the air draws the feet up, sinks the head only a little and takes a higher crate', () => {
-  const jump = (low: boolean) => {
-    const world = start(), r = put(world, 0, 0, 0, 40)
-    let feet = 0, head = 0
-    for (let i = 0; i < 90; i++) { world.step([press({ buttons: (i < 6 ? Button.jump : 0) | (low && i > 20 ? Button.slide : 0) })]); feet = Math.max(feet, r.y); head = Math.max(head, r.y + r.eye) }
-    return { feet, head }
+test('low in the air draws the feet up by half a metre and leaves the view where it was', () => {
+  const tall = start(), low = start(), a = put(tall, 0, 0, 0, 40), b = put(low, 0, 0, 0, 40)
+  let feet = 0
+  for (let i = 0; i < 95; i++) {
+    tall.step([press({ buttons: i < 6 ? Button.jump : 0 })]); low.step([press({ buttons: (i < 6 ? Button.jump : 0) | (i > 20 && i < 70 ? Button.slide : 0) })])
+    near(b.y + b.eye, a.y + a.eye, 0.005, 'eyes in step ' + i)
+    feet = Math.max(feet, b.y - a.y)
   }
-  const tall = jump(false), low = jump(true), drop = body.eye - body.eyeLow
-  near(low.feet - tall.feet, drop * stance.tuck, 0.03, 'the feet come higher')
-  near(tall.head - low.head, drop * (1 - stance.tuck), 0.06, 'the head sinks')
-  const onto = (low: boolean) => {
-    const w = block(2.45), r = put(w, 0, 0, 0, 2)
-    for (let i = 0; i < 140; i++) w.step([press({ forward: 1, buttons: (i < 6 ? Button.jump : 0) | (low && i > 20 && !r.grounded ? Button.slide : 0) })])
-    return r.y > 2.4
+  near(feet, stance.tuck, 0.005, 'the feet come higher')
+})
+
+/** Jumps at a crate with so much energy and goes low for a while. Whether one stands on it in the end, and never left it again. */
+const climbs = (high: number, left: number, low: number, until: number, speed = 0) => {
+  const w = block(high), r = put(w, 0, 0, 0, speed ? 2.4 : 0.8, { vz: -speed, energy: left })
+  let on = false
+  for (let i = 0; i < 200; i++) {
+    w.step([press({ forward: on ? 0 : 1, buttons: (i >= 2 && i < 10 ? Button.jump : 0) | (i - 2 >= low && i - 2 < until ? Button.slide : 0) })])
+    const stands = r.grounded && Math.abs(r.y - high) < 0.03
+    if (on && !stands) return false
+    on ||= stands
   }
-  assert.deepEqual([onto(false), onto(true)], [false, true])
+  return on
+}
+
+test('low on the way takes a crate that is half a metre higher, with any energy, early and late', () => {
+  for (const speed of [0, move.run]) for (const [left, jump] of [[240, 2.2], [120, 1.5], [60, 1.1]]) {
+    assert.ok(climbs(jump, left, 999, 999, speed) && !climbs(jump + 0.2, left, 999, 999, speed), `a jump alone takes ${jump} m with ${left}`)
+    // With the jump, soon after it and near its top. Let go as soon as the crate is reached, or later.
+    for (const low of left > 200 ? [0, 10, 30, 50] : left > 100 ? [0, 10, 30, 40] : [0, 10, 25, 35]) for (const until of [95, 200]) assert.ok(climbs(jump + 0.45, left, low, until, speed), `${jump + 0.45} m with ${left}, low from step ${low} to ${until}, ${speed} m/s`)
+  }
+})
+
+test('a jump out of a crouch lifts the feet as high as one with the legs drawn up, and no less when it lets go', () => {
+  const top = (low: number, until: number) => { const w = start(), r = put(w, 0, 0, 0, 40); let top = 0; for (let i = 0; i < 160; i++) { w.step([press({ buttons: (i >= 40 && i < 46 ? Button.jump : 0) | (i >= low && i < until ? Button.slide : 0) })]); top = Math.max(top, r.y) } return top }
+  const jump = top(999, 999)
+  for (const low of [0, 35, 40, 60]) near(top(low, 999), jump + stance.tuck, 0.03, 'low from step ' + low)
+  near(top(0, 46), jump, 0.03, 'let go with the jump')
+})
+
+test('whoever let go of low beside or above a crate is not thrown off it', () => {
+  // Wherever somebody gets up by going low for a moment, they stay up. Letting go too early is no worse than a jump alone.
+  for (const high of [1.8, 2.2]) for (let until = 4; until < 110; until += 3) assert.ok(climbs(high, 240, 0, until) && climbs(high, 240, 20, until), `${high} m, low until step ${until}`)
+  let up = 0
+  for (let until = 20; until < 110; until++) {
+    const w = block(2.6), r = put(w, 0, 0, 0, 0.8)
+    let on = false
+    for (let i = 0; i < 200; i++) { w.step([press({ forward: on ? 0 : 1, buttons: (i < 6 ? Button.jump : 0) | (i >= 20 && i < until ? Button.slide : 0) })]); if (r.grounded && r.y > 2.5) on = true; else assert.ok(!on, `fell off again, low until step ${until}`) }
+    if (on) up++
+  }
+  assert.ok(up > 40, up + ' times up')
+})
+
+test('whoever stood up a moment ago can still draw the legs up in a jump', () => {
+  const world = start(), r = put(world, 0, 0, 0, 40)
+  let low = 0
+  for (let i = 0; i < 80; i++) { world.step([press({ buttons: i < 3 || i > 34 ? Button.slide : i >= 30 ? Button.jump : 0 })]); if (i === 36) low = Number(r.low) }
+  assert.equal(low, 1)
 })
 
 test('low cannot be tapped faster than twice a second', () => {
