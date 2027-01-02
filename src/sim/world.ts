@@ -123,12 +123,12 @@ export class World implements Outside {
     const count = this.runners.length
     const order = this.runners.map((_, i) => this.runners[(i + this.tick) % count]).filter(r => this.active[r.slot] && (r.alive || !this.left[r.slot]))
     const orders = this.runners.map(r => commands[r.slot] ?? idle(-1, r.yaw, r.pitch, this.tick))
-    const held = this.runners.map(r => r.held)
+    const held = this.runners.map(r => r.held), came: Runner[] = []
     const acting = order.filter(r => {
       let cmd = orders[r.slot]
       this.follow(cmd)
       if (cmd.seq >= 0) this.lastButtons[r.slot] = cmd.buttons
-      if (!r.alive) { this.wait(r, cmd); return false }
+      if (!r.alive) { this.wait(r, cmd); if (r.alive) came.push(r); return false }
       const pulling = r.tether && r.tool === Tool.arc && (r.held & Button.alt)
       // Only a short movement guess can keep an existing pull. It still costs ammunition.
       if (cmd.seq < 0 && commands[r.slot] && pulling) {
@@ -145,6 +145,7 @@ export class World implements Outside {
       }
       return moved
     })
+    this.part(came, r => { this.follow(orders[r.slot]); this.spawn(r, true) })
     // Both sides see the same protection for the whole exchange, even
     // if one player drops it by attacking during this very step.
     for (const r of acting) if (r.safeLeft > 0) r.safeLeft--
@@ -220,7 +221,20 @@ export class World implements Outside {
     for (const r of this.runners) if (this.active[r.slot]) { r.alive = false; r.ramQueued = false }
     this.lastSpawn.fill(-100000)
     for (const run of this.runs) run.count = 0
-    for (const r of this.runners) if (this.played(r.slot)) this.spawn(r)
+    const came = this.runners.filter(r => this.played(r.slot))
+    for (const r of came) this.spawn(r)
+    this.part(came, r => this.spawn(r))
+  }
+
+  /** The first who open can leave the last no place out of sight. That is rare. Then all who just came are dealt other places. */
+  private part(came: Runner[], place: (r: Runner) => void): void {
+    if (this.tick > this.liveFrom) return
+    const open = () => came.some(a => this.runners.some(b => a.alive && b.alive && this.enemies(a, b) && (this.space.shows(a, b) || this.space.shows(b, a))))
+    for (let tries = 0; tries < 8 && open(); tries++) {
+      this.events = this.events.filter(e => e.type !== 'spawn' || !came.some(r => r.slot === e.slot))
+      for (const r of came) r.alive = false
+      came.forEach(place)
+    }
   }
 
   /** `careful`: whoever comes back while the machine runs waits until their place is free of it. */

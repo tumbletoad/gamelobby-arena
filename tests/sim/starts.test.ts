@@ -107,6 +107,8 @@ test('a map without a marked place deals its starts exactly as before there were
   }
   for (const [name, teams] of [['alone', 0], ['teams', 2]] as const) {
     const random = createRandom(11), world = new World(field(teams, places), { teams: teams ? [0, 1, 0, 1] : [-1, -1, -1], settings: {}, random, countdown: 0 }), found: string[] = []
+    // On this field rivals often stand in view of each other. Each deal is looked at alone here, without the one that would follow.
+    Object.assign(world, { part() {} })
     const look = () => found.push(world.runners.map(r => places.findIndex(p => Math.hypot(p[0] - r.x, p[2] - r.z) < 0.1)).join(''))
     for (let i = 0; i < 6; i++) {
       world.restart(5); look()
