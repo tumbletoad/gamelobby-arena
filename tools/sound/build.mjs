@@ -70,10 +70,12 @@ function build(folder, file, path) {
 // Keep one bank of raw samples at a time, however many maps there are.
 const only = process.argv[2]
 if (only && !Object.hasOwn(folders, only)) throw Error('No such folder: ' + only)
+// An interrupted build must leave no partial files in the package.
+mkdirSync('local', { recursive: true })
 for (const [folder, books] of Object.entries(folders)) {
   if (only && folder !== only) continue
   mkdirSync(folder, { recursive: true })
-  const stage = mkdtempSync(folder + '/.build-')
+  const stage = mkdtempSync('local/sound-')
   try {
     const files = Object.keys(books)
     const bank = {}

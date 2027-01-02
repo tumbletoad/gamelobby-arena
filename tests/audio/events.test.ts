@@ -262,9 +262,12 @@ test('coarse flight and beam reports expire and visibility starts a new stride',
 
 test('banks have valid sizes and cover the simulation inventory', () => {
   for (const folder of ['assets/sound', ...readdirSync('maps').map(id => `maps/${id}/sound`).filter(existsSync)]) {
-    const bytes = readdirSync(folder).filter(name => /\.(json|ogg)$/.test(name))
-      .reduce((n, file) => n + statSync(folder + '/' + file).size, 0)
-    assert.ok(Number.isSafeInteger(bytes) && bytes > 0, folder)
+    const files = readdirSync(folder).filter(name => /\.(json|ogg)$/.test(name))
+    assert.ok(files.some(name => name.endsWith('.ogg')), folder)
+    for (const file of files) {
+      const bytes = statSync(folder + '/' + file).size
+      assert.ok(Number.isSafeInteger(bytes) && bytes > 0, folder + '/' + file)
+    }
   }
   const bank = JSON.parse(readFileSync('assets/sound/bank.json', 'utf8'))
   for (const feat of feats) assert.ok(bank['feat.' + feat].starts.length >= 4)
