@@ -147,7 +147,8 @@
       6.6
     ],
     "length": 7.4,
-    "loop": true
+    "loop": true,
+    "loose": true
   },
   "mirror": {
     "file": "engines",

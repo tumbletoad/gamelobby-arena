@@ -48,7 +48,7 @@ function area(solid: Solid, face: number) {
 /** What sound meets in a level. A pane stops it and a grate lets it through, the other way round than for eyes. */
 export class Shape {
   readonly space: Space
-  /** The same level for eyes. */
+  /** The same level for eyes, with every solid in it. */
   private readonly eyes: Space
   private readonly faces: Face[] = []
   private readonly line = createTrace()
@@ -75,8 +75,8 @@ export class Shape {
 
   get moves() { return this.space.level.movers.length > 0 }
 
-  /** Whether a thing at this point stands in the air as the machine is now: in no wall, floor or moving part, and not under water. */
-  free({ x, y, z }: Vec) { return this.space.water(x, y, z) <= y && this.open(x, y, z, x, y + .05, z) }
+  /** Whether a thing at this point stands in the air as the machine is now: in no wall, floor, grating or moving part, and not under water. */
+  free({ x, y, z }: Vec) { return this.space.water(x, y, z) <= y && !this.eyes.ray(this.line, x, y, z, x, y, z, Blocks.shots | Blocks.sight).inside }
 
   /** True when sound gets straight from one point to the other. */
   open(ax: number, ay: number, az: number, bx: number, by: number, bz: number) {

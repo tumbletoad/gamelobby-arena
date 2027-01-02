@@ -11,6 +11,7 @@ import { createWatching } from '../../src/client/watch.ts'
 import type { Frame } from '../../src/net/client.ts'
 import { ANGLE, ANGLE_STEPS, type Vec } from '../../src/sim/math.ts'
 import { Blocks, createTrace } from '../../src/sim/solids.ts'
+import { TICK } from '../../src/sim/tuning.ts'
 import { Tool, type GameEvent, type Runner } from '../../src/sim/types.ts'
 // @ts-expect-error The build scripts are plain JavaScript.
 import { packMap } from '../../tools/maps.mjs'
@@ -41,6 +42,7 @@ class Param {
     if (t === this.ctx.currentTime && this.turns.every(e => e.t <= t)) this.value = this.value
     this.turns.push({ v, t, tau }); this.turns.sort((a, b) => a.t - b.t)
   }
+  setValueCurveAtTime(curve: Float32Array, t: number, seconds: number) { for (const [i, v] of curve.entries()) this.turns.push({ v, t: t - 1e-4 + seconds * i / (curve.length - 1), tau: 1e-6 }) }
   cancelScheduledValues(t: number) { this.turns = this.turns.filter(e => e.t < t) }
 }
 class Paper {
@@ -63,7 +65,7 @@ class Paper {
     }
     return node
   }
-  createGain() { return this.node() }
+  createGain() { const node = this.node() as unknown as { gain: Param }; node.gain.value = 1; return node as object }
   createBiquadFilter() { return this.node({ type: 'lowpass' }) }
   createWaveShaper() { return this.node() }
   createDelay() { return this.node() }
@@ -514,6 +516,78 @@ test('a rival who steps out of cover takes a lasting sound along, and it never l
   assert.ok(out > 4 && anew > 20, `${out} came from aside, ${anew} started anew`)
 })
 
+test('whoever comes into view takes a lasting sound to their side within two pictures', async () => {
+  // Two ways at 7.3 m/s, each from a point into a direction, or somebody who stands: the eye, and the feet of a friend, whose place is known behind a wall as well. Then by how many degrees the friend comes into view to the right, with the opening on the left, or the other way round.
+  for (const [folder, [x, y, z, way], [a, b, c, theirs], aside = 15, state = {}] of [
+    ['maps/heliostat', [4.747, 6.124, 17.25, 0], [23.25, .008, 6.25], -32, { from: 4, to: 4, shut3: 0, shut4: 1 }], ['maps/heliostat', [-21, 3, 9, 1.122], [-9, -.12, 1.5, 6.152]], ['maps/heliostat', [4.5, 6, -30, 1.904], [-12, 7.38, -25.5]],
+    ['maps/sluice', [-7.5, 7.5, 15], [0, -.12, 6, 3.58]], ['maps/sluice', [-39, 7.5, 13.5, .137], [-43.5, 4.38, 1.5]],
+    ['maps/counterweight', [0, 9, 6, 5.394], [-3, 13.38, -9]], ['maps/counterweight', [10.5, 3, -7.5, 5.436], [24, 5.88, 0]],
+  ] as [string, number[], number[], number?, object?][]) {
+    const { audio, ctx, sim, machine } = await open(folder), { shape } = hide(sim, folder), rules = sim.rules({ settings: {}, slots: 8, level: sim.level, random: () => .5 }), along = (v: number, way: number | undefined, f: (n: number) => number, i: number) => way === undefined ? v : v + f(way) * 7.3 * i / 60
+    const ear = (i: number) => ({ x: along(x, way, Math.cos, i), y, z: along(z, way, Math.sin, i) }), runner = createRunner(1, 0)
+    const go = (i: number) => { Object.assign(runner, { x: along(a, theirs, Math.cos, i), y: b, z: along(c, theirs, Math.sin, i) }); return { x: runner.x, y: b + 1.12, z: runner.z } }
+    const seen = (i: number) => { const chest = go(i), e = ear(i), p = pointsOf(e, runner); return Array.from({ length: 7 }, (_, k) => shape.sees(e.x, e.y, e.z, p[3 * k], p[3 * k + 1], p[3 * k + 2])).some(Boolean) || shape.open(e.x, e.y, e.z, chest.x, p[1], chest.z) }
+    Object.assign(rules.state, state)
+    rules.machine(17 * TICK, machine)
+    shape.follow(machine)
+    let first = 0
+    while (!seen(first)) first++
+    assert.ok(first > 4 && first < 50, `${folder} ${x}: in view from picture ${first}`)
+    const e = ear(first), chest = go(first), yaw = Math.atan2(e.x - chest.x, e.z - chest.z) + aside * Math.PI / 180
+    audio.listener(ear(0), yaw, 0)
+    const n = ctx.panners.length, beam = audio.loop('beam', { position: go(0), runner }), right: number[] = []
+    for (let i = 1; i <= first + 2; i++) { ctx.currentTime += 1 / 60; beam.update({ position: go(i) }); audio.listener(ear(i), yaw, 0); right.push(ctx.panners[n].positionX.value * Math.sign(aside)) }
+    assert.ok(right.at(-4)! < -.1 && right.at(-1)! > 0, `${folder} ${x}: ${right.slice(-4).map(v => v.toFixed(2))} to their side`)
+  }
+})
+
+test('with too many lasting sounds for one picture nobody waits long, and who moves waits least', async () => {
+  const { audio, ctx, sim } = await open('maps/heliostat'), { pairs } = hide(sim, 'maps/heliostat'), { ear } = [...pairs(1)][0]
+  let now = 0
+  const crew = Array.from({ length: 20 }, (_, i) => {
+    const way = i * Math.PI / 10, moves = i % 2 === 0, looks: number[] = [], runner = Object.assign(createRunner(i + 1, 0), { x: ear.x + 9 * Math.cos(way), y: ear.y - 1.62, z: ear.z + 9 * Math.sin(way) })
+    // Only a look at somebody asks where their head turns.
+    Object.defineProperty(runner, 'yaw', { get() { looks.push(now); return 0 } })
+    return { runner, looks, moves, loop: audio.loop(i < 9 ? 'beam' : 'grind.concrete', { position: runner, runner }) }
+  })
+  for (; now < 240; now++) {
+    ctx.currentTime += 1 / 60
+    for (const { runner, moves, loop } of crew) { if (moves) runner.x += (now % 60 < 30 ? 1 : -1) * 9 / 60; loop.update({ position: runner }) }
+    audio.listener(ear, 0, 0)
+  }
+  const longest = (moving: boolean) => Math.max(...crew.filter(c => c.moves === moving).flatMap(({ looks }) => [...looks, 240].map((t, i) => t - (looks[i - 1] ?? 0))))
+  assert.ok(longest(true) <= 4 && longest(false) <= 10, `${longest(true)} pictures for those who move, ${longest(false)} for the others`)
+  for (let n = 1; n < 240; n++) assert.ok(crew.filter(({ looks }) => looks.includes(n)).length <= 12, `too many looks in picture ${n}`)
+})
+
+test('a camera that is suddenly somebody else hears everything from there at once', async () => {
+  for (const folder of shipped) {
+    const { audio, ctx, sim } = await open(folder), { pairs } = hide(sim, folder), list = [...pairs(60)]
+    let turned = 0
+    for (const [i, { ear, shot }] of list.entries()) {
+      const before = list[(i + 1) % list.length].ear, runner = Object.assign(createRunner(1, 1), { x: shot.x, y: shot.y - 1.12, z: shot.z }), look = (at: Vec) => { ctx.currentTime += 1 / 60; audio.listener(at, 1, 0) }
+      if (Math.hypot(before.x - ear.x, before.y - ear.y, before.z - ear.z) < 4) continue
+      ctx.currentTime += 5
+      look(before)
+      const n = ctx.panners.length, line = audio.loop('tether', { position: shot, runner })
+      if (ctx.panners.length === n) { line.stop(); continue }
+      for (let k = 0; k < 9; k++) look(before)
+      // One that is too quiet over there begins anew each time, so the newest is the one that lasts.
+      const mine = ctx.panners.length - 1, place = (k: number) => { const { positionX: { value: x }, positionY: { value: y }, positionZ: { value: z } } = ctx.panners[k], m = Math.hypot(x, y, z); return [x / m, y / m, z / m] }, was = place(mine)
+      look(ear)
+      const next = ctx.panners.length
+      audio.play('shield.return', { position: shot, runner })
+      if (ctx.panners.length > next && next === mine + 1) {
+        assert.ok(Math.hypot(...place(mine).map((v, k) => v - place(next)[k])) < 1e-6, `${folder} ${JSON.stringify({ before, ear, shot })}: ${place(mine)} instead of ${place(next)}`)
+        turned += +(was[0] * place(mine)[0] < 0)
+      }
+      line.stop()
+      for (const source of ctx.sources.splice(0)) source.onended?.()
+    }
+    assert.ok(turned >= 8, `${folder}: only ${turned} changed their side`)
+  }
+})
+
 // Places from reviews, where a door or a wall was louder than the sound itself. The feet of the ear and of the rival, and the degrees of the head.
 const reviewed: Record<string, { ear: [number, number, number]; rival: [number, number, number]; yaw: number; pitch?: number }[]> = {
   'maps/heliostat': [{ ear: [-7.75, 0, 6.25], rival: [18.25, 0, 17.25], yaw: 266 }],
@@ -633,6 +707,47 @@ test('a loop takes the echo of the place it moves to', async () => {
   const moved = await light(lip), always = await light(throat)
   assert.ok(Math.max(...always) > .05)
   moved.forEach((v, i) => assert.ok(Math.abs(v - always[i]) < .01 + .05 * always[i], `space ${i}: ${v} instead of ${always[i]}`))
+})
+
+test('water, wind, a beam, a line and a slide go on elsewhere before a round is over, without a hole and without leaving anything behind, and what beats goes round', async () => {
+  const index = (folder: string) => JSON.parse(readFileSync(folder + '/sound/bank.json', 'utf8')) as Record<string, { loop: boolean; loose?: boolean }>
+  const flagged = ['assets', ...readdirSync('maps').map(id => 'maps/' + id).filter(folder => existsSync(folder + '/sound/bank.json'))].flatMap(folder => Object.entries(index(folder)).filter(([, { loose }]) => loose).map(([id]) => folder + ' ' + id)).sort()
+  assert.deepEqual(flagged, ['assets beam', ...['concrete', 'glass', 'grate', 'iron', 'rubber', 'sand', 'stone', 'tile', 'water', 'wood'].map(floor => 'assets grind.' + floor), 'assets tether', 'maps/counterweight cw.sump', 'maps/heliostat thermal', 'maps/sluice drain', 'maps/sluice rise'])
+  for (const [folder, id] of [['maps/sluice', 'drain'], ['maps/heliostat', 'thermal'], ['maps/counterweight', 'cw.sump'], ['maps/heliostat', 'light'], ['assets', 'beam'], ['assets', 'tether'], ['assets', 'grind.concrete']]) {
+    const { audio, ctx } = await open(folder === 'assets' ? 'maps/sluice' : folder), { length, starts } = JSON.parse(readFileSync(folder + '/sound/bank.json', 'utf8'))[id], make = ctx.createBufferSource.bind(ctx)
+    // A slide gets deeper as it slows down, and the next one starts high again.
+    let pitch = 1.16, played = 0
+    const parts: { source: { onended?(): void }; gain: { gain: Param }; t: number; place: number; played: number; end: number }[] = []
+    ctx.createBufferSource = () => {
+      const source = make(), part = { source, t: 0, place: 0, played: 0, end: Infinity } as unknown as typeof parts[number]
+      return Object.assign(source, {
+        start(t: number, offset: number) { part.gain = [...ctx.wires.get(source)!][0] as { gain: Param }; part.t = t; part.place = offset - starts[0]; part.played = played; parts.push(part) },
+        stop(t: number) { part.end = t },
+      })
+    }
+    const loop = audio.loop(id, { pitch })
+    audio.listener({ x: 0, y: 1.6, z: 0 }, 0, 0)
+    let edges = 0
+    for (let i = 0; i < 60 * 60; i++) {
+      ctx.currentTime += 1 / 60
+      played += pitch / 60
+      loop.update({ pitch: pitch = 1.16 - .3 * (i % 50) / 50 })
+      audio.listener({ x: 0, y: 1.6, z: 0 }, 0, 0)
+      if (i < 60) { edges = ctx.edges; continue }
+      const power = parts.reduce((sum, { gain, end }) => sum + (end > ctx.currentTime ? gain.gain.value ** 2 : 0), 0)
+      if (id !== 'light') assert.ok(Math.abs(power - 1) < .12, `${id}: power ${power}`)
+      for (const part of parts) if (part.end <= ctx.currentTime) { part.source.onended?.(); part.source.onended = undefined }
+    }
+    if (id === 'light') { assert.equal(parts.length, 1); continue }
+    assert.ok(parts.length > 10 && ctx.edges <= edges + 2, `${id}: ${parts.length} parts, ${ctx.edges - edges} connections more`)
+    for (const [i, { place, played }] of parts.entries()) {
+      if (!i) continue
+      const before = parts[i - 1], lasted = played - before.played, leap = ((place - before.place - lasted) % length + length) % length
+      assert.ok(lasted < .9 * length, `${id}: ${lasted} s of a round of ${length}`)
+      assert.ok(leap > .24 * length && leap < .76 * length, `${id}: leaps ${leap} s`)
+    }
+    loop.stop()
+  }
 })
 
 test('a loop with a place waits for the first picture, one without does not', async () => {

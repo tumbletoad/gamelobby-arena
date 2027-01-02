@@ -4,6 +4,9 @@ import type { ViewFrame } from '../../../src/map/view.ts'
 import type { GameEvent } from '../../../src/sim/types.ts'
 import { clock, CONTESTED, landing, lightAt } from '../sim.ts'
 
+/** A duct breathes out about every four seconds, never in step with the others. The air is never quite still. */
+const breath = (t: number, vent: number) => .06 + .94 * Math.sin(t * (.77 + .044 * vent) + 1.9 * vent + .8 * Math.sin(.13 * t + vent)) ** 2
+
 /** `still`: only kills count. The light gives nothing then, so it does not hum and calls nobody. Wind, vents and hot metal sound as ever. */
 export function createMachineSound(audio: ArenaAudio, level: Level, _team: number, still = false) {
   const vents: Loop[] = []
@@ -11,10 +14,12 @@ export function createMachineSound(audio: ArenaAudio, level: Level, _team: numbe
     if (!name.startsWith('vent/')) continue
     const [x, y, z] = mark.at
     const position = { x, y: y + (mark.size?.[1] ?? 2) * .63, z }
-    vents.push(audio.loop('thermal', { position, pitch: .91 + .052 * vents.length, gain: 1 }))
+    vents.push(audio.loop('thermal', { position, pitch: .91 + .052 * vents.length, gain: breath(0, vents.length) }))
   }
   const moving = level.movers.map(() => ({ yaw: NaN, loop: undefined as Loop | undefined }))
   const now = { x: 0, y: 0, z: 0, above: 0, moving: false }
+  const air = { gain: 1 }
+  let time = 0
   const shaft = { position: now, gain: 1, pitch: 1 }
   const frameSound = { position: { x: 0, y: 0, z: 0 }, gain: 0, pitch: 1 }
   const on = (above: number, ...names: string[]) => names.map(name => {
@@ -33,6 +38,8 @@ export function createMachineSound(audio: ArenaAudio, level: Level, _team: numbe
   let light: Loop | undefined
 
   function update(frame: ViewFrame) {
+    time += frame.dt
+    vents.forEach((vent, i) => { air.gain = breath(time, i); vent.update(air) })
     const { state, self, tick, machine, points } = frame
     lightAt(state, tick, now)
     now.y += 1.75

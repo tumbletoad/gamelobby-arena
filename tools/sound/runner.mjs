@@ -138,7 +138,7 @@ export function runner(add) {
       lay('coupler', { at: between(.03, .045), db: -12, pitch: .8 })
       skid(s, { db: -5, time: { at: .012, length: .55, rise: .03, hold: .08, fade: .12 } })
     }, 1.3)
-    add('grind.' + material, 'feet', 1, 1.72, -22.5, s => { skid(s, { time: {} }); open(s, -4) }, 1.3, true)
+    add('grind.' + material, 'feet', 1, 1.72, -22.5, s => { skid(s, { time: {} }); open(s, -4) }, 1.3, 'loose')
   }
 
   // Plates, buckles and cloth. Ten of them, so that two strides never sound the same.

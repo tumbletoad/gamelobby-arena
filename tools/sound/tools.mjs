@@ -97,7 +97,7 @@ export function tools(add) {
     // The arc dies and strikes again at every half wave of the current.
     ride(t => .5 + .62 * Math.abs(Math.sin(2 * Math.PI * 50 * t)) ** .7)
     tune('bell', 3300, .8, -4)
-  }, 1.5, true)
+  }, 1.5, 'loose')
   // The tether: a contactor slams shut and a pawl runs over its teeth until the line is tight.
   add('arc.alt', 'tool', 5, .42, -14.5, ({ lay, thump, weave, between }) => {
     lay('steel', { take: [1, 5, 2], pitch: between(1.02, 1.12), fade: .035, hold: .008 })
@@ -113,7 +113,7 @@ export function tools(add) {
     weave('mains', { take: 0, db: -10, grain: .03, pitch: 1.9, high: 1400, low: 6000 })
     weave('scrape.steel', { take: 0, db: -13, grain: .09, pitch: .5, high: 150, low: 2200 })
     ride(t => .8 + .2 * Math.sin(2 * Math.PI * 25 * t))
-  }, 1.4, true)
+  }, 1.4, 'loose')
   add('release', 'detail', 4, .34, -19, ({ lay, thump, weave, between }) => {
     lay('coupler', { pitch: between(.9, 1), length: .08 })
     lay('ratchet', { take: clacks, at: .002, db: -5, pitch: .7 })

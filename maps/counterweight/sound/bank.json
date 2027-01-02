@@ -192,6 +192,7 @@
       5.36
     ],
     "length": 5.2,
-    "loop": true
+    "loop": true,
+    "loose": true
   }
 }

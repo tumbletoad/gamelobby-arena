@@ -6,7 +6,7 @@ import { Shape } from '../../src/audio/shape.ts'
 import type { MapSim } from '../../src/map/contract.ts'
 import type { Vec } from '../../src/sim/math.ts'
 import { createRandom } from '../../src/sim/random.ts'
-import { Blocks, createTrace } from '../../src/sim/solids.ts'
+import { Blocks, type Solid } from '../../src/sim/solids.ts'
 import { Space } from '../../src/sim/space.ts'
 import { TICK } from '../../src/sim/tuning.ts'
 
@@ -44,10 +44,10 @@ type Machinery = Record<string, number>
 const cycles: Record<string, (state: Machinery, t: number) => void> = {
   // From one flooded chamber to the other and back.
   sluice: (state, t) => { state.balance = Math.round(most * Math.sin(2 * Math.PI * t / 120)) },
-  // The light visits every station, so each mirror and each shutter turns.
+  // The light visits every station, so each mirror and each shutter turns. Only with a departure set do the mirrors travel. Without one they jump.
   heliostat(state, t) {
     const stop = Math.floor(t / 24), left = (stop * 24 + 5) * TICK
-    Object.assign(state, { from: stop, to: (stop + 1) % 5, left, next: -1 })
+    Object.assign(state, { from: stop, to: (stop + 1) % 5, left, next: -1, go: 1 })
     for (let i = 0; i < 5; i++) { state['shut' + i] = +(i === state.to); state['turn' + i] = left }
   },
   // Both decks go all the way up and down. Then the great wheel lets go and the water comes up to the head.
@@ -60,6 +60,12 @@ const cycles: Record<string, (state: Machinery, t: number) => void> = {
 let most = 0
 /** Takes whatever the art of a map does to a picture that nobody sees. */
 const blank: any = new Proxy(function () {}, { get: (_, key) => key === 'then' ? undefined : key === Symbol.toPrimitive ? () => 0 : blank, apply: () => blank, construct: () => blank, set: () => true })
+/** Whether a point lies behind every face of one of these. On the face itself it is still in the air. */
+const holds = (solids: readonly Solid[], x: number, y: number, z: number) => solids.some(({ planes, min, max, blocks }) => {
+  if (!(blocks & (Blocks.shots | Blocks.sight)) || x < min[0] || x > max[0] || y < min[1] || y > max[1] || z < min[2] || z > max[2]) return false
+  for (let i = 0; i < planes.length; i += 4) if (planes[i] * x + planes[i + 1] * y + planes[i + 2] * z >= planes[i + 3] - 1e-9) return false
+  return true
+})
 async function load(id: string, slots = 8) {
   const folder = id === 'starter' ? '../../tools/map-starter/' : `../../maps/${id}/`, { sim, full, scenes } = await import(folder + 'sim.ts') as { sim: MapSim; full?: number; scenes?: { state: Machinery }[] }
   const bits: Bit[] = [], quiet = { update() {}, stop() {} }, audio = { play() {}, loop: () => quiet, score() {}, scene(list: readonly Bit[]) { bits.push(...list); return quiet } }
@@ -69,22 +75,45 @@ async function load(id: string, slots = 8) {
     await import(folder + 'index.ts')
     await map.view(new Proxy({ audio, still: false }, { get: (own: any, key) => own[key] ?? (key in own ? own[key] : blank) }))
   } else (await import(folder + 'sound/index.ts')).createMachineSound(audio, sim.level, 0)
-  const rules = sim.rules({ settings: {}, slots, level: sim.level, random: () => .5 }), shape = new Shape(sim.level), space = new Space(sim.level), hit = createTrace()
+  const rules = sim.rules({ settings: {}, slots, level: sim.level, random: () => .5 }), shape = new Shape(sim.level), space = new Space(sim.level)
   most = full ?? 0
   return {
-    bits, shape, sim, state: rules.state,
+    bits, shape, sim, state: rules.state, poses: space.machine.poses,
     /** Sets the machine as the rules do at this second. */
     at(t: number) { rules.machine(Math.round(t * TICK), space.machine); shape.follow(space.machine) },
     cycle(t: number) { const go = cycles[id]; if (go) go(rules.state, t); else if (scenes) Object.assign(rules.state, scenes[Math.floor(t / 120 * scenes.length)].state); this.at(t) },
-    /** Asked of the simulation itself and not of the sound: does this point stand in something, or in water? */
-    buried({ x, y, z }: Vec) { space.sweep(hit, x, y, z, x, y + .01, z, .02, .02, .02, Blocks.shots | Blocks.sight); return hit.t < 1 || hit.inside ? 'inside something' : space.water(x, y, z) > y ? 'under water' : '' },
+    /** The moving part that covers a point, or -1. */
+    cover({ x, y, z }: Vec) {
+      return sim.level.movers.findIndex(({ solids }, i) => {
+        const pose = space.machine.poses[i], c = Math.cos(pose.yaw), s = Math.sin(pose.yaw), dx = x - pose.x, dz = z - pose.z
+        return holds(solids, c * dx - s * dz, y - pose.y, s * dx + c * dz)
+      })
+    },
+    /** Reckoned from the walls themselves, not by what the sound asks: does this point stand in something, or in water? */
+    buried(p: Vec) { return holds(sim.level.solids, p.x, p.y, p.z) || this.cover(p) >= 0 ? 'inside something' : space.water(p.x, p.y, p.z) > p.y ? 'under water' : '' },
   }
+}
+/** Points that a moving part covers and leaves free again within a cycle, as a careless map might set them: near the end of a part on its way, because a mirror turns about its middle. */
+function swept(map: Awaited<ReturnType<typeof load>>) {
+  const { movers } = map.sim.level, found: Vec[] = [], covered: boolean[][] = []
+  for (let t = 3; t < 120; t += 2.3) {
+    map.cycle(t)
+    movers.forEach(({ solids }, i) => {
+      const { x, y, z, yaw } = map.poses[i], c = Math.cos(yaw), s = Math.sin(yaw), { min, max } = solids[Math.floor(t) % solids.length], [dx, dy, dz] = min.map((v, k) => v + (max[k] - v) * (k ? .5 : .9))
+      found.push({ x: x + c * dx + s * dz, y: y + dy, z: z + c * dz - s * dx })
+    })
+  }
+  for (let t = 0; t < 120; t += .5) { map.cycle(t); covered.push(found.map(p => map.cover(p) >= 0)) }
+  // Free first, then covered, then free: somebody passes by.
+  return found.filter((_, i) => { const row = covered.map(at => at[i]), from = row.indexOf(true, row.indexOf(false)); return row.includes(false) && from >= 0 && row.includes(false, from) }).slice(0, 6)
 }
 const places = (bit: Bit) => (Array.isArray(bit.at) ? bit.at : [bit.at]) as readonly Vec[]
 
 // The Range has a shaft that turns and no single sounds.
 for (const id of [...readdirSync('maps').filter(id => id !== 'range' && existsSync(`maps/${id}/sound/index.ts`)), 'starter']) test(`on ${id} nothing begins inside a thing or under water while the machine runs, and everything is heard within ten minutes`, async () => {
-  const map = await load(id), heard = new Map<string, number>(), wrong = new Set<string>(), spots = map.bits.flatMap(places), free = spots.map(() => 0)
+  const map = await load(id), heard = new Map<string, number>(), wrong = new Set<string>(), own = map.bits.flatMap(places), passed = swept(map), spots = [...own, ...passed], free = spots.map(() => 0)
+  // Every map with a machine has to put the guard to the test, whatever its own places are.
+  if (map.sim.level.movers.length) { assert.ok(passed.length, 'no part passes any point'); map.bits.push({ id: 'passed', at: passed, every: [.2, .6] }) }
   let t = 0
   // The same sound may stand in the list twice, so each gets a name of its own.
   const scene = createScene({ play(name, params) { heard.set(name, (heard.get(name) ?? 0) + 1); const why = map.buried(params!.position!); if (why) wrong.add(`${name} ${JSON.stringify(params!.position)} ${why} after ${(t % 120).toFixed(1)} s`) } },
@@ -100,7 +129,20 @@ for (const id of [...readdirSync('maps').filter(id => id !== 'range' && existsSy
   assert.deepEqual([...wrong], [])
   for (const [i, bit] of map.bits.entries()) assert.ok(heard.get(bit.id + ' ' + i), `${bit.id} ${i} is never heard`)
   // A place that is nearly always covered is none.
-  assert.deepEqual(spots.filter((_, i) => free[i] < 240 * .4), [])
+  assert.deepEqual(own.filter((_, i) => free[i] < 240 * .4), [])
+})
+
+test('the guard asks the point itself, however thin the thing around it or near the one above it', async () => {
+  const map = await load('counterweight', 2)
+  // A cable of Ember's deck on its way up. A short ray upwards gets out of the sling and called this free.
+  const at = { x: -24, y: 10, z: -5 }
+  Object.assign(map.state, { from: 0, to: 6.5, left: 7 * TICK })
+  let inside = 0
+  for (let t = 7; t < 14; t += 1 / TICK) { map.at(t); const why = map.buried(at); inside += +!!why; assert.equal(map.shape.free(at), !why, `after ${t.toFixed(3)} s`) }
+  assert.ok(inside > 10 && map.bits.some(bit => bit.id === 'cable' && places(bit).some(p => p.x === at.x && p.y === at.y && p.z === at.z)))
+  // Just under a solid, and just inside it.
+  const solid = map.sim.level.solids.find(s => s.blocks === Blocks.all && s.faces === 6 && s.min[1] > 3)!, x = (solid.min[0] + solid.max[0]) / 2, z = (solid.min[2] + solid.max[2]) / 2
+  assert.ok(map.shape.free({ x, y: solid.min[1] - .02, z }) && !map.shape.free({ x, y: solid.min[1] + .02, z }))
 })
 
 test('a place inside the machine or under water stays silent, where a review heard them', async () => {
