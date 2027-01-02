@@ -4,7 +4,7 @@ import { test, type TestContext } from 'node:test'
 // @ts-expect-error The sound tools are plain JavaScript.
 import { allow, download } from '../../tools/sound/fetch.mjs'
 
-const clip = 'https://huggingface.co/clip.wav', sources: Record<string, { url?: string }> = JSON.parse(readFileSync('tools/sound/layers/index.json', 'utf8')).sources
+const clip = 'https://huggingface.co/clip.wav', sources: Record<string, { url: string }> = JSON.parse(readFileSync('tools/sound/layers/index.json', 'utf8')).sources
 
 /** Answers each address from `replies`, and returns what was asked. No request leaves the computer. */
 function answer(t: TestContext, replies: Record<string, () => Response>) {
@@ -19,11 +19,7 @@ function answer(t: TestContext, replies: Record<string, () => Response>) {
 const sent = (location: string) => () => new Response(null, { status: 302, headers: { location } })
 
 test('a recording has an address only on a host that lets programs download', () => {
-  for (const [id, { url }] of Object.entries(sources)) {
-    // Only these two have none. They leave together with their layers.
-    if (url === undefined) assert.ok(['firearm', 'metalsteps'].includes(id), id)
-    else assert.doesNotThrow(() => allow(url), id)
-  }
+  for (const [id, { url }] of Object.entries(sources)) assert.doesNotThrow(() => allow(url), id)
   for (const url of ['https://opengameart.org/a.7z', 'https://bigsoundbank.com/a.wav', 'http://huggingface.co/a.wav', 'https://huggingface.co.example.org/a.wav', 'https://huggingface.co@example.org/a.wav'])
     assert.throws(() => allow(url), /Nothing is fetched from/, url)
 })

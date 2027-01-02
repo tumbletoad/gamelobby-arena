@@ -18,7 +18,7 @@ const floors = {
   },
   tile({ lay, between }, t, db, p) {
     lay('boot.lino', { at: t, db: db - 1, pitch: between(1.02, 1.16) * p, high: 120, bell: [620, 1.2, 5], fade: .04, hold: .02 })
-    lay('heel', { at: t, db: db - 1, pitch: between(1.3, 1.46) * p, high: 300, fade: .014 })
+    lay('heel', { at: t, db: db - 2.5, pitch: between(1.3, 1.46) * p, high: 250, fade: .014 })
     lay('stone', { take: [1, 5], at: t, db: db - 15, pitch: between(1.1, 1.25) * p, high: 2400, fade: .012 })
   },
   iron({ lay, between }, t, db, p) {
@@ -49,7 +49,7 @@ const floors = {
   },
   glass({ lay, between }, t, db, p) {
     lay('boot.lino', { at: t, db: db - 3, pitch: between(1.24, 1.4) * p, high: 200, fade: .035 })
-    lay('heel', { at: t, db: db - 1, pitch: between(1.6, 1.8) * p, high: 500, fade: .016 })
+    lay('heel', { at: t, db: db - 3, pitch: between(1.6, 1.8) * p, high: 600, fade: .016 })
     lay('glass', { take: [1, 2, 3], at: t, db: db - 9, pitch: between(.56, .66) * p, fade: .045 })
     lay('glass', { take: [4, 5], at: t + between(.01, .03), db: db - 17, pitch: between(1, 1.2), fade: .05 })
   },

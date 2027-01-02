@@ -78,7 +78,7 @@ export function impacts(add) {
     add('breach.' + material, 'impact', 3, .95, -12.5, s => {
       const { lay, thump, gas, between } = s
       lay('knuckle', { take: snaps, db: 1, pitch: between(.5, .6), high: 90, length: .05, fade: .006 })
-      lay('shotgun', { take: [3, 5, 7], db: -4, pitch: between(.6, .7), low: soft ? 1400 : 3200, swell: .2, fade: .05 })
+      lay('shotgun', { take: [3, 5, 7], db: -4, pitch: between(.6, .7), low: soft ? 1400 : 3800, swell: .2, fade: .05 })
       thump({ db: -6, from: 130, to: 52, slide: .02, fade: .045 })
       gas({ at: .006, db: -12, bright: 3000, dark: 300, cool: .05, fade: .07 })
       free(s, 1.45, 6)
@@ -91,21 +91,21 @@ export function impacts(add) {
     lay('rifle', { take: [0, 1, 2, 3], from: .0045, pitch: between(1.7, 2), high: 1500, fade: .004, length: .02 })
     air({ at: .002, db: -10, hz: between(4600, 5400), sweep: .3, q: 3, length: .15, rise: .06, curve: 1.4 })
     air({ at: .002, db: -12, hz: 900, sweep: .5, q: 1, length: .1, rise: .08 })
-  })
-  add('miss.rail', 'flight', 4, .55, -15.5, ({ lay, air, thump, between }) => {
+  }, 2.8)
+  add('miss.rail', 'flight', 4, .55, -15, ({ lay, air, thump, between }) => {
     lay('rifle', { take: [10, 11, 12], pitch: between(1.1, 1.25), high: 500, fade: .01 })
     thump({ db: -7, from: 190, to: 74, slide: .014, fade: .03 })
     air({ at: .003, db: -11, hz: between(3800, 4400), sweep: .14, q: 2.4, length: .42, rise: .04, curve: 1.6 })
     air({ at: .003, db: -10, hz: 520, sweep: .4, q: .9, length: .32, rise: .06 })
-  })
+  }, 1.7)
 
   const blasts = {
     // A shell full of gas that tears open against a wall.
-    slug: { level: -10, size: 1, crack: [0, 1, 2], metal: -7, loose: -11 },
+    slug: { level: -9.2, size: 1, crack: [4, 5, 10], metal: -7, loose: -11 },
     // A canister thrown by hand. The biggest of them, with the lowest push.
     charge: { level: -9.5, size: 1.16, crack: [6, 7, 10], metal: -12, loose: -9 },
     // One hot rivet: small, dry and bright.
-    rivet: { level: -13, size: .66, crack: [4, 5, 9], metal: -10, loose: -15 },
+    rivet: { level: -13.5, size: .66, crack: [6, 7, 11, 5, 9], metal: -10, loose: -15 },
   }
   for (const [kind, { level, size, crack, metal, loose }] of Object.entries(blasts)) {
     const long = kind === 'rivet' ? .9 : 1.7
@@ -127,7 +127,7 @@ export function impacts(add) {
       }
       if (kind !== 'rivet') lay('gravelrun', { take: 0, from: between(.2, 1.5), at: .18, db: loose - 6, length: .9, rise: .12, fade: .2, hold: .1, high: 250 })
       open(s, -6)
-    }, 1.6)
+    }, 1.9)
     add(`explode.${kind}.far`, 'blast', kind === 'rivet' ? 3 : 4, long + .1, level - 1, ({ lay, thump, gas, between }) => {
       const p = between(.94, 1.06) / size
       lay('shotgun', { take: [3, 4, 5, 6, 7, 8], db: 0, pitch: .5 * p, swell: .4, low: 1500, fade: .17 * size, hold: .03 })
