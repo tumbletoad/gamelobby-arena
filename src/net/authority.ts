@@ -210,9 +210,11 @@ export class ArenaAuthority implements Authority {
     this.events = w.events
     // The step is over, and whoever watches only gets to see what came out of it.
     if (!this.output.spectators) this.broadcaster = undefined
-    else {
+    else try {
       const bytes = (this.broadcaster ??= new Broadcaster()).step(w)
       if (bytes) this.output.sendSpectators?.(bytes)
+    } catch {
+      // A world too full for a message, or a line that refuses one, is no reason to stop the round. The next message brings the viewers back.
     }
     if (w.finished || tick % 60 === 0 || w.overAt === tick) this.report()
   }

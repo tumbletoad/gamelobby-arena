@@ -173,8 +173,31 @@ test('A minute out of sight ends in the present, without a burst of old sounds a
   const r = round(maps[1]), frames = watch(r, 75 * TICK, () => 20, 60, now => now < 5000 || now > 65000)
   const back = frames.findIndex(f => f.now > 65000), f = frames[back]
   assert.ok(Math.abs(f.now / ms - f.view - delay) < 10, `${f.now / ms - f.view} steps behind`)
-  assert.ok(f.events.every(e => e.tick > f.view - TICK / 2))
-  assert.ok(frames.slice(back + 1, back + 60).every(f => f.events.length < 30))
+  assert.deepEqual(f.events, [], 'what it skipped is gone')
+  const after = frames.slice(back + 1).flatMap(f => f.events)
+  assert.ok(after.length > 50 && after.every(e => e.tick > f.tick - 2) && new Set(after.map(key)).size === after.length)
+})
+
+test('Whatever happens comes with the first picture that holds what it did, and not a picture later', () => {
+  for (const map of maps) for (const mode of [undefined, 'deathmatch', 'team-deathmatch']) {
+    const r = round(map, { mode }), told: string[] = [], states: string[] = []
+    let odd = 0
+    r.game.tick = (tick => (t: number) => {
+      tick.call(r.game, t); states[t] = JSON.stringify(plain(r.world.rules.state))
+      for (const e of r.world.events) if (e.type !== 'map' || r.world.rules.announcements?.includes(e.name)) told.push(key(e))
+    })(r.game.tick)
+    const frames = watch(r, 26 * TICK, () => 20), heard: string[] = []
+    frames.forEach((f, i) => {
+      for (const e of f.events) {
+        heard.push(key(e))
+        odd += e.tick % 2
+        assert.ok(e.tick <= f.net.serverTick && (!i || e.tick > frames[i - 1].net.serverTick), `${map.id} ${mode}: ${e.type} of ${e.tick} in the picture of ${f.net.serverTick}`)
+      }
+      assert.equal(JSON.stringify(plain(f.state)), states[f.net.serverTick])
+    })
+    assert.ok(odd > 20 && heard.length > 100)
+    assert.deepEqual(heard, told.slice(told.indexOf(heard[0])).slice(0, heard.length))
+  }
 })
 
 test('While the host is silent the picture stands on its last word and says so, and then goes on', () => {
@@ -279,6 +302,16 @@ test('More than a message can hold stops no round. The viewers wait for the next
   const ticks = r.messages.map(m => m.tick)
   assert.ok(ticks.includes(96) && !ticks.includes(102), 'it was too much')
   assert.ok(ticks.at(-1)! > 280 && world.tick === 300)
+})
+
+test('A line to the viewers that fails stops no round and keeps no score back', () => {
+  const [{ id, sim }] = maps, reports: number[] = []
+  let tried = 0, bytes = 0
+  const game: ArenaAuthority = new ArenaAuthority(sim, match(2, id), {
+    send() { bytes++ }, update() { reports.push(game.world.tick) }, finish() {}, spectators: true, sendSpectators() { tried++; throw new Error('closed') },
+  })
+  for (let t = 1; t <= 240; t++) game.tick(t)
+  assert.deepEqual([tried, bytes, reports], [240 / every, 240, [60, 120, 180, 240]])
 })
 
 test('A message that comes twice or too late changes nothing', () => {

@@ -36,11 +36,11 @@ Somebody who only watches has no slot and sends nothing. The host sends one mess
 
 Nobody confirms anything, so each message stands alone. It holds the last twelve steps as six whole pictures, each written as the difference from the one before, and every event of the last half second. One lost message leaves no gap in the movement, and nine in a row lose no shot, death or sound. Whoever comes in the middle sees the round as it is with the first message.
 
-The picture runs 150 ms behind the newest step. Its clock goes up to 20% faster or slower to stay there. Further off than half a second, as in a page that was out of sight, it jumps, and what happened meanwhile makes no sound. While the host is silent the picture stands still and says so.
+The picture runs 150 ms behind the newest step. Its clock goes up to 20% faster or slower to stay there. Further off than half a second, as in a page that was out of sight, it jumps, and nobody hears or reads what it skipped. Each event comes with the first picture that holds what it did, so a map can ask its state whether a word is still true. While the host is silent the picture stands still and says so.
 
 A viewer gets the whole world, without the tests of sight that a player gets. A viewer in a team game could therefore tell a friend where everybody is. Whether somebody may watch is the choice of the host.
 
-The broadcast only reads the world. [viewer.test.ts](../tests/net/viewer.test.ts) plays the same round with and without viewers and compares the whole world after every step and every byte that the players get. A world too full for a message, at most 16,384 bytes, stops no round either. The viewers then wait for the next one that fits.
+The broadcast only reads the world. [viewer.test.ts](../tests/net/viewer.test.ts) plays the same round with and without viewers and compares the whole world after every step and every byte that the players get. A world too full for a message, at most 16,384 bytes, or a line that fails stops no round either. The viewers then wait for the next message.
 
 `node tests/net/viewer-benchmark.ts` plays eight expert bots. In 120 s on each map the mean message had 1,281 to 1,551 bytes and the largest 2,682, which is about 30 kB/s for each viewer. Each viewer adds that to the upload of the host. The host needs 0.015 ms more in a step, and reading a message takes less than 0.1 ms on an M4.
 

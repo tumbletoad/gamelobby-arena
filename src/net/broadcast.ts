@@ -94,7 +94,7 @@ export class Broadcaster {
   private readonly spare: Snapshot[] = []
   private events: GameEvent[] = []
 
-  /** Call it after each step. Returns the message when one is due. */
+  /** Call it after each step. Returns the message when one is due, and throws when the world is too full for one. The next that fits is whole again. */
   step(w: World): Uint8Array | undefined {
     const { announcements } = w.rules
     for (const event of w.events) {
@@ -105,7 +105,6 @@ export class Broadcaster {
     this.list.push(capture(w, this.spare.pop()))
     if (w.tick % every) return
     this.events = this.events.filter(event => event.tick > w.tick - memory)
-    // A world too full for a message is no reason to stop the round. The next one that fits brings the viewers back.
-    try { return pack(this.list, this.events, w.rules) } catch { return }
+    return pack(this.list, this.events, w.rules)
   }
 }

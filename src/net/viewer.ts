@@ -76,7 +76,8 @@ export function createViewer({ map, match }: { map: MapSim; match: Match }): Cli
     net.silentMs = now - arrived
     const goal = latest.tick + (now - arrived) / stepMs - delay, off = goal - view
     // After a long silence the host may be anywhere. Until then the picture stands still on the last thing it said.
-    view = Math.min(latest.tick, off > jump ? goal : Math.max(view, view + elapsed / stepMs * (1 + clamp(off / jump, -hurry, hurry))))
+    const skips = off > jump
+    view = Math.min(latest.tick, skips ? goal : Math.max(view, view + elapsed / stepMs * (1 + clamp(off / jump, -hurry, hurry))))
     let at = history.length - 1
     while (at > 0 && history[at].tick > view) at--
     const a = history[at], b = history[at + 1]
@@ -85,9 +86,10 @@ export function createViewer({ map, match }: { map: MapSim; match: Match }): Cli
     Object.assign(rules.state, a.state)
     rules.machine(view, space.machine)
     tread(runners, space)
-    // Whoever looks away for a minute does not hear all of it at once.
-    const events = due.filter(e => e.tick <= view && e.tick > view - jump)
-    due = due.filter(e => e.tick > view)
+    // They come with the first picture that holds what they did, because a map asks its state whether a word is still true.
+    // Whatever a jump went over is gone, or whoever looks away for a minute would hear the end of it all at once.
+    const events = skips ? [] : due.filter(e => e.tick <= a.tick)
+    due = due.filter(e => e.tick > a.tick)
     return {
       practice, time: (now - start) / 1000, dt: elapsed / 1000, tick: view, view,
       liveFrom: a.liveFrom, overAt: a.overAt, outcome: a.outcome, phase: a.overAt ? 'over' : view > a.liveFrom ? 'live' : 'countdown',
