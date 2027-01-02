@@ -4,7 +4,6 @@ import { test } from 'node:test'
 import game from '../../game.json' with { type: 'json' }
 import { simFor } from '../../src/map/modes.ts'
 import { maps } from '../../src/maps.ts'
-import { fits } from '../../src/sim/move.ts'
 import { createRandom } from '../../src/sim/random.ts'
 import { Blocks, createTrace } from '../../src/sim/solids.ts'
 import { body, move, slide } from '../../src/sim/tuning.ts'
