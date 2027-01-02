@@ -112,6 +112,8 @@ function posture(r: Runner, cmd: Command, space: Space) {
   else if (!r.low && r.grounded && r.eye < body.eye && !room(r, space)) r.low = true
   if (!r.low) r.sliding = false
   if (!r.low && r.eye === body.eye) return
+  // Low in the air with the legs all the way up. The eye stays there until the feet stand.
+  if (r.low && !r.grounded && r.water < 2 && r.eye === body.eye - stance.tuck) return
   // In the air the feet come up to the body, and go down again where nothing is under them. Feet that touch the floor stay there.
   const flies = !r.grounded && r.water < 2 && !under(r, space)
   const target = !r.low ? body.eye : flies ? Math.min(r.eye, body.eye - stance.tuck) : body.eyeLow, left = target - r.eye
