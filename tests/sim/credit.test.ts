@@ -54,13 +54,15 @@ test('the own blast gives the kill to the last enemy, with the word of their too
   world.hurt(victim, 999, victim, 'piledriver', 0, 0, 0, 1, victim.x, victim.y, victim.z, 'return')
   assert.deepEqual(told(world), [{ slot: 0, by: 2, cause: 'arc', run: 1, feat: null }])
   assert.deepEqual(died, [[0, 2]])
-  // Nobody else had a part, so it stays the own doing, also after a push by a friend.
-  const alone = field()
-  hit(alone.world, alone.victim, alone.friend, 0, 'ram')
-  Object.assign(alone.victim, { health: 1, shield: 0 })
-  alone.world.events = []
-  hit(alone.world, alone.victim, alone.victim, 50, 'charge')
-  assert.deepEqual([told(alone.world), kills(alone.world), alone.died], [[{ slot: 0, by: -1, cause: 'charge', run: 0, feat: null }], [0, 0, 0, 0], [[0, -1]]])
+  // A friend who pushed them into it has to answer for it, as for a push into the water. Without anybody it stays the own doing.
+  for (const [pushed, by, word] of [[true, 1, 'ram'], [false, -1, 'charge']] as const) {
+    const alone = field()
+    if (pushed) hit(alone.world, alone.victim, alone.friend, 0, 'ram')
+    Object.assign(alone.victim, { health: 1, shield: 0 })
+    alone.world.events = []
+    hit(alone.world, alone.victim, alone.victim, 50, 'charge')
+    assert.deepEqual([told(alone.world), kills(alone.world), alone.died], [[{ slot: 0, by, cause: word, run: 0, feat: null }], [0, 0, 0, 0], [[0, -1]]])
+  }
 })
 
 test('a part lasts until the shield is full again, and at least a few seconds', () => {
@@ -82,9 +84,32 @@ test('a part lasts until the shield is full again, and at least a few seconds', 
   const whole = field()
   hit(whole.world, whole.victim, whole.enemy, vitals.shield + 10)
   while (whole.victim.shield < vitals.shield) whole.world.step([])
-  whole.world.step([])
   fall(whole.world, whole.victim)
   assert.equal(told(whole.world)[0].by, -1, 'a wound that stays does not keep it')
+})
+
+test('it ends in the step in which the shield is whole, and not one later', () => {
+  const full = vitals.off + Math.ceil(vitals.shield / vitals.refill)
+  for (const [steps, shield, by] of [[full - 1, vitals.shield - vitals.refill, 2], [full, vitals.shield, -1]]) {
+    const { world, victim, enemy } = field()
+    hit(world, victim, enemy, 120, 'plumbline')
+    wait(world, steps)
+    assert.equal(victim.shield, shield)
+    fall(world, victim)
+    assert.equal(told(world)[0].by, by, `${steps} steps after the hit`)
+  }
+  // A plate that makes it whole ends it as well.
+  for (const taken of [false, true]) {
+    const { world, victim, enemy } = field(), plate = Object.assign(world.items[0], { kind: 'plate' })
+    hit(world, victim, enemy, vitals.shield)
+    wait(world, credit)
+    Object.assign(victim, { shield: vitals.shield - vitals.plate, shieldWait: 100 })
+    if (taken) Object.assign(victim, { x: plate.x, y: plate.y, z: plate.z })
+    world.step([])
+    assert.equal(victim.shield, taken ? vitals.shield : vitals.shield - vitals.plate)
+    fall(world, victim)
+    assert.equal(told(world)[0].by, taken ? -1 : 2, taken ? 'plate' : 'none')
+  }
 })
 
 test('whoever has not stood since the throw is still on the way down', () => {

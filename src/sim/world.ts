@@ -183,6 +183,7 @@ export class World implements Outside {
     if (this.live) {
       for (const r of this.runners) if (r.alive) this.sustain(r)
       this.stock(order, orders)
+      for (const r of this.runners) if (r.alive) this.forget(r)
       this.rules.step(this)
       this.outcome = this.rules.outcome(this)
       if (this.outcome) this.overAt = this.tick
@@ -559,7 +560,7 @@ export class World implements Outside {
   /**
    * Who a death counts for. The feed, the score, the runs, the sounds and the rules of every map go by this and nothing else.
    * An enemy who strikes the last blow gets the kill. After the map or their own blast it is the last enemy who had a part. After a friend it is the enemy who did the
-   * most, if that is more than the friend did, and else a team kill, as it is when a friend threw them into the map and no enemy had a part.
+   * most, if that is more than the friend did, and else a team kill, as it is when a friend threw them into the map or into their own blast and no enemy had a part.
    */
   private decide(victim: Runner, by: Runner | null, cause: Cause): Verdict {
     if (by && this.enemies(by, victim)) return { killer: by, mate: null, cause, late: false }
@@ -571,10 +572,9 @@ export class World implements Outside {
       if (most && most.damage > (this.parts[victim.slot].get(by.slot)?.damage ?? 0)) return { killer: most.who, mate: null, cause: most.cause, late: true }
       return { killer: null, mate: by, cause, late: false }
     }
-    // A fall, the machine and the water keep their word. An own blast gets the word of the enemy's tool, for it was not the enemy's blast.
-    const last = rivals.at(-1)
-    if (last) return { killer: last.who, mate: null, cause: by ? last.cause : cause, late: true }
-    return { killer: null, mate: by ? null : parts.at(-1)?.who ?? null, cause, late: false }
+    // A fall, the machine and the water keep their word. An own blast gets the word of the other one's tool, for it was not their blast.
+    const last = rivals.at(-1), friend = last ? undefined : parts.at(-1)
+    return { killer: last?.who ?? null, mate: friend?.who ?? null, cause: by ? (last ?? friend)?.cause ?? cause : cause, late: !!last }
   }
 
   /** Whoever falls in the meantime falls at its end. */
@@ -769,11 +769,6 @@ export class World implements Outside {
   // Upkeep.
 
   protected sustain(r: Runner): void {
-    // With a full shield and firm ground nothing is left of what others did, after a while in which that could still show.
-    if (r.shield >= vitals.shield) for (const [slot, part] of this.parts[r.slot]) {
-      part.damage = 0
-      if (this.tick - part.tick >= credit && (r.grounded || r.water >= 2)) this.parts[r.slot].delete(slot)
-    }
     if (r.shieldWait > 0) {
       r.shieldWait--
       if (r.shieldWait === 0 && r.shield < vitals.shield) this.emit(r, { type: 'shield-return' })
@@ -781,6 +776,14 @@ export class World implements Outside {
     }
     if (r.shield >= vitals.shield) return
     r.shield = snap(Math.min(vitals.shield, r.shield + vitals.refill))
+  }
+
+  /** With a full shield and firm ground nothing is left of what others did, after a while in which that could still show. */
+  private forget(r: Runner): void {
+    if (r.shield >= vitals.shield) for (const [slot, part] of this.parts[r.slot]) {
+      part.damage = 0
+      if (this.tick - part.tick >= credit && (r.grounded || r.water >= 2)) this.parts[r.slot].delete(slot)
+    }
   }
 
   /** The closest runner gets an item. */
