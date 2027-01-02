@@ -10,8 +10,8 @@ import { body } from './body.mjs'
 import { impacts } from './impacts.mjs'
 import { runner } from './runner.mjs'
 import { signals } from './signals.mjs'
-import { heliostat, sluice } from './works.mjs'
-import { counterweight } from './counterweight.mjs'
+import { heliostat } from './works.mjs'
+import { counterweight, sluice } from './calls.mjs'
 import { range } from './range.mjs'
 import { furnace, pumps, winch } from './engines.mjs'
 import { places } from './places.mjs'
@@ -19,9 +19,9 @@ import { places } from './places.mjs'
 /** Most bytes of a folder, and its files with the bench their sounds are made on. */
 const folders = {
   'assets/sound': [12e6, { tools: [desk, tools], impacts: [desk, impacts], runner: [desk, runner], body: [desk, body], signals: [desk, signals], places: [desk, places] }],
-  'maps/sluice/sound': [6e6, { sluice: [forge, sluice], engines: [desk, pumps] }],
+  'maps/sluice/sound': [6e6, { sluice: [desk, sluice], engines: [desk, pumps] }],
   'maps/heliostat/sound': [6e6, { heliostat: [forge, heliostat], engines: [desk, furnace] }],
-  'maps/counterweight/sound': [6e6, { counterweight: [forge, counterweight], engines: [desk, winch] }],
+  'maps/counterweight/sound': [6e6, { counterweight: [desk, counterweight], engines: [desk, winch] }],
   'maps/range/sound': [2e6, { range: [forge, range] }],
 }
 /** Nobody hears the last detail of a sound that stays below a step, so it need not weigh as much. */

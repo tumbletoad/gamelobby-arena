@@ -175,7 +175,16 @@
     "166977": {"title": "Slap_005.wav", "author": "jamesabels", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/166977/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/166977.wav", "sha256": "a10edfadffb89e9c9912d8f20740826b7917687cbb0d718fdc04d02d2b9425f0"},
     "166985": {"title": "Two_Slaps_001.wav", "author": "jamesabels", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/166985/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/166985.wav", "sha256": "928e23212e7d938324258d91c193ec3d0371e89e9ef48170209f51555212eada"},
     "386172": {"title": "Chain pulley 750kg - Pulled up 1 short", "author": "ldezem", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/386172/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/386172.wav", "sha256": "080009813f13d4e73c326046a4f7685459267111d9fca6723772ba330b05a589"},
-    "433749": {"title": "creaky hinge on the USS North Carolina", "author": "ChrisReierson", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/433749/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/433749.wav", "sha256": "a7add0c4f19684fbdbb87619fbb94e2263fde4d11c387616351208db67973526"}
+    "433749": {"title": "creaky hinge on the USS North Carolina", "author": "ChrisReierson", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/433749/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/433749.wav", "sha256": "a7add0c4f19684fbdbb87619fbb94e2263fde4d11c387616351208db67973526"},
+    "83408": {"title": "MetalPerc05_11.wav", "author": "ra_gun", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/83408/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/83408.wav", "sha256": "5f53457dd460dfc9234944bf5dc83787ca0e7a6efcd448d32142f94ca9f4a81f"},
+    "87376": {"title": "freight09dec.wav", "author": "Heigh-hoo", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/87376/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/87376.wav", "sha256": "e29ac2582576da3afcd67ca976c8181b5de35e5241bce21035555da2aac96dab"},
+    "153362": {"title": "020_emergency_gate_closing.wav", "author": "Lau7", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/153362/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/153362.wav", "sha256": "ff58e43f426934be57b2e45aba8369e7a24149a08c677a3ba303333549466396"},
+    "340632": {"title": "Factory_Crane_Bang.wav", "author": "mickyman5000", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/340632/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/340632.wav", "sha256": "75c4f3a4c4e6a857f19ab450ff0d09c2f732ae43a3f9e404c815083d7c51280d"},
+    "340634": {"title": "Factory_Crane_Roll.wav", "author": "mickyman5000", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/340634/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/340634.wav", "sha256": "371320e2864c6b97082cc385171d9ebe45d1280282eca6165d47ef1dd6062a75"},
+    "349137": {"title": "Tilt Train Door Close 2B", "author": "Yoyodaman234", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/349137/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/349137.wav", "sha256": "800dcdb80e651a2f569424cf949cb5dd179b18aedd7a3221eeedf84cd0266218"},
+    "349139": {"title": "Tilt Train Door Open 3A", "author": "Yoyodaman234", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/349139/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/349139.wav", "sha256": "0f54507b858e4ab2f87c77df623188ba9e5ed76302b0b4e4ab016f58ade6b411"},
+    "352374": {"title": "Cruise Ship Horn, 3x", "author": "Kinoton", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/352374/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/352374.wav", "sha256": "70e67ba8b3e6fad21e3b0bb87612e3b66ff0cb735a80528e94cf9bc4e35b59b5"},
+    "386355": {"title": "Power hammer - Billeter Klunz 50kg - Exhaust vent end", "author": "ldezem", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/386355/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/386355.wav", "sha256": "435c30e1b7b52e138aa74035d25d95b7cfb332d7a1f17bc69dcb5ab9f4b016c0"}
   },
   "layers": {
     "pistol": [
@@ -722,7 +731,8 @@
     "hoist": [
       ["340633", 2.2, 6],
       ["386173", 0, 0.6],
-      ["386172", 0, 0.42]
+      ["386172", 0, 0.42],
+      ["340634", 1, 3.4]
     ],
     "slap": [
       ["166970", 0, 0.5],
@@ -732,6 +742,33 @@
       ["166976", 0, 0.58],
       ["166972", 0, 0.29],
       ["166977", 0, 0.34]
+    ],
+    "thud": [
+      ["153362", 0.1, 0.4],
+      ["340632", 0.21, 1.45]
+    ],
+    "ring": [
+      ["83408", 0, 3.5]
+    ],
+    "liner": [
+      ["352374", 0.34, 4.6],
+      ["352374", 5.69, 5.5],
+      ["352374", 12.1, 5.5]
+    ],
+    "door": [
+      ["349139", 1.06, 1.1],
+      ["349139", 2.29, 1.2],
+      ["349137", 7.97, 0.95]
+    ],
+    "vent": [
+      ["386355", 0, 0.3]
+    ],
+    "brakes": [
+      ["87376", 5.5, 1.2],
+      ["87376", 6.6, 1.2],
+      ["87376", 7.6, 1.2],
+      ["87376", 8.5, 1],
+      ["87376", 9.56, 1]
     ]
   }
 }
