@@ -213,6 +213,14 @@ test('A map for more than eight names them all, and its numbers still end at eig
   assert.match(s.box('with').textContent, /12 Name11/)
 })
 
+test('Whoever watches reads the falls in the order of their steps, and a team kill as one', () => {
+  const s = screen({}, 3, 0)
+  const fell = (slot: number, attacker: number, tick: number, run: number) =>
+    s.sheet.event({ id: tick, type: 'death', slot, attacker, tick, run, cause: 'fall', vx: 0, vy: 0, vz: 0, feat: null } as never, s.frame as never)
+  fell(1, 0, 40, 0); fell(2, -1, 60, 0); fell(0, 2, 20, 1)
+  assert.deepEqual(s.box('feed').children.map(line => line.textContent), ['Name2 Fall Name0', 'Name0 Team kill Name1', 'Fall Name2'])
+})
+
 test('Whoever watches a practice reads the score of the side that plays', () => {
   for (const [team, name] of teams.entries()) {
     const s = screen({}, 1, team)
