@@ -55,7 +55,7 @@ A scene is a function that fills an engine and returns named cameras. Add it to 
 
 ## Covers
 
-The pictures that the lobby shows are moments of the game, taken in its own engine: the real map with its rules, water and machine, runners who follow orders in the real simulation, and the effects of what they do. There is no HUD and no own hands. After a new bake one command takes them all again and writes `art/arena.webp` and `maps/<id>/lobby.webp`, 1600x900 and below 300 kB:
+The pictures that the lobby shows are moments of the game, taken in its own engine: the real map with its rules, water and machine, runners who follow orders in the real simulation, and the effects of what they do. There is no HUD and no own hands. After a new bake one command takes them all again and writes `art/arena.webp` and `maps/<id>/lobby.webp`. A map gets 1600x900 and less than 300 kB. The picture of the game fills a page on a wide screen, so its `size` is 2560x1440 and it may take 500 kB:
 
 ```sh
 node tools/stage/covers.mjs                 # all

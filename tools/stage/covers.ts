@@ -60,6 +60,8 @@ export interface Cover {
   cameras?: Camera[]
   /** The part of the picture that the tool keeps, measured in pictures. Where it begins from the left and from the top, and how wide it is. */
   crop?: [left: number, top: number, part: number]
+  /** Width and height of the cover, if it is not 1600x900. */
+  size?: string
   /** The camera counts from the middle of this runner at the moment of the picture. */
   follow?: number
   runners?: Actor[]

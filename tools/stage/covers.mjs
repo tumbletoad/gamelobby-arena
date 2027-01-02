@@ -25,9 +25,9 @@ const { startStage } = await import('./server.mjs')
 
 const [file, folder, ...names] = values.try ? positionals : [join(root, 'tools/stage/covers.json'), '', ...positionals]
 const recipes = JSON.parse(readFileSync(file, 'utf8')), wanted = Object.keys(recipes).filter(name => !names.length || names.includes(name))
-const [width, height] = (values.size ?? (values.try ? '960x540' : '1600x900')).split('x').map(Number)
-// Every pixel of a cover is made of four.
-const ratio = Number(values.ratio ?? (values.try ? 1 : 2)), limit = 300_000
+const sizeOf = recipe => (values.size ?? (values.try ? '960x540' : recipe.size ?? '1600x900')).split('x').map(Number)
+// Every pixel of a cover is made of four. For a larger one a bit more than two are enough, and the card holds half as much.
+const ratioOf = width => Number(values.ratio ?? (values.try ? 1 : width > 1600 ? 1.5 : 2))
 const work = values.try ? resolve(folder) : join(root, '.audit/covers')
 mkdirSync(work, { recursive: true })
 
@@ -42,7 +42,7 @@ const server = await startStage({ files })
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--hide-scrollbars'] })
 let failed = false
 async function take(name) {
-  const started = Date.now(), { out, crop: [left, top, part] = [0, 0, 1], ...recipe } = recipes[name], page = await browser.newPage({ viewport: { width, height } }), told = new Set()
+  const started = Date.now(), { out, crop: [left, top, part] = [0, 0, 1], size, ...recipe } = recipes[name], [width, height] = sizeOf({ size }), ratio = ratioOf(width), limit = width > 1600 ? 500_000 : 300_000, page = await browser.newPage({ viewport: { width, height } }), told = new Set()
   const tell = text => { if (!told.has(text) && !/powerPreference|Multiple instances/.test(text)) { told.add(text); console.log(`${name}: ${text.slice(0, 900)}`) } }
   page.on('console', m => { if (['error', 'warning'].includes(m.type()) || values.try) tell(m.text()) })
   page.on('pageerror', e => { failed = true; tell(String(e.stack ?? e)) })
