@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Button } from '../../src/sim/types.ts'
+import { Button, Tool } from '../../src/sim/types.ts'
 import { fits } from '../../src/sim/move.ts'
 import { Space } from '../../src/sim/space.ts'
 import { Blocks, createTrace } from '../../src/sim/solids.ts'
@@ -142,6 +142,18 @@ test('height makes a slide faster, and stairs give as much as a slope', () => {
   for (let i = 0; i < 200; i++) { world.step([press({ forward: 1, buttons: i > 40 ? Button.slide : 0 })]); level = Math.max(level, flat(r)) }
   near(level, move.run + slide.push, 0.1, 'on the flat')
   near(down(true), 12.5, 0.5, 'down stairs'); near(down(false), 12.5, 0.5, 'down a slope')
+})
+
+test('a fall lands once, also when the Arc lifts the feet in the same step', () => {
+  const fall = (tether: boolean) => {
+    const world = start(), lands: number[] = []
+    const r = put(world, 0, 10, 0.02, 40, { vx: 4, vy: -11, grounded: false, airborne: 60, low: true, eye: body.eyeLow, tool: Tool.arc, tether, tetherX: 20, tetherY: 7, tetherZ: 29, held: Button.slide | (tether ? Button.alt : 0) })
+    r.owned |= 1 << Tool.arc; r.toolNext = Tool.arc; r.ammo[Tool.arc] = 50
+    for (let i = 0; i < 4; i++) { world.step([press({ buttons: Button.slide | (tether ? Button.alt : 0) })]); for (const e of world.events) if (e.type === 'land') lands.push(e.speed) }
+    return { lands: lands.length, tether: r.tether }
+  }
+  assert.deepEqual(fall(false), { lands: 1, tether: false })
+  assert.deepEqual(fall(true), { lands: 1, tether: true })
 })
 
 test('a second slide right after the first gets no push', () => {

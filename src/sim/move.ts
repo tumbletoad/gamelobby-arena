@@ -70,7 +70,8 @@ export function moveRunner(r: Runner, cmd: Command, space: Space, emit: Emit): v
   const before = r.y, { vx, vy, vz } = r
   const open = !travel(r, space, emit)
   // Most falls end in the middle of a step. The next one finds the runner standing, without the speed.
-  if (!r.grounded && r.vy > vy + 0.1 && under(r, space)) land(r, vx, vy, vz, emit)
+  // A tether that lifts right after a landing can meet the same floor again. That is still one landing.
+  if (!landed && !r.grounded && r.vy > vy + 0.1 && under(r, space)) land(r, vx, vy, vz, emit)
   if (r.grounded || wasGrounded) stick(r, space, before, emit, r.sliding && r.grounded && open ? Math.sqrt(vx * vx + vy * vy + vz * vz) : 0)
 
   duck(r, space)
