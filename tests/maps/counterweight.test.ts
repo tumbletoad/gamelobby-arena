@@ -8,7 +8,7 @@ import { ANGLE_STEPS } from '../../src/sim/math.ts'
 import { createRandom } from '../../src/sim/random.ts'
 import { Blocks, createTrace } from '../../src/sim/solids.ts'
 import { eyeHeight, fits } from '../../src/sim/move.ts'
-import { credit, move, TICK, vitals } from '../../src/sim/tuning.ts'
+import { credit, energy, move, TICK, vitals } from '../../src/sim/tuning.ts'
 import { World } from '../../src/sim/world.ts'
 import { Prediction } from '../../src/net/predict.ts'
 import { slotsFor } from '../../src/net/slots.ts'
@@ -756,11 +756,11 @@ test('whoever just follows the sign gets up to the winch, and to the head when e
       const sign = guide.next(r, need)
       if (sign) shown++
       if (!sign && r.grounded) break
-      // Nobody who sees a wall keeps running into it, so this one steps aside and hops when it does not get on.
+      // Nobody who sees a wall keeps running into it, so this one steps aside and jumps with all its energy when it does not get on.
       slow = Math.hypot(r.vx, r.vz) < 2 && i > 30 ? slow + 1 : Math.max(0, slow - 0.2)
       const aside = Math.floor(slow / 60) % 2 ? 50 : slow > 20 ? -50 : 0
       const yaw = sign ? Math.atan2(-(sign.x - r.x), -(sign.z - r.z)) * 180 / Math.PI + aside : 0
-      world.step([press({ yaw: degrees((yaw + 720) % 360), forward: 1, buttons: slow > 10 && i % 60 < 30 ? Button.jump : 0 })])
+      world.step([press({ yaw: degrees((yaw + 720) % 360), forward: 1, buttons: slow > 10 && r.energy >= energy.full ? Button.jump : 0 })])
     }
     const from = `${need} from ${at} with the deck at ${h}: ended at ${[r.x, r.y, r.z].map(v => v.toFixed(1))} after ${(i / TICK).toFixed(1)} s`
     assert.ok(r.alive && r.y > floor - 1.4, from)
@@ -1054,7 +1054,7 @@ test('whoever is in deep water reads "Swim", also when no picture shows the step
     assert.ok(seen.blind < 0.2 * TICK, `from ${[x, y, z]} another line stood there for ${(seen.blind / TICK).toFixed(2)} s`)
   }
   // Somebody under fire who hops over a floor with little water on it is not swimming.
-  const { swam, wet, wrong } = swim(-9, winch, 9, 99, 21, true)
+  const { swam, wet, wrong } = swim(-9, winch, 9, 99, 20.5, true)
   assert.ok(wet > TICK / 4, 'the water is over their feet at times')
   assert.deepEqual([swam, wrong], [0, 0])
 })

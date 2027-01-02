@@ -3,7 +3,7 @@ import { Blocks, createTrace, type Trace } from './solids.ts'
 import { Space } from './space.ts'
 import { ANGLE_STEPS, GRID, snap, wrapYaw } from './math.ts'
 import { bounce, flight, fly } from './projectiles.ts'
-import { eyeHeight, free, moveRunner, settle } from './move.ts'
+import { afloat, eyeHeight, free, moveRunner, settle } from './move.ts'
 import { ramFaces, ramWorks, take, useHands, type Outside } from './hands.ts'
 import { createRunner, equip, idle } from './runner.ts'
 import { behind, gap, meetRunner, type Body, type Meeting } from './shapes.ts'
@@ -607,7 +607,7 @@ export class World implements Outside {
       // What was special about a last blow is nothing to somebody who did not strike it.
       const last = late ? null : shot, picked = last === 'direct' || (!late && cause === 'plumbline')
       const feat = last === 'return' ? 'return' : late && cause === 'fall' ? 'drop' : last === 'bounce' ? 'bounce' : killer.alive && killer.tether ? 'tether'
-        : picked && victim.airborne >= 60 ? 'air' : streaks[i] >= 5 ? 'end' : killer.alive && killer.health <= 15 ? 'edge' : null
+        : picked && victim.airborne >= 60 && victim.airborne < afloat && victim.water < 2 ? 'air' : streaks[i] >= 5 ? 'end' : killer.alive && killer.health <= 15 ? 'edge' : null
       return { feat, run: rival ? run.count : 1 }
     })
     for (const { victim } of deaths) {

@@ -22,7 +22,19 @@ export const leap = { height: 1.9, seconds: 1.02 }
 export const gravity = 20.3
 const fall = 8 * leap.height / (leap.seconds * leap.seconds)
 /** The speed up that carries a runner so many metres high. */
-const rise = (metres: number) => Math.sqrt(2 * fall * metres)
+export const rise = (metres: number) => Math.sqrt(2 * fall * metres)
+
+/** Every takeoff, off a floor or off a wall, gets its height from this energy and then costs half of what was left. Nothing shows it. */
+export const energy = {
+  /** Steps in which it fills from nothing, one unit each. */
+  full: steps(2),
+  /** It begins to fill this long after the last takeoff. */
+  wait: steps(0.5),
+  /** The next takeoff can come this long after the last one. */
+  again: steps(0.25),
+  /** The part of its height that a takeoff has without any energy. */
+  least: 0.2,
+}
 
 export const move = {
   gravity: fall,
@@ -34,13 +46,13 @@ export const move = {
   stop: 30, turn: 58,
   /** Speed above a run fades this slowly, so a slide or a flight flows into the run. */
   spare: 12,
-  /** After the landing of a jump the legs need this long before the next one. Until then no speed above a run is lost, so a well timed jump keeps it. */
+  /** For this long after the landing of a jump no speed above a run is lost, so a well timed next one keeps it. */
   rest: steps(0.08),
   /** The part of the speed above a run that every landing of a jump costs. */
   landing: 0.2,
   /** A jump still counts this long after walking off an edge. */
   coyote: steps(0.1),
-  /** A jump pressed this long before landing still counts. */
+  /** A jump pressed this long before it is possible still counts, before a landing and soon after the last takeoff. */
   buffer: steps(0.12),
   step: 0.46,
   /** Height of a ledge that a jump just missed and still takes. */
@@ -56,6 +68,8 @@ export const move = {
   strafe: 70,
   /** Only forward held: bends the path towards the view. */
   bend: 122,
+  /** The part of that which is left right after a takeoff. It comes back within half a second. The strafe key keeps its pull, so turning with it stays worth learning. */
+  fresh: 0.2,
   softLimit: 12,
   hardLimit: 17,
   terminal: 40,
@@ -66,8 +80,8 @@ export const stance = {
   down: 9.5, up: 6.5,
   /** Whoever went low can go low again only after this time. So nobody bobs out of every aim. */
   rest: steps(0.5),
-  /** In the air this part of the way comes from below: the feet are drawn up, and the head sinks only by what is left. */
-  tuck: 0.625,
+  /** In the air going low draws the feet up by so many metres. The head stays where it is, so the view does not move. */
+  tuck: 0.5,
 }
 
 export const slide = {
@@ -77,22 +91,26 @@ export const slide = {
   push: 2.6,
   pushLimit: 10.4,
   rest: steps(1),
-  friction: 0.3,
+  /** The part of its speed that a slide loses each second: on the flat, and on the way down a slope. So one that begins with a run ends on the flat within 15 m. */
+  friction: 0.5, frictionDown: 0.3,
   steer: 1.9,
   crawl: 3.4,
   /** As `move.launch`, for a slide. It stays on a slope that a run at the same speed would fly over. */
   launch: 9,
-  /** How strongly slopes and stairs pull a slide down. Each metre of height is worth the same on both. */
-  gravity: 15,
+  /** How strongly a slope pulls a slide down, and stairs. A step is as flat as a floor, so stairs pull harder and come out the same. */
+  gravity: 15, stairs: 19,
   /** Whoever lands low from higher than a jump keeps this part of the extra speed of the fall as speed ahead. */
   fall: 0.5,
 }
 
 export const kick = {
   reach: 0.36,
-  out: 4.6,
-  /** The first, second and third kick of a flight rise this high. */
-  up: [0.98, 0.7, 0.46].map(rise),
+  /** Speed away from the wall. Much more, and nobody gets onto a ledge at the wall that they kick. */
+  out: 5,
+  /** How high a kick with all the energy rises. Right after a jump it has half of that, so it is not much more than half as high. */
+  height: 1.63,
+  /** Kicks in one flight. */
+  most: 3,
   /** Same wall again when the normals agree more than this. */
   same: 0.7,
 }

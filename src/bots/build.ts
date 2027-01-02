@@ -3,10 +3,10 @@ import { ANGLE_STEPS, cos, sin } from '../sim/math.ts'
 import { equip, idle } from '../sim/runner.ts'
 import { Blocks, createTrace } from '../sim/solids.ts'
 import type { Space } from '../sim/space.ts'
-import { body, kick, leap, move, ram, slide, tools } from '../sim/tuning.ts'
+import { body, energy, kick, leap, move, ram, slide, stance, swim, tools } from '../sim/tuning.ts'
 import { Button, Tool, type Command, type Runner } from '../sim/types.ts'
 import { World } from '../sim/world.ts'
-import { LINK_BYTES, MOVER, NODE_BYTES, Nav, STATIC, VERSION, WATER, Way, around, halves, pack, type NavData } from './nav.ts'
+import { LINK_BYTES, MOVER, NODE_BYTES, Nav, SOME, STATIC, VERSION, WATER, Way, around, halves, pack, type NavData } from './nav.ts'
 import { Pilot, RUN_UP, createDrive, keysFor, type Leg } from './pilot.ts'
 
 // Makes navigation data at build time. Nothing here is guessed from shapes: every walk, drop and
@@ -37,7 +37,7 @@ const steps = (radians: number) => ((Math.round(radians / (Math.PI * 2) * ANGLE_
 
 export function printOf(level: Level): string {
   const text = JSON.stringify([VERSION, level.solids.map(s => [s.planes, s.blocks]), level.movers.map(m => m.solids.map(s => s.planes)),
-    level.water, level.spawns, level.items, body, move, slide, ram, tools.piledriver.speed, tools.arc.alt])
+    level.water, level.spawns, level.items, body, move, energy, kick, stance, slide, swim, ram, tools.piledriver.speed, tools.arc.alt])
   let a = 2166136261, b = 5381
   for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); a = Math.imul(a ^ c, 16777619); b = Math.imul(b, 33) + c | 0 }
   return (a >>> 0).toString(16) + (b >>> 0).toString(16)
@@ -112,7 +112,7 @@ const probe = createTrace()
 /** Speed along the link when it needs a run-up and when not, speed across, metres beside. */
 const STARTS = [[0.94, 0.86, 0, 0.22], [0.81, 0.74, 0.3, -0.22], [0.81, 0.74, -0.3, 0.22], [0.25, 0.25, 0.74, 0.3], [0.25, 0.25, -0.74, -0.3]].map(([fast, slow, across, beside]) => [fast * move.run, slow * move.run, across * move.run, beside])
 /** Feet over the floor at the top of a jump, and how much higher a wall kick, the Ram and a slug bring them. */
-const TOP = leap.height, KICKED = kick.up[0] * kick.up[0] / (2 * move.gravity), RAMMED = 2.9, SLUGGED = 6.3
+const TOP = leap.height, KICKED = kick.height * (energy.least + (1 - energy.least) / 2), RAMMED = 2.9, SLUGGED = 6.3
 
 const KEYS = { forward: 0, right: 0 }
 
@@ -122,10 +122,11 @@ const stats = { tries: 0, steps: 0 }
 type Try = Leg & { low?: boolean; blown?: boolean }
 
 /** Crosses a leg with a perfect hand. Returns the seconds it took, or -1. */
-function cross(bench: Bench, leg: Try, drive: ReturnType<typeof createDrive>, pilot: Pilot, vx: number, vz: number, sx = 0, sz = 0): number {
+function cross(bench: Bench, leg: Try, drive: ReturnType<typeof createDrive>, pilot: Pilot, vx: number, vz: number, sx = 0, sz = 0, left = energy.full): number {
   Object.assign(pilot.leg, leg)
   pilot.begin()
   const r = bench.place(leg.ax + sx, leg.ay, leg.az + sz, vx, vz)
+  r.energy = left
   // Bots come to a jump with their eyes on it. Without this the view of the try before would be left over.
   const kicks = leg.way === Way.kick
   r.yaw = steps(angle((kicks ? leg.px : leg.bx) - leg.ax, (kicks ? leg.pz : leg.bz) - leg.az)); r.low = !!leg.low
@@ -188,7 +189,7 @@ function findTwins(benches: Bench[], level: Level): Twins | null {
 }
 
 interface Spot { x: number; y: number; z: number; base: number; scenes: number; low: boolean; name?: string }
-interface Edge { to: number; way: number; need: number; risk: number; scenes: number; time: number; at: number; point?: [number, number, number] }
+interface Edge { to: number; way: number; need: number; risk: number; /** 1 when it needs all the energy. */ full: number; scenes: number; time: number; at: number; point?: [number, number, number] }
 
 /** What one search found: the node, and a link that starts there. */
 export type Found = [number, Edge][]
@@ -426,7 +427,7 @@ export function createBuilder(map: MapSim, options: BuildOptions = {}): Builder 
         if (time * move.run > 6) continue
         // Two shorter links along the same way serve as well.
         if (list.some(e => e.time + walkTime(spots[e.to], b) < time * 1.03)) continue
-        if (grid.direct(a.x, a.y, a.z, b.x, b.y, b.z)) list.push({ to: k, way: Way.walk, need: 0, risk: 0, scenes: every, time, at: 0 })
+        if (grid.direct(a.x, a.y, a.z, b.x, b.y, b.z)) list.push({ to: k, way: Way.walk, need: 0, risk: 0, full: 0, scenes: every, time, at: 0 })
       }
       edges[i] = list
     })
@@ -577,7 +578,7 @@ export function createBuilder(map: MapSim, options: BuildOptions = {}): Builder 
 
   const pilot = new Pilot(), drive = createDrive()
   const legOf = (way: number, a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }, at = 0, p?: [number, number, number]): Leg =>
-    ({ way, ax: a.x, ay: a.y + 0.01, az: a.z, bx: b.x, by: b.y, bz: b.z, at, px: p?.[0] ?? 0, py: p?.[1] ?? 0, pz: p?.[2] ?? 0 })
+    ({ way, ax: a.x, ay: a.y + 0.01, az: a.z, bx: b.x, by: b.y, bz: b.z, at, px: p?.[0] ?? 0, py: p?.[1] ?? 0, pz: p?.[2] ?? 0, energy: 0 })
 
   // A place deep under water does not count. The surface above it does. Nor does one inside a moving part.
   const drowned = (p: { x: number; y: number; z: number }, scene: number) => benches[scene].space.water(p.x, p.y, p.z) > p.y + 1.25
@@ -673,14 +674,17 @@ export function createBuilder(map: MapSim, options: BuildOptions = {}): Builder 
   cost.fill(Infinity)
 
   /** Tries one way in one scene from several starts. `fixed` when A does not move and is no water. */
-  const attempt = (bench: Bench, leg: Leg, fixed: boolean, slowest: number, again = false): { time: number; need: number; risk: number } | null => {
+  const attempt = (bench: Bench, leg: Leg, fixed: boolean, slowest: number, again = false): { time: number; need: number; risk: number; full: number } | null => {
     const dx = leg.bx - leg.ax, dz = leg.bz - leg.az, size = Math.hypot(dx, dz) || 1
     const ux = dx / size, uz = dz / size
     const running = cross(bench, leg, drive, pilot, ux * move.run, uz * move.run)
     if (running < 0) return null
     let rest = cross(bench, leg, drive, pilot, 0, 0)
     let risk = 0
-    if (again) return { time: rest >= 0 ? rest : running, need: rest >= 0 ? 0 : 1, risk }
+    // Whoever jumped a moment ago has less to jump with. Whether that is enough here as well.
+    const tired = (along: number, across = 0, aside = 0) => cross(bench, leg, drive, pilot, ux * along - uz * across, uz * along + ux * across, -uz * aside, ux * aside, SOME) >= 0
+    const done = (more = true) => ({ time: rest >= 0 ? rest : running, need: rest >= 0 ? 0 : 1, risk, full: leg.way < Way.jump || leg.way === Way.tether || (more && tired(move.run) && (rest < 0 || tired(0))) ? 0 : 1 })
+    if (again) return done()
     if (fixed && leg.way >= Way.jump && leg.way !== Way.kick) {
       // Nobody stands exactly on the spot.
       for (const side of [-0.3, 0.3]) if (rest >= 0 && beside(bench, leg.ax, leg.ay, leg.az, -uz * side, ux * side) && cross(bench, leg, drive, pilot, 0, 0, -uz * side, ux * side) < 0) rest = -1
@@ -689,11 +693,13 @@ export function createBuilder(map: MapSim, options: BuildOptions = {}): Builder 
     }
     if ((rest >= 0 ? rest : running) > slowest) return null
     // Starts as they happen: too slow, a little across, a little beside.
+    let some = true
     for (const [fast, slow, across, side] of STARTS) {
       const along = rest >= 0 ? slow : fast, aside = !fixed || beside(bench, leg.ax, leg.ay, leg.az, -uz * side, ux * side) ? side : 0
-      if (cross(bench, leg, drive, pilot, ux * along - uz * across, uz * along + ux * across, -uz * aside, ux * aside) < 0 && ++risk > 2) return null
+      if (cross(bench, leg, drive, pilot, ux * along - uz * across, uz * along + ux * across, -uz * aside, ux * aside) < 0) { if (++risk > 2) return null }
+      else some &&= leg.way >= Way.jump && tired(along, across, aside)
     }
-    return { time: rest >= 0 ? rest : running, need: rest >= 0 ? 0 : 1, risk }
+    return done(some)
   }
 
   /** A quick look along the flight. Most hopeless jumps end here instead of in a full try. */
@@ -746,7 +752,7 @@ export function createBuilder(map: MapSim, options: BuildOptions = {}): Builder 
           if (already && dynamic) {
             if (already.scenes & 1 << scene) continue
             const again = attempt(bench, legOf(already.way, a, b, already.at, already.point), !moving, Infinity, true)
-            if (again) { already.scenes |= 1 << scene; already.time = Math.max(already.time, again.time); already.need = Math.max(already.need, again.need) }
+            if (again) { already.scenes |= 1 << scene; already.time = Math.max(already.time, again.time); already.need = Math.max(already.need, again.need); already.full = Math.max(already.full, again.full) }
             if (again) continue
           }
           const straightTime = far / move.run
@@ -757,7 +763,7 @@ export function createBuilder(map: MapSim, options: BuildOptions = {}): Builder 
             if (made && way !== made.way) return
             const got = attempt(bench, legOf(way, a, b, at, p), !moving, known * 0.72 - 0.25 - extra)
             if (!got || (made && got.time + got.risk * 0.2 >= made.time + made.risk * 0.2)) return
-            made = { to: k, way, need: got.need, risk: got.risk, scenes: dynamic ? 1 << scene : every, time: got.time, at, point: p }
+            made = { to: k, way, need: got.need, risk: got.risk, full: got.full, scenes: dynamic ? 1 << scene : every, time: got.time, at, point: p }
           }
           if (straightTime > known * 0.72 - 0.25) continue
           for (const way of ways) {
@@ -978,7 +984,7 @@ export function createBuilder(map: MapSim, options: BuildOptions = {}): Builder 
   list.forEach((e, i) => {
     const o = i * LINK_BYTES
     out.setUint16(o, index[e.to], true)
-    out.setUint8(o + 2, e.way | e.need << 3 | e.risk << 5)
+    out.setUint8(o + 2, e.way | e.need << 3 | e.risk << 5 | e.full << 7)
     out.setUint8(o + 3, e.scenes)
     out.setUint16(o + 4, Math.min(65535, Math.round(e.time * 1000)), true)
     out.setUint16(o + 6, Math.round(e.at * 1000), true)

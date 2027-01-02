@@ -44,13 +44,15 @@ Every solid is convex. Surfaces are `concrete`, `tile`, `iron`, `grate`, `stone`
 |---|---|
 | Walk up | 0.46 m |
 | Jump | 1.9 m up, 7.3 m across at run speed |
-| Jump with ledge help | 2.2 m up |
-| Jump, low on the way, with ledge help | 2.7 m up |
+| Jump with ledge help | 2.2 m up, 1.5 m right after another jump |
+| Jump, low on the way, with ledge help | 2.7 m up, 2 m right after another jump |
 | Slide jump | 8.5 m across, 12 m after a way down |
 | Jump and wall kick | about 2.8 m up in total |
 | Ram jump | about 5 m up, needs the Ram |
 | Slug jump | about 8 m up, costs shield |
 | Tether | 17 m to any surface |
+
+A jump right after another one has half of the energy. The full height is back 1.5 s after one full jump, and up to 2.5 s after several in a row, so give a stair of high blocks a place to stand on, or steps of up to 1.5 m.
 
 A runner is 0.8 m wide, 1.8 m tall and 1.0 m when low. Run speed is 7.3 m/s. Experts travel at 9 to 13.
 

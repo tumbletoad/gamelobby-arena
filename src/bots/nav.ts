@@ -2,7 +2,7 @@ import type { Level, Pose } from '../map/contract.ts'
 import type { Space } from '../sim/space.ts'
 import { cos, sin } from '../sim/math.ts'
 import { Blocks, createTrace } from '../sim/solids.ts'
-import { body } from '../sim/tuning.ts'
+import { body, energy } from '../sim/tuning.ts'
 
 // What bots know about the ground. Built from the level by build.ts, read here.
 //
@@ -37,14 +37,16 @@ export interface NavData {
   scenes: { poses: Pose[]; water: number[] }[]
   /** x, y, z in 1/64 m, base, scenes. */
   nodes: string
-  /** Links per node, then to, way, need, risk, scenes, time, at. */
+  /** Links per node, then to, way, need, risk, full, scenes, time, at. */
   degree: string
   links: string
   /** Points for kicks and tethers, in link order. */
   points: number[]
 }
 
-export const VERSION = 2
+export const VERSION = 3
+/** The energy with which a jump counts as one that does not need all of it: a little less than what a full one leaves. */
+export const SOME = Math.floor(energy.full * 0.45)
 export const NODE_BYTES = 8
 export const LINK_BYTES = 8
 /** Node positions rest on a mover or on the surface of a water box. */
@@ -108,6 +110,8 @@ export class Nav {
   readonly need: Uint8Array
   /** Tries out of four that failed at build time. */
   readonly risk: Uint8Array
+  /** 1 for a jump that needs all the energy. The others work with `SOME`. */
+  readonly full: Uint8Array
   readonly scenes: Uint8Array
   readonly time: Float32Array
   /** Distance from the start at which to leave the ground. */
@@ -121,6 +125,9 @@ export class Nav {
   private readonly dynamic: number[] = []
   /** 1 where something throws one up, 2 beside such a place, 0 elsewhere. */
   readonly windy: Uint8Array
+
+  /** The energy a link asks for when it leaves the ground. */
+  energyOf(link: number): number { return this.way[link] < Way.jump || this.way[link] === Way.tether ? 0 : this.full[link] ? energy.full : SOME }
 
   constructor(data: NavData) {
     if (data.version !== VERSION) throw new Error('Navigation data has version ' + data.version)
@@ -162,7 +169,7 @@ export class Nav {
     this.first = new Uint32Array(size + 1)
     for (let i = 0; i < size; i++) this.first[i + 1] = this.first[i] + degree[i]
     this.from = new Uint16Array(count); this.to = new Uint16Array(count)
-    this.way = new Uint8Array(count); this.need = new Uint8Array(count); this.risk = new Uint8Array(count)
+    this.way = new Uint8Array(count); this.need = new Uint8Array(count); this.risk = new Uint8Array(count); this.full = new Uint8Array(count)
     this.scenes = new Uint8Array(count)
     this.time = new Float32Array(count); this.at = new Float32Array(count)
     this.point = new Int32Array(count).fill(-1)
@@ -174,7 +181,8 @@ export class Nav {
       this.to[i] = links.getUint16(o, true)
       this.way[i] = kind & 7
       this.need[i] = kind >> 3 & 3
-      this.risk[i] = kind >> 5
+      this.risk[i] = kind >> 5 & 3
+      this.full[i] = kind >> 7
       this.scenes[i] = links.getUint8(o + 3)
       this.time[i] = links.getUint16(o + 4, true) / 1000
       this.at[i] = links.getUint16(o + 6, true) / 1000

@@ -41,21 +41,23 @@ test('full and delta packets preserve local inventory, pose, rule precision and 
   w.launch(a, idle(77), 'charge', 0, 10, 8, 0, 17.5, 1, 2)
   w.step([]); w.step([])
   Object.assign(a, { kickX: -.625, ready: [1, 2, 3, 4, 5], ammo: [0, 9, 15, 2, 3], ramWait: 330,
-    slideRest: 42, airborne: 60000, tether: true, tetherX: 3.125, tetherY: -10, shield: 149.125, health: 1 / 1024 })
+    slideRest: 42, airborne: 60000, tether: true, tetherX: 3.125, tetherY: -10, shield: 149.125, health: 1 / 1024, energy: 41, spent: 23 })
   w.rules.state.lift = -.125
   b.safeLeft = 120
   b.shield = 21
   const full = { ...capture(w), visible: 3 }
   const bytes = packSnapshot(full, 0, w.rules.fields)
   Object.assign(b, { shield: 33.5, health: 2, ready: [1, 2, 3, 4, 5], ammo: [0, 12, 100, 8, 6], owned: 31,
-    safeLeft: 12, ramWait: 45, shieldWait: 34, tetherX: 21, toolWait: 9, held: 63 })
+    safeLeft: 12, ramWait: 45, shieldWait: 34, energy: 7, spent: 9, tetherX: 21, toolWait: 9, held: 63 })
   assert.deepEqual(packSnapshot({ ...capture(w), visible: 3 }, 0, w.rules.fields), bytes)
   const decoded = unpackSnapshot(bytes, 0, w, new Map())!
   assert.deepEqual(decoded.runners[0], a)
+  assert.deepEqual([decoded.runners[0].energy, decoded.runners[0].spent], [41, 23])
   assert.equal(decoded.runners[1].health, 0)
   assert.equal(decoded.runners[1].safeLeft, 1)
   assert.deepEqual(decoded.state, w.rules.state)
   w.step([]); w.step([])
+  Object.assign(a, { energy: 120, spent: 5 })
   const next = { ...capture(w), visible: 1 }
   const delta = packSnapshot(next, 0, w.rules.fields, full)
   assert.equal(unpackSnapshot(delta, 0, w, new Map()), null)
@@ -63,6 +65,7 @@ test('full and delta packets preserve local inventory, pose, rule precision and 
   assert.equal(got.visible, 1)
   assert.deepEqual(got.projectiles, w.projectiles)
   assert.deepEqual(got.runners[0], w.runners[0])
+  assert.deepEqual([got.runners[0].energy, got.runners[0].spent], [120, 5])
 })
 
 test('a pinned rivet only ages until a Ram sets it moving again', () => {

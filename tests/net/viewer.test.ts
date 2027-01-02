@@ -397,7 +397,7 @@ test('Nothing but a whole message of this kind counts', () => {
   assert.ok(unpack(bytes, w))
   for (let n = 0; n < bytes.length; n++) assert.equal(unpack(bytes.subarray(0, n), w), null)
   assert.equal(unpack(new Uint8Array([...bytes, 0]), w), null)
-  for (const version of [0xb6, 0xb7, 0xb8, 0xb9, 0xba, 0xbc, 0xbe, 0xbf, 0xc0, 0xc1, 0xc4, 0xc5, 0xc6, 0xc7, 0xc8, 0xc9]) assert.equal(unpack(new Uint8Array([version, ...bytes.subarray(1)]), w), null)
+  for (const version of [0xb6, 0xb7, 0xb8, 0xb9, 0xba, 0xbc, 0xbe, 0xbf, 0xc0, 0xc1, 0xc3, 0xc4, 0xc5, 0xc6, 0xc7, 0xc8, 0xc9, 0xd0, 0xd2]) assert.equal(unpack(new Uint8Array([version, ...bytes.subarray(1)]), w), null)
   const viewer = createViewer({ map: course, match: match(2) })
   viewer.receive(new Uint8Array(40), 0)
   assert.equal(viewer.frame(1, undefined as never), null)

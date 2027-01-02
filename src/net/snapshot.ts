@@ -91,7 +91,7 @@ const motion = ['x', 'y', 'z', 'vx', 'vy', 'vz'] as const
 const ends = ['tetherX', 'tetherY', 'tetherZ'] as const
 const counters = [
   'ride', 'slideRest', 'loose', 'airborne', 'kicks', 'held', 'ramWait', 'shieldWait', 'safeLeft', 'toolNext',
-  'toolWait', 'toolAltWait', 'owned', 'charges', 'chargeWait', 'respawnLeft', 'hop', 'blocked', 'jumpRest', 'lowRest',
+  'toolWait', 'toolAltWait', 'owned', 'charges', 'chargeWait', 'respawnLeft', 'hop', 'blocked', 'landRest', 'lowRest', 'energy', 'spent',
 ] as const
 export const stats = ['kills', 'deaths', 'damage', 'shots', 'hits', 'streak', 'best'] as const
 
@@ -238,7 +238,7 @@ export function packSnapshot(s: Snapshot, self: number, fields: Record<string, n
   extra?: Notice): Uint8Array {
   const b = writer
   b.pos = 0
-  b.uint(8, 0xc4)
+  b.uint(8, 0xd2)
   b.uint(16, s.epoch)
   b.uint(24, s.tick)
   b.uint(24, base?.tick)
@@ -297,7 +297,7 @@ export function readProjectile(b: Bits, s: Snapshot, id: number, base: Snapshot 
 export function unpackSnapshot(data: Uint8Array, self: number, world: World, history: Map<number, Snapshot>): Snapshot | null {
   if (!(data instanceof Uint8Array) || data.length > limit || data.length < 16) return null
   const b = new Bits(data)
-  if (b.uint(8) !== 0xc4) return null
+  if (b.uint(8) !== 0xd2) return null
   const epoch = b.uint(16), tick = b.uint(24), from = b.uint(24)
   const base = history.get(from)
   if (!tick || (from && (!base || base.epoch !== epoch || from >= tick || ((tick - from) & 1)))) return null

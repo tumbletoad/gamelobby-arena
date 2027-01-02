@@ -80,7 +80,7 @@ function lookBack(act: 'slides' | 'jumps' | 'hides' | 'swims', path: Path) {
         else put(w, 1, 35, 0.004, -15 + w.tick / 40_000)
         eye = body.eye
       }
-      buttons = act === 'slides' ? r.x < -29.3 ? Button.slide : 0 : act === 'swims' ? w.tick % (again * 3) > again && now > 40 && now < 90 ? Button.slide : 0 : now < 20 ? Button.jump : 0
+      buttons = act === 'slides' ? r.x < -29.3 ? Button.slide : 0 : act === 'swims' ? w.tick % (again * 3) > again && now > 50 && now < 110 ? Button.slide : 0 : now < 20 ? Button.jump : 0
       back = now > 150
       const sees = act !== 'hides' || w.tick < 600 || (visibleSlots(w, w.runners[0], path.rtt) & 2) > 0
       if (act === 'slides' ? eye - r.eye > 0.2 : act === 'hides' ? shown && !sees : act === 'swims' ? w.tick > 600 && now > 10 && r.grounded !== grounded : w.tick > 600 && r.grounded && !grounded) { moment = w.tick; count[w.tick % 2 ? 'odd' : 'even']++ }

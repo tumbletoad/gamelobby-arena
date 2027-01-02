@@ -20,7 +20,7 @@ test('only the owner gets the queued bit, in full pictures and across both edges
   for (const wait of [11, 10, 5, 1, 0, ram.wait]) {
     w.tick += 2
     r.ramWait = wait
-    r.jumpRest = wait % 9; r.lowRest = wait * 3
+    r.landRest = wait % 9; r.lowRest = wait * 3
     const inside = wait > 0 && wait <= 10
     const picture = () => ({ ...capture(w), epoch: 1, visible: 3 })
     r.ramQueued = false
@@ -36,7 +36,7 @@ test('only the owner gets the queued bit, in full pictures and across both edges
       assert.equal(unpackSnapshot(prior, 0, w, history), null)
       assert.equal(seen.runners[0].ramQueued, inside)
       assert.equal(seen.runners[0].ramWait, wait)
-      assert.deepEqual([seen.runners[0].jumpRest, seen.runners[0].lowRest], [r.jumpRest, r.lowRest])
+      assert.deepEqual([seen.runners[0].landRest, seen.runners[0].lowRest], [r.landRest, r.lowRest])
       assert.equal(seen.runners[1].ramQueued, false)
       assert.deepEqual(seen.runners[0].ammo, r.ammo)
       history.set(s.tick, seen)

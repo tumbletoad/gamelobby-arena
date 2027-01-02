@@ -318,7 +318,8 @@ test('a guest on a bad line hears and feels every jump, landing and slide once',
 })
 
 test('a guest feels both kicks off the two walls of a corner, however soon the second follows', () => {
-  for (const every of [2, 6]) for (const apart of [3, 5, 8]) {
+  // The first press waits for its moment, 30 steps after the jump, and the two earlier ones of the second as well.
+  for (const every of [2, 6]) for (const second of [48, 55, 60, 64]) {
     const felt: string[] = [], done: string[] = []
     let taken = -1
     play({
@@ -326,7 +327,7 @@ test('a guest feels both kicks off the two walls of a corner, however soon the s
       input: i => ({ take() {
         if (i || taken < 0) return idle(1)
         const n = taken++
-        return { ...idle(1), buttons: n === 0 || n === 20 || n === 20 + apart ? Button.jump : 0 }
+        return { ...idle(1), buttons: n === 0 || n === 20 || n === second ? Button.jump : 0 }
       } }),
       afterTick(w) {
         if (w.tick === 600) put(w, 0, 20, 4.504, -9.98)
@@ -335,7 +336,7 @@ test('a guest feels both kicks off the two walls of a corner, however soon the s
       },
       picture(i, { events }) { if (!i) for (const e of events) if (e.type === 'kick' && e.slot === 0) felt.push(`${e.nx} ${e.nz}`) },
     })
-    assert.equal(done.length, 2, `the host kicks twice, ${apart} steps apart`)
-    assert.deepEqual(felt, done, `${apart} steps apart, a picture every ${every} steps`)
+    assert.equal(done.length, 2, `the host kicks twice, the second one pressed in step ${second}`)
+    assert.deepEqual(felt, done, `pressed in step ${second}, a picture every ${every} steps`)
   }
 })

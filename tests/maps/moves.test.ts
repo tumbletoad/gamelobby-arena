@@ -6,7 +6,7 @@ import { simFor } from '../../src/map/modes.ts'
 import { maps } from '../../src/maps.ts'
 import { createRandom } from '../../src/sim/random.ts'
 import { Blocks, createTrace } from '../../src/sim/solids.ts'
-import { body, move, slide } from '../../src/sim/tuning.ts'
+import { body, energy, move, slide } from '../../src/sim/tuning.ts'
 import { Button, type Runner } from '../../src/sim/types.ts'
 import { World } from '../../src/sim/world.ts'
 import { degrees, flat, pitchDegrees, press, put } from '../sim/yard.ts'
@@ -68,11 +68,9 @@ function block(z: number, presses: number[]) {
   return { jumps, speeds }
 }
 
-test('at an edge the legs rest as long as on the floor, and a press is kept as well', () => {
-  // It lands in step 129, and that step counts.
-  const ready = 129 + move.rest - 1
-  for (const again of [126, 129, 130, 134]) assert.deepEqual(block(-15.3, [30, again]).jumps, [30, ready], `pressed again at ${again}`)
-  assert.deepEqual(block(-15.3, [30, 141]).jumps, [30, 141])
+test('at an edge a landing keeps no jump waiting, and a press just before it is kept', () => {
+  // It lands in step 129.
+  for (const again of [116, 126, 129, 130, 134, 141]) assert.deepEqual(block(-15.3, [30, again]).jumps, [30, Math.max(129, again)], `pressed again at ${again}`)
 })
 
 test('a landing on a block gives no speed', () => {
@@ -93,28 +91,33 @@ test('going low around a landing leaves it one landing, and a kept press still j
       last = r.y
     }
     assert.equal(lands.length, 1, `${id}, low from ${low}: landings ${lands}`)
-    // The press waits for the floor and then for the legs. Who goes low much earlier lands too late for it.
-    if (low >= 118) assert.deepEqual(jumps, [2, lands[0] + move.rest - 1], `${id}, low from ${low}`)
+    // The press waits for the floor. Who goes low much earlier lands too late for it.
+    if (low >= 118) { assert.equal(jumps.length, 2, `${id}, low from ${low}`); assert.ok(jumps[1] - lands[0] <= 1 && jumps[1] >= lands[0], `${id}, low from ${low}: lands in step ${lands[0]}, jumps in ${jumps[1]}`) }
   }
 })
 
-for (const { id } of game.maps) test(`random play on ${id}: no early jump, no eye in a solid, no run under a low ceiling, no speed from a landing`, () => {
+for (const { id } of game.maps) test(`random play on ${id}: no early takeoff, no eye in a solid, no run under a low ceiling, no speed from a landing`, () => {
   const random = createRandom(959), world = new World(simFor(maps.get(id)!.sim, 'deathmatch'), { teams: Array(8).fill(-1), settings: {}, random: createRandom(3), countdown: 0 })
-  const commands = world.runners.map(() => press()), count = { jumps: 0, grace: 0, early: 0, inside: 0, tight: 0, upright: 0, landings: 0, faster: 0 }, blocked = world.runners.map(() => false)
+  const commands = world.runners.map(() => press()), count = { jumps: 0, grace: 0, early: 0, inside: 0, tight: 0, upright: 0, landings: 0, faster: 0 }, blocked = world.runners.map(() => false), last = world.runners.map(() => -99)
   for (let i = 0; i < 18000; i++) {
     for (const c of commands) {
       if (random() < 0.05) Object.assign(c, { forward: random() < 0.75 ? 1 : 0, right: Math.floor(random() * 3) - 1, buttons: (random() < 0.4 ? Button.slide : 0) | (random() < 0.5 ? Button.jump : 0) | (random() < 0.1 ? Button.ram : 0) })
       c.yaw = degrees(c.yaw / 2912.7 + (random() - 0.5) * 16); c.pitch = pitchDegrees((random() - 0.5) * 120); c.seq = i; c.view = world.tick
     }
-    const rest = world.runners.map(r => r.jumpRest), stood = world.runners.map(r => r.grounded), speed = world.runners.map(flat)
+    const from = world.runners.map(({ x, y, z }) => ({ x, y, z })), stood = world.runners.map(r => r.grounded), speed = world.runners.map(flat)
     world.step(commands)
-    for (const e of world.events) if (e.type === 'jump') { count.jumps++; if (!stood[e.slot]) count.grace++; if (rest[e.slot] > 1) count.early++ }
+    for (const e of world.events) {
+      if (e.type === 'jump') { count.jumps++; if (!stood[e.slot]) count.grace++ }
+      if (e.type === 'jump' || e.type === 'kick') { if (i - last[e.slot] < energy.again) count.early++; last[e.slot] = i }
+      if (e.type === 'spawn') last[e.slot] = -99
+    }
     for (const r of world.runners) {
       if (!r.alive) continue
       if (inside(world, r)) count.inside++
       if (!room(world, r)) count.tight++
-      const floor = world.space.sweep(trace, r.x, r.y + 0.5, r.z, r.x, r.y + 0.4, r.z, body.half, 0.5, body.half, Blocks.runners)
-      if (r.grounded && !stood[r.slot] && !r.low && floor.ny > 0.999 && !world.events.some(e => e.slot === r.slot && e.type === 'ram')) {
+      // A slope may turn a fall ahead, also its foot.
+      const level = ({ x, y, z }: { x: number; y: number; z: number }) => world.space.sweep(trace, x, y + 0.5, z, x, y + 0.4, z, body.half, 0.5, body.half, Blocks.runners).ny > 0.999
+      if (r.grounded && !stood[r.slot] && !r.low && level(r) && level(from[r.slot]) && !world.events.some(e => e.slot === r.slot && e.type === 'ram')) {
         count.landings++
         // A step of steering can add a little.
         if (flat(r) > Math.max(speed[r.slot], move.run) + 0.15) count.faster++

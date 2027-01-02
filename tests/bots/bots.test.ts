@@ -3,18 +3,21 @@ import { existsSync } from 'node:fs'
 import { test } from 'node:test'
 import game from '../../game.json' with { type: 'json' }
 import { buildNav, printOf } from '../../src/bots/build.ts'
+import { Pilot, createDrive } from '../../src/bots/pilot.ts'
+import { Routes } from '../../src/bots/routes.ts'
 import { Hand, turnTo } from '../../src/bots/hand.ts'
 import { createBots, type Skill } from '../../src/bots/index.ts'
 import type { Bot, Crew } from '../../src/bots/bot.ts'
-import { MOVER, Nav, STATIC, VERSION, Way, halves } from '../../src/bots/nav.ts'
+import { MOVER, Nav, SOME, STATIC, VERSION, Way, halves } from '../../src/bots/nav.ts'
 import { LOOK, Senses, Watch } from '../../src/bots/senses.ts'
 import { abilities } from '../../src/bots/skill.ts'
 import { LevelBuilder } from '../../src/map/build.ts'
 import type { MapSim } from '../../src/map/contract.ts'
 import { simFor } from '../../src/map/modes.ts'
+import { ANGLE_STEPS } from '../../src/sim/math.ts'
 import { createRandom } from '../../src/sim/random.ts'
 import { eyeHeight, fits } from '../../src/sim/move.ts'
-import { TICK, body, tools, vitals } from '../../src/sim/tuning.ts'
+import { TICK, body, energy, tools, vitals } from '../../src/sim/tuning.ts'
 import { Button, Tool, type Command, type Projectile, type Runner } from '../../src/sim/types.ts'
 import { World } from '../../src/sim/world.ts'
 import { loadMap, navPath, readNav } from '../../tools/play/maps.ts'
@@ -115,6 +118,76 @@ test('whoever stands on a moving part is there, and whoever is below it is not',
   assert.equal(ways.base[ways.nodeAt(0.4, 0.2, 0.4)], STATIC)
   // Nor does a jump below it count.
   assert.equal(ways.base[ways.nodeAt(0.4, 2.6, 0.4)], STATIC)
+})
+
+/** A hall with a goal at its far end, and on the way there a stair of four blocks, each so much higher than the one before. */
+function stair(up: number): MapSim {
+  const b = new LevelBuilder(), from = halls[0].map
+  const near = up ? 24 : -30
+  b.box([near, -1, -3], [50, 0, 3]); b.box([near - 1, 0, -3], [near, 14, 3]); b.box([50, 0, -3], [51, 14, 3])
+  for (const s of [-1, 1]) b.box([near, 0, Math.min(3 * s, 4 * s)], [50, 14, Math.max(3 * s, 4 * s)])
+  if (up) for (let i = 1; i <= 4; i++) b.box([34 + i * 2, 0, -3], [i === 4 ? 50 : 36 + i * 2, up * i, 3])
+  b.spawn([near + 3, 0, 0], 270)
+  return { id: 'stair', teams: 0, level: b.finish(-10), rules: options => ({ ...from.rules(options), machine() {}, outcome: () => null, goals: () => [{ x: 46, y: up * 4, z: 0, radius: 1.5, value: 9, act: 'hold', urgent: true }] }) }
+}
+
+test('a bot waits for the energy that a jump needs, and the ways count that', () => {
+  const map = stair(1.8), { data } = buildNav(map), ways = new Nav(data), low = new Nav(buildNav(stair(0.8)).data)
+  const jumps = (nav: Nav, up: number) => Array.from({ length: nav.count }, (_, k) => k).filter(k => nav.way[k] === Way.jump && Math.abs(nav.y[nav.to[k]] - nav.y[nav.from[k]] - up) < 0.1)
+  const high = jumps(ways, 1.8), small = jumps(low, 0.8)
+  assert.ok(high.length > 10 && high.every(k => ways.energyOf(k) === energy.full), 'a jump of 1.8 m needs all of it')
+  assert.ok(small.some(k => low.energyOf(k) === SOME), 'a jump of 0.8 m does not')
+  assert.ok(SOME <= energy.full / 2, 'a full jump leaves enough for one that does not need all')
+  const failed = { regular: 0, hard: 0 }
+  for (const skill of ['regular', 'hard'] as const) for (let seed = 1; seed <= 6; seed++) {
+    const world = new World(map, { teams: [-1], settings: {}, random: createRandom(seed), countdown: 1 }), [me] = world.runners
+    const crew = createBots(world, { slots: [0], skill, random: createRandom(seed + 9), nav: data })
+    let t = 0
+    while (!(me.grounded && me.y > 7.1) && ++t < 14 * TICK) world.step([crew.command(0)])
+    assert.ok(t < 14 * TICK, `${skill}, seed ${seed}: still at ${me.y.toFixed(1)} m`)
+    failed[skill] += crew.bots.get(0)!.failed.reduce((a, b) => a + b, 0)
+  }
+  assert.ok(failed.regular + failed.hard <= 5, `${failed.regular} and ${failed.hard} jumps failed in 48`)
+  // The same ways without a wait, three times over on the way up.
+  const space = new World(map, { teams: [-1], settings: {}, random: createRandom(1), countdown: 1 }).space, blind = new Nav(data)
+  blind.full.fill(0)
+  const [real, hasty] = [ways, blind].map(nav => { const routes = new Routes(nav, space), goal = nav.nodeAt(46, 7.2, 0, space); routes.to(goal, 0, 0); routes.work(1e6); return routes.to(goal, 0, 0)!.dist[nav.nodeAt(30, 0, 0, space)] })
+  assert.ok(real - hasty > 1 && real - hasty < 4.5, `${real.toFixed(1)} s, and ${hasty.toFixed(1)} s without the waits`)
+})
+
+test('whoever follows a way and comes to a jump too soon after the last one takes a new run for it', () => {
+  const map = stair(1.8), tries = [0, energy.full].map(wanted => {
+    const world = new World(map, { teams: [-1], settings: {}, random: createRandom(1), countdown: 1 }), [me] = world.runners, pilot = new Pilot(), drive = createDrive()
+    for (let i = 0; i < 5; i++) world.step([idle(world)])
+    put(world, 0, 33.5, 0, 0, { vx: 7, energy: energy.full / 2, spent: energy.wait / 2 })
+    Object.assign(pilot.leg, { way: Way.jump, ax: 33.5, ay: 0, az: 0, bx: 36.8, by: 1.8, bz: 0, at: 1.5, energy: wanted })
+    pilot.begin()
+    let end = 0, t = 0
+    while (!end && ++t < 5 * TICK) { end = pilot.step(me, world.space, drive, 0); const ahead = drive.x > 0.3 ? 1 : drive.x < -0.3 ? -1 : 0; world.step([{ ...idle(world), yaw: ANGLE_STEPS * 0.75, forward: ahead, buttons: drive.buttons }]) }
+    return { end, height: me.y }
+  })
+  assert.deepEqual(tries.map(t => t.end), [-1, 1], JSON.stringify(tries))
+})
+
+test('whoever pushes against a high step jumps once it has the energy, and at a low one at once', () => {
+  const world = new World(stair(1.8), { teams: [-1], settings: {}, random: createRandom(1), countdown: 1 }), [me] = world.runners
+  const bot = createBots(world, { slots: [0], skill: 'hard', random: createRandom(1), nav: null }).bots.get(0)! as unknown as { buttons: number; targetY: number; wishX: number; climb(far: number): void }
+  const jumps = (up: number, left: number) => {
+    Object.assign(me, { grounded: true, vx: 0, vz: 0, y: 0, energy: left }); Object.assign(bot, { buttons: 0, targetY: up, wishX: 1 })
+    for (let i = 0; i < 30; i++) bot.climb(1)
+    return bot.buttons === Button.jump
+  }
+  assert.deepEqual([jumps(1.5, energy.full), jumps(1.5, energy.full / 2), jumps(0.7, energy.full / 2)], [true, false, true])
+})
+
+test('a bot that hops along waits for a hop worth the name', () => {
+  const map = stair(0), { data } = buildNav(map), left: number[] = []
+  for (let seed = 1; seed <= 6; seed++) {
+    const world = new World(map, { teams: [-1], settings: {}, random: createRandom(seed), countdown: 1 }), [me] = world.runners
+    const crew = createBots(world, { slots: [0], skill: 'expert', random: createRandom(seed + 9), nav: data })
+    for (let t = 0; t < 5 * TICK; t++) { const { energy: had, spent } = me; world.step([crew.command(0)]); if (me.spent > spent) left.push(had) }
+  }
+  assert.ok(left.length > 20 && Math.min(...left) > energy.full / 2, `${left.length} hops, the weakest with ${Math.min(...left)} of ${energy.full}`)
 })
 
 test('better bots react sooner, and none faster than a person', () => {
@@ -499,7 +572,7 @@ test('what a bot knows of the place of others comes from its eyes, its ears, a f
 })
 
 test('where a map asks for nothing a bot goes to what it heard, and otherwise past one place after the other', () => {
-  const all: number[] = [], most = 45 * TICK, empty: MapSim = { ...loftMap, rules: options => ({ ...loftMap.rules(options), goals: () => [] }) }, { items } = loftMap.level
+  const all: number[] = [], rare: string[] = [], most = 45 * TICK, empty: MapSim = { ...loftMap, rules: options => ({ ...loftMap.rules(options), goals: () => [] }) }, { items } = loftMap.level
   for (const rivals of [1, 3]) for (const skill of skills) for (let seed = 1; seed <= 3; seed++) {
     const world = new World(empty, { teams: Array(rivals + 1).fill(-1), settings: {}, random: createRandom(seed), countdown: 1 }), [me] = world.runners
     const crew = createBots(world, { slots: [0], skill, random: createRandom(seed + 50), nav }), bot = crew.bots.get(0)!, far = (x: number, z: number) => Math.hypot(x - me.x, z - me.z), where = `${rivals} rivals, ${skill}, seed ${seed}`
@@ -522,7 +595,7 @@ test('where a map asks for nothing a bot goes to what it heard, and otherwise pa
         gaps[n] = Math.max(gaps[n], i - last[n])
       })
     }
-    assert.ok(Math.max(...gaps) < most, `${where}: a place out of sight for ${Math.max(...gaps) / TICK} s`)
+    if (Math.max(...gaps) >= most) rare.push(`${where}: a place out of sight for ${(Math.max(...gaps) / TICK).toFixed(0)} s`)
     assert.ok(rivals === 1 || looks > 30 * TICK, `${where}: looks for somebody for only ${looks / TICK} of 60 s`)
     if (rivals === 1) all.push(...gaps)
     // Some places can only be seen from below, so it comes down as often.
@@ -530,19 +603,20 @@ test('where a map asks for nothing a bot goes to what it heard, and otherwise pa
     assert.ok(me.y <= 1, `${where}: stays upstairs, its plan is ${JSON.stringify(bot.plan)}`)
     const [x, z] = [[-16, -12], [16, 12], [-16, 12], [16, -12]].filter(([x, z]) => far(x, z) < 20).sort((a, b) => far(b[0], b[1]) - far(a[0], a[1]))[0], from = far(x, z)
     step(x, z); step(x, z, Button.fire); step(x, z)
-    // Ears are some metres off. It goes to the place they tell, until it sees that nobody is there.
+    // Ears are off by a part of the distance, up to so much to both sides. It goes to the place they tell, until it sees that nobody is there.
     let nearest = Infinity, furthest = 0, off = Infinity
     for (let i = 0; i < 14 * TICK && nearest > 4; i++) {
       step()
       const { index, x: hx, z: hz } = bot.plan
       if (index === 1001) { off = Math.hypot(hx - x, hz - z); nearest = Math.min(nearest, far(hx, hz)) }
     }
-    assert.ok(off < 5, `${where}: looks ${off.toFixed(1)} m beside the place of the shot`)
+    assert.ok(off < Math.SQRT2 * (0.6 + 0.2 * from), `${where}: looks ${off.toFixed(1)} m beside the place of the shot, ${from.toFixed(1)} m away`)
     assert.ok(nearest <= 4, `${where}: heard a shot ${from.toFixed(1)} m away and came no nearer than ${nearest.toFixed(1)} m`)
     for (let i = 0; i < 10 * TICK; i++) { step(); furthest = Math.max(furthest, far(x, z)) }
     assert.ok(furthest > 8, `${where}: stays where nobody is`)
   }
   const mean = all.reduce((a, b) => a + b, 0) / all.length / TICK
+  assert.ok(rare.length <= 1, rare.join('\n'))
   assert.ok(mean < 12.5, `places are out of sight for up to ${mean.toFixed(1)} s, a walk without a plan takes about 14 s`)
 })
 

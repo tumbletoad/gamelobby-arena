@@ -8,7 +8,7 @@ import { idle } from '../../src/sim/runner.ts'
 import { free } from '../../src/sim/move.ts'
 import { Blocks, createTrace } from '../../src/sim/solids.ts'
 import { ANGLE_STEPS } from '../../src/sim/math.ts'
-import { TICK, body, countdown, vitals } from '../../src/sim/tuning.ts'
+import { TICK, body, countdown, energy, vitals } from '../../src/sim/tuning.ts'
 import { Button, type Command, type Runner } from '../../src/sim/types.ts'
 import { ArenaAuthority } from '../../src/net/authority.ts'
 import { slotsFor } from '../../src/net/slots.ts'
@@ -253,7 +253,7 @@ test('the ledge takes a kick off the wall, from both sides, and no jump alone', 
   /** Runs along the west wall, jumps so many metres before the ledge and kicks after so many steps. Answers how high one stands a second after the landing, without a key. */
   const go = (way: number, before: number, kick: number, low: boolean) => {
     const from = way < 0 ? perch.south : perch.north, yaw = Math.round((way < 0 ? 15 : 165) / 360 * ANGLE_STEPS)
-    Object.assign(me, { x: -13.3, y: 0.02, z: from - way * (before + 3), vx: 0, vy: 0, vz: 0, grounded: true, kicks: 0, low: false })
+    Object.assign(me, { x: -13.3, y: 0.02, z: from - way * (before + 3), vx: 0, vy: 0, vz: 0, grounded: true, kicks: 0, low: false, energy: energy.full, spent: 0 })
     let jumped = -1, landed = -1
     for (let i = 0; i < 400; i++) {
       if (jumped < 0 && (me.z - from) * -way <= before) jumped = i
