@@ -6,6 +6,7 @@ import { readPreferences } from '../../src/client/preferences.ts'
 import { beside, stay } from '../../src/hud/damage.ts'
 import { createHud } from '../../src/hud/index.ts'
 import type { Frame } from '../../src/net/client.ts'
+import { createRandom } from '../../src/sim/random.ts'
 import { createRunner } from '../../src/sim/runner.ts'
 import { Button } from '../../src/sim/types.ts'
 import { TICK, countdown } from '../../src/sim/tuning.ts'
@@ -30,12 +31,13 @@ function display({ teams = [-1, -1, -1], settings = { damageNumbers: true, motio
   const hit = (amount: number, more: { tick?: number; spare?: number; slot?: number; attacker?: number; cause?: Cause; shield?: boolean; broke?: boolean; head?: boolean } = {}) => hud.event({ type: 'hit', tick: Math.round(world.time * 120), slot: 1, attacker: 0, cause: 'riveter', amount, shield: false, broke: false, head: false, x: 0, y: 1.2, z: -10, ...more }, frame())
   const kill = (slot = 1, more: { tick?: number; attacker?: number } = {}) => hud.event({ type: 'death', tick: Math.round(world.time * 120), slot, attacker: 0, cause: 'riveter', vx: 0, vy: 0, vz: 0, feat: null, run: 1, ...more }, frame())
   /** The numbers that somebody can read now, each with its kind and its place in pixels from the middle. */
+  const light = () => Math.max(0, ...box.children.map(node => Number(node.style.opacity)))
   const shown = () => box.children.filter(node => Number(node.style.opacity) > 0.05).map(node => {
     const line = node.children[0]!, [, x, y] = /translate\((.+)px,(.+)px\)/.exec(node.style.transform)!
     return { says: `${line.className} ${line.textContent.trim()}`, x: Number(x), y: Number(y) }
   })
   for (let i = 0; i < 80; i++) draw(1 / 60)
-  return { hud, world, runners, view, frame, draw, hit, kill, shown, says: () => shown().map(mark => mark.says) }
+  return { hud, world, runners, view, frame, draw, hit, kill, light, shown, says: () => shown().map(mark => mark.says) }
 }
 
 test('Fast hits add up to one number, and its sign says what the last one was', () => {
@@ -169,6 +171,17 @@ test('A hit that comes late adds to the total, and a kill keeps its sign', () =>
   assert.deepEqual(order.says(), ['body 32'], 'the sign is that of the last blow and not of the last packet')
 })
 
+test('However long a fight lasts, its total stays whole', () => {
+  const { draw, hit, says } = display()
+  for (let i = 0; i < 500; i++) { hit(1); draw(0.05) }
+  assert.deepEqual(says(), ['body 500'])
+  draw(stay + 0.3)
+  // Far apart, each on its own, and then one more burst.
+  for (let i = 0; i < 100; i++) { hit(7); draw(stay + 0.3) }
+  for (let i = 0; i < 3; i++) { hit(5); draw(0.1) }
+  assert.deepEqual(says(), ['body 15'])
+})
+
 test('What somebody never saw has no number, also not when they turn there or the rival comes into the picture', () => {
   const { draw, hit, runners, says, view, world } = display()
   view.yaw = Math.PI; hit(16); draw(0.05)
@@ -204,6 +217,91 @@ test('A last blow out of sight counts where its rival was seen last, and has no 
   back.world.wall = false; back.hit(16); back.draw()
   assert.deepEqual(back.says(), ['body 52'])
   assert.deepEqual(says(), ['kill 30'])
+})
+
+test('A number that fades still takes the last blow, and out of sight that does not keep it there', () => {
+  const late = display()
+  late.hit(160, { broke: true }); late.draw(); late.world.wall = true; late.draw(0.01); late.draw(0.16)
+  const [fading] = late.shown()
+  // Already on its way out when the charge behind the wall tells that it did the rest.
+  late.draw(0.05); late.hit(70, { spare: 30, cause: 'charge' }); late.kill(); late.draw(0.01)
+  assert.deepEqual(late.shown(), [{ ...fading, says: 'kill 200' }])
+  assert.ok(late.light() < 0.7, 'and it does not light up again')
+  late.world.wall = false; late.draw(0.15)
+  assert.deepEqual(late.says(), [], 'gone when it would have been')
+  // In sight the kill is worth a look, so the number comes back in full.
+  const near = display()
+  near.hit(160); near.draw(); near.draw(stay + 0.1); near.hit(40, { tick: 1300 }); near.kill(1, { tick: 1300 }); near.draw(0.01); near.draw(0.5)
+  assert.deepEqual(near.says(), ['kill 200'])
+  // They went behind something, and the place where they were stays in sight.
+  const soon = display()
+  soon.hit(160); soon.draw(); soon.world.seen = [soon.runners[0]!]; soon.draw(0.01); soon.hit(40); soon.kill(); soon.draw(0.1)
+  assert.deepEqual(soon.says(), ['kill 200'])
+  soon.draw(0.1); soon.draw(0.2)
+  assert.deepEqual(soon.says(), [])
+})
+
+test('Somebody whom the host no longer shows is out of sight, although the place where they were is not', () => {
+  const { draw, hit, runners, shown, says, world } = display()
+  hit(16); draw()
+  const [first] = shown()
+  world.seen = [runners[0]!]; draw(0.05); draw(0.05)
+  assert.deepEqual(shown(), [first])
+  runners[1]!.x = 6
+  for (let i = 0; i < 20; i++) draw(1 / 60)
+  world.seen = runners; draw(1 / 60)
+  assert.deepEqual(says(), [], 'and it does not come along with them later')
+  hit(16); draw()
+  assert.ok(shown()[0]!.x > first!.x + 100)
+  // Back while it fades: the old one goes where it stands, and only a new hit has a number beside them.
+  world.seen = [runners[0]!]; draw(0.01); draw(0.2)
+  const [old] = shown()
+  world.seen = runners; runners[1]!.x = 0; draw(0.02)
+  assert.deepEqual(shown(), [old])
+  hit(16); draw(0.01)
+  assert.deepEqual(shown(), [{ ...first, says: 'body 48' }])
+})
+
+test('Whatever comes, and whenever: the total is what the host took, and a number stands only where its rival was in sight', () => {
+  const random = createRandom(7), chance = (p: number) => random() < p
+  let kills = 0, hidden = 0
+  for (let round = 0; round < 400; round++) {
+    const { draw, hit, kill, runners, shown, world } = display(), rival = runners[1]!, dt = 1 / [20, 30, 60, 144][round % 4]!
+    const start = world.time, blows: { at: number; tick: number; amount: number }[] = []
+    let way = 3, out = 0, fall = Infinity, told = Infinity, was: number | undefined, sight = -Infinity, fellInSight = false
+    rival.x = 4
+    const end = start + 0.3 + random() * 3
+    for (let next = start; world.time < end + 2.5;) {
+      // Hits of the host, each on its own way to the eyes. The last one may be a charge or a shot.
+      while (next < end && next <= world.time) { blows.push({ at: next + random() * 0.15, tick: Math.round(next * TICK), amount: 5 + Math.floor(random() * 20) }); next += chance(0.1) ? 0.5 + random() : 0.13 }
+      if (fall === Infinity && world.time >= end) { fall = Math.round(end * TICK); told = world.time + 0.15 + random() * 0.15; blows.push({ at: told, tick: fall, amount: 30 }) }
+      if (chance(0.02)) way = -way
+      rival.x = Math.min(8, Math.max(3, rival.x + way * 2 * dt))
+      if (out <= 0 && chance(0.6 * dt)) out = random() * 0.8
+      else out -= dt
+      const mode = out > 0 ? round % 2 ? 'wall' : 'gone' : 'sight'
+      world.wall = mode === 'wall'; world.seen = mode === 'gone' ? [runners[0]!, runners[2]!] : runners
+      if (world.time >= told) rival.alive = false
+      for (const b of blows.filter(b => b.at <= world.time && b.at > world.time - dt - 1e-9)) hit(b.amount, { tick: b.tick })
+      if (told <= world.time && told > world.time - dt - 1e-9) { kill(1, { tick: fall }); kills++; fellInSight = mode === 'sight' || world.time - sight < dt * 1.5 }
+      const time = world.time
+      draw(); world.time += dt
+      if (mode === 'sight' && rival.alive) sight = time
+      const all = shown(), came = blows.filter(b => b.at <= time).sort((a, b) => a.tick - b.tick), name = `round ${round} at ${time.toFixed(3)}`
+      const before = was, x = was = all[0]?.x
+      if (x === undefined) continue
+      const last = came.findLastIndex((b, i) => !i || b.tick - came[i - 1]!.tick > stay * TICK)
+      assert.equal(all.length, 1, name)
+      assert.equal(all[0]!.says.split(' ')[1], String(came.slice(last).reduce((sum, b) => sum + b.amount, 0)), name)
+      if (told <= time) assert.equal(all[0]!.says.split(' ')[0], 'kill', name)
+      if (mode !== 'sight') hidden++
+      if (!fellInSight) assert.ok(time - sight < 0.35 + 2 * dt, `${name}, out of sight for ${time - sight} s`)
+      // Beside the body of a rival in sight. Everywhere else, and on its way out, it stands still.
+      const metre = 540 / (Math.tan(50 * Math.PI / 180) * 9 / 16), gap = x - rival.x / 10 * metre - 0.42 / Math.hypot(10, rival.x) * metre
+      assert.ok(x === before || mode === 'sight' && gap > 8 && gap < 16, `${name}, from ${before} to ${x}, ${gap} beside them, ${mode}`)
+    }
+  }
+  assert.ok(kills === 400 && hidden > 1000, `${kills} kills, ${hidden} pictures with somebody hidden`)
 })
 
 test('The steps of the host say which hits belong together, whenever they arrive', () => {
