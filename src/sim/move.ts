@@ -354,7 +354,8 @@ function inAir(r: Runner, cmd: Command) {
       if (speed > 0.1) {
         const facing = (r.vx * x + r.vz * z) / speed
         if (facing > 0) {
-          const pull = move.bend * facing * facing * DT
+          // Right after a takeoff the path turns less well.
+          const pull = move.bend * (1 - (1 - move.fresh) * r.spent / energy.wait) * facing * facing * DT
           const nx = r.vx + x * pull, nz = r.vz + z * pull
           const k = speed / Math.sqrt(nx * nx + nz * nz)
           r.vx = nx * k; r.vz = nz * k

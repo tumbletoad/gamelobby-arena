@@ -68,6 +68,8 @@ export const move = {
   strafe: 70,
   /** Only forward held: bends the path towards the view. */
   bend: 122,
+  /** The part of that which is left right after a takeoff. It comes back within half a second. The strafe key keeps its pull, so turning with it stays worth learning. */
+  fresh: 0.2,
   softLimit: 12,
   hardLimit: 17,
   terminal: 40,

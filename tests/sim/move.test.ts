@@ -183,6 +183,11 @@ test('a kick pushes clearly away from the wall, and steering back to it begins s
   assert.ok(away(90) >= 1, 'away from it')
 })
 
+test('a jump can be steered, a quarter less in its first half second than later', () => {
+  const turn = (spent: number) => { const world = start(), r = put(world, 0, 0, 4, 40, { vz: -move.run, airborne: 60, jumped: true, spent }); for (let i = 0; i < 60; i++) world.step([press({ forward: 1, yaw: degrees(45) })]); return -r.x }
+  near(turn(60) / turn(0), 0.78, 0.05, 'metres to the side')
+})
+
 test('a well timed jump keeps nearly all of its speed, a landing without one falls back to a run', () => {
   const hop = (tap: boolean) => {
     const world = start(), r = put(world, 0, 10, 0, 40, { vz: -11 })
