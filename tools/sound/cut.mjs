@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os'
 import { join, relative, resolve, isAbsolute } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { gap, rate } from './desk.mjs'
+import { allow, download } from './fetch.mjs'
 
 const folder = process.argv[2]
 if (!folder) throw Error('Say where to keep the downloads')
@@ -36,16 +37,16 @@ function place(path, data) {
   } finally { rmSync(part, { force: true }) }
 }
 
+// All of them are checked before the first one is fetched.
+for (const [id, { url }] of Object.entries(sources)) {
+  if (url) allow(url)
+  else if (!existsSync(within(folder, id))) throw Error(id + ' comes from a site that keeps programs out, so it is not fetched. Replace its layers with recordings from a site that lets programs in')
+}
+
 await Promise.all(Object.entries(sources).map(async ([id, { url, sha256 }]) => {
   const path = within(folder, id)
   const old = existsSync(path)
-  let data
-  if (old) data = readFileSync(path)
-  else {
-    const reply = await fetch(url)
-    if (!reply.ok) throw Error(url + ' answers ' + reply.status)
-    data = Buffer.from(await reply.arrayBuffer())
-  }
+  const data = old ? readFileSync(path) : await download(url)
   if (createHash('sha256').update(data).digest('hex') !== sha256) throw Error(path + ' is not the file that was listened to')
   if (!old) { mkdirSync(folder, { recursive: true }); place(path, data) }
 }))

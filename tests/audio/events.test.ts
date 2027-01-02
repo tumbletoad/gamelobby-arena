@@ -538,7 +538,7 @@ test('every sound that an event can ask for is in the bank, and every recording 
   for (const [id, source] of Object.entries<Record<string, string>>(sources)) {
     assert.equal(source.licence, 'CC0-1.0', id)
     assert.match(source.sha256, /^[0-9a-f]{64}$/, id)
-    for (const key of ['title', 'author', 'page', 'url', 'proof', 'checked']) assert.ok(source[key], id + ' ' + key)
+    for (const key of ['title', 'author', 'page', 'proof', 'checked']) assert.ok(source[key], id + ' ' + key)
   }
   assert.deepEqual(new Set(readdirSync('tools/sound/layers').filter(f => f !== 'index.json')), new Set(Object.keys(layers).map(l => l + '.flac')))
 })
