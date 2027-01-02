@@ -503,23 +503,25 @@ export class World implements Outside {
     if (amount > 0) this.hit(report, victim)
     this.throwBack(victim, vx, vy, vz)
     let rest = attacker === victim ? amount * 0.5 : amount
-    const shielded = victim.shield > 0, [full, last] = tools.arc.suck
-    const pull = cause === 'arc' ? (last + (full - last) * Math.min(1, victim.shield / vitals.shield)) / tools.arc.damage : 1
-    const absorbed = Math.min(victim.shield, rest * pull)
-    victim.shield = snap(victim.shield - absorbed)
+    const { shield, health } = victim, shielded = shield > 0
+    // The same from every shield that holds. Everybody reads the score, so a pull that followed the shield would tell of somebody out of sight how much is left.
+    const pull = cause === 'arc' ? tools.arc.suck / tools.arc.damage : 1
+    const absorbed = Math.min(shield, rest * pull)
+    victim.shield = snap(shield - absorbed)
     victim.shieldWait = quiet(victim.shield)
     rest -= absorbed / pull
     // A head hit counts extra only for what reaches the body.
-    const wound = Math.min(rest * (rest > 0 ? head : 1), shielded ? vitals.through : Infinity)
-    const dealt = Math.min(victim.health, wound) + absorbed, spare = snap(absorbed + wound - dealt)
-    victim.health = snap(Math.max(0, victim.health - wound))
+    const wound = snap(Math.min(rest * (rest > 0 ? head : 1), shielded ? vitals.through : Infinity))
+    victim.health = snap(Math.max(0, health - wound))
+    // The score and the word of the hit both count what is really gone.
+    const taken = snap(shield - victim.shield), dealt = taken + snap(health - victim.health), spare = taken + wound - dealt
     if (attacker && attacker !== victim) {
       this.tally[attacker.slot].damage += dealt
       Object.assign(this.pushed[victim.slot], { by: attacker.slot, tick: this.tick })
     }
     const held = victim.shield > 0, broke = shielded && !held
     this.emit(victim, {
-      type: 'hit', attacker: attacker ? attacker.slot : -1, cause, amount: snap(absorbed + wound), ...(broke && { through: snap(wound) }), ...(spare && { spare }),
+      type: 'hit', attacker: attacker ? attacker.slot : -1, cause, amount: taken + wound, ...(broke && { through: wound }), ...(spare && { spare }),
       ...(held && { left: strain.of(victim.shield) }), shield: held, broke, head: head > 1 && wound > 0, x: snap(x), y: snap(y), z: snap(z),
     })
     if (broke) this.emit(victim, { type: 'shield-break' })

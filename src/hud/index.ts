@@ -4,6 +4,7 @@ import { TICK, tools, vitals } from '../sim/tuning.ts'
 import { canFire } from '../sim/hands.ts'
 import { ramReady } from '../sim/runner.ts'
 import { Tool, toolNames, type GameEvent } from '../sim/types.ts'
+import { volley } from '../sim/volley.ts'
 import type { ItemKind } from '../map/contract.ts'
 import type { Sign } from '../map/view.ts'
 import type { View } from '../render/engine.ts'
@@ -197,23 +198,28 @@ export function createHud(root: HTMLElement, options: HudOptions) {
     rim.classList.add('broke'); rim.animate([{ opacity: faint }, { opacity: 0 }], 520)
   }
 
-  /** The last shield that broke. */
-  const split = { slot: -1, tick: -1 }
+  const rest = volley()
+  /** The step of the last news that each of these looks shows. Word of something older can come later, and no longer changes them. */
+  const newest = { edge: -1, mark: -1, pickup: -1, praise: -1 }
+  function late(look: keyof typeof newest, tick: number) {
+    if (tick < newest[look]) return true
+    newest[look] = tick
+    return false
+  }
   function event(e: GameEvent, frame: Frame) {
     teacher.event(e, frame)
     switch (e.type) {
       case 'hit':
         if (e.attacker === self && e.slot !== self) damage.hit(e)
-        if (e.broke) { split.slot = e.slot; split.tick = e.tick }
         // The break has the moment to itself, also when the rest of the same blast goes on into the body.
-        else if (e.slot === split.slot && e.tick === split.tick) break
-        if (e.attacker === self && e.slot !== self) { if (e.broke) aim.broke(); else aim.hit(e.amount, e.head, e.shield) }
+        if (rest(e)) break
+        if (e.attacker === self && e.slot !== self && !late('mark', e.tick)) { if (e.broke) aim.broke(); else aim.hit(e.amount, e.head, e.shield) }
         if (e.slot === self && e.attacker >= 0 && e.attacker !== self) point(e, frame)
-        if (e.slot === self) {
+        if (e.slot === self && !late('edge', e.tick)) {
           const wet = e.cause === 'water'
           if (wet) wetUntil = frame.time + 0.8
           rim.classList.toggle('held', e.shield); rim.classList.toggle('broke', e.broke && !wet); rim.classList.toggle('wet', wet)
-          const opacity = wet ? 0.7 : e.broke ? 1 : Math.min(0.9, 0.2 + e.amount / 110)
+          const opacity = wet ? 0.7 : e.broke ? preferences.motion ? 1 : 0.6 : Math.min(0.9, 0.2 + e.amount / 110)
           // The edge has the colour of the last hit. So the rest of a longer fade must not come back in it.
           fading?.cancel()
           // For a calm picture the edge of the shield keeps one tone from hit to hit instead of beating with them.
@@ -231,8 +237,9 @@ export function createHud(root: HTMLElement, options: HudOptions) {
         if (!fell(e, frame)) break
         damage.fell(e.slot, e.tick, e.attacker === self)
         if (e.attacker === self && e.slot !== self) {
+          late('mark', e.tick)
           aim.kill()
-          if (runs[e.run]) say('', 2200, runs[e.run])
+          if (runs[e.run] && !late('praise', e.tick)) say('', 2200, runs[e.run])
         }
         if (e.slot === self) {
           respawnTotal = Math.max(1, frame.self.respawnLeft); told = true
@@ -247,7 +254,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
         break
       }
       case 'pickup':
-        if (e.slot !== self || !(e.kind in labels)) break
+        if (e.slot !== self || !(e.kind in labels) || late('pickup', e.tick)) break
         taken.textContent = labels[e.kind]!
         taken.animate([{ opacity: 0, transform: 'translate(-50%, .5em)' }, { opacity: 1, transform: 'translate(-50%, 0)', offset: 0.1 }, { opacity: 1, transform: 'translate(-50%, 0)', offset: 0.7 }, { opacity: 0, transform: 'translate(-50%, 0)' }], { duration: 1300 })
         break
@@ -257,12 +264,13 @@ export function createHud(root: HTMLElement, options: HudOptions) {
         ammoLine.classList.remove('dry'); void ammoLine.offsetWidth; ammoLine.classList.add('dry')
         break
       case 'spawn':
-        if (e.slot === self) { hurt.replaceChildren(); aim.clear(); damage.begin(e.tick) }
+        // No hit of the last life shows in this one.
+        if (e.slot === self) { hurt.replaceChildren(); aim.clear(); damage.begin(e.tick); late('mark', e.tick); late('edge', e.tick) }
     }
   }
 
   /** Shows where a hit came from, turning with the view until it fades. */
-  const wounds: { node: SVGElement; x: number; z: number; until: number }[] = []
+  const wounds: { node: SVGElement; x: number; z: number; until: number; tick: number }[] = []
   /** Of plain filled shapes, as everything here. For a mask, a blur or a filter the browser builds a shader when it first shows, and the game stands still for that long. */
   function arrow() {
     const node = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
@@ -275,8 +283,9 @@ export function createHud(root: HTMLElement, options: HudOptions) {
     const from = frame.runners.find(r => r.slot === e.attacker)
     const x = from ? from.x : e.x, z = from ? from.z : e.z
     const known = wounds.find(w => Math.abs(w.x - x) + Math.abs(w.z - z) < 3)
-    const wound = known ?? { node: arrow(), x, z, until: 0 }
-    wound.x = x; wound.z = z; wound.until = frame.time + 0.9
+    if (known && e.tick < known.tick) return
+    const wound = known ?? { node: arrow(), x, z, until: 0, tick: 0 }
+    wound.tick = e.tick; wound.x = x; wound.z = z; wound.until = frame.time + 0.9
     if (!known) wounds.push(wound)
     wound.node.animate([{ opacity: Math.min(1, 0.55 + e.amount / 100) }, { opacity: 0 }], { duration: 900, easing: 'cubic-bezier(.5,0,.9,.6)', fill: 'forwards' })
   }

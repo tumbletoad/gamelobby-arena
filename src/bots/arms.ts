@@ -44,7 +44,7 @@ export function promise(r: Runner, tool: number, far: number, skill: Ability, gr
       return each * share * between(steady, far) * time / (wait / TICK)
     }
     case Tool.breaker: return tools.breaker.damage * 9 * share * between(pellets, far) * shots(tools.breaker.wait)
-    case Tool.arc: return far > tools.arc.range - 0.7 ? 0 : (bare ? tools.arc.damage : (tools.arc.suck[0] + tools.arc.suck[1]) / 2) * share * TICK / tools.arc.wait * time
+    case Tool.arc: return far > tools.arc.range - 0.7 ? 0 : (bare ? tools.arc.damage : tools.arc.suck) * share * TICK / tools.arc.wait * time
     // Easier against somebody on the floor.
     // Very near it hurts its owner as well.
     case Tool.piledriver: return tools.piledriver.damage * share * between(blast, far / tools.piledriver.speed) * (grounded ? 1.05 : 0.75) * (far < 3.5 ? 0.6 : 1) * shots(tools.piledriver.wait)

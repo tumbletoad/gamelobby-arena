@@ -50,7 +50,7 @@ A perfect Riveter takes the shield in 0.9 seconds and the body in another half, 
 |---|---|---|---|
 | **Riveter** (start) | Fast, exact single rivets. 15 damage, 7.5 per second, falling to 7.5 between 20 and 32 m. | A hot rivet that sticks to anything and goes off when shot, for 45 damage and a push. | Can you keep your aim on them? Can you set up the next shot? |
 | **Breaker** | Nine fragments of 18 damage in a fixed pattern. They bounce once. | One heavy puck that keeps its speed over three bounces. | Did you get close enough, or read the corner? |
-| **Arc** | A continuous beam, 14 m long. It sucks a shield off, 120 damage per second from a full one and 240 from the last of it. A body takes 80. | Holds on to a surface and pulls you, for as long as you have charge. | Can you track them, and where will you swing? |
+| **Arc** | A continuous beam, 14 m long. It sucks a shield off at 160 damage per second. A body takes 80. | Holds on to a surface and pulls you, for as long as you have charge. | Can you track them, and where will you swing? |
 | **Piledriver** | A slug that explodes on contact. 120 damage direct, 3.4 m blast, strong push. | Sets your slug off in the air. | Where will they land? |
 | **Plumbline** | A perfectly straight line. 120 damage, 1.8 seconds between shots, passes through people. | Magnifies. | Do they know you are here? |
 | **Ram** (everyone) | Pushes you off surfaces, people away, projectiles back and machines into action. It hurts little, 15 damage up close, so it opens a fight and does not end one. Returns after 3.5 seconds. | | Which of its uses do you need most right now? |

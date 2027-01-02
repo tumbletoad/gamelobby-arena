@@ -96,9 +96,11 @@ test('a shot on the shield, on the body and the one that breaks the shield each 
   tell(4, { shield: true, left: 1 })
   assert.deepEqual(tell(4, { broke: true, through: 6 }), ['broke'])
   assert.deepEqual(tell(4, {}), ['broke'])
-  assert.deepEqual(tell(5, {}), ['hit', 'broke'], 'the next shot is told again')
+  assert.deepEqual(tell(5, {}), ['broke'], 'its pieces land in several steps')
+  assert.deepEqual(tell(3, { shield: true, left: 1, cause: 'riveter' }), ['broke'], 'word of an earlier shot came late')
+  assert.deepEqual(tell(20, {}), ['hit', 'broke'], 'the next shot is told again')
   running.clear()
-  assert.deepEqual(tell(6, { slot: 0, attacker: 1, broke: true }), [], 'the own shield makes no mark')
+  assert.deepEqual(tell(21, { slot: 0, attacker: 1, broke: true }), [], 'the own shield makes no mark')
 })
 
 test('health is shown as a danger when a heavy hit ends it, and not yet after the most that a break lets through', () => {

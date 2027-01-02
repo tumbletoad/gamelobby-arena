@@ -107,7 +107,7 @@ const dust = perRunner(1, (state, self) => { self.value = dusty(state.color) }) 
 const edge = perRunner(1, (state, self) => { self.value = state.edge }) as Scalar
 const lift = perRunner(1, (state, self) => { self.value = state.lift }) as Scalar
 const shield = perRunner(1, (state, self) => { self.value = state.shield }) as Scalar
-/** How white the shell is that many seconds after it broke. The first picture has all of it, and none has it for a twentieth of a second. */
+/** How white the shell is that many seconds after it broke. It lasts 33 ms, and the first picture has all of it at any rate. */
 export const flare = (age: number) => Math.min(1, Math.max(0, (0.033 - age) / 0.015))
 const burst = perRunner(0, (state, self) => { self.value = state.flash * flare(state.burst) }) as Scalar
 /** Place of every hit and how far its lines reach, in metres. They spread in a tenth of a second and go back as the shield fills. */

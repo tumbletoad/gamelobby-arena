@@ -19,6 +19,8 @@ const NEAR = 45
 const GONE = 0.3
 /** The parts of a shield per second by which one that looks stronger than it is follows, and one that fills. */
 const GIVES = 9, FILLS = 0.75
+/** Metres from the middle of a runner beyond which a hit names no place on the body. */
+const BESIDE = 0.55
 /** Places of hits that nobody told of: chest, back, the sides. Metres from the soles, the right and the back of the runner. */
 const places = [[0.08, 1.32, -0.2], [-0.16, 1.1, 0.18], [0.26, 1.2, 0], [-0.24, 1.36, -0.04]] as const
 /** The picture can show somebody alive for a moment after the word of their death. After this many seconds it is their next life. */
@@ -87,10 +89,11 @@ export async function createCrew(engine: Engine, { slots, self, colors }: CrewOp
   /** The shield looks as the host has it. Lines spread, and go back while it fills. Whoever comes into the picture has them already. */
   function shell(one: One, now: number, { time, dt }: Frame) {
     const { state } = one.body, { strains, fresh } = state
-    if (now > 0 && now < 1 && (now < one.held && time > one.struck || strains.every(strain => !strain.power))) {
-      // Only whoever shot hears where. All others see that it gives way.
-      strike(state, place.fromArray(places[Math.round(now * 6) % places.length]!), (one.held - now) * vitals.shield)
-      if (fresh) for (const strain of strains) strain.age = 10
+    const plain = strains.every(strain => !strain.power), falls = now < one.held
+    if (now > 0 && now < 1 && (falls && time > one.struck || plain)) {
+      // Only whoever shot hears where. All others see that it gives way. Without any line there are some for all that is missing, and only a hit makes a dent.
+      strike(state, place.fromArray(places[Math.round(now * 6) % places.length]!), ((plain ? 1 : one.held) - now) * vitals.shield)
+      if (fresh || !falls) for (const strain of strains) strain.age = 10
     }
     one.held = now
     state.shield = fresh || !now ? now : state.shield + Math.min(FILLS * dt, Math.max(-GIVES * dt, now - state.shield))
@@ -150,12 +153,15 @@ export async function createCrew(engine: Engine, { slots, self, colors }: CrewOp
         rig.stagger()
         break
       case 'hit': {
-        const from = frame.runners.find(r => r.slot === e.attacker) ?? e, at = shown ?? input
+        const from = frame.runners.find(r => r.slot === e.attacker && r.slot !== e.slot) ?? e, at = shown ?? input
         rig.hit(input.x - from.x, input.z - from.z, e.shield ? e.amount * 0.6 : e.amount * 1.4)
         if (!e.shield) break
-        // The place goes along with the runner, whose body still stands where the last picture had it. A push names the middle of the body, and came from the side of whoever gave it.
+        // The place goes along with the runner, whose body still stands where the last picture had it.
         place.set(e.x - at.x, e.y - at.y, e.z - at.z)
-        if (Math.hypot(place.x, place.z) < 0.1) place.add(away.set(from.x - at.x, 0, from.z - at.z).setLength(0.2))
+        const off = Math.hypot(place.x, place.z), blast = off > BESIDE || place.y < -0.1 || place.y > at.eye + 0.5
+        if (blast) place.set(0, at.eye * 0.7, 0)
+        // A push names the middle of the body, and a blast a place beside it. Their lines start on the side of whoever did it, where they are looking.
+        if (blast || off < 0.1) place.add(away.set(from.x - at.x, 0, from.z - at.z).setLength(0.2))
         // The shots stop a little before the plates.
         place.x *= 0.55; place.z *= 0.55
         rig.still(place.applyAxisAngle(up, -input.yaw))

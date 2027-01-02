@@ -179,8 +179,8 @@ export const tools = {
     alt: { wait: steps(0.95), speed: 34, damage: 65, life: steps(2.6), bounces: 3 },
   },
   arc: {
-    /** `suck` is what it takes from a full shield and from the last of one. It pulls harder the emptier the shield is. */
-    wait: steps(0.05), damage: 4, suck: [6, 12], range: 14, push: 0.24, ammo: 140,
+    /** `suck` is what it takes from a shield, however much is left of it. */
+    wait: steps(0.05), damage: 4, suck: 8, range: 14, push: 0.24, ammo: 140,
     alt: { range: 17, pull: 30, top: 15.5, drain: steps(0.05), gravity: 0.48 },
   },
   piledriver: {

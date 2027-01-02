@@ -69,3 +69,16 @@ test('Shields that break right after each other light up once, and one elsewhere
   kit.calm.quiet = true
   assert.deepEqual(breaks(1, 4), [1, SOFT])
 })
+
+test('Neither the hit that breaks a shield nor the rest of its blast looks like a wound, and the next shot does', () => {
+  let drawn = 0
+  const draw = { add() { drawn++ }, spray() { drawn++ } }, eye = new Vector3(0, 1.6, 10)
+  const kit = { time: 1, wears: [0, 1].map(() => new Color()), eye, options: { self: 0 }, floor: () => 0, away: () => 9, bits: draw, sprites: draw, rings: draw }
+  const effects = new Runners(kit as unknown as Kit), frame = { runners: [{ slot: 1, alive: true, x: 0, y: 0, z: 0, eye: 1.62, water: 0 }] } as unknown as Frame
+  const shown = (tick: number, broke = false) => {
+    drawn = 0
+    effects.hit({ type: 'hit', tick, slot: 1, attacker: 0, cause: 'breaker', amount: 12, shield: false, broke, head: false, x: 0, y: 1, z: 0.4 }, frame)
+    return drawn > 0
+  }
+  assert.deepEqual([shown(90), shown(100, true), shown(100), shown(102), shown(99), shown(160)], [true, false, false, false, false, true])
+})

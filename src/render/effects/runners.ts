@@ -5,6 +5,7 @@ import { aim, ANGLE } from '../../sim/math.ts'
 import { Blocks, createTrace } from '../../sim/solids.ts'
 import { body as shape, gravity, ram as push } from '../../sim/tuning.ts'
 import type { GameEvent } from '../../sim/types.ts'
+import { volley } from '../../sim/volley.ts'
 import { graphite, painted, type Plate } from './armour.ts'
 import type { BitLook } from './bits.ts'
 import { WEAK } from './calm.ts'
@@ -81,7 +82,7 @@ const bulge: FrontLook = { grow: 0.085, hold: 0, fade: 0.09, start: 0.12, rim: l
 const slap: FrontLook = { grow: 0.09, hold: 0, fade: 0.1, start: 0.1, rim: [0, 0, 0], paint: 1.6, bend: 0.4, line: 0.12 }
 
 /** `leak` is the time of the next breath, and `hit` the place of the last hit on the shield, from the soles. */
-interface Body { leak: number; hit: Vector3; /** The step in which the shield broke. */ split: number; slide: number; wade: number; swim: number; x: number; y: number; z: number; seen: boolean; water: number }
+interface Body { leak: number; hit: Vector3; slide: number; wade: number; swim: number; x: number; y: number; z: number; seen: boolean; water: number }
 
 export class Runners {
   private readonly kit: Kit
@@ -90,12 +91,13 @@ export class Runners {
   private readonly ahead = { x: 0, y: 0, z: 0 }
   private readonly trace = createTrace()
 
+  private readonly rest = volley()
   /** The last shield that lit up its runner. */
   private readonly lit = { x: 0, y: 0, z: 0, time: -Infinity }
 
   constructor(kit: Kit) {
     this.kit = kit
-    this.bodies = kit.wears.map(() => ({ leak: 0, hit: new Vector3(), split: -1, slide: 0, wade: 0, swim: 0, x: 0, y: 0, z: 0, seen: false, water: 0 }))
+    this.bodies = kit.wears.map(() => ({ leak: 0, hit: new Vector3(), slide: 0, wade: 0, swim: 0, x: 0, y: 0, z: 0, seen: false, water: 0 }))
   }
 
   private who(frame: Frame, slot: number): VisibleRunner | undefined {
@@ -119,8 +121,7 @@ export class Runners {
     const force = Math.min(2.2, 0.75 + e.amount / 40)
     if (e.shield || e.broke) body.hit.set(x - r.x, e.y - r.y, z - r.z)
     // The burst has its moment to itself. Neither the hit that did it nor the rest of its blast is a wound.
-    if (e.broke) body.split = e.tick
-    if (e.tick === body.split) return
+    if (this.rest(e) || e.broke) return
     if (e.shield) {
       const far = kit.away(x, e.y, z)
       sprites.add(glint, x + nx * 0.06, e.y, z + nz * 0.06, 0, 0, 0, force * 0.5)

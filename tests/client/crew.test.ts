@@ -12,8 +12,11 @@ import { vitals } from '../../src/sim/tuning.ts'
 import { anatomyOf, load } from '../runner/load.ts'
 import { start } from '../sim/yard.ts'
 
-const anatomy = anatomyOf((await load('runner')).source), pelvis = anatomy.bones.id('pelvis') * 3 + 1, DT = 1 / 60
+const model = await load('runner'), anatomy = anatomyOf(model.source), pelvis = anatomy.bones.id('pelvis') * 3 + 1, DT = 1 / 60
 const view = { x: 0, y: 1.6, z: 0, yaw: 0, pitch: 0, roll: 0, fov: 1.8, zoom: 1 } as View
+
+/** Places on the armour at rest. */
+const armour = model.shapes.filter(one => /^(body|arms)_1$/.test(one.name)).flatMap(({ at }) => Array.from({ length: Math.floor(at.length / 9) }, (_, i) => [at[i * 9]!, at[i * 9 + 1]!, at[i * 9 + 2]!] as const))
 
 /** Two runners, of whom the second is looked at. The body moves as it does in the game and only has no meshes. */
 async function scene(t: TestContext) {
@@ -89,6 +92,33 @@ test('The shield of somebody who comes into view is at once as the host has it, 
   go(1, false); other.shield = 0; go(DT)
   assert.deepEqual([state.shield, ages()], [0, []])
   assert.ok(state.burst >= 1, 'it broke out of sight')
+})
+
+test('A shield that comes back shows all that it lacks, also at once after a plate, and no dent', async t => {
+  for (const shield of [10, 60, 110]) {
+    const { go, tell, other, ages, state } = await scene(t)
+    other.shield = 0; tell({ type: 'shield-break' }); go(0.5)
+    other.shield = shield; go(DT)
+    const [line] = state.strains.filter(one => one.power)
+    assert.ok(line!.power > 0.4 && ages()[0]! > 1, `${shield}: ${line!.power}`)
+    go(1.5)
+    assert.ok(Math.abs(state.shield - shield / whole) < 1e-9 && line!.power > 0.4)
+  }
+})
+
+test('The lines of every hit begin on the armour, and those of a blast where whoever did it sees them', async t => {
+  const { go, tell, other, state } = await scene(t)
+  // Who shoots stands far ahead of them or behind them, and the blast is on every side, on the floor, above and below.
+  for (const ahead of [true, false]) for (let i = 0; i < 12; i++) for (const [far, high] of [[0.3, 1], [0.54, 1], [0.54, 0.3], [1, 0.05], [2.7, 0.05], [3.3, 2.4], [0, -2]] as const) {
+    other.shield = 0; go(DT); other.yaw = ahead ? 0 : 1 << 19; go(DT)
+    Object.assign(other, { x: 0, z: -12, shield: whole - 28 })
+    const way = i / 6 * Math.PI, blast = far >= 1 || high < 0
+    go(DT); for (const one of state.strains) one.power = 0
+    tell({ type: 'hit', attacker: 0, cause: 'piledriver', x: far * Math.cos(way), y: high, z: -12 + far * Math.sin(way), shield: true, amount: 28 }); go(DT)
+    const [line, ...more] = state.strains.filter(one => one.power), { x, y, z } = line!.at, off = Math.min(...armour.map(p => Math.hypot(p[0] - x, p[1] - y, p[2] - z)))
+    assert.ok(!more.length && off < 0.12, `${far} m beside and ${high} m high: ${off.toFixed(2)} m from the armour`)
+    if (blast) assert.ok(Math.sign(z) === (ahead ? 1 : -1) && y > 0.8, `${far} m beside: the far side of the body, ${z.toFixed(2)} m`)
+  }
 })
 
 test('A break shows at once, leaves no line, and is over before the next life', async t => {

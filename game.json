@@ -32,7 +32,7 @@
       "entries": [
         {
           "name": "Shield",
-          "text": "Takes every hit first. It returns when nobody has hit you for a few seconds, and a broken one takes a little longer. Get out of sight, wait, fight again."
+          "text": "Takes every hit first, and the one that breaks it lets at most 30 damage through. It returns when nobody has hit you for a few seconds, and a broken one takes a little longer. Get out of sight, wait, fight again. Cracks on an opponent show how much of their shield is gone, and shrink as it fills."
         },
         {
           "name": "Health",
@@ -518,6 +518,7 @@
     {
       "id": "motion",
       "label": "Tool sway and bob",
+      "description": "Turn off for a calm picture: no sway, lean or dip, and softer flashes when a shield is hit or breaks.",
       "kind": "toggle",
       "default": true
     },

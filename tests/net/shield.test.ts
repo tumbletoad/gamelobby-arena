@@ -5,9 +5,10 @@ import { playback } from '../../src/net/playback.ts'
 import { capture, packSnapshot, unpackSnapshot } from '../../src/net/snapshot.ts'
 import type { MapSim } from '../../src/map/contract.ts'
 import type { GameEvent } from '../../src/sim/types.ts'
+import { toolNames, type Cause } from '../../src/sim/types.ts'
 import { createRandom } from '../../src/sim/random.ts'
 import { idle } from '../../src/sim/runner.ts'
-import { strain, vitals } from '../../src/sim/tuning.ts'
+import { strain, tools, vitals } from '../../src/sim/tuning.ts'
 import { course, plainRules, put, start } from '../sim/yard.ts'
 import { play } from './links.ts'
 
@@ -51,6 +52,25 @@ test('a hit tells how the shield of somebody in sight holds and what went on to 
   assert.deepEqual(told(1), all, 'the one who was hit')
   a.x = 16
   assert.deepEqual(told(0), all)
+})
+
+test('whoever hits somebody out of sight hears, sees and scores the same with every shield that holds, and so does everybody else', () => {
+  const causes: Cause[] = [...toolNames, 'charge', 'ram']
+  for (const cause of causes) for (const seat of [0, 2]) {
+    const all = [40.5, 50, 90, 110, vitals.shield, vitals.shield + vitals.plate].map(shield => {
+      const w = start([-1, -1, -1]), a = put(w, 0, 27, .004, 0), b = put(w, 1, 13, .004, 0, { shield })
+      put(w, 2, 27, .004, 2)
+      w.step([])
+      for (let i = 0; i < 3; i++) w.hurt(b, cause === 'arc' ? tools.arc.damage : 13, a, cause, 0, 0, 0, 2)
+      assert.ok(b.shield > 0)
+      const s = capture(w)
+      new Interest(event => s.notices.push({ event, id: s.notices.length + 1, retry: 0 })).filter(w, w.runners[seat], s, w.events)
+      assert.ok(!(s.visible & 2))
+      assert.equal(s.notices.filter(({ event }) => event.type === 'hit').length, seat ? 0 : 3)
+      return String(packSnapshot(s, seat, w.rules.fields))
+    })
+    assert.equal(new Set(all).size, 1, `${cause}, seat ${seat}`)
+  }
 })
 
 test('the picture has the shield of now on the body of then, but not that of another life', () => {

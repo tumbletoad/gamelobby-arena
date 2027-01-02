@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { createRandom } from '../../src/sim/random.ts'
 import { TICK, items, tools, vitals } from '../../src/sim/tuning.ts'
 import { take } from '../../src/sim/hands.ts'
 import { Button, toolNames, type GameEvent } from '../../src/sim/types.ts'
@@ -34,7 +35,7 @@ const table = {
   'riveter head': [[1.2, 0.67, 0.13], [1.2, 0.67, 0.13], [2.13, 1.33, 0.4]],
   'breaker': [[1.01, 0.06, 0.06], [3.03, 2.08, 1.13], [4.17, 3.23, 1.32]],
   'breaker alt': [[2.03, 1.08, 0.13], [2.33, 1.38, 0.42], [2.77, 1.82, 0.88]],
-  'arc': [[1.45, 1, 0.7]],
+  'arc': [[1.45, 1.1, 0.7]],
   'piledriver': [[1.27, 1.27, 0.12], [1.53, 1.53, 0.38], [1.93, 1.93, 0.78]],
   'plumbline': [[1.8, 1.8, 0], [1.8, 1.8, 0], [1.8, 1.8, 0]],
 }
@@ -63,18 +64,15 @@ test('whoever is whole survives the hit that breaks the shield, however strong i
   assert.ok(!b.alive)
 })
 
-test('the Arc takes more and more from a shield, and as much from everybody without one', () => {
-  const { world, a, b } = pair(vitals.shield + vitals.plate), { suck: [full, last], damage } = tools.arc, took: number[] = []
-  while (b.shield) { const before = b.shield; world.hurt(b, damage, a, 'arc', 0, 0, 0); took.push(before - b.shield) }
-  // What a plate adds goes as slowly as the first of a full shield.
-  const extra = Math.round(vitals.plate / full)
-  assert.ok(took.slice(0, extra + 1).every(v => v === full), took.join())
-  for (let i = extra + 1; i < took.length - 1; i++) assert.ok(took[i]! > took[i - 1]!, took.join())
-  assert.ok(took.at(-2)! > last * 0.9 && took.at(-2)! <= last, took.join())
+test('the Arc takes twice as much from a shield as from a body', () => {
+  const { world, a, b } = pair(vitals.shield + vitals.plate), { suck, damage } = tools.arc
+  for (let left = b.shield; left > suck; left -= suck) { assert.equal(b.shield, left); world.hurt(b, damage, a, 'arc', 0, 0, 0) }
+  assert.equal(suck, 2 * damage)
+  world.hurt(b, damage, a, 'arc', 0, 0, 0)
+  assert.ok(!b.shield && b.health > vitals.health - damage, 'what broke the shield hardly went through')
   const before = b.health
   world.hurt(b, damage, a, 'arc', 0, 0, 0)
   assert.equal(before - b.health, damage)
-  assert.ok(b.health > vitals.health - 2 * damage, 'what broke the shield hardly went through')
 })
 
 test('a shield stays off for five seconds after a break and after every hit on the body, and fills in two', () => {
@@ -116,4 +114,17 @@ test('a plate adds half a shield on top of a full one and no more', () => {
   Object.assign(a, { shield: 0, health: 1 })
   assert.ok(take(a, 'plate') && take(a, 'health') && take(a, 'health-large') && !take(a, 'health'))
   assert.deepEqual([a.shield, a.health, items.plate.amount], [vitals.shield / 2, vitals.health, vitals.plate])
+})
+
+test('the score counts exactly what the hits tell, whatever is hit with whatever', () => {
+  const random = createRandom(12)
+  for (let round = 0; round < 3000; round++) {
+    const { world, a, b } = pair(Math.floor(random() * 2 * (vitals.shield + 1)) / 2, 1 + Math.floor(random() * vitals.health))
+    for (let n = 0; n < 6 && b.alive; n++) {
+      const arc = random() < 0.5
+      world.hurt(b, arc ? tools.arc.damage : random() * 130, a, arc ? 'arc' : 'piledriver', 0, 0, 0, arc || random() < 0.5 ? 1 : 1.25)
+    }
+    const told = world.events.reduce((sum, e) => e.type === 'hit' ? sum + e.amount - (e.spare ?? 0) : sum, 0)
+    assert.equal(world.tally[0]!.damage, told)
+  }
 })

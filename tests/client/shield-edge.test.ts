@@ -21,6 +21,7 @@ function hits(motion: boolean) {
     tally: runners.map(() => ({ kills: 0, deaths: 0, damage: 0, points: 0 })), events: [], cues: [], net: { rttMs: 0, pending: 0, loss: 0 } } as unknown as Frame
   return {
     rim, fades, root, draw: () => hud.update(frame, 0, false, { fps: 60, backend: '', picture: true }),
+    tell(e: object) { hud.event({ slot: 0, ...e } as GameEvent, { ...frame, time: 1 }) },
     hit(fields: object) { hud.event({ type: 'hit', tick: 1, slot: 0, attacker: 1, cause: 'riveter', amount: 16, shield: false, broke: false, head: false, x: 0, y: 1, z: 0, ...fields } as GameEvent, { self: runners[0], runners, time: 1 } as unknown as Frame) },
   }
 }
@@ -57,9 +58,32 @@ test('the break of the own shield has an edge of its own, longer than any hit, a
   const { rim, fades, hit } = hits(true)
   for (let i = 0; i < 3; i++) hit({ broke: i === 1, shield: i < 1 })
   assert.deepEqual(fades.map(one => one.over), [true, false])
-  hit({ tick: 2 })
-  assert.deepEqual([rim.is('broke'), rim.is('held'), fades.length], [false, false, 3], 'the next one is red')
+  hit({ tick: 2 }); hit({ tick: 5 })
+  assert.deepEqual([rim.is('broke'), fades.length, fades[1]!.over], [true, 2, false], 'its pieces land in several steps')
+  hit({ tick: 3, attacker: -1, cause: 'machine' })
+  assert.deepEqual([rim.is('broke'), fades.length], [false, 3], 'something else')
+  hit({ tick: 4, broke: true }); hit({ tick: 20 })
+  assert.deepEqual([rim.is('broke'), rim.is('held'), fades.length], [false, false, 5], 'the next shot is red')
   assert.equal(edge({ cause: 'water', broke: true }).broke, false)
+})
+
+test('the newest hit by the step of the host is at the edge, whatever comes in which order, and older ones only count', () => {
+  const { rim, fades, root, hit, tell } = hits(true)
+  // Two shots of the Riveter into what is left of a shield, and the word of the first comes last.
+  hit({ tick: 116, broke: true }); hit({ tick: 100, shield: true })
+  assert.deepEqual([rim.is('broke'), rim.is('held'), fades.length, fades[0]!.over], [true, false, 1, false])
+  hit({ tick: 132 }); hit({ tick: 116, broke: true })
+  assert.deepEqual([rim.is('broke'), fades.length], [false, 2], 'red stays')
+  hit({ tick: 125, cause: 'water', attacker: -1 })
+  assert.deepEqual([rim.is('wet'), fades.length], [false, 2])
+  tell({ type: 'spawn', tick: 400, yaw: 0 }); hit({ tick: 390 })
+  assert.equal(fades.length, 2, 'a hit of the last life')
+  tell({ type: 'pickup', tick: 420, item: 1, kind: 'plate' }); const text = root.all('taken')[0]!.textContent
+  tell({ type: 'pickup', tick: 410, item: 0, kind: 'charges' })
+  assert.ok(text); assert.equal(root.all('taken')[0]!.textContent, text)
+  const praise = (tick: number, run: number) => { tell({ type: 'death', tick, slot: 1, attacker: 0, cause: 'riveter', vx: 0, vy: 0, vz: 0, feat: null, run }); return root.all('notice')[0]!.children.at(-1)?.textContent }
+  const most = praise(500, 3)
+  assert.ok(most); assert.equal(praise(490, 2), most)
 })
 
 test('with reduced motion it keeps one tone while the hits of a Riveter go on, and the red one is as it was', () => {
@@ -126,4 +150,9 @@ test('The first picture shows a break once, for the browser to get ready and too
   assert.ok(seen.every(opacity => opacity <= 0.01))
   hit({ broke: true })
   assert.equal(fades[1]!.frames[0]!.opacity, 1)
+})
+
+test('The edge of a break is softer in a calm picture', () => {
+  const [calm, full] = [false, true].map(motion => edge({ broke: true }, motion).frames[0]!.opacity)
+  assert.ok(calm! > 0.4 && calm! < 0.7 && full === 1)
 })
