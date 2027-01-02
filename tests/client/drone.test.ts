@@ -162,11 +162,11 @@ test('The way around the great mirror of Heliostat is shut, by hand and for whoe
   const before = way({ ...level, limits: [] })
   assert.ok(before.view.x < -35.5 && before.view.z > -13, `the way out was there: ${before.place()}`)
   assert.ok(border.heliostat(...way(level).place() as [number, number, number]), String(way(level).place()))
-  const f = flight({ world, level, at: { x, y: y + body.eye, z, yaw: 0 } }), first = f.place()
+  const f = flight({ world, level, at: { x, y: y + body.eye, z, yaw: 0 } })
   put(world, 0, 30, -1, -30)
   f.tap('Digit1'); f.hold('KeyW', 0.05)
   assert.equal(f.drone.watching, -1)
-  assert.ok(apart(f.place(), first) < 1, `it begins again where it did: ${f.place()}`)
+  assert.ok(border.heliostat(...f.place() as [number, number, number]) && apart(f.place(), [30, 0.6, -30]) < 5, `as near as it gets inside: ${f.place()}`)
 })
 
 test('However wild the flight, on no map does it see one from behind its walls or from under the ground', () => {
@@ -390,7 +390,7 @@ test('Whoever goes along with a runner over the edge of Heliostat flies on insid
   }
 })
 
-test('Whoever is picked in the air, after a fall or in a new life is left where the picture is, on every deck and over a vent', () => {
+test('Whoever is picked in the air, after a fall or in a new life is left where the picture is, on a deck and over a vent', () => {
   const [{ sim: sluice }, { sim: heliostat }, { sim: counterweight }] = maps, jump = (i: number) => i < 4 ? { buttons: Button.jump } : {}
   const ways: [string, MapSim, { at?: [number, number, number]; hand?: typeof jump; kill?: number; pick(world: World, step: number): boolean }][] = [
     ['a jump on a deck', counterweight, { hand: jump, pick: (_, step) => step === 40 }],
@@ -417,6 +417,67 @@ test('Whoever is picked in the air, after a fall or in a new life is left where 
     f.key('KeyD', true); f.run()
     assert.equal(f.drone.watching, -1)
     assert.ok(far < 6 && apart(f.place(), last) < 0.3, `${what} at ${rate}${behind ? ' from behind' : ''}: from ${last} to ${f.place()}`)
+  }
+})
+
+/** What the page of a viewer shows of a round, over the real messages. `draws` says in which steps it is in sight. Keys `pick` and `leave` come with the first picture from that step on, or `leave` with the picture of that number. */
+function shown(id: string, { rate, behind, hears = 0, draws = () => true, pick, leave, leaveAt = -1, steps, play }: {
+  rate: number; behind: boolean; hears?: number; draws?(step: number): boolean; pick: number; leave?: number; leaveAt?: number; steps: number; play(world: World, step: number): Partial<Command>
+}) {
+  const { sim } = maps.find(m => m.id === id)!, viewer = createViewer({ map: sim, match: match(2, id) }), world = start(viewer.slots.map(s => s.team), sim), host = new Broadcaster()
+  const preferences = readPreferences(defaults), input = new DroneInput(preferences), [spawn] = sim.level.spawns, drone = createDrone(sim.level, input, { x: spawn.at[0], y: spawn.at[1] + body.eye, z: spawn.at[2], yaw: 0 })
+  const pictures: { at: number[]; alive: boolean; watching: number }[] = []
+  for (let t = 1, n = 0, picked = false, turned = !behind, left = false; t <= steps; t++) {
+    world.step([press(play(world, t)), null])
+    const bytes = host.step(world)
+    if (bytes && t >= hears) viewer.receive(bytes, t * 1000 / TICK)
+    for (; n * TICK / rate <= t; n++) {
+      const now = n * 1000 / rate, frame = draws(t) ? viewer.frame(now, undefined as never) : undefined
+      if (!frame) continue
+      const tap = (code: string) => { input.press(now, code, true); return () => input.press(now, code, false) }
+      let up = () => {}
+      if (!picked && t >= pick) { picked = true; up = tap('Digit1') }
+      else if (picked && !turned) { turned = true; up = tap('Space') }
+      else if (picked && !left && (leaveAt >= 0 ? pictures.length === leaveAt : t >= leave!)) { left = true; up = tap('KeyD') }
+      for (const e of frame.events) drone.event(e)
+      const { x, y, z } = drone.update(frame, now, preferences)
+      up()
+      pictures.push({ at: [x, y, z], alive: frame.runners[0].alive, watching: drone.watching })
+    }
+  }
+  const gone = pictures.findIndex((p, i) => i > 0 && p.watching < 0 && pictures[i - 1].watching === 0)
+  return { pictures, gone, jump: gone > 0 ? apart(pictures[gone].at, pictures[gone - 1].at) : NaN }
+}
+
+test('Whoever comes late or back to a ride on the draught of Heliostat is left where the picture is', () => {
+  for (const rate of [20, 60, 144]) for (const behind of [false, true]) for (const [what, how] of Object.entries({ late: { hears: 360 }, back: { draws: (t: number) => t < 200 || t >= 360 }, always: {} })) {
+    const { jump } = shown('heliostat', { rate, behind, ...how, pick: 420, leave: 540, steps: 560, play(world, t) { if (t === 240) put(world, 0, 10.5, 0, 12.6); return {} } })
+    assert.ok(jump < 0.4, `${what} at ${rate}${behind ? ' from behind' : ''}: ${jump} m`)
+  }
+})
+
+test('Around a new life one is left where the last picture was, in whatever picture the key comes', () => {
+  for (const rate of [20, 60]) for (const behind of [false, true]) {
+    const round = { rate, behind, pick: 30, steps: 420, play(world: World, t: number) { if (t === 20) put(world, 0, 38.4, 0, 18.1); if (t === 90) world.kill(world.runners[0], null, 'fall'); return {} } }
+    const { pictures } = shown('sluice', { ...round, leave: 1e6 }), first = pictures.findIndex((p, i) => p.alive && !pictures[i - 1]?.alive && i > 40 * rate / 60)
+    assert.ok(first > 0 && apart(pictures[first].at, pictures[first - 1].at) > 10, 'another place')
+    for (let more = -2; more <= 2; more++) {
+      const { jump } = shown('sluice', { ...round, leaveAt: first + more })
+      assert.ok(jump < 0.4, `${more} pictures after it at ${rate}${behind ? ' from behind' : ''}: ${jump} m`)
+    }
+  }
+})
+
+test('Whoever missed a whole life sees the one who fell in the next like somebody who just came', () => {
+  for (const behind of [false, true]) {
+    const round = { rate: 60, behind, pick: 1010, leave: 1100, steps: 1120, play(world: World, t: number) {
+      if (t === 100 || t === 961) world.kill(world.runners[0], null, 'fall')
+      if (t === 500) world.restart(0)
+      return t > 600 ? { forward: -1 } : {}
+    } }
+    const back = shown('counterweight', { ...round, draws: t => t < 200 || t > 1000 }), fresh = shown('counterweight', { ...round, draws: t => t > 1000 }), old = back.pictures.length - fresh.pictures.length
+    assert.ok(old > 50 && fresh.gone > 0 && !fresh.pictures[fresh.gone - 1].alive)
+    fresh.pictures.forEach(({ at, watching }, i) => { if (watching === 0 || i >= fresh.gone) assert.ok(apart(at, back.pictures[i + old].at) < 0.01, `picture ${i}: ${back.pictures[i + old].at} and not ${at}`) })
   }
 })
 

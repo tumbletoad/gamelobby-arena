@@ -24,7 +24,7 @@ const glide = steps(0.1)
 
 /** Everybody in the frame is a whole runner. `self` is nobody: a dead runner without a slot, whom the camera takes along. */
 export function createViewer({ map, match }: { map: MapSim; match: Match }): Client {
-  const slots = slotsFor(match, map), practice = isPractice(slots), slot = slots.length
+  const slots = slotsFor(match, map), practice = !!map.practice || isPractice(slots), slot = slots.length
   // Never steps. It lends its place, its machine and the names of its rules.
   const world = new World(map, { teams: slots.map(s => s.team), settings: match.mapSettings, random: () => 0 })
   checkMap(world)

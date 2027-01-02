@@ -157,6 +157,16 @@ test('On a rough line everybody still glides, about 150 ms behind', () => {
   }
 })
 
+test('On the map for practice a viewer reads no contest either, however many take part', async () => {
+  const { sim } = await import('../../maps/range/sim.ts'), nav = JSON.parse(readFileSync(new URL('../../maps/range/generated/nav.json', import.meta.url), 'utf8'))
+  for (const players of [1, 4]) {
+    const r = round({ id: 'range', sim, nav }, { players }), viewer = createViewer({ map: r.map, match: r.match })
+    for (let t = 1; t <= 60; t++) { r.step(); while (r.messages.length) viewer.receive(r.messages.shift()!.bytes, t * ms) }
+    assert.equal(viewer.practice, true)
+    assert.equal(viewer.frame(60 * ms, undefined as never)!.practice, true)
+  }
+})
+
 test('Whoever comes in the middle sees the round at once, and hears nothing of what was before', () => {
   for (const map of maps) for (const from of [7.3, 31]) {
     // Somebody else has been watching for long, so the messages tell of more than this one may hear.
