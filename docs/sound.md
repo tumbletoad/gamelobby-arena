@@ -65,7 +65,7 @@ The starting gate takes up slack each second, then releases with an exhaust rush
 | Tools, blast | Weight below 500 Hz and a short broadband attack | 9, 4 |
 | Machinery, impacts, handling, background | Rhythm and place between shots | 7, 6, 4, 4 |
 
-The [mixer](../src/audio/mix.ts) ranks up to 32 voices by priority, distance and proximity to the listener. Threats duck gunfire and ambience. While a footfall lands nearby, impacts, machines, handling and the echo step back further for 136 ms, alarms and objectives a little, and a 74 ms gap opens around 3.57 kHz in everything that competes. Guns keep the weight they have under any threat, and the confirmation of an own hit stays as it is. Aim for −18 to −15 LUFS integrated in the fight drill, below −2 dB true peak. Keep at least 3 dB of separation in the stronger ear across the marked contacts.
+The [mixer](../src/audio/mix.ts) ranks up to 32 voices by priority, distance and proximity to the listener. Threats duck gunfire and ambience. While a footfall lands nearby, impacts, machines, handling and the echo step back further for 136 ms, and a 74 ms gap opens around 3.57 kHz in everything that competes. Guns keep the weight they have under any threat. Under an alarm or an objective they step back further, for 200 ms. Those signals and the confirmation of an own hit never give way. Aim for −18 to −15 LUFS integrated in the fight drill, below −2 dB true peak. Keep at least 3 dB of separation in the stronger ear across the marked contacts.
 
 Use headphones for HRTF. Speakers use equal-power panning.
 

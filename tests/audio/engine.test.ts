@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { test } from 'node:test'
 import { createAudio, createHearing, type HearingView, type Load, type Params, type Settings } from '../../src/audio/index.ts'
+import { levels, mixer } from '../../src/audio/mix.ts'
 import { start } from '../../src/audio/rooms.ts'
 import type { MapSim } from '../../src/map/contract.ts'
 import { DroneInput } from '../../src/client/drone.ts'
@@ -132,6 +133,22 @@ test('speakers get an echo for speakers from the start, and headphones get their
     audio.settings({ headphones: !headphones })
     assert.ok(all(headphones ? 'equalpower' : 'HRTF'))
   }
+})
+
+test('guns give way to a signal longer and further than to a step, and a signal to nothing', () => {
+  const ctx = new Paper(), mix = mixer(ctx as unknown as OfflineAudioContext, {} as AudioNode)
+  const at = (t: number, bus: 'tool' | 'objective' | 'machine') => { ctx.currentTime = t; return mix.buses[bus].gain.value / levels[bus][4] }
+  mix.duck(true)
+  const step = at(.1, 'tool')
+  assert.ok(Math.abs(step - levels.tool[5]) < .02 && at(.1, 'objective') === 1 && at(.1, 'machine') < .3)
+  ctx.currentTime = 2
+  mix.duck(false)
+  const signal = at(2.1, 'tool')
+  assert.ok(signal < step - .1)
+  // A step in between neither ends it early nor leaves anything down.
+  mix.duck(true)
+  assert.ok(Math.abs(at(2.19, 'tool') - signal) < .02 && at(2.19, 'objective') === 1)
+  for (const bus of ['tool', 'objective', 'machine'] as const) assert.ok(at(4, bus) > .99)
 })
 
 test('a hidden rival is heard from the opening their sound comes through, and one in view from where the eye is', async t => {

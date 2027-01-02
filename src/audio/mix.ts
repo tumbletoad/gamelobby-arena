@@ -4,7 +4,7 @@ import type { Vec } from '../sim/math.ts'
  * dip during a threat, minimum gain at long range, echo of the space, first reflections. */
 export const levels = {
   alarm:     [96, 4,  8,  58, 1,   1,   0, 0, 0],
-  confirm:   [93, 3,  1,   0, 1.05, 1,   0, 0, 0],
+  confirm:   [93, 3,  1,   0, .92, 1,   0, 0, 0],
   objective: [91, 4, 14, 110, .84, 1,   .42, .8, 3],
   feet:      [84, 12, 7,  28, 1.15, 1,  0, .5, 3],
   flight:    [80, 5,  4,  18, .66, .91, 0, .35, 0],
@@ -20,8 +20,10 @@ export const levels = {
   bed:       [10, 4,  7,  33, .27, .38, 0, 0, 0],
 } as const
 export type Bus = keyof typeof levels
-/** How far each group gives way while a step lands nearby, at least. Guns keep the weight they have under any threat, and what somebody has to hear at once stays clear. */
-const aside: Partial<Record<Bus, number>> = { feet: 1, confirm: 1, tool: 1, blast: 1, alarm: .8, objective: .8, score: .5, body: .5, injury: .35 }
+/** How far each group gives way while a step lands nearby, at least. Guns keep the weight they have under any threat, and what somebody has to hear at once never gives way. */
+const aside: Partial<Record<Bus, number>> = { feet: 1, confirm: 1, tool: 1, blast: 1, alarm: 1, objective: 1, score: .5, body: .5, injury: .35 }
+/** Guns step back further for a signal than for a step, and everything stays back for so many seconds. */
+const under: Partial<Record<Bus, number>> = { tool: .3, blast: .28 }, hold = .2
 export const voiceLimit = 32
 
 export function attenuation(bus: Bus, distance: number) {
@@ -77,7 +79,8 @@ export function mixer(ctx: BaseAudioContext, destination: AudioNode) {
     }
     bus.connect(name === 'feet' ? water : world)
   }
-  let submerged = false, release = 0, deep = false
+  /** When a step, and when a signal, stops holding the others down. */
+  let submerged = false, step = 0, signal = 0
   function dive(underwater: boolean) {
     if (submerged === underwater) return
     submerged = underwater
@@ -93,20 +96,22 @@ export function mixer(ctx: BaseAudioContext, destination: AudioNode) {
         approach(cut.gain, 0, t + .074, .041)
       }
     }
-    if (t + .066 < release && (deep || !foot)) return
-    release = t + .136
-    deep = foot
+    if (t + .066 < (foot ? step : signal)) return
+    if (foot) step = t + .136
+    else signal = t + hold
+    const end = Math.max(step, signal)
     approach(back.gain, .2, t, .005)
-    approach(back.gain, 1, release, .12)
+    approach(back.gain, 1, end, .12)
     for (let i = 0; i < names.length; i++) {
       const name = names[i]
-      const [, , , , gain, threat] = levels[name]
-      const dip = foot ? Math.min(threat, aside[name] ?? .28) : threat
-      if (dip === 1) continue
+      const [, , , , gain, threat] = levels[name], held = under[name] ?? threat, low = Math.min(threat, aside[name] ?? .28, signal > t ? held : 1)
+      if (low === 1) continue
       const fader = buses[name].gain
       fader.cancelScheduledValues(t)
-      approach(fader, gain * dip, t, .005)
-      approach(fader, gain, release, .12)
+      if (t < step) approach(fader, gain * low, t, .005)
+      // What a step held down further comes back to where the signal keeps it.
+      if (signal > step) approach(fader, gain * held, Math.max(t, step), t < step ? .12 : .005)
+      approach(fader, gain, end, .12)
     }
   }
   return { master, buses, back, dive, duck, disconnect: () => ceiling.disconnect() }
