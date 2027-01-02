@@ -10,9 +10,9 @@ import { simFor } from '../../src/map/modes.ts'
 import type { Frame } from '../../src/net/client.ts'
 import { createRandom } from '../../src/sim/random.ts'
 import { createRunner } from '../../src/sim/runner.ts'
-import { meetRunner } from '../../src/sim/shapes.ts'
+import { helmetAt, meetRunner } from '../../src/sim/shapes.ts'
 import { Button } from '../../src/sim/types.ts'
-import { TICK, countdown } from '../../src/sim/tuning.ts'
+import { body, TICK, countdown } from '../../src/sim/tuning.ts'
 import { play } from '../net/links.ts'
 import { course, degrees, pitchDegrees, put, start } from '../sim/yard.ts'
 import type { Cause } from '../../src/sim/types.ts'
@@ -146,18 +146,20 @@ test('A shoulder at either edge of the passage counts, even when the centre is h
 
 test('Heliostat shows a Riveter shot over the lip of the high walk for both seats', () => {
   const map = simFor(heliostat, 'deathmatch')
-  for (const shooter of [0, 1]) for (const [z, health, expected] of [[22.5, 100, 'head 24'], [22.9, 100, 'head 24'], [22.9, 10, 'kill 10'], [23.5, 100, '']] as const) {
+  for (const shooter of [0, 1]) for (const [z, health, expected, low] of [[22.5, 100, 'head 24'], [22.9, 100, 'head 24'], [22.9, 10, 'kill 10'], [23.5, 100, ''], [20.64, 100, 'head 24', true]] as const) {
     const root = new Page(), victim = 1 - shooter
     const slots = [0, 1].map(i => ({ id: 'p' + i, name: 'P' + i, team: -1, bot: false }))
     const hud = createHud(root as never, { slots: slots as never, self: shooter, colors: ['#888', '#c33'], teamNames: [], preferences: readPreferences({ damageNumbers: true }), sound: true })
-    const angle = Math.atan2(4.5 + 1.74 - 1.62, z - 7)
+    // Somebody low who leans towards the lip shows only the top of the helmet, well in front of the eye.
+    const head = helmetAt({ ...createRunner(0, -1), x: 11.5, y: 4.504, z, eye: low ? body.eyeLow : body.eye }, { x: 0, y: 0, z: 0 })
+    const angle = low ? Math.atan2(head.y + 0.12 - 1.624, head.z - 7) : Math.atan2(4.5 + 1.74 - 1.62, z - 7)
     let fire = false, number = '', dealt = 0
     play({ map, paths: [{ rtt: 0 }, { rtt: 80 }], steps: countdown + TICK,
-      input: slot => ({ take: () => ({ yaw: degrees(180), pitch: pitchDegrees(angle * 180 / Math.PI), forward: 0, right: 0, buttons: slot === shooter && fire ? Button.fire : 0, tool: -1 }) }) as never,
+      input: slot => ({ take: () => ({ yaw: degrees(slot === shooter || !low ? 180 : 0), pitch: slot === shooter || !low ? pitchDegrees(angle * 180 / Math.PI) : 0, forward: 0, right: 0, buttons: slot === shooter ? fire ? Button.fire : 0 : low ? Button.slide : 0, tool: -1 }) }) as never,
       afterTick(w) {
         if (w.tick === countdown - 1) {
           put(w, shooter, 11.5, 0.001, 7)
-          put(w, victim, 11.5, 4.501, z, { health, shield: 0, shieldWait: TICK })
+          put(w, victim, 11.5, 4.501, z, { health, shield: 0, shieldWait: TICK, ...low && { low: true, eye: body.eyeLow } })
         }
         fire = w.tick >= countdown + 20 && w.tick < countdown + 24
         dealt = w.tally[shooter].damage
