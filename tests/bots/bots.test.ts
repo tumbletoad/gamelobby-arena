@@ -313,20 +313,20 @@ test('a hit tells a bot that crouches behind a crate nothing about who stands on
   assert.ok(rival.alive && hit(false) > 0, 'standing, it sees over the crate')
 })
 
-test('a rival who ducks behind a crate between two looks is not seen to duck', () => {
+test('a rival who ducks for a moment between two looks is not seen to duck', () => {
   const world = start(), [me, rival] = world.runners, watch = new Watch(world), senses = new Senses(watch, me, abilities.expert, () => 0.5), known = senses.contacts[1]
   put(world, 0, -18, 0.01, -12); put(world, 1, -18, 0.01, -20.45)
-  let hidden = 0
+  let short = 0
   while (world.tick < 95) {
     const ducks = world.tick >= 65 && world.tick < 70
     world.step([idle(world), { ...idle(world), buttons: ducks ? Button.slide : 0, right: ducks ? 1 : 0 }])
     watch.step(); senses.step(0, 0)
-    if (ducks) { assert.ok(rival.low && !world.space.shows(me, rival)); hidden++ }
+    if (ducks) { assert.ok(rival.low); short++ }
     if (world.tick < 65) continue
     assert.ok(known.visible && known.noticed, 'both looks reach')
     assert.equal(known.low, false, `step ${world.tick}`)
   }
-  assert.equal(hidden, 5)
+  assert.equal(short, 5)
 })
 
 test('whoever stands large in the picture is noticed soon, and never at once', () => {
@@ -393,7 +393,7 @@ test('what a bot knows of the place of others comes from its eyes, its ears, a f
       sounds.push(...watch.sounds); while (sounds.length && sounds[0].tick < world.tick - 1.5 * TICK) sounds.shift()
       past[now] = runners.map(o => ({ x: Math.fround(o.x), y: Math.fround(o.y), z: Math.fround(o.z), vx: Math.fround(o.vx), vy: Math.fround(o.vy), vz: Math.fround(o.vz), low: o.low, grounded: o.grounded,
         // Checked for whoever says to see them.
-        seen: all.map(({ r, senses }) => senses.contacts[o.slot].visible && [0.55, 0.85, 1.15, 1.6].some(up => world.space.sees(r.x, r.y + eyeHeight(r), r.z, o.x, o.y + up, o.z))) }))
+        seen: all.map(({ r, senses }) => senses.contacts[o.slot].visible && [0.7, 1].some(part => world.space.sees(r.x, r.y + eyeHeight(r), r.z, o.x, o.y + o.eye * part, o.z))) }))
       const was = (slot: number, back: number) => past[Math.max(0, now - back)][slot]
       all.forEach((bot: Bot, i) => bot.senses.contacts.forEach((c, slot) => {
         const me = bot.r, o = runners[slot], old = known[i][slot]
@@ -460,8 +460,14 @@ test('where a map asks for nothing a bot goes to what it heard, and otherwise pa
     assert.ok(me.y <= 1, `${where}: stays upstairs, its plan is ${JSON.stringify(bot.plan)}`)
     const [x, z] = [[-16, -12], [16, 12], [-16, 12], [16, -12]].filter(([x, z]) => far(x, z) < 20).sort((a, b) => far(b[0], b[1]) - far(a[0], a[1]))[0], from = far(x, z)
     step(x, z); step(x, z, Button.fire); step(x, z)
-    let nearest = Infinity, furthest = 0
-    for (let i = 0; i < 14 * TICK && nearest > 4; i++) { step(); nearest = Math.min(nearest, far(x, z)) }
+    // Ears are some metres off. It goes to the place they tell, until it sees that nobody is there.
+    let nearest = Infinity, furthest = 0, off = Infinity
+    for (let i = 0; i < 14 * TICK && nearest > 4; i++) {
+      step()
+      const { index, x: hx, z: hz } = bot.plan
+      if (index === 1001) { off = Math.hypot(hx - x, hz - z); nearest = Math.min(nearest, far(hx, hz)) }
+    }
+    assert.ok(off < 5, `${where}: looks ${off.toFixed(1)} m beside the place of the shot`)
     assert.ok(nearest <= 4, `${where}: heard a shot ${from.toFixed(1)} m away and came no nearer than ${nearest.toFixed(1)} m`)
     for (let i = 0; i < 10 * TICK; i++) { step(); furthest = Math.max(furthest, far(x, z)) }
     assert.ok(furthest > 8, `${where}: stays where nobody is`)

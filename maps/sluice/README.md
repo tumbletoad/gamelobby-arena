@@ -30,7 +30,7 @@ Only kills count, and the lock is out of work. The water stands equal in both ch
 |---|---|---|
 | Low | The culvert is a dry, covered run between the chamber floor and the middle of the hall | The floating stair ends far below the balcony. The way up is inside the hall or through the lock house |
 | Equal | The culvert is waist deep and slow, unless you slide in. From the stair a jump and a kick off the edge reach the balcony | |
-| High | The floating stair carries a runner from the quay onto the balcony with one jump. 3.1 s from a place of return instead of 4.0 | The culvert is under water. Swimming it is slow and out of sight |
+| High | The floating stair carries a runner from the quay onto the balcony with one jump. About 3.4 s from a place of return instead of 4.4 | The culvert is under water. Swimming it is slow and out of sight |
 
 The losing side gets the fast high route. That is the comeback, together with a fresh start after each flood. No rule helps anybody.
 
@@ -54,7 +54,7 @@ The losing side gets the fast high route. That is the comeback, together with a 
 - Drop from the bridge and use the Ram on the low wheel in the fall.
 - Ride a piston and jump from it onto the bridge. The low wheel answers from the piston in the lower part of its stroke.
 - Slide down the slot. The slide goes through waist deep water almost as fast as a run on dry ground.
-- Tether the crane beam and swing from the bridge pier to the far catwalk in 1.6 s. Nobody can stand on the beam.
+- Tether the crane beam and swing from the bridge pier to the far catwalk in 1.6 s. With the Ram one gets from the bridge onto the back of the beam, a narrow way across the hall that half the map looks at.
 - A Ram into the chamber floor throws a runner up to the apron.
 - A kick off the balcony edge gets a runner up from the floating stair even at equal water.
 

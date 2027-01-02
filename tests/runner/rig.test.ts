@@ -4,6 +4,9 @@ import { test } from 'node:test'
 import { RunnerRig } from '../../src/render/runner/index.ts'
 import { anatomyOf, load } from './load.ts'
 import { input, play, scenes } from './play.ts'
+import { spin } from '../../src/render/runner/pose.ts'
+import { lay } from '../../src/sim/shapes.ts'
+import { move } from '../../src/sim/tuning.ts'
 
 const { source } = await load('runner'), anatomy = anatomyOf(source), id = (name: string) => anatomy.bones.id(name)
 /** Place of a bone in the world. */
@@ -61,14 +64,16 @@ test('feet stand on a slope as they do on the flat, on the way up, down and alon
 test('the helmet is where shots look for the head', () => {
   let worst = 0, at = '', was = 0, since = 0
   for (const scene of scenes.filter(s => /^(aim|run|low|crouch|slide|hit)/.test(s.name))) play(anatomy, scene, (rig, r, t) => {
-    // Upright capsules of src/sim/shapes.ts: the middle of the head lies at 1.64 m standing and 0.88 m low.
     if (r.eye !== was) { was = r.eye; since = t }
     if (t - since < 0.25 || Math.abs(r.pitch) > 1) return
-    const low = r.eye < 0.9, [x, y, z] = where(rig, r, id('head')), high = y + 0.088 - r.y - (low ? 0.88 : 1.64), aside = Math.hypot(x - r.x, z - r.z), off = Math.hypot(high, aside)
+    // The middle of the helmet is 77 mm over the joint of the head. All of these look along -z.
+    const h = id('head'), middle = new Float64Array(3), p = lay(r.eye, r.pitch, Math.min(1, Math.hypot(r.vx, r.vz) / move.run), 0, r.sliding ? 1 : 0)
+    spin(middle, 0, rig.turn, h * 4, 0, 0.077, 0, rig.at[h * 3], rig.at[h * 3 + 1], rig.at[h * 3 + 2])
+    const high = middle[1]! - r.eye - p[1]!, aside = Math.hypot(middle[0]!, middle[2]! + p[0]!), off = Math.hypot(high, aside)
     if (off > worst) { worst = off; at = `${scene.name} at ${t.toFixed(2)} s: ${(high * 100).toFixed(0)} cm up, ${(aside * 100).toFixed(0)} cm aside` }
   })
   console.log('the head is furthest off in', at)
-  assert.ok(worst < 0.23, at)
+  assert.ok(worst < 0.03, at)
 })
 
 test('no bone turns over within one frame', () => {

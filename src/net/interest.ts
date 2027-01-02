@@ -2,6 +2,7 @@ import type { GameEvent, Projectile, Runner } from '../sim/types.ts'
 import type { World } from '../sim/world.ts'
 import type { Vec } from '../sim/math.ts'
 import { eyeHeight } from '../sim/move.ts'
+import { helmet, helmetAt } from '../sim/shapes.ts'
 import { Blocks, createTrace, type Solid } from '../sim/solids.ts'
 import { body, steps, TICK } from '../sim/tuning.ts'
 import { cue, sound, type Cue } from './cues.ts'
@@ -13,7 +14,7 @@ export function distance2(a: Vec, b: Vec) {
 }
 
 const trace = createTrace()
-const observer = { x: 0, y: 0, z: 0 }, target = { x: 0, y: 0, z: 0 }
+const observer = { x: 0, y: 0, z: 0 }, target = { x: 0, y: 0, z: 0 }, head = { x: 0, y: 0, z: 0 }
 
 /** Leave room for both shoulders. Clipping only the centre could put the
  * projected shoulder through a thin wall and expose the whole runner. */
@@ -53,21 +54,23 @@ function clear(w: World, walls: (Solid | null)[], key: number,
 
 /** Full circle because look direction can change between any two steps. */
 function sight(w: World, a: Runner, b: Runner, seconds: number, walls: (Solid | null)[], base: number) {
-  const key = base + b.slot * 7, y = a.y + eyeHeight(a), top = b.y + (b.low ? 1.04 : 1.81)
-  const chest = top - .53
+  const key = base + b.slot * 9, y = a.y + eyeHeight(a), h = helmetAt(b, head)
+  const chest = b.y + b.eye + body.crown - .52
   if (clear(w, walls, key, a.x, y, a.z, b.x, chest, b.z) ||
-      clear(w, walls, key + 1, a.x, y, a.z, b.x, top, b.z) ||
+      clear(w, walls, key + 1, a.x, y, a.z, h.x, h.y + helmet[1], h.z) ||
       clear(w, walls, key + 2, a.x, y, a.z, b.x, b.y + .15, b.z)) return true
-  const dx = b.x - a.x, dz = b.z - a.z, span = body.half / (Math.sqrt(dx * dx + dz * dz) || 1)
-  const sx = dz * span, sz = -dx * span
+  const dx = b.x - a.x, dz = b.z - a.z, apart = Math.sqrt(dx * dx + dz * dz) || 1
+  const sx = dz * body.half / apart, sz = -dx * body.half / apart, hx = dz * helmet[0] / apart, hz = -dx * helmet[0] / apart
   if (clear(w, walls, key + 3, a.x, y, a.z, b.x + sx, chest, b.z + sz) ||
-      clear(w, walls, key + 4, a.x, y, a.z, b.x - sx, chest, b.z - sz)) return true
+      clear(w, walls, key + 4, a.x, y, a.z, b.x - sx, chest, b.z - sz) ||
+      clear(w, walls, key + 5, a.x, y, a.z, h.x + hx, h.y, h.z + hz) ||
+      clear(w, walls, key + 6, a.x, y, a.z, h.x - hx, h.y, h.z - hz)) return true
   if (a.vx === 0 && a.vy === 0 && a.vz === 0 && b.vx === 0 && b.vy === 0 && b.vz === 0) return false
   const p = observer, q = target
   if (Number.isNaN(p.y)) lead(w, a, seconds, p)
   lead(w, b, seconds, q)
-  return clear(w, walls, key + 5, p.x, p.y, p.z, q.x + sx, q.y, q.z + sz) ||
-    clear(w, walls, key + 6, p.x, p.y, p.z, q.x - sx, q.y, q.z - sz)
+  return clear(w, walls, key + 7, p.x, p.y, p.z, q.x + sx, q.y, q.z + sz) ||
+    clear(w, walls, key + 8, p.x, p.y, p.z, q.x - sx, q.y, q.z - sz)
 }
 
 // Match the audible ranges in audio/mix. A heard sound never sets a visibility bit.

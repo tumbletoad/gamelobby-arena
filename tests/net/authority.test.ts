@@ -235,6 +235,31 @@ test('forged fields, spoofed acknowledgements, future time, duplicates and flood
   assert.equal(w.tick, 650)
 })
 
+test('whoever said that a picture arrived cannot take it back for a better look at a rival', () => {
+  /** Between which pictures the host looks back for a command that saw step 60. `said` arrive one by one, and the message with the command names `names` up to `newest`. They leave and come back at step `back`. */
+  const look = (said: number[], newest: number, names: number[], back = 0) => {
+    const game = new ArenaAuthority(course, match(2), { send() {}, update() {}, finish() {} }), { world } = game, step = world.step.bind(world)
+    let seq = 0, epoch = 1, last = -2, between: unknown[] = []
+    world.step = commands => { const c = commands[0]; if (c?.seq === last) between = [c.from, c.to]; step(commands) }
+    const tell = (tick: number, others: number[], view: number) => game.input('p0', packInput({
+      epoch, tick, mask: others.reduce((m, t) => t < tick ? (m | 1 << ((tick - t) / 2 - 1)) >>> 0 : m, 0), commands: [idle(++seq, 0, 0, view)],
+    }), 50)
+    for (let t = 1; t <= 80; t++) {
+      game.tick(t)
+      if (said.includes(t)) tell(t, said, t - 4)
+      if (t === back) { game.disconnect('p0'); game.reconnect('p0'); epoch++; seq = 0 }
+      if (t === 66) { tell(newest, names, 60); last = seq }
+    }
+    return between
+  }
+  const all = [52, 54, 56, 58, 60, 62, 64]
+  assert.deepEqual(look(all, 66, all), [60, 62])
+  assert.deepEqual(look(all, 66, [58]), [60, 62], 'names fewer pictures than before')
+  assert.deepEqual(look(all, 58, []), [60, 62], 'names an older one as the newest')
+  assert.deepEqual(look([52, 54, 56], 66, [58]), [58, 66], 'the three between them never arrived')
+  assert.deepEqual(look([52, 54, 56, 58, 60], 66, [58, 60], 61), [undefined, undefined], 'what came before they left does not count any more')
+})
+
 test('packing future commands cannot buy rewind for an identical shot', () => {
   for (const count of [2, 12]) {
     const q = new InputQueue()

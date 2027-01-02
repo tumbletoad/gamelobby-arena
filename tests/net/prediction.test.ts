@@ -1,5 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { sim as heliostat } from '../../maps/heliostat/sim.ts'
+import { simFor } from '../../src/map/modes.ts'
 import { createClient } from '../../src/net/client.ts'
 import { unpackInput } from '../../src/net/commands.ts'
 import { Prediction } from '../../src/net/predict.ts'
@@ -8,7 +10,8 @@ import { idle } from '../../src/sim/runner.ts'
 import { Button } from '../../src/sim/types.ts'
 import { body, ram, TICK } from '../../src/sim/tuning.ts'
 import { Blocks, SolidSet, createTrace } from '../../src/sim/solids.ts'
-import { snap, wrapYaw } from '../../src/sim/math.ts'
+import { ANGLE_STEPS, snap, wrapYaw } from '../../src/sim/math.ts'
+import { createRandom } from '../../src/sim/random.ts'
 import { LevelBuilder } from '../../src/map/build.ts'
 import type { MapSim } from '../../src/map/contract.ts'
 import { course, pitchDegrees, plainRules, press, put, start } from '../sim/yard.ts'
@@ -283,4 +286,56 @@ test('self-blast, tool, movement and pickup prediction follow the simulation ste
   assert.ok(top > 5 && r.shield < 100)
   assert.equal(pickups, 1)
   assert.equal(hits, 1)
+})
+
+test('a guest on a bad line hears and feels every jump, landing and slide once', () => {
+  const moves = ['jump', 'land', 'kick', 'slide', 'splash']
+  for (const path of [{ rtt: 50, jitter: 8, loss: .1 }, { rtt: 120, jitter: 25, loss: .05 }, { rtt: 50, jitter: 8, loss: .1, every: 6 }, { rtt: 200, jitter: 20, loss: .1, every: 6 }]) {
+    const random = createRandom(5), felt: { type: string; tick: number }[] = [], done: typeof felt = []
+    let taken = 0, yaw = 0, buttons = 0
+    play({
+      map: course, steps: 24000, paths: [path, { rtt: 50 }],
+      input: i => ({ take() {
+        if (i) return idle(1)
+        if (taken++ % 20 === 0) {
+          buttons = (random() < .4 ? Button.jump : 0) | (random() < .35 ? Button.slide : 0)
+          if (random() < .15) yaw = Math.floor(random() * ANGLE_STEPS)
+        }
+        return { ...idle(1, yaw), forward: 1, buttons }
+      } }),
+      afterTick({ events, tick }) { if (tick < 23900) done.push(...events.filter(e => e.slot === 0 && moves.includes(e.type))) },
+      picture(i, { events }) { if (!i) felt.push(...events.filter(e => e.slot === 0 && moves.includes(e.type) && e.tick < 23900)) },
+    })
+    assert.ok(done.filter(e => e.type === 'land').length > 100)
+    // A guess can be some steps beside the truth. Each move takes the nearest one, so what is left was felt twice or never happened.
+    for (const e of done) {
+      const near = felt.filter(f => f.type === e.type && Math.abs(f.tick - e.tick) <= 15).sort((a, b) => Math.abs(a.tick - e.tick) - Math.abs(b.tick - e.tick))[0]
+      assert.ok(near, `${e.type} ${e.tick} at ${JSON.stringify(path)} never came`)
+      felt.splice(felt.indexOf(near), 1)
+    }
+    assert.ok(felt.length <= 1, `${JSON.stringify(path)}: ${felt.map(f => f.type + f.tick)}`)
+  }
+})
+
+test('a guest feels both kicks off the two walls of a corner, however soon the second follows', () => {
+  for (const every of [2, 6]) for (const apart of [3, 5, 8]) {
+    const felt: string[] = [], done: string[] = []
+    let taken = -1
+    play({
+      map: simFor(heliostat, 'deathmatch'), steps: 900, paths: [{ rtt: 50, every }, { rtt: 50 }],
+      input: i => ({ take() {
+        if (i || taken < 0) return idle(1)
+        const n = taken++
+        return { ...idle(1), buttons: n === 0 || n === 20 || n === 20 + apart ? Button.jump : 0 }
+      } }),
+      afterTick(w) {
+        if (w.tick === 600) put(w, 0, 20, 4.504, -9.98)
+        if (w.tick === 700) taken = 0
+        for (const e of w.events) if (e.type === 'kick' && e.slot === 0) done.push(`${e.nx} ${e.nz}`)
+      },
+      picture(i, { events }) { if (!i) for (const e of events) if (e.type === 'kick' && e.slot === 0) felt.push(`${e.nx} ${e.nz}`) },
+    })
+    assert.equal(done.length, 2, `the host kicks twice, ${apart} steps apart`)
+    assert.deepEqual(felt, done, `${apart} steps apart, a picture every ${every} steps`)
+  }
 })

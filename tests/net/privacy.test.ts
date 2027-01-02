@@ -8,7 +8,12 @@ import { Interest, visibleSlots } from '../../src/net/interest.ts'
 import { idle } from '../../src/sim/runner.ts'
 import { Bits } from '../../src/net/bits.ts'
 import { locate, readCue, writeCue, type Cue } from '../../src/net/cues.ts'
-import { course, put, start } from '../sim/yard.ts'
+import { sim as heliostat } from '../../maps/heliostat/sim.ts'
+import { meetRunner } from '../../src/sim/shapes.ts'
+import { createTrace } from '../../src/sim/solids.ts'
+import { body } from '../../src/sim/tuning.ts'
+import type { World } from '../../src/sim/world.ts'
+import { course, degrees, pitchDegrees, put, start } from '../sim/yard.ts'
 import { match } from './match.ts'
 
 function behind() {
@@ -99,6 +104,51 @@ test('a predicted shoulder cannot see through a thin wall on approach', () => {
   const eye = put(w, 0, -.5, 0, 0)
   put(w, 1, 1.5, 0, -8, { vx: -8 })
   assert.equal(visibleSlots(w, eye, 250), 1)
+})
+
+test('whoever can be hit in the helmet over low cover or beside it is seen, and nobody lower', () => {
+  const met = { t: 2, head: false }, trace = createTrace()
+  /** Whether any shot from the eye of the first runner meets the helmet of the second. */
+  const open = (w: World) => {
+    const [a, b] = w.runners, x = a.x, y = a.y + a.eye, z = a.z
+    for (let side = -.3; side <= .3; side += .02) for (let up = .5; up < 1.3; up += .005) {
+      const dx = (b.x + side - x) * 1.2, dy = (b.y + up - y) * 1.2, dz = (b.z - z) * 1.2
+      if (meetRunner(x, y, z, dx, dy, dz, b, 0, met) && met.head && w.space.ray(trace, x, y, z, x + dx * met.t, y + dy * met.t, z + dz * met.t).t === 1) return true
+    }
+    return false
+  }
+  const low = { eye: body.eyeLow, low: true, grounded: true, yaw: degrees(180) }
+  // The block under the dish of Heliostat.
+  const dish = start([-1, -1], heliostat)
+  put(dish, 0, -12, .004, -14.5)
+  for (const [z, seen] of [[-23.2, true], [-22.5, true], [-22, false], [-21, false]] as const) {
+    put(dish, 1, -12, .004, z, low)
+    assert.equal(open(dish), seen, `a shot at ${z}`)
+    assert.equal(visibleSlots(dish, dish.runners[0], 0), seen ? 3 : 1, `the rival at ${z}`)
+  }
+  // Low cover with a wall on it, which leaves no more than one side of the helmet free.
+  for (const [edge, seen] of [[.05, true], [.1, false]] as const) {
+    const b = new LevelBuilder()
+    b.box([-3, 0, -5], [3, .8, -4.8])
+    b.box([-3, .8, -5], [edge, 3, -4.8])
+    const w = start([-1, -1], { ...course, level: { ...course.level, solids: b.finish(-20).solids } })
+    put(w, 0, 0, 0, 0, { ...low, yaw: 0 })
+    put(w, 1, 0, 0, -6, low)
+    assert.equal(open(w), seen, `a shot past the edge at ${edge}`)
+    assert.equal(visibleSlots(w, w.runners[0], 0), seen ? 3 : 1, `the rival past the edge at ${edge}`)
+  }
+})
+
+test('nobody is seen by the empty air above a helmet that leans', () => {
+  // Over the edge of the Field one looks down at where the helmet would be if it did not lean.
+  const w = start([-1, -1], heliostat)
+  const a = put(w, 0, -13.4, 4.504, 19.565, { yaw: 0, pitch: pitchDegrees(-75) }), b = put(w, 1, -13.4, .004, 13, { yaw: 0, pitch: pitchDegrees(-75) })
+  const met = { t: 2, head: false }, trace = createTrace(), y = a.y + a.eye
+  for (let side = -.4; side <= .4; side += .02) for (let up = 0; up < 1.9; up += .01) for (const deep of [-.2, 0, .2]) {
+    const dx = (b.x + side - a.x) * 1.2, dy = (b.y + up - y) * 1.2, dz = (b.z + deep - a.z) * 1.2
+    if (meetRunner(a.x, y, a.z, dx, dy, dz, b, 0, met)) assert.ok(w.space.ray(trace, a.x, y, a.z, a.x + dx * met.t, y + dy * met.t, a.z + dz * met.t).t < 1)
+  }
+  assert.equal(visibleSlots(w, a, 0), 1)
 })
 
 test('at 250 ms RTT a crossing arrives before the first visible frame, even losing the first packet', t => {

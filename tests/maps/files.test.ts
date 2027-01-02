@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { build } from 'esbuild'
+import { toolNames } from '../../src/sim/types.ts'
 // @ts-expect-error The build scripts are plain JavaScript.
 import { bundle, derived, root } from '../../tools/maps.mjs'
 
@@ -35,6 +36,22 @@ test('A key that somebody chose in another game lands on the action that means t
     forward: 'forward', back: 'back', left: 'left', right: 'right', jump: 'jump', slide: 'crouch', fire: 'fire', alt: 'alternate', ram: 'melee', charge: 'grenade',
     nextTool: 'next', previousTool: 'previous', lastTool: 'lastWeapon', scores: 'scoreboard', tool1: 'weapon1', tool2: 'weapon2', tool3: 'weapon3', tool4: 'weapon4', tool5: 'weapon5',
   })
+})
+
+test('Mouse and view are the same in every game that shares them', () => {
+  const { localSettings } = JSON.parse(readFileSync(root + 'game.json', 'utf8')) as { localSettings: { id: string; kind: string; shared?: string }[] }
+  assert.deepEqual(localSettings.flatMap(({ id, kind, shared }) => shared && kind !== 'key' ? [[id, shared]] : []), [
+    ['sensitivity', 'sensitivity'], ['fov', 'fieldOfView'], ['zoomSensitivity', 'zoomSensitivity'], ['invertY', 'invertY'],
+  ])
+})
+
+test('The guide shows each tool with its picture and both ways to fire, and the charge and the Ram with their keys', () => {
+  const { guide } = JSON.parse(readFileSync(root + 'game.json', 'utf8')) as { guide: { entries?: { name: string; image?: string; uses?: { key: string }[] }[] }[] }
+  const shown = guide.flatMap(section => section.entries ?? []).flatMap(({ name, image, uses }) => image ? [[name.toLowerCase(), image, uses?.map(({ key }) => key)]] : [])
+  assert.deepEqual(shown, [
+    ...toolNames.map(tool => [tool, `guide-${tool}.webp`, ['fire', 'alt']]),
+    ...['charge', 'ram'].map(tool => [tool, `guide-${tool}.webp`, [tool]]),
+  ])
 })
 
 test('The guide shows every picture that was made for it and names only keys that exist', () => {

@@ -1,5 +1,5 @@
 /** node tests/net/mix.ts. Each replay uses real input, queues and hitscan.
- * Suppress only the test rifle's damage and push to keep paths comparable. */
+ * Suppress only the test rifle's push and refill the shield to keep paths comparable. */
 import { LevelBuilder } from '../../src/map/build.ts'
 import { ANGLE, clampPitch, wrapYaw, type Vec } from '../../src/sim/math.ts'
 import { createRandom } from '../../src/sim/random.ts'
@@ -7,8 +7,8 @@ import { idle } from '../../src/sim/runner.ts'
 import { meetRunner } from '../../src/sim/shapes.ts'
 import { createTrace } from '../../src/sim/solids.ts'
 import { Button } from '../../src/sim/types.ts'
-import { TICK } from '../../src/sim/tuning.ts'
-import type { Frame } from '../../src/net/client.ts'
+import { TICK, body } from '../../src/sim/tuning.ts'
+import type { Frame, VisibleRunner } from '../../src/net/client.ts'
 import { course, put } from '../sim/yard.ts'
 import { play } from './links.ts'
 
@@ -20,7 +20,7 @@ function trial(mode: typeof modes[number], rtt: number, every: number, seed: num
   if (mode === 'peek') b.box([0, 0, -6], [30, 5, -5])
   const solids = [course.level.solids[0], ...b.finish(-20).solids]
   const map = { ...course, level: { ...course.level, solids } }
-  const truth: Vec[] = [], pictures: { at: number; pos: Vec; eye: Vec; wall: number }[] = []
+  const truth: Vec[] = [], pictures: { at: number; pos: VisibleRunner; eye: Vec; wall: number }[] = []
   const trace = createTrace()
   const random = createRandom(seed)
   let frame: Frame | undefined, hits = 0, shots = 0, hidden = 0
@@ -45,13 +45,15 @@ function trial(mode: typeof modes[number], rtt: number, every: number, seed: num
     } }),
     afterTick(w) {
       const r = w.runners[1]
+      // A shot without damage counts as no hit, so the shield is always full.
+      r.shield = 100
       if (w.tick === 480) {
         w.restart(1)
         put(w, 0, 0, .004, 0)
         put(w, 1, mode === 'steady' ? -32 : mode === 'peek' ? 1.65 : 0, .004, -10)
         const hurt = w.hurt.bind(w), line = w.line.bind(w)
         w.hurt = (...args) => {
-          if (args[3] === 'riveter') args[1] = args[4] = args[5] = args[6] = 0
+          if (args[3] === 'riveter') args[4] = args[5] = args[6] = 0
           hurt(...args)
         }
         w.line = (a, c, ...args) => {
@@ -92,7 +94,7 @@ function trial(mode: typeof modes[number], rtt: number, every: number, seed: num
     drawn++
     const r = actual(at)
     if (!meetRunner(a.x, a.y, a.z, 2 * (p.x - a.x), 2 * (p.y + 1.18 - a.y), 2 * (p.z - a.z),
-      r.x, r.y, r.z, false, 0, hit) || hit.t >= wall) ghosts++
+      { ...p, ...r, eye: body.eye }, 0, hit) || hit.t >= wall) ghosts++
   }
   for (let i = 1; i < pictures.length; i++) {
     const a = pictures[i - 1], b = pictures[i]

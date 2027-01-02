@@ -194,9 +194,9 @@ function useRam(r: Runner, cmd: Command, ex: number, ey: number, ez: number, out
   if (on === 'air' && hit.t < 1 && !hit.inside) {
     on = 'surface'
     // Full strength within a step of the surface, less further out.
-    const power = ram.launch * Math.min(1, 1.45 - far / ram.reach * 0.9)
+    const near = Math.min(1, 1.45 - far / ram.reach * 0.9), power = ram.launch * near
     if (y < -0.35 && r.vy < 0) r.vy = 0
-    r.vx = snap(r.vx - x * power); r.vy = snap(r.vy - y * power); r.vz = snap(r.vz - z * power)
+    r.vx = snap(r.vx - x * power); r.vy = snap(r.vy - y * ram.rise * near); r.vz = snap(r.vz - z * power)
     if (r.vy > 1) { r.grounded = false; r.ride = -1; r.jumped = true }
     r.tether = false
   }

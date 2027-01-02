@@ -39,7 +39,7 @@ A Ram on the wheel of a station calls the light there. The light leaves 3.5 s la
 
 ## Routes
 
-- **The spiral.** From the Dish, two stairs climb around the tower to the south side of the gallery. A plain jump leads to the Crown. The whole way takes 6 s.
+- **The spiral.** From the Dish, two stairs climb around the tower to the south side of the gallery. A plain jump leads to the Crown. The whole way takes 7 s.
 - **The draught.** This vent stands between the gallery and the Crown. It carries you to 10.5 m from every direction. Hold a direction to land on either side.
 - **The ramp.** From the Piledriver up to the Field. Turn left at its head and you are on the stair to the Crown, turn right and you are at the Plumbline.
 - **The two long lines.** The front edge of the Field looks past the tower, 43 m to the Dish, 49 m to the Sill, and 50 m to the Lip. The corner of the catwalk looks 55 m west, over the Dish and up the court stair. Each place has two ways out and can be seen from what it sees.
@@ -101,11 +101,11 @@ With 8 runners the stations share the visits as follows: Dish 25%, Lip 22%, Crow
 
 | Seconds on foot, plain jumps | Dish | Lip | Crown | Kiln | Throat |
 |---|---|---|---|---|---|
-| From the Dish | | 4.5 | 6.1 | 3.5 | 2.4 |
-| From the Lip | 4.5 | | 4.6 | 5.5 | 3.1 |
-| From the Crown | 5.6 | 2.9 | | 5.0 | 3.3 |
-| From the Kiln | 3.5 | 5.5 | 6.3 | | 2.5 |
-| From the Throat | 2.4 | 3.1 | 4.0 | 2.5 | |
+| From the Dish | | 4.9 | 6.9 | 3.9 | 2.7 |
+| From the Lip | 5.0 | | 5.1 | 6.2 | 3.4 |
+| From the Crown | 6.5 | 3.3 | | 5.5 | 4.0 |
+| From the Kiln | 3.9 | 6.1 | 7.5 | | 2.7 |
+| From the Throat | 2.7 | 3.4 | 5.5 | 2.7 | |
 
 The light needs 2.9 to 9.1 s for the same ways, so a runner who leaves with it arrives first. Half of the kills happen within 7 m and 90% within 16 m. Of all pairs of places 22% see each other, and 22% of these views are longer than 30 m.
 
@@ -119,7 +119,7 @@ The opening in 40 rounds each with hard bots, before and with the light that com
 | The nearest start is the first to hold it | 73%, now 48% | 68%, now 25% | 55%, now 10% | 44%, now 20% |
 | Deaths in the first 12 s | 0.6, now 0.2 | 2.1, now 0.7 | 3.1, now 1.3 | 4.4, now 2.1 |
 
-There are 16 starts, 4.6 s away from a station on average and 8.8 s at most. Every start looks at least 12 m far along a way out, with the tower, the mirror, or the light in view. No start of an opening sees another one, neither body nor head. Whoever returns starts out of sight, at a good distance to the nearest enemy, and nearer to the light if there is a choice. `node tools/play/returns.ts --map heliostat` counts how that goes, here in 24 rounds each with hard bots.
+There are 16 starts, 5.2 s away from a station on average and 10.1 s at most. Every start looks at least 12 m far along a way out, with the tower, the mirror, or the light in view. No start of an opening sees another one, neither body nor head. Whoever returns starts out of sight, at a good distance to the nearest enemy, and nearer to the light if there is a choice. `node tools/play/returns.ts --map heliostat` counts how that goes, here in 24 rounds each with hard bots.
 
 | Of all returns | 2 runners | 4 runners | 8 runners |
 |---|---|---|---|

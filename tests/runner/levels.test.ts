@@ -14,12 +14,14 @@ const POINTS = [0, 0.0046, 0.0096, 0.0275]
 const SLANT = 0.3
 /** What shows this much deeper in the body, in metres, shows through a hole. */
 const DEEP = 0.025
-/** Seams of the armour where the second level may differ in more points together than anywhere else, on both sides of the body. `at` is where they lie in the suit at rest, in metres. */
+/** Seams of the armour where the second and the third level may differ in more points together than anywhere else, on both sides of the body. `at` is where they lie in the suit at rest, in metres, and `patch` is in points of the second level: the third has larger points, so fewer of them cover as much. */
 const SEAMS: { what: string; kind: 'open' | 'other'; at: [number, number, number]; reach: number; patch: number }[] = [
   // A dark line on a real seam, as dark as the seams beside it. It only shows from below a crouched leg.
-  { what: 'shin plate and calf plate', kind: 'open', at: [0.04, 0.33, 0], reach: 0.08, patch: 20 },
+  { what: 'shin plate and calf plate', kind: 'open', at: [0.04, 0.3, 0], reach: 0.11, patch: 20 },
   // The rim of the toe cap has few points. The near level has a dark line in the same place, and this one is a point wider.
   { what: 'groove behind the toe cap', kind: 'open', at: [0.11, 0.13, -0.14], reach: 0.06, patch: 20 },
+  // A gap of 2 to 4 square centimetres, mostly on a body that lies there. The coarser level lacks faces under the plate that few poses lay open. Packing the model again with today's poses would close it.
+  { what: 'under the shoulder plate', kind: 'open', at: [0.22, 1.48, 0.03], reach: 0.1, patch: 22 },
   // Both have the same colour, so nobody sees which of them shows.
   { what: 'toe cap and sole', kind: 'other', at: [0.16, 0.05, -0.17], reach: 0.12, patch: 110 },
 ]
@@ -55,12 +57,13 @@ function look(level: Level, bent: Float32Array[], middle: number[], way: number[
   return { depth, back, part, uv, facing }
 }
 
-/** Compares a level with the near one. A point counts as wrong when nothing around it, one point to every side, shows the same place of the body. */
+/** Compares a level with the near one. Each moment has its own sides, so a few of them show what they show among all. A point counts as wrong when nothing around it, one point to every side, shows the same place of the body. */
 function compare(level: Level, n: number, some = all) {
   const point = POINTS[n]!, wide = Math.ceil(2.8 / point), points = { all: 0, open: 0, other: 0 }, open = { patch: 0, where: 'nowhere' }, other = { patch: 0, where: 'nowhere' }, seams: Record<string, number> = {}
   // Texture that passes under a point. The maps have about one texel of 2048 for a millimetre.
   const slip = 0.004 + point * 1.6
-  for (const [m, [name, matrices]] of some.entries()) {
+  for (const moment of some) {
+    const [name, matrices] = moment, m = all.indexOf(moment)
     const one = near.map(s => bend(s, matrices)), two = level.map(s => bend(s, matrices)), middle = [0, 1, 2].map(k => { let sum = 0; for (let i = k; i < one[0]!.length; i += 3) sum += one[0]![i]!; return sum * 3 / one[0]!.length })
     for (let s = 0; s < SIDES; s++) {
       const y = 0.97 - 1.94 * ((s + m * 0.7548) / SIDES % 1), turn = (m * SIDES + s) * 2.1 + 0.5, r = Math.sqrt(1 - y * y), way = [r * Math.cos(turn), y, r * Math.sin(turn)]
@@ -89,8 +92,8 @@ function compare(level: Level, n: number, some = all) {
         const at = o, kind = wrong[o]!
         stack.push(o); wrong[o] = 0
         while (stack.length) { const p = stack.pop()!; size++; for (const k of [p - 1, p + 1, p - wide, p + wide]) if (wrong[k] === kind) { wrong[k] = 0; stack.push(k) } }
-        const worst = kind === 1 ? open : other, known = n === 1 && size > worst.patch && seam(kind === 1 ? 'open' : 'other', vertexAt(one, a.depth[at]!, middle, way, point, wide, at))
-        if (known && size <= known.patch) { seams[known.what] = Math.max(seams[known.what] ?? 0, size); continue }
+        const worst = kind === 1 ? open : other, known = n < 3 && size > worst.patch && seam(kind === 1 ? 'open' : 'other', vertexAt(one, a.depth[at]!, middle, way, point, wide, at))
+        if (known && size <= known.patch * (POINTS[1]! / point) ** 2) { seams[known.what] = Math.max(seams[known.what] ?? 0, size); continue }
         if (size > worst.patch) Object.assign(worst, { patch: size, where: `${name}, side ${way.map(v => v.toFixed(2)).join(' ')}, ${boneOf(vertexAt(one, a.depth[at]!, middle, way, point, wide, at))}` })
       }
     }

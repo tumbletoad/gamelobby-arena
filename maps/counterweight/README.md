@@ -22,9 +22,9 @@ A hoist in a deep shaft. Up to eight runners split between two crews, each on it
 
 | Own deck | Opens | Closes |
 |---|---|---|
-| Up, few left | A step down onto the head, sight over all of its cover, and the fast shield. The winch is 3.4 s away | Everybody knows where you are. A crate on the shelf and one on the back rake let others climb up |
+| Up, few left | A step down onto the head, sight over all of its cover, and the fast shield. The winch is 3.6 s away | Everybody knows where you are. A crate on the shelf and one on the back rake let others climb up |
 | Level | The landing, the window, the ramps and the gutter, all within 3 s | |
-| Down, many left | The sump is a jump away, 2.9 s to its plate | The winch is 5.1 s away. The way up leads past the front of the tower, in sight of the head |
+| Down, many left | The sump is a jump away, 3.7 s to its plate | The winch is 4.5 s away. The way up leads past the front of the tower, in sight of the head |
 
 The counterweight of each deck stands in the gate room of its side. It is a second gauge: a column high over the head means the deck is far down, a lid level with the floor means it is all the way up. The number on its ivory field, at the height of the eyes, says how many steps the deck hangs below its highest place.
 
@@ -73,8 +73,8 @@ In a deathmatch and a team deathmatch the machine rests. Both decks lie level wi
 
 ## Tricks
 
-- Run at the landing and use the Ram on its floor. The head is 2.5 s from the start instead of 3.5, and the Piledriver 3.9 instead of 4.7.
-- From a deck one step down the same Ram saves more: 3.5 s instead of 6.0.
+- Run at the landing and use the Ram on its floor. The head is 3.8 s from the start instead of 5.4, and the Piledriver 4.6 instead of 6.1.
+- From a deck one step down the same Ram saves a second: 5.1 s instead of 6.1.
 - Turn the winch right after you took somebody out. Your deck stays level, and theirs does not get the step that their loss had earned.
 - Drop from the head through the slot onto whoever takes the Breaker.
 - Drop off the end of the shelf along the wall. It is the shortest way from the Plumbline to the sump, and swimmers come up there.

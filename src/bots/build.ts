@@ -3,7 +3,7 @@ import { ANGLE_STEPS, cos, sin } from '../sim/math.ts'
 import { equip, idle } from '../sim/runner.ts'
 import { Blocks, createTrace } from '../sim/solids.ts'
 import type { Space } from '../sim/space.ts'
-import { body, move, ram, slide, tools } from '../sim/tuning.ts'
+import { body, kick, leap, move, ram, slide, tools } from '../sim/tuning.ts'
 import { Button, Tool, type Command, type Runner } from '../sim/types.ts'
 import { World } from '../sim/world.ts'
 import { LINK_BYTES, MOVER, NODE_BYTES, Nav, STATIC, VERSION, WATER, Way, around, halves, pack, type NavData } from './nav.ts'
@@ -44,7 +44,7 @@ export function printOf(level: Level): string {
 }
 
 /** A world with one runner in which the machine stands still. */
-class Bench {
+export class Bench {
   readonly world: World
   readonly space: Space
   readonly r: Runner
@@ -110,17 +110,25 @@ class Bench {
 const probe = createTrace()
 
 /** Speed along the link when it needs a run-up and when not, speed across, metres beside. */
-const STARTS = [[7.6, 7, 0, 0.22], [6.6, 6, 2.4, -0.22], [6.6, 6, -2.4, 0.22], [2, 2, 6, 0.3], [2, 2, -6, -0.3]] as const
+const STARTS = [[0.94, 0.86, 0, 0.22], [0.81, 0.74, 0.3, -0.22], [0.81, 0.74, -0.3, 0.22], [0.25, 0.25, 0.74, 0.3], [0.25, 0.25, -0.74, -0.3]].map(([fast, slow, across, beside]) => [fast * move.run, slow * move.run, across * move.run, beside])
+/** Feet over the floor at the top of a jump, and how much higher a wall kick, the Ram and a slug bring them. */
+const TOP = leap.height, KICKED = kick.up[0] * kick.up[0] / (2 * move.gravity), RAMMED = 2.9, SLUGGED = 6.3
 
 const KEYS = { forward: 0, right: 0 }
 
 const stats = { tries: 0, steps: 0 }
 
+/** A leg as it is tried. `low`: something hangs over this walk, so the body stays down. `blown`: B is in the air of a vent, and whoever comes there goes up. */
+type Try = Leg & { low?: boolean; blown?: boolean }
+
 /** Crosses a leg with a perfect hand. Returns the seconds it took, or -1. */
-function cross(bench: Bench, leg: Leg, drive: ReturnType<typeof createDrive>, pilot: Pilot, vx: number, vz: number, sx = 0, sz = 0): number {
+function cross(bench: Bench, leg: Try, drive: ReturnType<typeof createDrive>, pilot: Pilot, vx: number, vz: number, sx = 0, sz = 0): number {
   Object.assign(pilot.leg, leg)
   pilot.begin()
   const r = bench.place(leg.ax + sx, leg.ay, leg.az + sz, vx, vz)
+  // Bots come to a jump with their eyes on it. Without this the view of the try before would be left over.
+  const kicks = leg.way === Way.kick
+  r.yaw = steps(angle((kicks ? leg.px : leg.bx) - leg.ax, (kicks ? leg.pz : leg.bz) - leg.az)); r.low = !!leg.low
   if (leg.way === Way.slug) { r.owned |= 1 << Tool.piledriver; r.ammo[3] = 8; r.tool = r.toolNext = Tool.piledriver }
   if (leg.way === Way.tether) { r.owned |= 1 << Tool.arc; r.ammo[2] = 140; r.tool = r.toolNext = Tool.arc }
   let pitch = 0
@@ -128,7 +136,7 @@ function cross(bench: Bench, leg: Leg, drive: ReturnType<typeof createDrive>, pi
   for (let i = 0; i < 720; i++) {
     stats.steps++
     const result = pilot.step(r, bench.space, drive, pitch)
-    if (result === 1) return i / 120
+    if (result === 1 || (leg.blown && !r.grounded && r.vy > 0 && r.y > leg.by - 0.5 && Math.hypot(leg.bx - r.x, leg.bz - r.z) < 0.75)) return i / 120
     if (result === -1) return -1
     let yaw = drive.x || drive.z ? angle(drive.x, drive.z) : r.yaw / ANGLE_STEPS * Math.PI * 2
     let forward = drive.x || drive.z ? 1 : 0
@@ -138,7 +146,7 @@ function cross(bench: Bench, leg: Leg, drive: ReturnType<typeof createDrive>, pi
     pitch = Number.isNaN(drive.pitch) ? 0 : drive.pitch
     KEYS.forward = forward; KEYS.right = 0
     if (!Number.isNaN(drive.turn)) { yaw = drive.turn; if (forward) keysFor(drive.x, drive.z, yaw, false, KEYS) }
-    bench.step(steps(yaw), Math.round(pitch / (Math.PI * 2) * ANGLE_STEPS), KEYS.forward, drive.buttons, KEYS.right)
+    bench.step(steps(yaw), Math.round(pitch / (Math.PI * 2) * ANGLE_STEPS), KEYS.forward, drive.buttons | (leg.low ? Button.slide : 0), KEYS.right)
     if (!r.alive) return -1
   }
   return -1
@@ -580,51 +588,6 @@ export function createBuilder(map: MapSim, options: BuildOptions = {}): Builder 
 
   sameScenes()
 
-  /** Seconds for a walk, or -1. Nobody starts exactly on the spot, so it has to work from a little beside it as well. */
-  const stroll = (bench: Bench, a: Spot, b: Spot): number => {
-    const leg = legOf(Way.walk, a, b), dx = b.x - a.x, dz = b.z - a.z, size = Math.sqrt(dx * dx + dz * dz) || 1
-    const time = cross(bench, leg, drive, pilot, 0, 0)
-    if (time < 0) return -1
-    for (const side of [-0.3, 0.3]) {
-      const x = -dz / size * side, z = dx / size * side
-      if (beside(bench, a.x, a.y, a.z, x, z) && cross(bench, leg, drive, pilot, 0, 0, x, z) < 0) return -1
-    }
-    return time
-  }
-  /** Whether one can stand a little beside a place. */
-  function beside(bench: Bench, ax: number, ay: number, az: number, x: number, z: number): boolean {
-    const s = grid.sample(ax + x, ay, az + z)
-    return s >= 0 && Math.abs(heights[s] - ay) <= 0.3 && bench.fits(ax + x, ay + 0.02, az + z, true)
-  }
-  /** Free ground on both sides of the whole walk. */
-  const wide = (a: Spot, b: Spot): boolean => {
-    const dx = b.x - a.x, dz = b.z - a.z, size = Math.sqrt(dx * dx + dz * dz) || 1
-    return [-0.5, 0.5].every(side => { const x = -dz / size * side, z = dx / size * side; return grid.direct(a.x + x, a.y, a.z + z, b.x + x, b.y, b.z + z) })
-  }
-  const shaky: string[] = []
-
-  // Walks that a moving part or water can block. A part that stands still blocks as well.
-  const solidParts = level.movers.length + level.water.length > 0
-  for (let i = 0; i < fixedNodes; i++) edges[i] = !firstOf(i) ? edges[twin[i]].map(otherEdge) : edges[i].filter(e => {
-    const a = spots[i], b = spots[e.to]
-    if (!solidParts || !touched(a, b)) {
-      if (a.low || b.low || wide(a, b) || stroll(benches[0], a, b) >= 0) return true
-      shaky.push(`${[a.x, a.y, a.z].map(v => v.toFixed(1))} to ${[b.x, b.y, b.z].map(v => v.toFixed(1))} ${cross(benches[0], legOf(Way.walk, a, b), drive, pilot, 0, 0).toFixed(2)}`)
-      return false
-    }
-    e.scenes = 0
-    let time = 0, count = 0
-    benches.forEach((bench, scene) => {
-      if (!(a.scenes & b.scenes & 1 << scene) || !bench.fits(a.x, a.y + 0.02, a.z, !a.low)) return
-      const t = a.low || b.low ? cross(bench, legOf(Way.walk, a, b), drive, pilot, 0, 0) : stroll(bench, a, b)
-      if (t >= 0) { e.scenes |= 1 << scene; time += t; count++ }
-    })
-    if (count) e.time = Math.max(e.time, time / count)
-    return e.scenes > 0
-  })
-
-  log(`${shaky.length} walks do not hold, ${since()}`)
-
   // Places where the machine pushes, such as vents.
   const gusty = spots.map(spot => {
     let any = 0
@@ -642,6 +605,47 @@ export function createBuilder(map: MapSim, options: BuildOptions = {}): Builder 
     return any
   })
   const windy = spots.map((a, i) => gusty[i] !== 0 || (gusty.some(Boolean) && spots.some((b, k) => gusty[k] && Math.abs(a.x - b.x) + Math.abs(a.z - b.z) < 4 && Math.abs(a.y - b.y) < 1.5)))
+
+  /** Seconds for a walk, or -1. Nobody starts exactly on the spot, so it has to work from a little beside it as well. Below something low only the line itself counts. */
+  const stroll = (i: number, k: number, scene: number): number => {
+    const a = spots[i], b = spots[k], bench = benches[scene], low = a.low || b.low, leg: Try = { ...legOf(Way.walk, a, b), low, blown: (gusty[k] & 1 << scene) > 0 }
+    const dx = b.x - a.x, dz = b.z - a.z, size = Math.sqrt(dx * dx + dz * dz) || 1
+    const time = cross(bench, leg, drive, pilot, 0, 0)
+    if (time < 0) return -1
+    for (const side of low ? [] : [-0.3, 0.3]) {
+      const x = -dz / size * side, z = dx / size * side
+      if (beside(bench, a.x, a.y, a.z, x, z) && cross(bench, leg, drive, pilot, 0, 0, x, z) < 0) return -1
+    }
+    return time
+  }
+  /** Whether one can stand a little beside a place. */
+  function beside(bench: Bench, ax: number, ay: number, az: number, x: number, z: number): boolean {
+    const s = grid.sample(ax + x, ay, az + z)
+    return s >= 0 && Math.abs(heights[s] - ay) <= 0.3 && bench.fits(ax + x, ay + 0.02, az + z, true)
+  }
+  let shaky = 0
+
+  // Every walk is tried, and in every scene where a moving part or water can block it. A part that stands still blocks as well.
+  const solidParts = level.movers.length + level.water.length > 0
+  for (let i = 0; i < fixedNodes; i++) edges[i] = !firstOf(i) ? edges[twin[i]].map(otherEdge) : edges[i].filter(e => {
+    const a = spots[i], b = spots[e.to]
+    if (!solidParts || !touched(a, b)) {
+      if (stroll(i, e.to, 0) >= 0) return true
+      shaky++
+      return false
+    }
+    e.scenes = 0
+    let time = 0, count = 0
+    benches.forEach((bench, scene) => {
+      if (!(a.scenes & b.scenes & 1 << scene) || !bench.fits(a.x, a.y + 0.02, a.z, !a.low)) return
+      const t = stroll(i, e.to, scene)
+      if (t >= 0) { e.scenes |= 1 << scene; time += t; count++ }
+    })
+    if (count) e.time = Math.max(e.time, time / count)
+    return e.scenes > 0
+  })
+
+  log(`${shaky} walks do not hold, ${since()}`)
 
   // Falls, jumps, kicks, rams and slugs.
   const flight = (vy: number, dy: number) => { const over = vy * vy - 2 * move.gravity * dy; return over < 0 ? -1 : (vy + Math.sqrt(over)) / move.gravity }
@@ -772,8 +776,8 @@ export function createBuilder(map: MapSim, options: BuildOptions = {}): Builder 
             }
             if (swims) continue
             if (way === Way.jump) {
-              if (wide ? dy > 12 : dy > 1.75) continue
-              const t = flight(move.jump, Math.min(dy, 1.15))
+              if (wide ? dy > 12 : dy > TOP + move.ledge) continue
+              const t = flight(move.jump, Math.min(dy, TOP))
               if (!wide && far - edge - 1.2 > move.run * 1.05 * t) continue
               // An obstacle needs a start from further back than a gap.
               for (const back of endedBy === 'drop' ? [0.2, 0.7] : [0.5, 1.1, 1.9]) {
@@ -784,7 +788,7 @@ export function createBuilder(map: MapSim, options: BuildOptions = {}): Builder 
               continue
             }
             if (way === Way.kick) {
-              if (dy > 3.1 || dy < -2 || far > 10) continue
+              if (dy > TOP + KICKED + move.ledge || dy < -2 || far > 10) continue
               const ux = dx / far, uz = dz / far
               for (const f of [0.35, 0.65, 0.95]) for (const side of [1, -1]) {
                 const sx = a.x + dx * f, sz = a.z + dz * f, wx = -uz * side, wz = ux * side
@@ -795,10 +799,10 @@ export function createBuilder(map: MapSim, options: BuildOptions = {}): Builder 
               }
               continue
             }
-            const lift = way === Way.ram ? 4.6 : 8.2
-            if (dy > lift || (dy < 1.4 && far - edge < 6)) continue
+            const lift = TOP + move.ledge + (way === Way.ram ? RAMMED : SLUGGED)
+            if (dy > lift || (dy < TOP && far - edge < 6.5)) continue
             // A slug costs health, so it is for places that nothing else reaches quickly.
-            if (way === Way.slug && (known < 3 || (dy < 3.4 && far - edge < 9))) continue
+            if (way === Way.slug && (known < 3 || (dy < TOP + 2 && far - edge < 10))) continue
             const t = flight(Math.sqrt(2 * move.gravity * lift), dy)
             if (t < 0 || far - edge - 1.2 > move.run * t * 1.05) continue
             for (const back of endedBy === 'drop' ? [0.3] : [1.2, 2.4]) {

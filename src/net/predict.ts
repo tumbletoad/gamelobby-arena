@@ -51,7 +51,7 @@ export class Prediction extends World {
           (!seen && !(this.current.visible & (1 << pose.slot)))) continue
       const other = this.runners[pose.slot]
       other.alive = true
-      other.x = pose.x; other.y = pose.y; other.z = pose.z; other.low = pose.low
+      other.x = pose.x; other.y = pose.y; other.z = pose.z; other.low = pose.low; other.eye = pose.eye
     }
     const contact = super.shove(r, { ...cmd, view: this.tick }, x, y, z)
     for (const other of this.runners) if (other !== r && other.alive) {

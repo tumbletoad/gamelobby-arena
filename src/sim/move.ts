@@ -1,7 +1,7 @@
 import { Blocks, createTrace } from './solids.ts'
 import type { Space } from './space.ts'
 import { ANGLE, aim, cos, sin, snap } from './math.ts'
-import { DT, body, kick, move, slide, swim, tools } from './tuning.ts'
+import { DT, body, kick, move, slide, stance, swim, tools } from './tuning.ts'
 import { Button, Tool, type Command, type Emit, type Runner } from './types.ts'
 
 // One step of one runner through the level. The authority and the prediction both call this.
@@ -11,7 +11,8 @@ const ground = createTrace()
 const look = { x: 0, y: 0, z: 0 }
 const wish = { x: 0, z: 0, speed: 0 }
 
-const height = (r: Runner) => r.low ? body.low : body.tall
+/** Going down, the body makes itself small at once. Coming up, it needs the room that the eye has reached. */
+const height = (r: Runner) => r.low ? body.low : r.eye + body.crown
 export const eyeHeight = (r: Runner) => r.eye
 
 /** Sweep the runner's box by a distance from where it stands. */
@@ -20,8 +21,8 @@ function sweep(space: Space, r: Runner, dx: number, dy: number, dz: number) {
   return space.sweep(trace, r.x, r.y + h, r.z, r.x + dx, r.y + h + dy, r.z + dz, body.half, h, body.half, Blocks.runners)
 }
 
-export function fits(space: Space, r: Runner, x: number, y: number, z: number, tall: boolean): boolean {
-  const h = (tall ? body.tall : body.low) / 2
+export function fits(space: Space, r: Runner, x: number, y: number, z: number, tall: boolean | number): boolean {
+  const h = (tall === true ? body.tall : tall || body.low) / 2
   return !space.sweep(trace, x, y + h, z, x, y + h, z, body.half, h, body.half, Blocks.runners).inside
 }
 
@@ -37,31 +38,43 @@ export function moveRunner(r: Runner, cmd: Command, space: Space, emit: Emit): v
   wet(r, space)
   direction(cmd)
   findGround(r, space, wasGrounded)
-  if (r.grounded && !wasGrounded) { r.kicks = 0; land(r, r.vx, r.vy, r.vz, emit) }
-  r.airborne = r.grounded ? 0 : Math.min(r.airborne + 1, 60000)
-  if (r.slideRest > 0) r.slideRest--
-  if (r.loose > 0) r.loose--
-
-  const wantsJump = (cmd.buttons & Button.jump) !== 0, waiting = r.hop > 0
-  if (waiting) r.hop--
-  if (r.water >= 2) r.hop = 0
-  else if (r.grounded) { if (wantsJump || waiting) jump(r, emit) }
-  else if (pressed & Button.jump) {
-    if (!r.jumped && r.airborne <= move.coyote) jump(r, emit)
-    else if (!wallKick(r, space, emit)) r.hop = move.buffer
+  const landed = r.grounded && !wasGrounded
+  if (landed) {
+    r.kicks = 0
+    land(r, r.vx, r.vy, r.vz, emit)
+    if (r.jumped) touchDown(r)
   }
+  r.airborne = r.grounded ? 0 : Math.min(r.airborne + 1, 60000)
+  // Only time on the feet gives the legs the strength for the next push.
+  if (r.slideRest > 0 && r.grounded && !r.low) r.slideRest--
+  if (r.loose > 0) r.loose--
+  if (r.jumpRest > 0) r.jumpRest--
+
+  // One press is one jump. A button that stays down would jump again from the very crate that it just reached.
+  const wantsJump = (cmd.buttons & Button.jump) !== 0, presses = (pressed & Button.jump) !== 0
+  // Just over an edge counts as the floor.
+  const stands = r.grounded || !r.jumped && r.airborne <= move.coyote
+  // A press waits for the legs as long as they need, and for the floor for a moment.
+  if (r.hop > 0 && !(stands && r.jumpRest)) r.hop--
+  if (r.water >= 2) r.hop = 0
+  else if (stands) {
+    if (presses) r.hop = move.buffer
+    if (r.hop && !r.jumpRest) jump(r, emit)
+  } else if (presses && !wallKick(r, space, emit)) r.hop = move.buffer + 1
 
   if (r.tether) reel(r, space, cmd, emit)
   if (r.water >= 2) swimming(r, cmd, wantsJump)
-  else if (r.grounded) onFoot(r, cmd, emit)
+  else if (r.grounded) onFoot(r, cmd, space, emit, landed)
   else inAir(r, cmd)
 
   const before = r.y, { vx, vy, vz } = r
-  travel(r, space, emit)
+  const open = !travel(r, space, emit)
   // Most falls end in the middle of a step. The next one finds the runner standing, without the speed.
-  if (!r.grounded && r.vy > vy + 0.1 && under(r, space)) land(r, vx, vy, vz, emit)
-  if (r.grounded || wasGrounded) stick(r, space, before, emit)
+  // A tether that lifts right after a landing can meet the same floor again. That is still one landing.
+  if (!landed && !r.grounded && r.vy > vy + 0.1 && under(r, space)) land(r, vx, vy, vz, emit)
+  if (r.grounded || wasGrounded) stick(r, space, before, emit, r.sliding && r.grounded && open ? Math.sqrt(vx * vx + vy * vy + vz * vz) : 0)
 
+  duck(r, space)
   wet(r, space)
   if (wasWater < 2 && r.water >= 2 && r.vy < -3) emit(r, { type: 'splash' })
   if (r.grounded) r.jumped = false
@@ -78,19 +91,51 @@ function ride(r: Runner, space: Space) {
   space.carry(r.ride, r)
 }
 
-/** Low while sliding or crouching. Standing up needs room. */
+/** Low while sliding or crouching. Standing up needs room. The eye, the body that others see and the one they hit follow evenly. */
 function posture(r: Runner, cmd: Command, space: Space) {
-  if (cmd.buttons & Button.slide) r.low = true
-  else if (r.low && fits(space, r, r.x, r.y, r.z, true)) r.low = false
+  if (r.lowRest > 0) r.lowRest--
+  const wants = (cmd.buttons & Button.slide) !== 0
+  if (wants && !r.low && !r.lowRest) { r.low = true; r.lowRest = stance.rest }
+  else if (!wants && r.low && room(r, space)) r.low = false
+  // Whoever comes up on the way in under a low roof stays low.
+  else if (!r.low && r.grounded && r.eye < body.eye && !room(r, space)) r.low = true
   if (!r.low) r.sliding = false
   const target = r.low ? body.eyeLow : body.eye, left = target - r.eye
-  r.eye = Math.abs(left) < 0.006 ? target : snap(r.eye + left * 0.16)
+  if (!left) return
+  // Starts and ends softly.
+  const part = (r.eye - body.eyeLow) / (body.eye - body.eyeLow)
+  const most = (r.low ? stance.down : stance.up) * (0.4 + 2.4 * part * (1 - part)) * DT
+  const change = Math.abs(left) <= most ? left : left < 0 ? -most : most
+  // In the air the feet come up to the body, and go down again where nothing is under them. Feet that touch the floor stay there.
+  if (!r.grounded && r.water < 2 && !under(r, space)) {
+    const pull = -change * stance.tuck
+    r.y += pull * sweep(space, r, 0, pull, 0).t
+  }
+  const eye = snap(r.eye + change)
+  // Something came over the head on the way up. Then it is low again, until there is room for all of it.
+  if (r.low || fits(space, r, r.x, r.y, r.z, eye + body.crown)) r.eye = eye
+  else r.low = true
+}
+
+/** Somebody low fits under things that their head has not come down to yet. There it is down at once, so nobody looks or shoots out of a ceiling. */
+function duck(r: Runner, space: Space) {
+  const over = r.eye - body.eyeLow
+  if (r.low && over > 0) r.eye = Math.max(body.eyeLow, snap(r.eye - over * (1 - sweep(space, r, 0, over, 0).t)))
+}
+
+/** Whether somebody low can stand up here. In the air the legs may also go down. */
+function room(r: Runner, space: Space): boolean {
+  const missing = body.tall - height(r), down = r.grounded || r.water >= 2 ? 0 : missing * stance.tuck
+  const over = sweep(space, r, 0, missing, 0)
+  if (over.inside) return false
+  const free = over.t * missing
+  return free >= missing || down > 0 && free + sweep(space, r, 0, -down, 0).t * down >= missing
 }
 
 function wet(r: Runner, space: Space) {
   const surface = space.water(r.x, r.y, r.z)
   const depth = surface - r.y
-  r.water = depth <= 0.05 ? 0 : depth < height(r) * 0.55 ? 1 : depth < (r.low ? body.eyeLow : body.eye) + 0.05 ? 2 : 3
+  r.water = depth <= 0.05 ? 0 : depth < height(r) * 0.55 ? 1 : depth < r.eye + 0.05 ? 2 : 3
 }
 
 function direction(cmd: Command) {
@@ -111,7 +156,17 @@ function under(r: Runner, space: Space): boolean {
 /** Tells how hard the floor in `ground` was hit. Less than a small step is no landing. */
 function land(r: Runner, vx: number, vy: number, vz: number, emit: Emit) {
   const speed = -(vx * ground.nx + vy * ground.ny + vz * ground.nz)
-  if (speed > 0.6 && r.water < 2) emit(r, { type: 'land', speed: snap(speed), surface: ground.solid?.surface ?? null })
+  if (speed <= 0.6 || r.water >= 2) return
+  emit(r, { type: 'land', speed: snap(speed), surface: ground.solid?.surface ?? null })
+  const extra = r.low ? -vy - move.jump : 0
+  if (extra > 0) trade(r, extra * extra * slide.fall)
+}
+
+/** The landing of a jump. It costs a little of the speed above a run, and the legs need a moment. */
+function touchDown(r: Runner) {
+  r.jumpRest = move.rest
+  const speed = Math.sqrt(r.vx * r.vx + r.vz * r.vz)
+  if (speed > move.run) { const k = (speed - (speed - move.run) * move.landing) / speed; r.vx *= k; r.vz *= k }
 }
 
 function findGround(r: Runner, space: Space, wasGrounded: boolean) {
@@ -134,13 +189,23 @@ function jump(r: Runner, emit: Emit) {
   emit(r, { type: 'jump' })
 }
 
+/** More or less speed over the ground in the same direction, by so many squared m/s. */
+function trade(r: Runner, energy: number) {
+  const now = r.vx * r.vx + r.vz * r.vz
+  if (now < 0.01) return
+  const k = Math.sqrt(Math.max(0, now + energy) / now)
+  r.vx *= k; r.vz *= k
+}
+
 const compass = [[1, 0], [0.7071, 0.7071], [0, 1], [-0.7071, 0.7071], [-1, 0], [-0.7071, -0.7071], [0, -1], [0.7071, -0.7071]]
 
 function wallKick(r: Runner, space: Space, emit: Emit): boolean {
   if (r.kicks >= kick.up.length) return false
   let best = 1, nx = 0, nz = 0
+  // The wall has to be there for the upper half of the body. The side of a crate that the feet pass is none.
+  const h = height(r) / 4, y = r.y + h * 3
   for (const [dx, dz] of compass) {
-    const hit = sweep(space, r, dx * kick.reach, 0, dz * kick.reach)
+    const hit = space.sweep(trace, r.x, y, r.z, r.x + dx * kick.reach, y, r.z + dz * kick.reach, body.half, h, body.half, Blocks.runners)
     if (hit.t >= best || hit.inside || Math.abs(hit.ny) > 0.3) continue
     const size = Math.sqrt(hit.nx * hit.nx + hit.nz * hit.nz)
     const x = hit.nx / size, z = hit.nz / size
@@ -160,52 +225,68 @@ function wallKick(r: Runner, space: Space, emit: Emit): boolean {
   return true
 }
 
-function onFoot(r: Runner, cmd: Command, emit: Emit) {
+/** Whoever runs at a wall at an angle goes along it, at full speed unless they face it. What can be stepped on is no wall. */
+function alongWall(r: Runner, space: Space) {
+  const h = (height(r) - move.step) / 2, y = r.y + move.step + h
+  const { nx, nz, t } = space.sweep(trace, r.x, y, r.z, r.x + wish.x * 0.03, y, r.z + wish.z * 0.03, body.half, h, body.half, Blocks.runners)
+  const size = Math.sqrt(nx * nx + nz * nz)
+  if (t === 1 || trace.inside || trace.ny >= move.floor || size < 0.01) return
+  const into = (wish.x * nx + wish.z * nz) / size
+  if (into >= 0) return
+  const x = wish.x - nx / size * into, z = wish.z - nz / size * into, along = Math.sqrt(x * x + z * z)
+  if (along < 0.01) return
+  wish.speed *= Math.min(1, 2.5 * along / Math.sqrt(wish.x * wish.x + wish.z * wish.z))
+  wish.x = x / along; wish.z = z / along
+}
+
+function onFoot(r: Runner, cmd: Command, space: Space, emit: Emit, landed: boolean) {
   const nx = ground.nx, ny = ground.ny, nz = ground.nz
   const planar = Math.sqrt(r.vx * r.vx + r.vz * r.vz)
   const wants = (cmd.buttons & Button.slide) !== 0
-  if (!r.sliding && wants && planar > slide.enter) {
+  if (!r.sliding && r.low && wants && planar > slide.enter) {
     r.sliding = true
     if (r.slideRest === 0 && planar < slide.pushLimit) {
       const faster = Math.min(slide.pushLimit, planar + slide.push) / planar
       r.vx *= faster; r.vz *= faster
     }
-    r.slideRest = slide.rest
+    if (r.slideRest === 0) r.slideRest = slide.rest
     emit(r, { type: 'slide' })
   }
   if (r.sliding && planar < slide.leave) r.sliding = false
 
-  // Keep the speed of the flat, follow the slope.
-  const speed = Math.sqrt(r.vx * r.vx + r.vy * r.vy + r.vz * r.vz)
+  // Keep the speed of the flat, follow the slope. A fall gives a landing no speed but what its slope turns ahead.
+  const flat = Math.sqrt(r.vx * r.vx + r.vz * r.vz), was = Math.sqrt(flat * flat + r.vy * r.vy)
   const lift = r.vx * nx + r.vy * ny + r.vz * nz
   r.vx -= nx * lift; r.vy -= ny * lift; r.vz -= nz * lift
   const along = Math.sqrt(r.vx * r.vx + r.vy * r.vy + r.vz * r.vz)
+  const speed = landed ? Math.max(along, flat) : was
   if (along > 0.01 && lift > -6) { const k = speed / along; r.vx *= k; r.vy *= k; r.vz *= k }
 
   if (r.sliding) {
     const drag = Math.max(0, 1 - slide.friction * (r.water ? 2.4 : 1) * DT)
-    r.vx = r.vx * drag + nx * ny * move.gravity * DT
-    r.vz = r.vz * drag + nz * ny * move.gravity * DT
-    r.vy = r.vy * drag - (1 - ny * ny) * move.gravity * DT
+    r.vx = r.vx * drag + nx * ny * slide.gravity * DT
+    r.vz = r.vz * drag + nz * ny * slide.gravity * DT
+    r.vy = r.vy * drag - (1 - ny * ny) * slide.gravity * DT
     turnTowards(r, slide.steer)
     return
   }
 
-  const now = Math.sqrt(r.vx * r.vx + r.vy * r.vy + r.vz * r.vz)
-  if (r.loose) {
-    // Still carried by a blast.
-  } else if (now > 0.02) {
-    const drop = Math.max(now, move.stop) * move.friction * DT
-    const k = Math.max(0, now - drop) / now
-    r.vx *= k; r.vy *= k; r.vz *= k
-  } else r.vx = r.vy = r.vz = 0
-
-  let top = (r.low ? slide.crawl : move.run) * wish.speed
-  if (r.water) top *= 0.78
+  // Still carried by a blast, or about to jump again. Then nothing is braked.
+  if (r.loose || r.hop) return
+  if (wish.speed) alongWall(r, space)
+  const top = (r.low ? slide.crawl : move.run) * wish.speed * (r.water ? 0.78 : 1)
   // Wish along the floor, so climbing a ramp is as quick as crossing a room.
   const up = -(wish.x * nx + wish.z * nz) / ny
   const size = Math.sqrt(wish.x * wish.x + wish.z * wish.z + up * up) || 1
-  accelerate(r, wish.x / size, up / size, wish.z / size, top, move.acceleration)
+  const x = wish.x / size, y = up / size, z = wish.z / size
+  let ahead = r.vx * x + r.vy * y + r.vz * z
+  let sx = r.vx - x * ahead, sy = r.vy - y * ahead, sz = r.vz - z * ahead
+  // What goes the wrong way is braked. The rest grows to a run, and what is above it fades.
+  const aside = Math.sqrt(sx * sx + sy * sy + sz * sz), keep = Math.max(0, aside - (top ? move.turn : move.stop) * DT) / (aside || 1)
+  sx *= keep; sy *= keep; sz *= keep
+  if (ahead < top) ahead = Math.min(top, ahead + (ahead < 0 ? move.turn : move.start + (move.startLate - move.start) * ahead / top) * DT)
+  else if (!r.jumpRest) ahead = Math.max(top, ahead - (r.low ? move.stop : move.spare) * DT)
+  r.vx = sx + x * ahead; r.vy = sy + y * ahead; r.vz = sz + z * ahead
 }
 
 function accelerate(r: Runner, x: number, y: number, z: number, speed: number, rate: number) {
@@ -309,19 +390,19 @@ function reel(r: Runner, space: Space, cmd: Command, emit: Emit) {
   if (r.grounded && y * spec.pull > move.gravity * spec.gravity) { r.grounded = false; r.ride = -1; r.jumped = true }
 }
 
-/** Moves along the velocity and around what is in the way. Ledges within reach are taken. */
-function travel(r: Runner, space: Space, emit: Emit) {
+/** Moves along the velocity and around what is in the way. Ledges within reach are taken. Returns whether anything steep was met. */
+function travel(r: Runner, space: Space, emit: Emit): boolean {
   const sx = r.x, sy = r.y, sz = r.z, svx = r.vx, svy = r.vy, svz = r.vz
   const blocked = glide(r, space)
-  if (!blocked) return
+  if (!blocked) return false
   const reach = r.grounded ? move.step : wish.speed && svy < 2.4 && svy > -9 ? move.ledge : 0
-  if (!reach) return
+  if (!reach) return true
   const fx = r.x, fy = r.y, fz = r.z, fvx = r.vx, fvy = r.vy, fvz = r.vz
 
   // Try the same move from higher up, then set down.
   r.x = sx; r.y = sy; r.z = sz
   const up = sweep(space, r, 0, reach, 0)
-  if (up.inside) { r.x = fx; r.y = fy; r.z = fz; return }
+  if (up.inside) { r.x = fx; r.y = fy; r.z = fz; return true }
   const rise = up.t * reach
   r.y += rise
   r.vx = svx; r.vy = r.grounded ? 0 : Math.max(0, svy); r.vz = svz
@@ -338,11 +419,13 @@ function travel(r: Runner, space: Space, emit: Emit) {
   const plain = (fx - sx) * (fx - sx) + (fz - sz) * (fz - sz)
   if (!lands || gained <= plain + 1e-9 || (!r.grounded && r.y < sy + 0.005)) {
     r.x = fx; r.y = fy; r.z = fz; r.vx = fvx; r.vy = fvy; r.vz = fvz
-    return
+    return true
   }
   r.vy = 0
   const climbed = snap(r.y - sy)
+  if (r.sliding) trade(r, -2 * slide.gravity * climbed)
   if (climbed > 0.08) emit(r, { type: 'step', rise: climbed })
+  return true
 }
 
 const planes: number[] = []
@@ -404,11 +487,12 @@ function redirect(r: Runner): void {
 
 /** A part of the machine moved into the runner. Look for the nearest free place. */
 export function free(r: Runner, space: Space): boolean {
-  if (fits(space, r, r.x, r.y, r.z, !r.low)) return true
+  const tall = height(r)
+  if (fits(space, r, r.x, r.y, r.z, tall)) return true
   for (const distance of [0.02, 0.06, 0.12, 0.24, 0.4]) {
     for (const [dx, dy, dz] of [[0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0.7, 0, 0.7], [-0.7, 0, 0.7], [0.7, 0, -0.7], [-0.7, 0, -0.7], [0.7, 0.7, 0], [-0.7, 0.7, 0], [0, 0.7, 0.7], [0, 0.7, -0.7], [0, -1, 0]]) {
       const x = r.x + dx * distance, y = r.y + dy * distance, z = r.z + dz * distance
-      if (fits(space, r, x, y, z, !r.low)) { r.x = x; r.y = y; r.z = z; return true }
+      if (fits(space, r, x, y, z, tall)) { r.x = x; r.y = y; r.z = z; return true }
     }
   }
   // A ceiling that comes down makes a runner duck before it crushes. `posture` lets them stand up as soon as there is room.
@@ -417,16 +501,20 @@ export function free(r: Runner, space: Space): boolean {
   return true
 }
 
-/** Keeps feet on stairs and gentle crests. A fast crest becomes a jump. */
-function stick(r: Runner, space: Space, before: number, emit: Emit) {
+/** Keeps feet on stairs and gentle crests. A fast crest becomes a jump. A slide that met no wall goes on with `speed`, however the floor bends. */
+function stick(r: Runner, space: Space, before: number, emit: Emit, speed: number) {
   if (r.jumped || r.tether || r.water >= 2 || r.y > before + 0.2) return
   const h = height(r) / 2
   space.sweep(trace, r.x, r.y + h, r.z, r.x, r.y + h - move.step, r.z, body.half, h, body.half, Blocks.runners)
   if (trace.t === 1 || trace.inside || trace.ny < move.floor) return
   const away = r.vx * trace.nx + r.vy * trace.ny + r.vz * trace.nz
-  if (away > move.launch) return
+  if (away > (r.sliding ? slide.launch : move.launch)) return
   const drop = trace.t * move.step
   r.y -= drop
   if (drop > 0.08) emit(r, { type: 'step', rise: -snap(drop) })
   r.vx -= trace.nx * away; r.vy -= trace.ny * away; r.vz -= trace.nz * away
+  const now = Math.sqrt(r.vx * r.vx + r.vy * r.vy + r.vz * r.vz)
+  if (speed > 0 && now > 0.1) { const k = speed / now; r.vx *= k; r.vy *= k; r.vz *= k }
+  // Stairs pull a slide down as a slope does.
+  if (r.sliding && trace.ny > 0.99) trade(r, 2 * slide.gravity * drop)
 }

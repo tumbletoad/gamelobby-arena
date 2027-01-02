@@ -151,7 +151,7 @@
       "entries": [
         {
           "name": "Jump",
-          "text": "Jump beside a wall in the air to kick off it, up to three times before you land.",
+          "text": "One press is one high jump. Beside a wall in the air it kicks you off, up to three times before you land.",
           "uses": [
             {
               "key": "jump",
@@ -161,11 +161,21 @@
         },
         {
           "name": "Slide",
-          "text": "Fast, low, and best downhill. Jump out of it and keep the speed.",
+          "text": "Needs some speed first. Fastest down stairs and slopes. Jump out of it and keep the speed.",
           "uses": [
             {
               "key": "slide",
-              "text": "Hold while you run. In water it dives."
+              "text": "Hold while you run."
+            }
+          ]
+        },
+        {
+          "name": "Crouch",
+          "text": "Makes you smaller. Going down and coming up each take a moment.",
+          "uses": [
+            {
+              "key": "slide",
+              "text": "Hold while you stand. In the air it pulls your feet over an edge. In water it dives."
             }
           ]
         },
@@ -501,7 +511,7 @@
       "label": "Jump",
       "kind": "key",
       "default": "Space",
-      "description": "Hold to keep jumping. Press beside a wall to kick off.",
+      "description": "One press is one jump. In the air beside a wall it kicks you off.",
       "shared": "jump"
     },
     {
@@ -933,7 +943,7 @@
         },
         {
           "title": "Good to know",
-          "text": "Use the Ram on the yellow winch early to lift your own deck one step. After less than half a minute, and sooner when somebody falls, the winch stops, the decks sink and the sea comes in. What the water covers is gone for this round. Go up to the bridge in the middle of the tower."
+          "text": "Use the Ram on the yellow winch early to lift your own deck one step. After less than half a minute, and sooner when somebody falls, the winch stops, the decks sink and the sea comes in. What lies on the lower floors is gone shortly before the water gets there. Go up to the bridge in the middle of the tower."
         }
       ],
       "teams": [

@@ -120,11 +120,20 @@ const PENDING = 60
 export const cutOff = ({ silentMs, pending, capacity = PENDING, unconfirmed }: NetStats) =>
   silentMs > 500 || pending >= capacity || unconfirmed === true
 
-// A correction can shift a held trigger onto a different command without
-// moving the shot. Each player can fire a tool only once on that step.
-function shotStep(e: Extract<GameEvent, { type: 'fire' | 'shot' }>) {
-  return e.type + '@' + e.tick + ':' + e.tool + (e.type === 'fire' && e.alt ? ':alt' : '')
+// A correction can shift a shot, a jump or a landing onto a different command
+// without moving it in time, or the host filled a gap without any command.
+// Each player can do each of them only once in a step.
+function sameStep(e: GameEvent): string | undefined {
+  switch (e.type) {
+    case 'fire': return e.type + '@' + e.tick + ':' + e.tool + (e.alt ? ':alt' : '')
+    case 'shot': return e.type + '@' + e.tick + ':' + e.tool
+    case 'jump': case 'land': case 'slide': case 'splash': case 'step': return e.type + '@' + e.tick
+    // The next kick always needs another wall, and that can follow within a few steps.
+    case 'kick': return e.type + '@' + e.tick + ':' + e.nx + ':' + e.nz
+  }
 }
+/** A correction can move a guessed move by so many steps. Nobody does the same one twice that soon. Stairs can follow each other at once. */
+const beside = (e: GameEvent) => e.type === 'step' ? 0 : e.type === 'jump' ? 15 : 5
 
 export function createClient(options: ClientOptions): Client {
   const { map, match, selfId, send } = options
@@ -141,6 +150,12 @@ export function createClient(options: ClientOptions): Client {
     maxError: 0, sent: 0, received: 0, ack: 0, pending: 0, serverTick: 0, unconfirmed: false, capacity: retention }
   const pending: Command[] = []
   const predicted = new Map<string, number>()
+  /** Whether the player already felt this move, on another command or a few steps beside. */
+  const felt = (e: GameEvent) => {
+    if (e.type === 'fire' || e.type === 'shot' || !sameStep(e)) return false
+    for (let tick = e.tick - beside(e); tick <= e.tick + beside(e); tick++) if (predicted.has(sameStep({ ...e, tick })!)) return true
+    return false
+  }
   const arrived = new Set<number>()
   const due: GameEvent[] = []
   let cues: SoundCue[] = []
@@ -158,6 +173,8 @@ export function createClient(options: ClientOptions): Client {
   const triggers = Button.fire | Button.alt
   const presses = Button.alt | Button.ram | Button.charge
   let drawn = -Infinity, advanced = 0, confirm = 0, muted = 0, shownTo = 0, released = false
+  /** The later one of the two snapshots that the newest picture lies between. */
+  let between = 0
 
   // Zoom is part of aiming. Keep pulling on an attached cable too.
   const scope = () => world.self.tool === Tool.plumbline ? Button.alt : 0
@@ -204,7 +221,7 @@ export function createClient(options: ClientOptions): Client {
       arrived.clear()
       predicted.clear()
       history.clear()
-      mask = seq = fraction = ramThrough = shownTo = 0
+      mask = seq = fraction = ramThrough = shownTo = between = 0
       correction = { x: 0, y: 0, z: 0, left: 0 }
       nextSend = now
       sentSeq = 0
@@ -213,7 +230,9 @@ export function createClient(options: ClientOptions): Client {
     }
     if (history.has(s.tick) || s.ack > seq) return
     net.received += data.length
-    history.set(s.tick, s)
+    // A picture already went past its place. The host mixes what the guest drew, so this one counts as lost, here and there. Its news still counts.
+    const late = s.tick < between
+    if (!late) history.set(s.tick, s)
     for (const { id, event } of s.notices) {
       if (id <= delivered || arrived.has(id)) continue
       arrived.add(id)
@@ -222,17 +241,18 @@ export function createClient(options: ClientOptions): Client {
       if (event.type === 'spawn' && event.slot === slot && event.tick > born) { born = event.tick; spawn = { yaw: event.yaw, pitch: 0 } }
       if (event.slot === slot) {
         if (event.type === 'ram' && predicted.has('ram@' + event.tick)) continue
-        const key = predictionKey(event)
-        if (key && (event.type === 'fire' || event.type === 'shot')) {
+        const key = predictionKey(event), step = sameStep(event)
+        if (key && step && (event.type === 'fire' || event.type === 'shot')) {
           // Consume the prediction once, by command first or by an exact step.
           if (predicted.delete(key)) continue
-          const at = predicted.get(shotStep(event))
+          const at = predicted.get(step)
           if (at !== undefined && predicted.delete(at + ':' + event.type)) continue
-        } else if (key && predicted.has(key)) continue
+        } else if (key && predicted.has(key) || felt(event)) continue
       }
       due.push(event)
     }
     while (arrived.delete(delivered + 1)) delivered++
+    if (late) return
     if (latest && s.tick < latest.tick) {
       const age = (latest.tick - s.tick) / 2
       if (age <= 32) mask = (mask | (1 << (age - 1))) >>> 0
@@ -371,7 +391,7 @@ export function createClient(options: ClientOptions): Client {
       // A repeated, identical echo looks like silence to the host. One new idle
       // command per packet keeps the path open without using up the host window.
       if (net.unconfirmed && (!dueToSend || i + 1 < count || pending.length >= PENDING)) continue
-      const c: Command = { ...wish, seq: ++seq, view: Math.round(seen * 256) / 256 }
+      const c: Command = { ...wish, seq: ++seq, view: seen }
       if (interrupted && until < now - 1e-6) confirm = c.seq + 1
       if (net.unconfirmed) { c.forward = c.right = c.buttons = 0; c.tool = -1 }
       // A queued Ram can fire after the key went up. Keep the picture of
@@ -393,9 +413,10 @@ export function createClient(options: ClientOptions): Client {
             predicted.set(press.seq + ':ram', c.seq)
           }
         }
-        if (e.type === 'fire' || e.type === 'shot') predicted.set(shotStep(e), c.seq)
+        const step = sameStep(e), twice = felt(e)
+        if (step) predicted.set(step, c.seq)
         predicted.set(key, c.seq)
-        events.push(e)
+        if (!twice) events.push(e)
       }
     }
     net.pending = pending.length
@@ -437,6 +458,9 @@ export function createClient(options: ClientOptions): Client {
     if (aim) { self.yaw = aim.yaw; self.pitch = aim.pitch }
     net.error = Math.hypot(correction.x, correction.y, correction.z)
     self.x += correction.x; self.y += correction.y; self.z += correction.z
+    let after = s.tick
+    for (const t of history.keys()) if (t > view && t < after) after = t
+    between = Math.max(between, after)
     const runners = playback(self, view, history, s, space)
     contacts.draw(s, self, picture.projectiles, runners, space)
     lastRunners = runners

@@ -10,11 +10,11 @@ import { simFor } from '../../src/map/modes.ts'
 import type { Frame } from '../../src/net/client.ts'
 import { createRandom } from '../../src/sim/random.ts'
 import { createRunner } from '../../src/sim/runner.ts'
-import { meetRunner } from '../../src/sim/shapes.ts'
+import { helmetAt, meetRunner } from '../../src/sim/shapes.ts'
 import { Button } from '../../src/sim/types.ts'
-import { TICK, countdown } from '../../src/sim/tuning.ts'
+import { body, TICK, countdown } from '../../src/sim/tuning.ts'
 import { play } from '../net/links.ts'
-import { course, degrees, pitchDegrees, put, start } from '../sim/yard.ts'
+import { course, degrees, pitchDegrees, press, put, start } from '../sim/yard.ts'
 import type { Cause } from '../../src/sim/types.ts'
 import { Page } from './page.ts'
 
@@ -131,7 +131,7 @@ test('A shoulder at either edge of the passage counts, even when the centre is h
     const shoulder = x + side * 0.26, y = low ? 0.5 : 1.2
     assert.ok(!space.sees(x, view.y, view.z, x, y, rival.z))
     assert.ok(space.sees(x, view.y, view.z, shoulder, y, rival.z))
-    assert.ok(meetRunner(x, view.y, view.z, shoulder - x, y - view.y, rival.z - view.z, x, 0, rival.z, low, 0, { t: 2, head: false }))
+    assert.ok(meetRunner(x, view.y, view.z, shoulder - x, y - view.y, rival.z - view.z, rival, 0, { t: 2, head: false }))
     hit(12); draw()
     assert.deepEqual(says(), ['body 12'])
     hit(6); kill(); draw(0.1)
@@ -146,18 +146,20 @@ test('A shoulder at either edge of the passage counts, even when the centre is h
 
 test('Heliostat shows a Riveter shot over the lip of the high walk for both seats', () => {
   const map = simFor(heliostat, 'deathmatch')
-  for (const shooter of [0, 1]) for (const [z, health, expected] of [[22.5, 100, 'head 24'], [22.9, 100, 'head 24'], [22.9, 10, 'kill 10'], [23.5, 100, '']] as const) {
+  for (const shooter of [0, 1]) for (const [z, health, expected, low] of [[22.5, 100, 'head 24'], [22.9, 100, 'head 24'], [22.9, 10, 'kill 10'], [23.5, 100, ''], [20.64, 100, 'head 24', true]] as const) {
     const root = new Page(), victim = 1 - shooter
     const slots = [0, 1].map(i => ({ id: 'p' + i, name: 'P' + i, team: -1, bot: false }))
     const hud = createHud(root as never, { slots: slots as never, self: shooter, colors: ['#888', '#c33'], teamNames: [], preferences: readPreferences({ damageNumbers: true }), sound: true })
-    const angle = Math.atan2(4.5 + 1.77 - 1.62, z - 7)
+    // Somebody low who leans towards the lip shows only the top of the helmet, well in front of the eye.
+    const head = helmetAt({ ...createRunner(0, -1), x: 11.5, y: 4.504, z, eye: low ? body.eyeLow : body.eye }, { x: 0, y: 0, z: 0 })
+    const angle = low ? Math.atan2(head.y + 0.12 - 1.624, head.z - 7) : Math.atan2(4.5 + 1.74 - 1.62, z - 7)
     let fire = false, number = '', dealt = 0
     play({ map, paths: [{ rtt: 0 }, { rtt: 80 }], steps: countdown + TICK,
-      input: slot => ({ take: () => ({ yaw: degrees(180), pitch: pitchDegrees(angle * 180 / Math.PI), forward: 0, right: 0, buttons: slot === shooter && fire ? Button.fire : 0, tool: -1 }) }) as never,
+      input: slot => ({ take: () => ({ yaw: degrees(slot === shooter || !low ? 180 : 0), pitch: slot === shooter || !low ? pitchDegrees(angle * 180 / Math.PI) : 0, forward: 0, right: 0, buttons: slot === shooter ? fire ? Button.fire : 0 : low ? Button.slide : 0, tool: -1 }) }) as never,
       afterTick(w) {
         if (w.tick === countdown - 1) {
           put(w, shooter, 11.5, 0.001, 7)
-          put(w, victim, 11.5, 4.501, z, { health, shield: 0, shieldWait: TICK })
+          put(w, victim, 11.5, 4.501, z, { health, shield: 0, shieldWait: TICK, ...low && { low: true, eye: body.eyeLow } })
         }
         fire = w.tick >= countdown + 20 && w.tick < countdown + 24
         dealt = w.tally[shooter].damage
@@ -185,6 +187,33 @@ test('A solid wall or the water surface still hides the entire silhouette', () =
   world.space = { sees: () => true, water: (_x, _y, z) => z < -40 ? 3 : -100 }
   hit(12); draw(0.1)
   assert.deepEqual(says(), [])
+})
+
+test('Whoever dives has no number as soon as the water is over them, although the eye comes down later', () => {
+  const sim = start(), r = put(sim, 0, 35, 1.7, -21), says: string[][] = []
+  for (let i = 0; i < 62; i++) {
+    sim.step([press({ forward: 1, buttons: i < 60 ? 0 : Button.slide })])
+    if (i !== 59 && i !== 61) continue
+    const { world, view, runners, hit, draw, says: now } = display()
+    world.space = { sees: () => true, water: (x, y, z) => sim.space.water(x, y, z) }
+    Object.assign(view, { x: 35, y: 4, z: -10 })
+    Object.assign(runners[1]!, r, { slot: 1 })
+    hit(12); draw()
+    says.push(now())
+  }
+  assert.ok(r.low && r.water >= 2 && r.eye > 1.3, 'dives, and the eye is still high')
+  assert.deepEqual(says, [['body 12'], []])
+})
+
+test('Somebody low in a flood has a number as long as the top of the head is over the water', () => {
+  for (const [over, expected] of [[0.02, ['head 24']], [-0.01, []]] as const) {
+    const { world, view, runners, hit, draw, says } = display()
+    Object.assign(runners[1]!, { low: true, eye: body.eyeLow })
+    Object.assign(view, { y: 3 })
+    world.space = { sees: () => true, water: (_x, _y, z) => z < -5 ? 1.07 - over : -100 }
+    hit(24, { head: true }); draw()
+    assert.deepEqual(says(), expected, `${over} m over the water`)
+  }
 })
 
 test('It goes along with its rival, and where they went out of sight it still counts but tells no place', () => {

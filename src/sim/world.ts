@@ -1,13 +1,13 @@
 import type { Goal, MapSim, Outcome, Point, Rules, Spawn } from '../map/contract.ts'
 import { Blocks, createTrace, type Trace } from './solids.ts'
 import { Space } from './space.ts'
-import { GRID, snap } from './math.ts'
+import { ANGLE_STEPS, GRID, snap, wrapYaw } from './math.ts'
 import { bounce, flight, fly } from './projectiles.ts'
 import { eyeHeight, free, moveRunner, settle } from './move.ts'
 import { ramFaces, ramWorks, take, useHands, type Outside } from './hands.ts'
 import { createRunner, equip, idle } from './runner.ts'
-import { behind, gap, meetRunner, type Meeting } from './shapes.ts'
-import { DT, TICK, body, countdown, credit, items, outro, push, ram, returns, rewind, tools, vitals } from './tuning.ts'
+import { behind, gap, meetRunner, type Body, type Meeting } from './shapes.ts'
+import { DT, TICK, body, countdown, credit, items, mixed, outro, push, ram, returns, rewind, tools, vitals } from './tuning.ts'
 import {
   Button, Tool, toolNames,
   type Cause, type Command, type EventBody, type Feat, type GameEvent, type Item, type Projectile, type ProjectileKind, type Runner,
@@ -29,7 +29,16 @@ type Shot = 'return' | 'bounce' | 'direct' | null
 interface ShotReport { slot: number; victim: number }
 type Blow = { args: Parameters<World['hurt']>; seq: number | undefined }
 interface Death { victim: Runner; attacker: Runner | null; cause: Cause; shot: Shot; dropped: boolean; seq: number | undefined }
-interface Past { x: number; y: number; z: number; low: boolean; alive: boolean }
+interface Past extends Body { alive: boolean }
+const nowhere = (): Past => ({ x: 0, y: 0, z: 0, vx: 0, vz: 0, eye: body.eye, yaw: 0, pitch: 0, grounded: true, sliding: false, alive: false })
+/** A runner between two moments. What cannot be halfway belongs to the nearer one. */
+function blend(out: Past, a: Past, b: Past, f: number): void {
+  const near = f < 0.5 ? a : b, turn = (b.yaw - a.yaw + ANGLE_STEPS * 1.5) % ANGLE_STEPS - ANGLE_STEPS / 2
+  out.x = a.x + (b.x - a.x) * f; out.y = a.y + (b.y - a.y) * f; out.z = a.z + (b.z - a.z) * f
+  out.eye = a.eye + (b.eye - a.eye) * f
+  out.yaw = wrapYaw(a.yaw + turn * f); out.pitch = a.pitch + (b.pitch - a.pitch) * f
+  out.vx = near.vx; out.vz = near.vz; out.grounded = near.grounded; out.sliding = near.sliding; out.alive = a.alive
+}
 
 /** The whole round. Only the authority runs one. */
 export class World implements Outside {
@@ -296,23 +305,23 @@ export class World implements Outside {
 
   // What tools do.
 
-  private readonly was: Past = { x: 0, y: 0, z: 0, low: false, alive: false }
+  private readonly was = nowhere()
 
-  /** Where a runner was at an earlier step, as its opponent saw it. */
-  at(slot: number, view: number): Past {
+  /** Where a runner was at an earlier step, as its opponent saw it: between the steps of two pictures, or else between two steps. Somebody whom the later picture hides still stands as in the earlier one. */
+  at(slot: number, view: number, from = -1, to = -1, visible = -1): Past {
     const r = this.runners[slot], history = this.past[slot], was = this.was
-    if (view >= this.tick || !history.length) { was.x = r.x; was.y = r.y; was.z = r.z; was.low = r.low; was.alive = r.alive; return was }
+    if (view >= this.tick || !history.length) { blend(was, r, r, 0); return was }
     // During step() the newest record is the previous step. Between steps it is this one.
-    const place = Math.max(0, history.length - 1 + Math.max(view, this.tick - rewind) - this.lastRemembered)
-    const i = Math.floor(place)
-    const a = history[i], b = history[i + 1] ?? r
-    const f = place - i
-    const jumped = Math.abs(b.x - a.x) + Math.abs(b.y - a.y) + Math.abs(b.z - a.z) > 3
-    was.x = jumped ? a.x : a.x + (b.x - a.x) * f
-    was.y = jumped ? a.y : a.y + (b.y - a.y) * f
-    was.z = jumped ? a.z : a.z + (b.z - a.z) * f
-    was.low = f < 0.5 ? a.low : b.low
-    was.alive = a.alive && (f === 0 || b.alive)
+    const oldest = this.tick - rewind, time = Math.max(view, oldest), first = this.lastRemembered + 1 - history.length
+    if (from < first || from > time || to <= time) { from = Math.max(first, Math.floor(time)); to = from + 1; visible = -1 }
+    const old = history[from - first], b = history[to - first] ?? r
+    const still = !(visible & 1 << slot) || Math.abs(b.x - old.x) + Math.abs(b.y - old.y) + Math.abs(b.z - old.z) >= 3
+    // A picture can show a body from long ago. Nobody is hit in it any more: from the limit on it goes along with the steps of the host.
+    from = Math.max(from, oldest)
+    const a = history[from - first]
+    const f = still ? 0 : Math.max(0, time - from) / (to - from)
+    blend(was, a, b, f)
+    was.alive &&= time <= from || b.alive
     return was
   }
 
@@ -330,9 +339,9 @@ export class World implements Outside {
     const found: { slot: number; t: number; head: boolean }[] = []
     for (const other of this.runners) {
       if (other === r || !this.contact(other)) continue
-      const was = this.at(other.slot, cmd.view)
+      const was = this.at(other.slot, cmd.view, cmd.from, cmd.to, cmd.visible)
       if (!was.alive) continue
-      if (meetRunner(ex, ey, ez, dx, dy, dz, was.x, was.y, was.z, was.low, tool === Tool.arc ? 0.06 : 0, this.meeting) && this.meeting.t < wall.t) {
+      if (meetRunner(ex, ey, ez, dx, dy, dz, was, tool === Tool.arc ? 0.06 : 0, this.meeting) && this.meeting.t < wall.t) {
         // Runners walk through each other. An eye inside a rival meets only one who stands before it, and never the head.
         const inside = this.meeting.t === 0
         if (inside && behind(ex, ez, dx, dz, was.x, was.z)) continue
@@ -394,7 +403,7 @@ export class World implements Outside {
       this.reports.set(p, { slot: r.slot, victim: -1 })
     } else this.reports.set(p, this.reports.get(this.launched[this.launched.length - index])!)
     // It passes whoever stands behind the hands that are inside them, until it is out.
-    for (const o of this.runners) if (this.contact(o) && this.enemies(r, o) && meetRunner(p.x, p.y, p.z, vx * DT, vy * DT, vz * DT, o.x, o.y, o.z, o.low, flight[kind].radius, this.meeting) && this.meeting.t === 0 && behind(p.x, p.z, vx, vz, o.x, o.z)) p.leaves = (p.leaves ?? 0) | 1 << o.slot
+    for (const o of this.runners) if (this.contact(o) && this.enemies(r, o) && meetRunner(p.x, p.y, p.z, vx * DT, vy * DT, vz * DT, o, flight[kind].radius, this.meeting) && this.meeting.t === 0 && behind(p.x, p.z, vx, vz, o.x, o.z)) p.leaves = (p.leaves ?? 0) | 1 << o.slot
     this.launched.push(p)
   }
 
@@ -431,8 +440,8 @@ export class World implements Outside {
     }
     for (const other of this.runners) {
       if (other === r || !this.contact(other)) continue
-      const was = this.at(other.slot, cmd.view)
-      if (!was.alive || !facing(was.x, was.y + (was.low ? 0.5 : 0.95), was.z, ram.reach + 0.35)) continue
+      const was = this.at(other.slot, cmd.view, cmd.from, cmd.to, cmd.visible)
+      if (!was.alive || !facing(was.x, was.y + was.eye * 0.6, was.z, ram.reach + 0.35)) continue
       if (!this.space.open(ex, ey, ez, other.x, other.y + 0.8, other.z, 0)) continue
       const lift = ram.lift + Math.max(0, y) * 5
       if (this.enemies(r, other)) this.hurt(other, ram.damage, r, 'ram', x * ram.shove, y * ram.shove * 0.6 + lift, z * ram.shove, 1, other.x, other.y + 1, other.z)
@@ -443,7 +452,7 @@ export class World implements Outside {
   }
 
   private throwBack(r: Runner, vx: number, vy: number, vz: number): void {
-    r.vx += vx; r.vy += vy; r.vz += vz
+    r.vx += vx; r.vy += vy > 0 ? vy * push.up : vy; r.vz += vz
     if (vx * vx + vy * vy + vz * vz > push.strong * push.strong) r.loose = push.loose
     if (vy > 1) { r.grounded = false; r.ride = -1; r.jumped = true; r.tether = false }
     settle(r)
@@ -607,7 +616,7 @@ export class World implements Outside {
       const bit = 1 << r.slot
       if (!this.contact(r) || (r.slot === p.owner && (p.age < 30 || p.kind !== 'charge'))) { if (p.leaves) p.leaves &= ~bit; continue }
       if (!this.enemies(owner, r) && r !== owner) continue
-      const met = meetRunner(x, y, z, dx, dy, dz, r.x, r.y, r.z, r.low, flight[p.kind].radius, this.meeting), { t } = this.meeting
+      const met = meetRunner(x, y, z, dx, dy, dz, r, flight[p.kind].radius, this.meeting), { t } = this.meeting
       if (p.leaves && p.leaves & bit) { if (met && t === 0) continue; p.leaves &= ~bit }
       if (met && t < best) { best = t; victim = r }
     }
@@ -655,7 +664,7 @@ export class World implements Outside {
     }
     for (const r of this.runners) {
       if (!r.alive || r === direct || (r !== by && !this.enemies(by, r))) continue
-      const height = r.low ? body.low : body.tall
+      const height = r.eye + body.crown
       const far = Math.sqrt(gap(r, height, x, y, z))
       if (far >= radius) continue
       const middle = r.y + height * 0.55
@@ -714,8 +723,8 @@ export class World implements Outside {
     this.lastRemembered = this.tick
     for (const r of this.runners) {
       const history = this.past[r.slot]
-      const entry = history.length > rewind + 2 ? history.shift()! : { x: 0, y: 0, z: 0, low: false, alive: false }
-      entry.x = r.x; entry.y = r.y; entry.z = r.z; entry.low = r.low; entry.alive = r.alive
+      const entry = history.length > rewind + mixed + 2 ? history.shift()! : nowhere()
+      blend(entry, r, r, 0)
       history.push(entry)
     }
   }

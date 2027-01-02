@@ -109,13 +109,13 @@ export const light = {
 export interface Vent { x: number; z: number; radius: number; low: number; high: number; speed: number; hold: number }
 export const vents: Record<string, Vent> = {
   // Between the gallery and the Crown. Steer north or south.
-  draught: { x: 10.5, z: 12.6, radius: 1.7, low: 0, high: 7.7, speed: 11, hold: 6 },
+  draught: { x: 10.5, z: 12.6, radius: 1.7, low: 0, high: 7.7, speed: 9.4, hold: 6 },
   // Through the roof of the Bellows.
-  bellows: { x: 18.4, z: -8.5, radius: 1.4, low: 0, high: 3.4, speed: 10.4, hold: 6 },
+  bellows: { x: 18.4, z: -8.5, radius: 1.4, low: 0, high: 3.4, speed: 8.9, hold: 6 },
   // From the far corner of the west yard to the Field or the ledge.
-  sigh: { x: -25.2, z: 14.3, radius: 1.6, low: 0, high: 3.4, speed: 10.4, hold: 6 },
+  sigh: { x: -25.2, z: 14.3, radius: 1.6, low: 0, high: 3.4, speed: 8.9, hold: 6 },
   // Out of the cliff, in the gap of the catwalk. It also returns those who fall beside it.
-  breath: { x: 26.9, z: -9.85, radius: 2.2, low: -13, high: -0.2, speed: 6.6, hold: 0 },
+  breath: { x: 26.9, z: -9.85, radius: 2.2, low: -13, high: -0.2, speed: 5.6, hold: 0 },
 }
 
 /** Mirrors that always turn their face to the light. */

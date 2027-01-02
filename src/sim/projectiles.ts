@@ -1,7 +1,7 @@
 import type { Space } from './space.ts'
 import { Blocks, createTrace, type Trace } from './solids.ts'
 import { snap } from './math.ts'
-import { DT, move, tools } from './tuning.ts'
+import { DT, gravity, tools } from './tuning.ts'
 import type { Projectile, ProjectileKind } from './types.ts'
 
 interface Flight { radius: number; life: number; bounces: number; keep: number; gravity: number }
@@ -32,7 +32,7 @@ export function fly(p: Projectile, space: Space, from: { x: number; y: number; z
   if (p.kind === 'charge' && space.level.movers.length) ride(p, space)
   from.x = p.x; from.y = p.y; from.z = p.z
   const spec = flight[p.kind]
-  p.vy -= move.gravity * spec.gravity * DT
+  p.vy -= gravity * spec.gravity * DT
   const dx = p.vx * DT, dy = p.vy * DT, dz = p.vz * DT
   const f = spec.radius
   const hit = space.sweep(trace, p.x, p.y, p.z, p.x + dx, p.y + dy, p.z + dz, f, f, f, Blocks.shots)

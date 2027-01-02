@@ -18,6 +18,11 @@ export interface Command {
   tool: number
   /** The step at which this player saw the others, with a fraction. */
   view: number
+  /** The steps of the two pictures that were mixed for it, where pictures come over a line. */
+  from?: number
+  to?: number
+  /** Whom the later one of them shows, a bit for each slot. The others still stand as in the earlier one. */
+  visible?: number
 }
 
 export const Tool = { riveter: 0, breaker: 1, arc: 2, piledriver: 3, plumbline: 4 } as const
@@ -37,7 +42,9 @@ export interface Runner {
   vx: number; vy: number; vz: number
   yaw: number; pitch: number
   low: boolean
-  /** Height of the eye above the soles. Follows `low` within a tenth of a second. Shots leave from here. */
+  /** Steps until one can go low again. */
+  lowRest: number
+  /** Height of the eye above the soles. Follows `low` within a fifth of a second. Shots leave from here, and the body that can be hit ends just above it. */
   eye: number
   grounded: boolean
   /** Index of the moving part underfoot, or -1. */
@@ -51,6 +58,8 @@ export interface Runner {
   /** Steps since the ground was left. */
   airborne: number
   jumped: boolean
+  /** Steps until the legs can jump again after a landing. */
+  jumpRest: number
   /** Steps for which a jump pressed just before landing is remembered. */
   hop: number
   kicks: number

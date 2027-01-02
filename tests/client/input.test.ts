@@ -342,6 +342,7 @@ test('the screen ends on the words that help: how to turn with a free mouse, and
   p.send('keydown', { code: 'Enter' })
   assert.match(notice.textContent, /^Free mouse/)
   p.send('keydown', { code: 'Escape' })
+  assert.equal(notice.textContent, '', 'the help for a free mouse goes with it')
   gives = true
   await p.click(t.mock.timers)
   assert.deepEqual([p.seen, p.raw], [['refused', 'open', 'free', 'held'], [false, false]])

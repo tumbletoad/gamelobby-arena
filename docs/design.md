@@ -23,15 +23,18 @@ Units are metres and seconds. The simulation runs at 120 steps per second.
 
 | Action | Rule |
 |---|---|
-| Run | 8.1 m/s, quick to start and stop. No sprint button. |
-| Jump | 1.16 m high. A press up to 0.1 s before landing counts. Holding the button jumps again on the landing step, so no speed is lost and no timing is demanded. |
-| Air | Turning while holding forward bends your path. Turning with a strafe key gains speed, as skilled players expect. Gains fade above 13 m/s. |
-| Slide | Hold while moving. Low friction, a low profile and a small push at the start. Slopes speed it up. Jump out of it and keep the speed. |
-| Wall kick | Press jump beside a wall in the air. Up to three before landing, each weaker, never twice on the same wall. |
-| Ledges | A ledge just missed is climbed without a stop. |
+| Run | 7.3 m/s, with a little weight: nine tenths of it after 0.17 s, and a stand within 0.25 s and 0.9 m. No sprint button. |
+| Jump | 1.9 m high and one second long. One press is one jump. A press up to 0.12 s before landing counts. The legs need 0.08 s after a landing. Whoever pressed in time loses no speed in it, but every landing of a jump costs a fifth of the speed above a run. |
+| Air | Turning while holding forward bends your path. Turning with a strafe key gains speed, as skilled players expect. Gains fade above 12 m/s. |
+| Low | The eye, the picture of the body and the area that can be hit go down and up together, in every step. The helmet that can be hit leans and nods with the drawn one. A low pipe takes them down at once, and whoever has no room to stand moves as somebody low. You can go low about twice a second, so tapping the key does not spoil anybody's aim. In the air the feet are drawn up by half a metre and the head sinks by a third, which takes a crate of 2.7 m. |
+| Slide | Hold low while running. A push at the start, then little friction. A metre of height gives the same speed on stairs as on a slope: 4 m down ends at about 12.5 m/s. The next push needs a second on the legs first, running or standing, so slides are for openings, ways down and landings and not for every way. Landing low from high up turns a part of the fall into speed. Jump out of it and keep the speed. |
+| Wall kick | Press jump beside a wall in the air. Up to three before landing, each weaker, never twice on the same wall. The wall has to reach the upper half of the body, so the side of a crate is none. |
+| Ledges | A ledge missed by up to 0.4 m is climbed without a stop. |
 | Ram jump | Ram the floor. With a jump about 5 m high. |
 | Ramps | Jumping on an upward slope adds the climb to the jump. |
 | Water | Wading slows. Diving hides you. A slide enters water fast and loses speed gradually. |
+
+Every number that decides the feel stands in `src/sim/tuning.ts` with a sentence. `node tools/play/feel.ts --out feel.png` draws the moves as curves, and `--against` shows another copy of the source beside them.
 
 There is no fall damage.
 

@@ -272,7 +272,7 @@ def helpers(P, R):
         arm = local('upperarm' + s)
         t = twist_of(arm)
         put('armtwist' + s, euler(z=-0.65 * t))
-        put('pauldron' + s, half_turn(arm @ euler(z=-t), 0.60))
+        put('pauldron' + s, half_turn(arm @ euler(z=-t), 0.55))
         put('foretwist' + s, euler(z=0.62 * wring(twist_of(local('hand' + s)))))
         put('knee' + s, half_turn(local('shin' + s), 0.5))
         i = INDEX['skirt' + s]

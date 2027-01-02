@@ -12,22 +12,39 @@ export const body = {
   low: 1.0,
   eye: snap(1.62),
   eyeLow: snap(0.82),
+  /** From the eye to the top of the helmet. So the height of a body follows from its eye, in every step between tall and low. */
+  crown: 1.8 - snap(1.62),
 }
 
+/** A jump from a stand: how many metres the feet rise, and how many seconds it lasts. Its push and the fall of every runner follow from these two. */
+export const leap = { height: 1.9, seconds: 1.02 }
+/** How fast tools, charges and broken parts fall. Runners fall by `move.gravity`. */
+export const gravity = 20.3
+const fall = 8 * leap.height / (leap.seconds * leap.seconds)
+/** The speed up that carries a runner so many metres high. */
+const rise = (metres: number) => Math.sqrt(2 * fall * metres)
+
 export const move = {
-  gravity: 20.3,
-  run: 8.1,
-  acceleration: 11,
-  friction: 6,
-  stop: 2.6,
-  jump: 6.87,
+  gravity: fall,
+  jump: rise(leap.height),
+  run: 7.3,
+  /** How quickly a run begins, in m/s per second: from a stand, and just below full speed. Less is heavier. */
+  start: 56, startLate: 24,
+  /** How quickly the feet brake with no key held, and how quickly they take out speed in a wrong direction. */
+  stop: 30, turn: 58,
+  /** Speed above a run fades this slowly, so a slide or a flight flows into the run. */
+  spare: 12,
+  /** After the landing of a jump the legs need this long before the next one. Until then no speed above a run is lost, so a well timed jump keeps it. */
+  rest: steps(0.08),
+  /** The part of the speed above a run that every landing of a jump costs. */
+  landing: 0.2,
   /** A jump still counts this long after walking off an edge. */
-  coyote: steps(0.07),
+  coyote: steps(0.1),
   /** A jump pressed this long before landing still counts. */
-  buffer: steps(0.1),
+  buffer: steps(0.12),
   step: 0.46,
   /** Height of a ledge that a jump just missed and still takes. */
-  ledge: 0.62,
+  ledge: 0.4,
   /** Steepest floor one can stand on, as the height of its normal. */
   floor: 0.7,
   /** Leaving a crest faster than this away from the ground becomes a flight. */
@@ -39,26 +56,43 @@ export const move = {
   strafe: 70,
   /** Only forward held: bends the path towards the view. */
   bend: 122,
-  softLimit: 13,
-  hardLimit: 18.5,
+  softLimit: 12,
+  hardLimit: 17,
   terminal: 40,
 }
 
+export const stance = {
+  /** Metres per second at which the eye goes down and comes up again in the middle of its way. It starts and ends at less than half of that. */
+  down: 9.5, up: 6.5,
+  /** Whoever went low can go low again only after this time. So nobody bobs out of every aim. */
+  rest: steps(0.5),
+  /** In the air this part of the way comes from below: the feet are drawn up, and the head sinks only by what is left. */
+  tuck: 0.625,
+}
+
 export const slide = {
-  enter: 5.2,
+  enter: 5.6,
   leave: 3.4,
-  push: 1.7,
-  pushLimit: 10.6,
-  rest: steps(1.1),
-  friction: 0.42,
+  /** Speed that the start of a slide adds, up to the limit, and how long one has to be on the feet, running or standing, before the next one adds any. Flights and slides do not count, so a chain of them slows down. */
+  push: 2.6,
+  pushLimit: 10.4,
+  rest: steps(1),
+  friction: 0.3,
   steer: 1.9,
-  crawl: 4.0,
+  crawl: 3.4,
+  /** As `move.launch`, for a slide. It stays on a slope that a run at the same speed would fly over. */
+  launch: 9,
+  /** How strongly slopes and stairs pull a slide down. Each metre of height is worth the same on both. */
+  gravity: 15,
+  /** Whoever lands low from higher than a jump keeps this part of the extra speed of the fall as speed ahead. */
+  fall: 0.5,
 }
 
 export const kick = {
   reach: 0.36,
   out: 4.6,
-  up: [6.3, 5.3, 4.3],
+  /** The first, second and third kick of a flight rise this high. */
+  up: [0.98, 0.7, 0.46].map(rise),
   /** Same wall again when the normals agree more than this. */
   same: 0.7,
 }
@@ -68,8 +102,8 @@ export const swim = {
   acceleration: 5,
   friction: 2.2,
   skim: 0.5,
-  rise: 5.8,
-  buoyancy: 0.82,
+  rise: rise(0.83),
+  buoyancy: 0.75,
 }
 
 export const vitals = {
@@ -92,6 +126,8 @@ export const ram = {
   /** Half size of the box that looks for a surface. */
   feel: 0.18,
   launch: 7.6,
+  /** Speed up off the floor. With a jump it carries about 5 m high. */
+  rise: 5.4,
   shove: 13,
   lift: 3.2,
   /** It moves people. With every fragment of a Breaker it still leaves a fresh runner standing. */
@@ -107,6 +143,8 @@ export const ram = {
 /** Push in m/s per point of blast or shot damage. */
 export const push = {
   damage: 0.14,
+  /** The part of it that counts upward. Runners fall slowly, so less carries them as high. */
+  up: 0.75,
   /** After a push of this speed the floor does not hold for `loose` steps, so blasts carry. */
   strong: 3.5,
   loose: steps(0.14),
@@ -125,7 +163,7 @@ export const tools = {
   },
   arc: {
     wait: steps(0.05), damage: 6.5, range: 14, push: 0.24, ammo: 140,
-    alt: { range: 17, pull: 30, top: 15.5, drain: steps(0.05), gravity: 0.35 },
+    alt: { range: 17, pull: 30, top: 15.5, drain: steps(0.05), gravity: 0.48 },
   },
   piledriver: {
     wait: steps(1.15), speed: 38, damage: 100, splash: 90, radius: 3.4, ammo: 8, life: steps(8),
@@ -156,5 +194,7 @@ export const items = {
 export const credit = steps(4)
 /** The authority looks back at most this far when it checks a shot. */
 export const rewind = steps(0.15)
+/** Two pictures that came over a line further apart than this are not mixed. */
+export const mixed = steps(0.1)
 export const countdown = steps(4)
 export const outro = steps(6)

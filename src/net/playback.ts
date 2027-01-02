@@ -1,6 +1,6 @@
 import { ANGLE_STEPS, clamp, wrapYaw } from '../sim/math.ts'
 import type { Runner } from '../sim/types.ts'
-import { body, DT, move, TICK } from '../sim/tuning.ts'
+import { body, DT, mixed, move, TICK } from '../sim/tuning.ts'
 import { forecast, rewind } from './commands.ts'
 import { Blocks, createTrace } from '../sim/solids.ts'
 import type { Space } from '../sim/space.ts'
@@ -8,6 +8,8 @@ import type { VisibleRunner, NetStats } from './client.ts'
 import type { Snapshot } from './snapshot.ts'
 
 export const stepMs = 1000 / TICK
+/** Parts of a step that a command can name. Every picture shows one of these moments, so the host looks back to the very same one. */
+const moments = 256
 /** Keep the packet's forward allowance independent from our display policy. */
 const projection = Math.min(forecast, TICK / 10)
 
@@ -42,7 +44,7 @@ export class Clock {
     const delay = Math.min(budget, 2 + Math.min(4, 1.5 * stats.jitterMs / stepMs))
     stats.delayMs = Math.max(0, delay * stepMs)
     const limit = Math.min(projection, 3 + stats.rttMs / (2 * stepMs) + Math.max(0, this.period - 2))
-    this.view = Math.max(this.view, Math.min(latest + limit, remote - delay))
+    this.view = Math.max(this.view, Math.round(Math.min(latest + limit, remote - delay) * moments) / moments)
     return this.view
   }
 }
@@ -73,7 +75,7 @@ function project(r: VisibleRunner, prior: Runner | undefined, dt: number, space:
   if (prior?.alive && prior.grounded && r.grounded && !r.sliding) {
     const ax = (r.vx - prior.vx) / (2 * DT), az = (r.vz - prior.vz) / (2 * DT)
     const rate = Math.hypot(ax, az)
-    if (rate > move.run && rate <= move.run * (move.acceleration + move.friction)) {
+    if (rate > move.run && rate <= move.start + move.turn) {
       const vx = r.vx + ax * dt, vz = r.vz + az * dt
       const scale = Math.min(1, move.run / (Math.hypot(vx, vz) || 1))
       dx = (r.vx + vx * scale) * .5 * dt
@@ -82,7 +84,7 @@ function project(r: VisibleRunner, prior: Runner | undefined, dt: number, space:
   }
   // Slide once along the first contact. In particular, landing must not stop
   // all horizontal motion just because a capsule touched the ground.
-  const h = (r.low ? body.low : body.tall) / 2
+  const h = (r.low ? body.low : r.eye + body.crown) / 2
   for (let pass = 0; pass < 2; pass++) {
     const { t, nx, ny, nz } = space.sweep(floor, r.x, r.y + h, r.z, r.x + dx, r.y + h + dy, r.z + dz,
       body.half, h, body.half, Blocks.runners)
@@ -98,7 +100,7 @@ function project(r: VisibleRunner, prior: Runner | undefined, dt: number, space:
 // A pose sent early for a crossing is not permission to invent a peek.
 // The last authoritative torso must be visible from the actual camera.
 function exposed(space: Space, self: Runner, r: VisibleRunner) {
-  return space.sees(self.x, self.y + self.eye, self.z, r.x, r.y + (r.low ? .54 : 1.18), r.z)
+  return space.sees(self.x, self.y + self.eye, self.z, r.x, r.y + r.eye * .7, r.z)
 }
 
 export function playback(self: Runner, view: number, history: Map<number, Snapshot>, latest: Snapshot, space: Space) {
@@ -118,7 +120,7 @@ export function playback(self: Runner, view: number, history: Map<number, Snapsh
     if (i === self.slot) { runners.push(self); continue }
     if (!(a.visible & bit)) continue
     const next = b.runners[i]
-    const interpolate = (b.visible & bit) && b.tick - a.tick <= 12 && next.alive === r.alive &&
+    const interpolate = (b.visible & bit) && b.tick - a.tick <= mixed && next.alive === r.alive &&
       Math.abs(r.x - next.x) + Math.abs(r.y - next.y) + Math.abs(r.z - next.z) < 3
     const runner = pose(r, interpolate ? next : r, f)
     // The host rewinds the body but checks protection now. A hidden slot

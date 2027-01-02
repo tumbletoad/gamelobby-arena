@@ -46,7 +46,7 @@ test('a charge drops off somebody who stands still, through no solid, and bursts
     { name: 'they stand on a ledge', z: -4, pitch: 0, stands: 0.4, ground: 0.4, boxes: [[[-2, 0, -6], [2, 0.4, -3.9]]] },
     { name: 'close below a ceiling', z: -4, pitch: -3, boxes: [[[-2, 1.95, -6], [2, 2.2, -1]]] },
     { name: 'a wall at their back', z: -4, pitch: -5, boxes: [[[-2, 0, -5], [2, 4, -4.4]]] },
-    ...[0, 0.04, 0.08, 0.12, 0.16].map(m => ({ name: `a beam ${m} m further, just behind the head`, z: -4 - m, pitch: -1.5, boxes: [[[-2, 1.85, -6], [2, 3, -3.9 - m]]] as Box[] })),
+    ...[0, 0.04, 0.08, 0.12, 0.16].map(m => ({ name: `a beam ${m} m further, just behind the head`, z: -4 - m, pitch: -2.5, boxes: [[[-2, 1.85, -6], [2, 3, -3.9 - m]]] as Box[] })),
   ]
   const wrong: string[] = []
   for (const c of cases) {

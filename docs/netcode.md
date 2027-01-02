@@ -16,15 +16,15 @@ A fresh Ram press up to ten steps (83 ms) early waits for the cooldown to end. T
 
 ## What arrives
 
-Use the same game build for the authority and its players. Snapshot version `0xba` adds a flag to each hit. On a lethal hit with damage to spare, the flag is followed by `spare`, the amount beyond the target’s remaining health. The HUD subtracts it from `amount` before adding the damage to the total. The input format stays the same.
+Use the same game build for the authority and its players. Snapshot version `0xbc` tells the local runner two more waits: until their legs can jump again and until they can go low again. Readers refuse every other version. The input format stays the same.
 
-Since version `0xb5`, the snapshot includes one private bit when the local runner is alive and has one to ten steps of Ram cooldown left. Every other snapshot omits it.
+Since version `0xba`, each hit carries a flag. On a lethal hit with damage to spare, the flag is followed by `spare`, the amount beyond the target’s remaining health. The HUD subtracts it from `amount` before adding the damage to the total. Since `0xb5`, the snapshot includes one private bit when the local runner is alive and has one to ten steps of Ram cooldown left. Every other snapshot omits it.
 
-A shot can start inside a rival standing behind the thrower. Until it clears that rival, the host and that player both let it pass. In the four-bit attachment field, 0 means a surface, 1 means flight, 2–9 name the eight runners and 10 means flight through the recipient. Each player learns only their own exemption. This extension to 0xb5 adds no bytes. Older readers reject code 10.
+A shot can start inside a rival standing behind the thrower. Until it clears that rival, the host and that player both let it pass. In the four-bit attachment field, 0 means a surface, 1 means flight, 2–9 name the eight runners and 10 means flight through the recipient. Each player learns only their own exemption. This code adds no bytes.
 
 Alternating seats receive 60 snapshots/s against acknowledged history, following [Quake III](https://github.com/id-Software/Quake-III-Arena/blob/master/code/server/sv_snapshot.c). Each contains complete local state, public poses, rules, phase, points, tallies and visible items. Local and nearby projectiles take priority within 1,376 bytes. Events repeat until acknowledged and play once.
 
-Following [Riot’s visibility work](https://www.riotgames.com/en/news/demolishing-wallhacks-valorants-fog-war), the host tests head, feet, chest and sides. It projects both players for RTT plus 50 ms, capped at 250 ms, stopping at walls. At 250 ms RTT a modified client could detect a crossing 117 ms early, or 100 ms early after losing one packet.
+Following [Riot’s visibility work](https://www.riotgames.com/en/news/demolishing-wallhacks-valorants-fog-war), the host tests the top and sides of the helmet, feet, chest and shoulders. It projects both players for RTT plus 50 ms, capped at 250 ms, stopping at walls. At 250 ms RTT a modified client could detect a crossing 117 ms early, or 100 ms early after losing one packet.
 
 A fallen team player with more than 3 s to wait watches friends, so the host adds what living friends see, and those who fell in the last 1.5 s. With a shorter wait, in a new life and in games without teams only the own eyes count. Hidden sounds are then measured from the nearest of these runners and name them.
 
@@ -36,7 +36,7 @@ The client replays pending commands and previews the fractional step through sha
 
 Remote poses interpolate with a jitter allowance, then project up to **100 ms** using acceleration, gravity and wall contacts. Hidden torsos cannot forecast peeks. New snapshots correct remote poses immediately. Smoothing large corrections over 60 ms cost 30 centered hits in 2,052 trials.
 
-Commands carry displayed time in 1/256 steps. Actions resolve at 120 Hz, unlike [CS2’s sub-tick model](https://www.counter-strike.net/cs2). The host bounds views to first arrival minus measured RTT and 0–4 steps. Acknowledged snapshot age plus two steps limits the RTT estimate. Hitscan and Ram sample runners up to **150 ms** back against current cover.
+Pictures show time in 1/256 steps, and commands carry the same number, so rounding cannot put a landing on the other side. Actions resolve at 120 Hz, unlike [CS2’s sub-tick model](https://www.counter-strike.net/cs2). The host bounds views to first arrival minus measured RTT and 0–4 steps. Acknowledged snapshot age plus two steps limits the RTT estimate. Hitscan and Ram sample runners up to **150 ms** back against current cover. The acknowledgements tell which snapshots had arrived, so the host mixes the two between which a guest saw them. A rival whom the later one hides stands still in the earlier one, here and there. When the earlier one is older than the 150 ms, the host puts its own step from that moment in its place, so no lost or withheld snapshot lets a shot meet a body from further back. One that arrives after a picture went past its place counts as lost on both sides, and only its events are used. A body that changes within one step is then equally far on both sides. Nobody can take an acknowledgement back. The two sides can still differ where the guest drew beyond the newest snapshot, where a picture still shows something from before the limit, or where the host moved the time of a picture into the bounds above.
 
 [Bernier](https://www.gamedevs.org/uploads/latency-compensation-in-client-server-protocols.pdf) and [Halo Reach](https://slidetodoc.com/i-shot-you-first-gameplay-networking-in-halo/) illustrate the tradeoff. Projectiles launch on the current authority step. Prediction matches commands and fragment indices, checking each step before wall contact. Slugs and pucks pause at visible bodies until confirmation or denial. Only confirmed hits count. Shield breaks identify the attacker.
 
@@ -44,7 +44,7 @@ Respawning takes at least 19 steps and clears pose history. Held attacks need a 
 
 ## Measurements
 
-`tests/net/mix.ts` aims at displayed torsos at 20 and 60 fps across three seeds. Trials mix strafing, turns every 250–600 ms, peeks, jumps and Rams without rifle damage or push. False pictures count torso rays missing the body at displayed time. Excess measures maximum frame displacement beyond real motion.
+`tests/net/mix.ts` aims at displayed torsos at 20 and 60 fps across three seeds. Trials mix strafing, turns every 250–600 ms, peeks, jumps and Rams, with a shield that is always full and no push from the rifle. False pictures count torso rays missing the body at displayed time. Excess measures maximum frame displacement beyond real motion.
 
 | Forecast | Hit rate at 100 / 150 / 180 / 210 / 250 ms RTT | False pictures | Excess |
 |---|---|---:|---:|
@@ -52,6 +52,8 @@ Respawning takes at least 19 steps and clears pose history. Held attacks need a 
 | 50 ms | 99.1 / 82.7 / 65.3 / 32.5 / 20.5% | 0.5% | 0.77 m |
 | 100 ms | 99.1 / 94.7 / 87.9 / 66.9 / 37.0% | 5.0% | 1.71 m |
 | 150 ms | 99.1 / 94.7 / 87.4 / 80.7 / 58.7% | 8.8% | 2.61 m |
+
+The table was measured with the faster movement of 2026. With the movement of January 2027, 100 ms hit 99.4 / 97.3 / 93.1 / 77.0 / 51.8%.
 
 At **250 ms RTT**, shortening forecasts from 150 to 100 ms cut false pictures from **21.8% to 9.6%**. Mixed hits fell from **58.7% to 37.0%** and tracking from **49 to 5 of 53**. With the previous speed limit, hits fell from 45.9% to 31.8% and tracking from 49 to 3 of 53.
 
