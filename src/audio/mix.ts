@@ -50,16 +50,15 @@ export function approach(param: AudioParam, value: number, time: number, tau: nu
 
 /** Seconds on the clock of the device during which others stay back. */
 type Gap = [from: number, to: number]
-/** Adds a gap and tells whether that changes anything. Those that touch become one, and those that are long over go. */
-function widen(gaps: Gap[], from: number, to: number, now: number): boolean {
-  if (gaps.some(([start, end]) => start <= from && to <= end)) return false
-  for (let i = gaps.length - 1; i >= 0; i--) {
-    const [start, end] = gaps[i]
-    if (end < now - 1) gaps.splice(i, 1)
-    else if (start <= to && end >= from) { from = Math.min(from, start); to = Math.max(to, end); gaps.splice(i, 1) }
+/** One gap for each start. Those that touch become one. */
+function gaps(starts: readonly number[], length: number): Gap[] {
+  const row: Gap[] = []
+  for (const t of [...starts].sort((a, b) => a - b)) {
+    const last = row.at(-1)
+    if (last && t <= last[1]) last[1] = t + length
+    else row.push([t, t + length])
   }
-  gaps.push([from, to])
-  return true
+  return row
 }
 /** Plans a value again from now on: as low as the lowest open gap asks, and back to `rest` after the last one. A glide that is under way goes on as it was, but for the last trace of one that is over for more than a second, .00007 in gain. */
 function follow(param: AudioParam, rest: number, asks: (readonly [Gap[], number])[], fall: number, rise: number, now: number) {
@@ -120,23 +119,33 @@ export function mixer(ctx: BaseAudioContext, destination: AudioNode) {
     const [, , , , gain, threat] = levels[name]
     return { fader: buses[name].gain, gain, step: Math.min(threat, aside[name] ?? .28), signal: under[name] ?? threat }
   }).filter(({ step, signal }) => step < 1 || signal < 1)
-  const steps: Gap[] = [], signals: Gap[] = [], contacts: Gap[] = []
+  /** When each of them is heard, for as long as its gap still counts. Everything makes room for a heavy step and a signal, and only your own feet and those of friends for any move of a rival. */
+  const asked = { step: [] as number[], signal: [] as number[], rival: [] as number[] }
   let submerged = false
   function dive(underwater: boolean) {
     if (submerged === underwater) return
     submerged = underwater
     approach(water.frequency, submerged ? 884 : 19600, ctx.currentTime, .023)
   }
-  /** Opens a gap for something that is heard `late` seconds from now. Whatever asks later may be heard earlier, so every gap that is still open or to come counts, in any order. */
-  function duck(foot: boolean, late = 0) {
-    const now = ctx.currentTime, t = now + late
-    if (foot && widen(contacts, t, t + hold.contact, now)) {
-      for (const [cut, depth] of [[world, -9], [feedback, -4]] as const) follow(cut.gain, 0, [[contacts, depth]], .002, .041, now)
-      follow(kin.gain, 1, [[contacts, .4]], .002, .041, now)
+  function plan(what: keyof typeof asked) {
+    const now = ctx.currentTime
+    if (what === 'rival') return follow(kin.gain, 1, [[gaps(asked.rival, hold.contact), .4]], .002, .041, now)
+    if (what === 'step') for (const [cut, depth] of [[world, -9], [feedback, -4]] as const) follow(cut.gain, 0, [[gaps(asked.step, hold.contact), depth]], .002, .041, now)
+    const step = gaps(asked.step, hold.step), signal = gaps(asked.signal, hold.signal)
+    follow(back.gain, 1, [[step, .2], [signal, .2]], .005, .12, now)
+    for (const to of giving) follow(to.fader, to.gain, [[step, to.gain * to.step], [signal, to.gain * to.signal]], .005, .12, now)
+  }
+  /** Opens a gap for something that is heard `late` seconds from now. Whatever asks later may be heard earlier, so every gap that is still open or to come counts, in any order. Returns how to take it back, for as long as it has not begun. */
+  function duck(what: keyof typeof asked, late = 0) {
+    const starts = asked[what], now = ctx.currentTime, t = now + late
+    for (let i = starts.length - 1; i >= 0; i--) if (starts[i] < now - 1.2) starts.splice(i, 1)
+    const again = starts.includes(t)
+    starts.push(t)
+    if (!again) plan(what)
+    return () => {
+      starts.splice(starts.indexOf(t), 1)
+      if (!starts.includes(t)) plan(what)
     }
-    if (!widen(foot ? steps : signals, t, t + hold[foot ? 'step' : 'signal'], now)) return
-    follow(back.gain, 1, [[steps, .2], [signals, .2]], .005, .12, now)
-    for (const { fader, gain, step, signal } of giving) follow(fader, gain, [[steps, gain * step], [signals, gain * signal]], .005, .12, now)
   }
   return { master, buses, back, kin, dive, duck, disconnect: () => ceiling.disconnect() }
 }

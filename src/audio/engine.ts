@@ -23,8 +23,8 @@ export interface Options extends Settings {
   context?: AudioContext | OfflineAudioContext
   destination?: AudioNode
 }
-/** Who makes a sound, for as long as the picture shows them. All that says where their chest, helmet and shoulders are. All sounds of one runner hold the same object, which moves on with them. */
-export interface Somebody extends Figure {}
+/** Who makes a sound, for as long as the picture shows them: whose side they are on, and all that says where their chest, helmet and shoulders are. All sounds of one runner hold the same object, which moves on with them. */
+export interface Somebody extends Figure { side: 'own' | 'friend' | 'rival' }
 export interface Params {
   /** Anonymous network cue, already known to be out of sight. */
   obscured?: boolean
@@ -68,6 +68,9 @@ interface Voice {
   blocked: boolean
   score: number
   started: number
+  /** When it is heard for the first time, and how to take back the gaps that it asked for. */
+  begins: number
+  gaps: (() => void)[]
   ended: boolean
   x: number
   y: number
@@ -116,6 +119,8 @@ function parameters(from: Params): Params {
 function silence(v: Voice, now: number) {
   if (v.ended) return
   v.ended = true
+  // Nobody hears it any more, so nothing may step back for it.
+  if (now < v.begins) for (const close of v.gaps) close()
   v.fade.gain.cancelScheduledValues(now)
   approach(v.fade.gain, 0, now, .003)
   v.source.stop(now + .022)
@@ -444,7 +449,7 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
     }
     const source = ctx.createBufferSource(), fade = ctx.createGain(), volume = ctx.createGain()
     const v: Voice = { id, params: looped ? params : parameters(params), clip, source, volume, fade,
-      floor: 0, look: unseen(), due: 0, nextRing: 0, lasts: looped || (clip.length > .9 && bus !== 'tool' && bus !== 'blast'), blocked: !!params.obscured, sends: [], sent: NaN, score, started: t, ended: false,
+      floor: 0, look: unseen(), due: 0, nextRing: 0, lasts: looped || (clip.length > .9 && bus !== 'tool' && bus !== 'blast'), blocked: !!params.obscured, sends: [], sent: NaN, score, started: t, begins: t, gaps: [], ended: false,
       x: NaN, y: NaN, z: NaN, seen: false, to: { ...zero }, from: { ...zero }, rest: { ...zero }, moved: t, straightOn: true, gain: NaN, pitch: NaN, cutoff: NaN }
     source.buffer = clip.buffer
     if (looped && clip.loose) { v.part = { gain: ctx.createGain(), from: chance() * clip.length, since: t, ...lot(clip, t) }; source.connect(v.part.gain).connect(fade) }
@@ -471,9 +476,9 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
       }
       last = last.connect(pan)
     }
-    // A rival's step is louder than any of these.
-    const quiet = (params.gain ?? 1) <= .52, kin = bus === 'feet' && (!p || quiet && contact(id))
-    last.connect(kin ? mix.kin : mix.buses[bus])
+    // Somebody unseen may be a rival, so they count as one.
+    const foot = bus === 'feet', kin = !p || !!params.runner && params.runner.side !== 'rival'
+    last.connect(foot && kin ? mix.kin : mix.buses[bus])
     source.onended = () => {
       v.ended = true
       for (const s of v.sends) s.end()
@@ -502,8 +507,10 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
       source.start(t, offset + phase)
     } else source.start(t + late, offset, clip.length)
     voices.push(v)
-    if (p && bus === 'feet' && distance < 17 && !quiet) mix.duck(true, late)
-    else if (bus === 'alarm' || bus === 'objective') mix.duck(false, late)
+    v.begins = t + late
+    if (foot && !kin && distance < 17) v.gaps.push(mix.duck('rival', late))
+    // The balance of everything else counts heavy steps of friends as well.
+    if (foot ? p && distance < 17 && (params.gain ?? 1) > .52 : bus === 'alarm' || bus === 'objective') v.gaps.push(mix.duck(foot ? 'step' : 'signal', late))
     return v
   }
 
