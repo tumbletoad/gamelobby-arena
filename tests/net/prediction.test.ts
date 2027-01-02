@@ -8,7 +8,8 @@ import { idle } from '../../src/sim/runner.ts'
 import { Button } from '../../src/sim/types.ts'
 import { body, ram, TICK } from '../../src/sim/tuning.ts'
 import { Blocks, SolidSet, createTrace } from '../../src/sim/solids.ts'
-import { snap, wrapYaw } from '../../src/sim/math.ts'
+import { ANGLE_STEPS, snap, wrapYaw } from '../../src/sim/math.ts'
+import { createRandom } from '../../src/sim/random.ts'
 import { LevelBuilder } from '../../src/map/build.ts'
 import type { MapSim } from '../../src/map/contract.ts'
 import { course, pitchDegrees, plainRules, press, put, start } from '../sim/yard.ts'
@@ -283,4 +284,30 @@ test('self-blast, tool, movement and pickup prediction follow the simulation ste
   assert.ok(top > 5 && r.shield < 100)
   assert.equal(pickups, 1)
   assert.equal(hits, 1)
+})
+
+test('a guest on a bad line hears and feels every jump, landing and slide once', () => {
+  const moves = ['jump', 'land', 'kick', 'slide', 'splash']
+  for (const path of [{ rtt: 50, jitter: 8, loss: .1 }, { rtt: 90, jitter: 8, loss: .1 }, { rtt: 120, jitter: 25, loss: .05 }]) {
+    const random = createRandom(5), felt = new Map<string, number>(), missed = new Set<string>()
+    let taken = 0, yaw = 0, buttons = 0, landings = 0
+    play({
+      map: course, steps: 24000, paths: [path, { rtt: 50 }],
+      input: i => ({ take() {
+        if (i) return idle(1)
+        if (taken++ % 20 === 0) {
+          buttons = (random() < .4 ? Button.jump : 0) | (random() < .35 ? Button.slide : 0)
+          if (random() < .15) yaw = Math.floor(random() * ANGLE_STEPS)
+        }
+        return { ...idle(1, yaw), forward: 1, buttons }
+      } }),
+      afterTick({ events, tick }) { for (const e of events) if (e.slot === 0 && moves.includes(e.type) && tick < 23900) { missed.add(e.type + e.tick); if (e.type === 'land') landings++ } },
+      picture(i, { events }) { if (!i) for (const e of events) if (e.slot === 0 && moves.includes(e.type)) felt.set(e.type + e.tick, (felt.get(e.type + e.tick) ?? 0) + 1) },
+    })
+    for (const key of felt.keys()) missed.delete(key)
+    assert.ok(landings > 100, `${landings} landings`)
+    assert.deepEqual([...felt].filter(([, times]) => times > 1), [], JSON.stringify(path))
+    // A guess can be a step beside the truth. It counts as the same move.
+    assert.ok(missed.size < 10, `${missed.size} without a guess for that very step`)
+  }
 })

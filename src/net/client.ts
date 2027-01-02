@@ -120,10 +120,15 @@ const PENDING = 60
 export const cutOff = ({ silentMs, pending, capacity = PENDING, unconfirmed }: NetStats) =>
   silentMs > 500 || pending >= capacity || unconfirmed === true
 
-// A correction can shift a held trigger onto a different command without
-// moving the shot. Each player can fire a tool only once on that step.
-function shotStep(e: Extract<GameEvent, { type: 'fire' | 'shot' }>) {
-  return e.type + '@' + e.tick + ':' + e.tool + (e.type === 'fire' && e.alt ? ':alt' : '')
+// A correction can shift a shot, a jump or a landing onto a different command
+// without moving it in time, or the host filled a gap without any command.
+// Each player can do each of them only once in a step.
+function sameStep(e: GameEvent): string | undefined {
+  switch (e.type) {
+    case 'fire': return e.type + '@' + e.tick + ':' + e.tool + (e.alt ? ':alt' : '')
+    case 'shot': return e.type + '@' + e.tick + ':' + e.tool
+    case 'jump': case 'land': case 'kick': case 'slide': case 'splash': return e.type + '@' + e.tick
+  }
 }
 
 export function createClient(options: ClientOptions): Client {
@@ -222,13 +227,13 @@ export function createClient(options: ClientOptions): Client {
       if (event.type === 'spawn' && event.slot === slot && event.tick > born) { born = event.tick; spawn = { yaw: event.yaw, pitch: 0 } }
       if (event.slot === slot) {
         if (event.type === 'ram' && predicted.has('ram@' + event.tick)) continue
-        const key = predictionKey(event)
-        if (key && (event.type === 'fire' || event.type === 'shot')) {
+        const key = predictionKey(event), step = sameStep(event)
+        if (key && step && (event.type === 'fire' || event.type === 'shot')) {
           // Consume the prediction once, by command first or by an exact step.
           if (predicted.delete(key)) continue
-          const at = predicted.get(shotStep(event))
+          const at = predicted.get(step)
           if (at !== undefined && predicted.delete(at + ':' + event.type)) continue
-        } else if (key && predicted.has(key)) continue
+        } else if (key && predicted.has(key) || step && predicted.has(step)) continue
       }
       due.push(event)
     }
@@ -393,7 +398,8 @@ export function createClient(options: ClientOptions): Client {
             predicted.set(press.seq + ':ram', c.seq)
           }
         }
-        if (e.type === 'fire' || e.type === 'shot') predicted.set(shotStep(e), c.seq)
+        const step = sameStep(e)
+        if (step) predicted.set(step, c.seq)
         predicted.set(key, c.seq)
         events.push(e)
       }
