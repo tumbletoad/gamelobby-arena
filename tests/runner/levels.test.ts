@@ -22,7 +22,7 @@ const SEAMS: { what: string; kind: 'open' | 'other'; at: [number, number, number
   { what: 'groove behind the toe cap', kind: 'open', at: [0.11, 0.13, -0.14], reach: 0.06, patch: 20 },
   // A gap of 2 to 4 square centimetres, mostly on a body that lies there. The coarser level lacks faces under the plate that few poses lay open. Packing the model again with today's poses would close it.
   { what: 'under the shoulder plate', kind: 'open', at: [0.22, 1.48, 0.03], reach: 0.1, patch: 22 },
-  // Both have the same colour, so nobody sees which of them shows.
+  // From the side the coarser levels can show team colour where the near one has dark metal, in up to 30 square centimetres of a foot drawn up under water. Packing the model again has to close it.
   { what: 'toe cap and sole', kind: 'other', at: [0.16, 0.05, -0.17], reach: 0.12, patch: 110 },
 ]
 /** From how many sides each moment is looked at. */

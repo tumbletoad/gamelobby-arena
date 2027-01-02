@@ -217,10 +217,10 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
   function stride(slot: number, r: HeardRunner | undefined, { self, body: me }: HearingView) {
     let state = strides.get(slot)
     if (!state) {
-      state = { x: 0, z: 0, distance: 0, right: false, last: -1, body: { side: 'rival', x: 0, y: 0, z: 0, vx: 0, vz: 0, eye: 0, yaw: 0, pitch: 0, grounded: true, sliding: false }, beamLeft: 0, ground: '', floor: surface(r), swam: false, zoom: false, detonating: false }
+      state = { x: 0, z: 0, distance: 0, right: false, last: -1, body: { side: 'rival', x: 0, y: 0, z: 0, vx: 0, vz: 0, eye: 0, yaw: 0, pitch: 0, grounded: true, sliding: false, water: 0 }, beamLeft: 0, ground: '', floor: surface(r), swam: false, zoom: false, detonating: false }
       strides.set(slot, state)
     }
-    if (r) { const { body } = state; body.x = r.x; body.y = r.y; body.z = r.z; body.vx = r.vx; body.vz = r.vz; body.eye = r.eye; body.yaw = r.yaw; body.pitch = r.pitch; body.grounded = r.grounded; body.sliding = r.sliding
+    if (r) { const { body } = state; body.x = r.x; body.y = r.y; body.z = r.z; body.vx = r.vx; body.vz = r.vz; body.eye = r.eye; body.yaw = r.yaw; body.pitch = r.pitch; body.grounded = r.grounded; body.sliding = r.sliding; body.water = r.water
       body.side = slot === self ? 'own' : r.team !== undefined && r.team >= 0 && r.team === me?.team ? 'friend' : 'rival' }
     return state
   }

@@ -6,6 +6,7 @@ import { attenuation, doppler } from '../../src/audio/mix.ts'
 import { Tool, toolNames, feats, type GameEvent } from '../../src/sim/types.ts'
 import { items, move, steps, tools } from '../../src/sim/tuning.ts'
 import { createRunner } from '../../src/sim/runner.ts'
+import { pointsOf } from '../../src/sim/shapes.ts'
 import type { Surface } from '../../src/sim/solids.ts'
 
 function recorder() {
@@ -509,6 +510,16 @@ test('a swimmer who is set elsewhere without a spawn does not climb out of the w
   Object.assign(runner, { x: 30, water: 0 })
   hearing.frame(view, 1 / 60)
   assert.deepEqual(calls, [])
+})
+
+test('a sound knows the body of a runner as the host does, also of one who still slides in deep water', () => {
+  const { calls, hearing, runner, view } = recorder(), ear = { x: 9, z: 4 }
+  for (const more of [{}, { sliding: true, eye: .82 }, { sliding: true, eye: .82, water: 2, grounded: false }, { water: 3, grounded: false, pitch: 300 }]) {
+    Object.assign(runner, more)
+    hearing.hear({ slot: 1, tick: 9, type: 'jump' }, view)
+    const body = [...pointsOf(ear, calls.at(-1)!.params!.runner!)]
+    assert.deepEqual(body, [...pointsOf(ear, runner)])
+  }
 })
 
 test('a page that is put away is silent, and hears on what still lasts', () => {
