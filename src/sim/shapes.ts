@@ -102,7 +102,7 @@ export function lay(eye: number, pitch: number, run: number, air: number, slide:
 
 function pose(who: Body): Readonly<Float64Array> {
   const run = who.grounded ? Math.min(1, Math.sqrt(who.vx * who.vx + who.vz * who.vz) / move.run) : 0
-  return lay(who.eye, who.pitch * ANGLE, run, who.grounded ? 0 : 1, who.sliding ? 1 : 0)
+  return lay(who.eye, who.pitch * ANGLE, run, who.grounded ? 0 : 1, who.grounded && who.sliding ? 1 : 0)
 }
 
 /** The middle of the helmet. Somebody low holds it well above the body that collides. */
