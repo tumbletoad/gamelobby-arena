@@ -1,10 +1,15 @@
 import { strict as assert } from 'node:assert'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { test } from 'node:test'
-import { createAudio, createHearing, type HearingView, type Load, type Settings } from '../../src/audio/index.ts'
+import { createAudio, createHearing, type HearingView, type Load, type Params, type Settings } from '../../src/audio/index.ts'
 import { start } from '../../src/audio/rooms.ts'
 import type { MapSim } from '../../src/map/contract.ts'
-import type { Vec } from '../../src/sim/math.ts'
+import { DroneInput } from '../../src/client/drone.ts'
+import { readPreferences } from '../../src/client/preferences.ts'
+import { createWatching } from '../../src/client/watch.ts'
+import type { Frame } from '../../src/net/client.ts'
+import { ANGLE, ANGLE_STEPS, type Vec } from '../../src/sim/math.ts'
+import { Blocks, createTrace } from '../../src/sim/solids.ts'
 import { Tool, type GameEvent, type Runner } from '../../src/sim/types.ts'
 // @ts-expect-error The build scripts are plain JavaScript.
 import { packMap } from '../../tools/maps.mjs'
@@ -165,6 +170,27 @@ const deeds: Record<string, object> = {
   splash: { type: 'splash' }, jump: { type: 'jump' }, spawn: { type: 'spawn' }, throw: { type: 'throw' }, landing: { type: 'land', speed: 14 }, slide: { type: 'slide' }, kick: { type: 'kick' },
   ram: { type: 'ram', on: 'air' }, tether: { type: 'tether', on: true }, pickup: { type: 'pickup', kind: 'health', item: 0 },
 }
+/** Notes every sound that starts from here on with the way it has to come from, and checks where the device put it. */
+function ledger(ctx: Paper, audio: Awaited<ReturnType<typeof open>>['audio'], heard: Record<string, number>) {
+  const first = ctx.panners.length, of: { name: string; want: Vec }[] = []
+  const book = {
+    kind: '', want: { x: 0, y: 0, z: 1 },
+    get count() { return of.length },
+    audio: { ...audio, play(id: string, params?: Params) { audio.play(id, params); note(id) }, loop(id: string, params?: Params) { const loop = audio.loop(id, params); note(id); return loop } },
+    /** `a` is where the head points. */
+    verify(a: number, from: number, where: (name: string) => string) {
+      of.slice(from).forEach(({ name, want }, i) => {
+        const { positionX: { value: x }, positionZ: { value: z } } = ctx.panners[first + from + i], flat = Math.hypot(x, z), to = Math.hypot(want.x, want.z)
+        if (flat < 1e-3 || to < 1e-3) return
+        const turned = [want.x * Math.cos(a) - want.z * Math.sin(a), want.x * Math.sin(a) + want.z * Math.cos(a)]
+        const off = Math.abs(Math.atan2(x * turned[1] - z * turned[0], x * turned[0] + z * turned[1])) * 180 / Math.PI
+        assert.ok(off < .01, `${name} ${off.toFixed(2)} degrees aside, ${where(name)}`)
+      })
+    },
+  }
+  function note(id: string) { while (first + of.length < ctx.panners.length) { const name = book.kind + id; of.push({ name, want: book.want }); heard[name] = (heard[name] ?? 0) + 1 } }
+  return book
+}
 /** What has to be heard of it on every map: of somebody in the picture, then what the picture itself makes of them, and of somebody hidden. */
 const told = ['breaker.fire', 'beam', 'arc.fire', 'riveter.raise', 'arc.dry', 'shield.break', 'shield.return', 'splash', 'jump', 'spawn', 'throw', 'land.concrete', 'slide.concrete', 'kick.concrete', 'ram.air', 'arc.alt', 'pickup.health', 'step.concrete']
 const kinds = [...told, 'shield.hit', 'armour', 'death', 'gear.heavy', ...['step.concrete', 'gear', 'grind.concrete', 'tether', 'emerge'].map(id => 'picture ' + id), ...told.map(id => 'hidden ' + id)]
@@ -185,35 +211,26 @@ for (const folder of shipped) test(`everything that a runner does is heard from 
     other.team = 1
     const clear = shape.open(ear.x, ear.y, ear.z, chest.x, chest.y, chest.z), seen = !!(visibleSlots(world, me, 0) & 2)
     other.team = team
-    const view: HearingView = { self: 0, ear, body: me, runners, tick: world.tick, news: world.tick }, first = ctx.panners.length, of: { name: string; want: Vec }[] = []
-    let want: Vec, kind = ''
-    const note = (id: string) => { while (first + of.length < ctx.panners.length) { of.push({ name: kind + id, want }); heard[kind + id] = (heard[kind + id] ?? 0) + 1 } }
-    const hearing = createHearing({ play(id, params) { audio.play(id, params); note(id) }, loop(id, params) { const loop = audio.loop(id, params); note(id); return loop } })
-    const verify = (moment: string, from = 0) => of.slice(from).forEach(({ name, want }, i) => {
-      const { positionX: { value: x }, positionZ: { value: z } } = ctx.panners[first + from + i], flat = Math.hypot(x, z), to = Math.hypot(want.x, want.z)
-      if (flat < 1e-3 || to < 1e-3) return
-      const turned = [want.x * Math.cos(a) - want.z * Math.sin(a), want.x * Math.sin(a) + want.z * Math.cos(a)]
-      const off = Math.abs(Math.atan2(x * turned[1] - z * turned[0], x * turned[0] + z * turned[1])) * 180 / Math.PI
-      assert.ok(off < .01, `${folder}: ${name} ${moment} ${off.toFixed(2)} degrees aside, ${JSON.stringify({ stance, shown, seen, ear, yaw, other: [other.x, other.y, other.z] })}`)
-    })
+    const view: HearingView = { self: 0, ear, body: me, runners, tick: world.tick, news: world.tick }, book = ledger(ctx, audio, heard), hearing = createHearing(book.audio)
+    const verify = (moment: string, from = 0) => book.verify(a, from, () => `${folder} ${moment} ${JSON.stringify({ stance, shown, seen, ear, yaw, other: [other.x, other.y, other.z] })}`)
     const picture = () => { ctx.currentTime += 1 / 60; view.tick! += 2; view.news! += 2; audio.listener(ear, a, 0) }
     ctx.currentTime += 5
     picture()
-    const theirs = want = shown ? comes(ear, chest, false, seen || clear) : chest
+    const theirs = book.want = shown ? comes(ear, chest, false, seen || clear) : chest
     for (const e of events) hearing.hear({ ...e, ...e.type === 'hit' ? { x: me.x, y: me.y, z: me.z } : {} }, view)
-    for (const c of cues) { const at = locate(c, me); kind = 'hidden '; want = comes(ear, at, true); hearing.cue(at, view) }
+    for (const c of cues) { const at = locate(c, me); book.kind = 'hidden '; book.want = comes(ear, at, true); hearing.cue(at, view) }
     verify('at once')
     if (shown) {
       // To and fro on the line between the two until a step is full: the feet, the plates, a slide, and out of the water.
       const r = runners[1], { x, z } = r, dx = (x - ear.x) / Math.hypot(x - ear.x, z - ear.z) * .05, dz = (z - ear.z) / Math.hypot(x - ear.x, z - ear.z) * .05
-      kind = 'picture '; want = theirs
+      book.kind = 'picture '; book.want = theirs
       r.vx = 9; r.tether = {} as never
       // Whoever runs leans, and the host saw them stand. Hardly ever does that bring a helmet into view or out of it.
       const p = pointsOf(ear, r), same = clear || [0, 3, 6, 9, 12, 15, 18].some(i => world.space.sees(ear.x, ear.y, ear.z, p[i], p[i + 1], p[i + 2])) === seen
       if (!same) leans++
-      for (let k = 0; same && k < 56; k++) { const n = of.length; r.x = x + k % 2 * dx; r.z = z + k % 2 * dz; picture(); hearing.frame(view, 1 / 60); verify('at once', n) }
+      for (let k = 0; same && k < 56; k++) { const n = book.count; r.x = x + k % 2 * dx; r.z = z + k % 2 * dz; picture(); hearing.frame(view, 1 / 60); verify('at once', n) }
       r.x = x; r.z = z; r.vx = 0
-      for (r.water of [2, 0]) { const n = of.length; picture(); hearing.frame(view, 1 / 60); verify('at once', n) }
+      for (r.water of [2, 0]) { const n = book.count; picture(); hearing.frame(view, 1 / 60); verify('at once', n) }
     }
     // They stand still again. The way to them is asked for once more, and then it has to settle.
     for (let i = 0; i < 2; i++) { ctx.currentTime += .4; picture() }
@@ -233,6 +250,40 @@ for (const folder of shipped) test(`everything that a runner does is heard from 
   t.diagnostic(`${places} places, ${straight} in view, ${leans} only while they lean, ${stances.size} pairs of stances, ${sounds} sounds: ${JSON.stringify(heard)}`)
   assert.ok(places >= 1200 && stances.size >= 12 && leans < places / 100)
   assert.deepEqual(kinds.filter(kind => !(heard[kind] >= 40)), [], 'heard too seldom')
+})
+
+for (const folder of shipped) test(`whoever watches hears by the same rule, flying and through the eyes of a runner, in ${folder}`, async t => {
+  const { audio, ctx, sim } = await open(folder), { world, scenes, comes, shape } = hide(sim, folder), heard: Record<string, number> = {}, preferences = readPreferences({}), nothing: any = new Proxy(() => {}, { get: () => nothing, set: () => true })
+  const start = { ...sim.level.spawns[0] }, seenBy = { flying: 0, along: 0 }, liftUp = createTrace()
+  let n = 0, now = 0
+  for (const { me, other, yaw, stance } of scenes(600, 57)) {
+    const flying = n++ % 2 === 0, input = new DroneInput(preferences)
+    // Over the head of somebody there, as far up as there is room.
+    if (flying) me.y += Math.max(0, 7 * world.space.ray(liftUp, me.x, me.y + me.eye, me.z, me.x, me.y + me.eye + 7, me.z, Blocks.all).t - .3) * (n % 7) / 6
+    me.yaw = Math.round(yaw / 360 * ANGLE_STEPS) % ANGLE_STEPS; me.pitch = 0
+    other.team = 1
+    const book = ledger(ctx, audio, heard), watching = createWatching({ level: sim.level, start, input, hud: nothing, place: nothing, audio: book.audio, engine: nothing, cast: nothing, hearing: createHearing(book.audio) })
+    const them = { ...other, surface: 'concrete' as const }, frame = { dt: 1 / 60, tick: world.tick, runners: [me, them], events: [] as GameEvent[], items: world.items, projectiles: [], space: world.space, self: createRunner(2, -1), net: { serverTick: world.tick } }
+    const picture = (events: GameEvent[] = []) => { frame.events = events; ctx.currentTime += 1 / 60; frame.tick += 2; frame.net.serverTick += 2; now += 1000 / 60; return watching.update(frame as unknown as Frame, now, preferences, 60) }
+    ctx.currentTime += 5
+    Object.assign(watching.view, { x: me.x, y: me.y + me.eye, z: me.z })
+    input.face(me.yaw, 0, true)
+    if (!flying) { input.press(now, 'Digit1', true); input.press(now, 'Digit1', false); picture() }
+    const ear = { x: me.x, y: me.y + me.eye, z: me.z }, chest = { x: other.x, y: pointsOf(ear, other)[1], z: other.z }, seen = !!(visibleSlots(world, me, 0) & 2) || shape.open(ear.x, ear.y, ear.z, chest.x, chest.y, chest.z)
+    seenBy[flying ? 'flying' : 'along'] += +seen
+    const where = () => `${folder} ${JSON.stringify({ flying, stance, seen, ear, yaw, other: [other.x, other.y, other.z] })}`
+    book.want = comes(ear, chest, false, seen)
+    picture([...Object.values(deeds), { type: 'step', rise: 1.2 }].map(deed => ({ tick: world.tick, slot: 1, attacker: 0, x: me.x, y: me.y, z: me.z, ...deed }) as unknown as GameEvent))
+    const { view } = watching
+    assert.ok(Math.hypot(view.x - ear.x, view.y - ear.y, view.z - ear.z) < 1e-9 && Math.abs(Math.sin((view.yaw - me.yaw * ANGLE) / 2)) < 1e-9, where())
+    book.verify(view.yaw, 0, where)
+    for (let i = 0; i < 2; i++) { ctx.currentTime += .4; picture() }
+    book.verify(view.yaw, 0, where)
+    for (const source of ctx.sources.splice(0)) source.onended?.()
+  }
+  t.diagnostic(`${n} places, in view ${JSON.stringify(seenBy)}: ${JSON.stringify(heard)}`)
+  assert.ok(n === 600 && Object.values(seenBy).every(seen => seen > 30 && seen < 270))
+  assert.deepEqual([...told.filter(id => id !== 'step.concrete'), 'shield.hit', 'armour', 'death', 'climb'].filter(id => !(heard[id] >= 40)), [], 'heard too seldom')
 })
 
 test('a sound that starts while its runner stands up comes from where this picture has them', async () => {
