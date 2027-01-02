@@ -131,7 +131,7 @@ test('A shoulder at either edge of the passage counts, even when the centre is h
     const shoulder = x + side * 0.26, y = low ? 0.5 : 1.2
     assert.ok(!space.sees(x, view.y, view.z, x, y, rival.z))
     assert.ok(space.sees(x, view.y, view.z, shoulder, y, rival.z))
-    assert.ok(meetRunner(x, view.y, view.z, shoulder - x, y - view.y, rival.z - view.z, x, 0, rival.z, low, 0, { t: 2, head: false }))
+    assert.ok(meetRunner(x, view.y, view.z, shoulder - x, y - view.y, rival.z - view.z, rival, 0, { t: 2, head: false }))
     hit(12); draw()
     assert.deepEqual(says(), ['body 12'])
     hit(6); kill(); draw(0.1)
@@ -150,7 +150,7 @@ test('Heliostat shows a Riveter shot over the lip of the high walk for both seat
     const root = new Page(), victim = 1 - shooter
     const slots = [0, 1].map(i => ({ id: 'p' + i, name: 'P' + i, team: -1, bot: false }))
     const hud = createHud(root as never, { slots: slots as never, self: shooter, colors: ['#888', '#c33'], teamNames: [], preferences: readPreferences({ damageNumbers: true }), sound: true })
-    const angle = Math.atan2(4.5 + 1.77 - 1.62, z - 7)
+    const angle = Math.atan2(4.5 + 1.74 - 1.62, z - 7)
     let fire = false, number = '', dealt = 0
     play({ map, paths: [{ rtt: 0 }, { rtt: 80 }], steps: countdown + TICK,
       input: slot => ({ take: () => ({ yaw: degrees(180), pitch: pitchDegrees(angle * 180 / Math.PI), forward: 0, right: 0, buttons: slot === shooter && fire ? Button.fire : 0, tool: -1 }) }) as never,

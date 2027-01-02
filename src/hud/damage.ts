@@ -2,7 +2,7 @@
 // It tells no place that the eyes do not see. Nobody out of sight gets a number, and one that stands waits where its rival was seen last.
 import type { Frame } from '../net/client.ts'
 import { clamp } from '../sim/math.ts'
-import { lowered, standing } from '../sim/shapes.ts'
+import { bodyAt, helmet, helmetAt } from '../sim/shapes.ts'
 import { TICK } from '../sim/tuning.ts'
 import type { GameEvent } from '../sim/types.ts'
 import type { View } from '../render/engine.ts'
@@ -87,7 +87,7 @@ export function createDamage(parent: HTMLElement, rival: (slot: number) => boole
     for (const path of mark.path.querySelectorAll('path')) path.setAttribute('d', signs[kind])
   }
 
-  const sample = { x: 0, y: 0, z: 0 }
+  const sample = { x: 0, y: 0, z: 0 }, head = { x: 0, y: 0, z: 0 }
 
   function follow(mark: Mark, r: Frame['runners'][number]) {
     mark.x = r.x; mark.y = r.y + mark.up; mark.z = r.z
@@ -102,29 +102,15 @@ export function createDamage(parent: HTMLElement, rival: (slot: number) => boole
   /** Try the centre first, then the tips above or below cover and the sides beside a wall. */
   function sees(r: Frame['runners'][number], { space }: Scene, view: View): boolean {
     const below = space.water(view.x, view.y, view.z) > view.y
-    const volumes = r.low ? lowered : standing
-    sample.x = r.x; sample.z = r.z
-    for (const v of volumes) {
-      sample.y = r.y + (v.bottom + v.top) / 2
-      if (inSight(sample, space, view, below)) return true
-    }
-    const head = volumes[0]!, feet = volumes[volumes.length - 1]!
-    sample.y = r.y + head.top + head.radius
-    if (inSight(sample, space, view, below)) return true
-    // Both leg capsules reach just below the floor.
-    sample.y = r.y + Math.max(0.01, feet.bottom - feet.radius)
-    if (inSight(sample, space, view, below)) return true
+    const at = (x: number, y: number, z: number) => { sample.x = x; sample.y = y; sample.z = z; return inSight(sample, space, view, below) }
+    helmetAt(r, head)
+    const parts = [{ x: head.x, y: head.y, z: head.z, wide: helmet[0] }, ...bodyAt(r.eye).map(v => ({ x: r.x, y: r.y + (v.bottom + v.top) / 2, z: r.z, wide: v.radius }))]
+    if (parts.some(p => at(p.x, p.y, p.z)) || at(head.x, head.y + helmet[1], head.z) || at(r.x, r.y + 0.01, r.z)) return true
     const dx = r.x - view.x, dz = r.z - view.z, distance = Math.hypot(dx, dz)
-    if (!distance) return false
-    for (const v of volumes) {
-      const offset = v.radius / distance
-      sample.y = r.y + (v.bottom + v.top) / 2
-      sample.x = r.x + dz * offset; sample.z = r.z - dx * offset
-      if (inSight(sample, space, view, below)) return true
-      sample.x = r.x - dz * offset; sample.z = r.z + dx * offset
-      if (inSight(sample, space, view, below)) return true
-    }
-    return false
+    return distance > 0 && parts.some(({ x, y, z, wide }) => {
+      const sx = dz * wide / distance, sz = -dx * wide / distance
+      return at(x + sx, y, z + sz) || at(x - sx, y, z - sz)
+    })
   }
 
   /** In each picture before anything new counts, also while something else has the screen. A number goes along as long as the eyes follow its rival, and never tells
