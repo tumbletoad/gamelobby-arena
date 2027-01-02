@@ -228,18 +228,38 @@ test('a hot rivet that was sent back is a part of whoever sent it', () => {
   }
 })
 
-test('a charge that kills in the step in which its owner falls begins no new row for them', () => {
+/** `later` is how many steps before the burst its owner falls. */
+test('a charge that kills after its owner fell begins no new row for them', () => { for (const later of [0, 1, 30]) {
   const { world, victim, enemy } = field()
   Object.assign(victim, { x: 0, z: 0 }); Object.assign(enemy, { x: 0, z: -40 })
   world.step([press({ buttons: Button.charge })])
   const charge = world.projectiles[0]!
-  while (charge.age < flight.charge.life - 1) world.step([])
+  while (charge.age < flight.charge.life - 1 - later) world.step([])
   Object.assign(charge, { x: enemy.x, y: 0.2, z: enemy.z + 0.5 })
   Object.assign(enemy, { health: 1, shield: 0 })
   hit(world, victim, enemy, 1)
+  const deaths: number[][] = []
   fall(world, victim)
-  assert.deepEqual(told(world).map(d => [d.slot, d.by]), [[0, 2], [2, 0]])
-  assert.deepEqual([0, 2].map(i => [world.tally[i].kills, world.tally[i].deaths, world.tally[i].streak]), [[1, 1, 0], [1, 1, 0]])
+  for (let i = 0; i <= later; i++) { deaths.push(...told(world).map(d => [d.slot, d.by])); if (i < later) { Object.assign(charge, { x: enemy.x, y: 0.2, z: enemy.z + 0.5, vx: 0, vy: 0, vz: 0 }); world.step([]) } }
+  assert.deepEqual(deaths, [[0, 2], [2, 0]], `${later} steps later`)
+  assert.deepEqual([0, 2].map(i => [world.tally[i].kills, world.tally[i].deaths, world.tally[i].streak, world.tally[i].best]), [[1, 1, 0, 1], [1, 1, 0, 1]])
+} })
+
+test('what the rules say of a touch stays with the part of whoever did it, and goes with it', () => {
+  let now = false
+  const marked: unknown[] = [], world = start([0, 0, 1, 1], { ...course, rules: options => ({ ...plainRules(options), marks: () => now, died(_v, _k, _w, mark) { marked.push(mark) } }) })
+  world.runners.forEach((_, slot) => put(world, slot, slot * 8 - 30, 0, 20))
+  const [victim, friend, enemy, other] = world.runners
+  for (const [touches, worth] of [[[[enemy, true]], true], [[[enemy, false]], false], [[[enemy, true], [other, false]], false], [[[other, false], [enemy, true]], true], [[[enemy, true], [enemy, false]], false], [[[friend, true]], false], [[], false]] as [[Runner, boolean][], boolean][]) {
+    marked.length = 0
+    for (const [by, mark] of touches) { now = mark; hit(world, victim, by, 0, 'ram') }
+    // What they say at the fall is for the map to look at.
+    now = true
+    world.kill(victim, null, 'fall')
+    assert.deepEqual(marked, [worth])
+    while (!victim.alive) world.step([])
+    victim.safeLeft = 0
+  }
 })
 
 test('a new life and a new round owe nobody anything', () => {

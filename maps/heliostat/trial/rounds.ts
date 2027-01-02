@@ -53,9 +53,9 @@ function instrument(x: Extra): MapSim {
       }
       if (t % 12 === 0) for (const r of world.runners) if (r.alive && lit(light, r)) x.lights.push(r.slot)
     }
-    inner.died = (v, k, world) => {
+    inner.died = (v, k, world, marked) => {
       const before = inner.points.reduce((a, b) => a + b, 0)
-      died!.call(inner, v, k, world)
+      died!.call(inner, v, k, world, marked)
       const got = inner.points.reduce((a, b) => a + b, 0) - before
       if (got === worth.holder) x.litKill++; else if (k) x.kill++
       if (!k) { if (v.y < -10) x.falls++; else x.machine++ }

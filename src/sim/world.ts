@@ -31,8 +31,8 @@ export interface Tally { kills: number; deaths: number; damage: number; shots: n
 type Shot = 'return' | 'bounce' | 'direct' | null
 interface ShotReport { slot: number; victim: number }
 type Blow = { args: Parameters<World['hurt']>; seq: number | undefined }
-/** What somebody did to a runner in this life: when and with what they last touched them, and the damage since that runner last had a full shield. */
-interface Part { tick: number; cause: Cause; damage: number }
+/** What somebody did to a runner in this life: when and with what they last touched them, what the rules said of that, and the damage since that runner last had a full shield. */
+interface Part { tick: number; cause: Cause; marked: boolean; damage: number }
 /** `killer` gets the kill, `mate` has to answer for a team kill, and never are there both. `late`: the killer did not strike the last blow. */
 interface Verdict { killer: Runner | null; mate: Runner | null; cause: Cause; late: boolean }
 interface Death extends Verdict { victim: Runner; shot: Shot; seq: number | undefined }
@@ -185,8 +185,6 @@ export class World implements Outside {
       this.stock(order, orders)
       for (const r of this.runners) if (r.alive) this.forget(r)
       this.rules.step(this)
-      // A charge may kill after its owner fell in the same step. Their row ends all the same.
-      for (const e of this.events) if (e.type === 'death') this.tally[e.slot].streak = 0
       this.outcome = this.rules.outcome(this)
       if (this.outcome) this.overAt = this.tick
     }
@@ -556,7 +554,7 @@ export class World implements Outside {
   private touch(victim: Runner, by: Runner, cause: Cause, damage: number): void {
     const parts = this.parts[victim.slot], before = parts.get(by.slot)?.damage ?? 0
     parts.delete(by.slot)
-    parts.set(by.slot, { tick: this.tick, cause, damage: before + damage })
+    parts.set(by.slot, { tick: this.tick, cause, marked: !!this.rules.marks?.(victim), damage: before + damage })
   }
 
   /**
@@ -596,7 +594,8 @@ export class World implements Outside {
       mine.kills++
       // Targets make no streak. Each is a single one, however fast they fall.
       if (rival) {
-        mine.best = Math.max(mine.best, ++mine.streak)
+        // The charge of somebody who fell before kills for them, and begins no row.
+        mine.best = Math.max(mine.best, killer.alive ? ++mine.streak : 1)
         run.count = run.count && this.tick - run.tick < row ? Math.min(7, run.count + 1) : 1
         run.tick = this.tick
       }
@@ -621,7 +620,7 @@ export class World implements Outside {
       this.seq = seq
       this.emit(victim, { type: 'death', attacker: (killer ?? mate)?.slot ?? -1, cause, vx: victim.vx, vy: victim.vy, vz: victim.vz, ...praise[i] })
       this.shed(victim)
-      this.rules.died?.(victim, killer, this)
+      this.rules.died?.(victim, killer, this, !!killer && !!this.parts[victim.slot].get(killer.slot)?.marked)
     })
   }
 

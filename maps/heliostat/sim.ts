@@ -173,8 +173,6 @@ function rules({ settings, slots, random }: RulesOptions): Rules {
   const now: Light = { x: 0, y: 0, z: 0, above: 0, moving: false }
   const seen: Light = { ...now }
   // Only the authority uses what follows.
-  /** Whether the last hit on each slot met the holder. A fall counts by that. */
-  const pushed: boolean[] = Array(slots).fill(false)
   /** Started seconds are kept, also when somebody else holds the light in between. */
   const begun: number[] = Array(slots).fill(0)
   /** When the holder last stood in the light. */
@@ -235,10 +233,6 @@ function rules({ settings, slots, random }: RulesOptions): Rules {
       if (!state.end) { state.end = tick + limit; state.left = tick; state.go = arrival() + clock.rest[1] }
       move(world, tick)
       lightAt(state, tick, now)
-      for (const event of world.events) {
-        if (event.type !== 'hit' || event.attacker < 0 || event.attacker === event.slot) continue
-        pushed[event.slot] = state.who === event.slot
-      }
       // The next step harms again. What was fired without danger must not wait for it.
       if (landing(state, tick) === 1) world.projectiles = []
       hold(world, tick)
@@ -262,9 +256,11 @@ function rules({ settings, slots, random }: RulesOptions): Rules {
       say(world, 'call', id, places[id].wheel.at, runner.slot)
     },
 
-    died(victim: Runner, killer: Runner | null, world: World) {
-      if (!killer) return
-      if (state.who !== victim.slot && !(victim.y < level.floor && pushed[victim.slot])) return
+    marks: victim => state.who === victim.slot,
+
+    /** Whoever gets the kill brought the holder down if the victim still holds the light, or did when the killer last touched them. */
+    died(victim: Runner, killer: Runner | null, world: World, marked?: boolean) {
+      if (!killer || (state.who !== victim.slot && !marked)) return
       self.points[killer.slot] += worth.holder
       say(world, 'down', worth.holder, [victim.x, victim.y, victim.z], killer.slot)
     },

@@ -72,8 +72,10 @@ export interface Rules {
   step(world: World): void
   /** Authority only. A runner hit a target with the Ram. */
   rammed?(target: number, runner: Runner, world: World): void
-  /** Authority only. `killer` gets the kill, also after a push and a fall. It is null when no enemy had a part, so after a team kill too. */
-  died?(victim: Runner, killer: Runner | null, world: World): void
+  /** Authority only. Whether touching this runner now is worth something on this map. The core asks at every hit, push and rivet that sticks, and keeps the answer for as long as that counts for a kill. */
+  marks?(victim: Runner): boolean
+  /** Authority only. `killer` gets the kill, also after a push and a fall. It is null when no enemy had a part, so after a team kill too. `marked` is what `marks` said when the killer last touched the victim. */
+  died?(victim: Runner, killer: Runner | null, world: World, marked?: boolean): void
   /** Where a runner begins a life. Without it, or without an answer, the core chooses among the places of the level. */
   start?(runner: Runner, world: World): Pick<Spawn, 'at' | 'yaw'> | undefined
   /** Steps until a dead runner returns. */

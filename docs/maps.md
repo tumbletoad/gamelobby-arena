@@ -78,6 +78,7 @@ What makes a shape good:
 | `machine(tick, out)` | Sets the height, place and turn of every moving part, and the water |
 | `affect(runner, command, tick)` | Pushes a runner, for a vent or a belt, or changes its shield |
 | `rammed`, `died`, `step` | Change the score and the state. Only the host calls them |
+| `marks(runner)` | Whether touching this runner is worth something now. The core keeps the answer with each hit or push and gives it to `died`, so a map remembers nobody itself |
 | `outcome(world)` | `null` while the round goes on, then the winner |
 | `goals(world, runner)` | Where bots want to be |
 | `announcements` | The names that `world.announce()` may send, for words and sounds |

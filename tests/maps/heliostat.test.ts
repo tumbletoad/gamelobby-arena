@@ -164,6 +164,69 @@ describe('the light', () => {
     assert.deepEqual(fall(false, 0), [0, 0])
   })
 
+  /** Slot 1 holds the Lip. `stick` shoots a hot rivet into them, in the light or at a place outside. Nobody else is near unless somebody puts them there. */
+  const lip = () => {
+    const world = begin(3), victim = world.runners[1], far = (slot: number) => put(world, slot, slot * 2, 0, 12)
+    rest(world, 'lip')
+    run(world, 0.1, () => { far(0); far(2); stand(world, 1, 'lip') })
+    assert.equal(world.rules.state.who, 1)
+    const stick = (by: number, held: boolean) => {
+      const place = () => { if (held) { stand(world, 1, 'lip'); stand(world, by, 'lip', 6) } else { put(world, 1, 0, 0, 0, { grounded: true }); put(world, by, -6, 0, 0, { grounded: true }) } }
+      place()
+      const commands = []
+      commands[by] = press({ yaw: towards(1, 0), buttons: Button.alt })
+      world.step(commands)
+      for (let i = 0; i < 40 && world.projectiles[0]?.stuck !== 1; i++) { place(); world.step([]) }
+      assert.deepEqual([world.projectiles[0]?.stuck, world.rules.state.who === 1], [1, held])
+    }
+    const leave = (steps: number) => { for (let i = 0; i < steps; i++) { far(0); far(2); put(world, 1, 0, 0, 0, { grounded: true }); world.step([]) } }
+    const falls = () => {
+      world.rules.points.fill(0)
+      put(world, 1, 33, -20, 3)
+      world.step([])
+      assert.ok(!victim.alive)
+      return { points: world.rules.points, by: world.tally.findIndex(t => t.kills) }
+    }
+    return { world, victim, stick, leave, falls }
+  }
+
+  test('a hot rivet in its holder is worth five when they fall', () => {
+    const held = lip()
+    held.stick(0, true); held.leave(120)
+    assert.deepEqual(held.falls(), { points: [worth.holder, 0, 0], by: 0 })
+  })
+
+  test('a hot rivet in somebody who held it once and has recovered since is worth nothing', () => {
+    const after = lip()
+    stand(after.world, 1, 'lip'); stand(after.world, 0, 'lip', 6)
+    after.world.step([press({ yaw: towards(1, 0), buttons: Button.fire })])
+    assert.ok(after.world.events.some(e => e.type === 'hit' && e.slot === 1 && e.attacker === 0))
+    after.leave(760); after.stick(2, false)
+    assert.deepEqual(after.falls(), { points: [0, 0, 0], by: 2 })
+  })
+
+  test('only the newest touch of whoever gets the kill says whether it was the holder', () => {
+    const touch = (x: ReturnType<typeof lip>, by: number) => x.world.hurt(x.victim, 5, x.world.runners[by], 'riveter', 0, 0, 0)
+    for (const [late, by, points] of [[2, 2, [0, 0, 0]], [0, 0, [0, 0, 0]], [-1, 0, [worth.holder, 0, 0]]] as const) {
+      const x = lip()
+      touch(x, 0); x.leave(120)
+      if (late >= 0) touch(x, late)
+      assert.deepEqual(x.falls(), { points, by }, `outside the light ${late} touched them last`)
+    }
+    // Touched outside, they came back into the light and fell as its holder.
+    const back = lip()
+    back.leave(120); touch(back, 2)
+    for (let i = 0; i < 12; i++) { stand(back.world, 1, 'lip'); back.world.step([]) }
+    assert.equal(back.world.rules.state.who, 1)
+    assert.deepEqual(back.falls(), { points: [0, 0, worth.holder], by: 2 })
+    // The own blast after it is no other than the fall.
+    const own = lip()
+    touch(own, 0); own.leave(120); own.world.rules.points.fill(0)
+    Object.assign(own.victim, { health: 1, shield: 0 })
+    own.world.hurt(own.victim, 50, own.victim, 'charge', 0, 0, 0)
+    assert.deepEqual([own.victim.alive, own.world.rules.points], [false, [worth.holder, 0, 0]])
+  })
+
   test('returns the Ram three times as fast', () => {
     const wait = (name: StationName | null) => {
       const world = begin(1)

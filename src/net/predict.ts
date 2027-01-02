@@ -34,6 +34,7 @@ export class Prediction extends World {
     this.rules.outcome = () => null
     this.rules.rammed = undefined
     this.rules.died = undefined
+    this.rules.marks = undefined
     this.rules.respawn = undefined
   }
 
