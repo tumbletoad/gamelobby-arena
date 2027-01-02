@@ -217,9 +217,9 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
       // The picture shows it a moment before this wall or after it.
       return !!view.projectiles?.some(p => {
         if (p.owner !== e.slot || p.kind !== kind || Math.hypot(p.x - e.x, p.y - e.y, p.z - e.z) > tools.breaker.alt.speed * .25) return false
-        const along = p.vx * e.nx + p.vy * e.ny + p.vz * e.nz, from = along < 0 ? e : p, back = along < 0 ? -2 * along : 0
+        const along = p.vx * e.nx + p.vy * e.ny + p.vz * e.nz, back = along < 0 ? -2 * along : 0
         const vx = p.vx + back * e.nx, vy = p.vy + back * e.ny, vz = p.vz + back * e.nz
-        const x = ear!.x - from.x, y = ear!.y - from.y, z = ear!.z - from.z
+        const x = ear!.x - e.x, y = ear!.y - e.y, z = ear!.z - e.z
         const t = (x * vx + y * vy + z * vz) / (vx * vx + vy * vy + vz * vz)
         return t > 0 && t < .7 && Math.hypot(x - vx * t, y - vy * t, z - vz * t) < 1.6
       })

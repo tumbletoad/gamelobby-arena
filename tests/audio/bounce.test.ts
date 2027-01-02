@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import { createHearing, type HearingView, type Params } from '../../src/audio/index.ts'
 import { attenuation, levels, type Bus } from '../../src/audio/mix.ts'
 import { LevelBuilder } from '../../src/map/build.ts'
+import { sound } from '../../src/net/cues.ts'
 import { Button, Tool } from '../../src/sim/types.ts'
 import { steps, TICK, tools } from '../../src/sim/tuning.ts'
 // @ts-expect-error The recipes are plain JavaScript.
@@ -156,6 +157,46 @@ test('two people unseen on two sides of the listener each leave their own reboun
   const view: HearingView = { self: 0, runners: [], ear: { x: 0, y: 1.6, z: 0 } }
   for (const wait of [1, .3]) for (const x of [4, -4]) { hearing.frame(view, x > 0 ? wait : .05); hearing.cue({ id: 'bounce.charge', x, y: 2, z: 0 }, view) }
   assert.deepEqual(calls.map(c => c.id), ['bounce.charge', 'bounce.charge', 'bounce.charge.soft', 'bounce.charge.soft'])
+})
+
+test('a charge that lands elsewhere on the same side, or in the next round, is another one', () => {
+  for (const [x, round, second] of [[13, 0, '.soft'], [30, 0, ''], [13, 900, '']] as const) {
+    const calls: string[] = [], hearing = createHearing({ play: id => { calls.push(id) }, loop: () => ({ update() {}, stop() {} }) })
+    const view: HearingView = { self: 0, runners: [], ear: { x: 0, y: 1.6, z: 0 }, round: 0 }
+    hearing.frame(view, 1); hearing.cue({ id: 'bounce.charge', x: 12, y: 0, z: 0 }, view)
+    view.round = round
+    hearing.frame(view, .3); hearing.cue({ id: 'bounce.charge', x, y: 0, z: 0 }, view)
+    assert.deepEqual(calls, ['bounce.charge', 'bounce.charge' + second])
+  }
+  const event = { type: 'bounce', slot: 1, tick: 9, kind: 'charge', surface: 'tile', x: 0, y: 0, z: 0, nx: 0, ny: 1, nz: 0 } as const
+  assert.deepEqual([.3, 3].map(speed => sound({ ...event, speed })), [undefined, 'bounce.charge'], 'one that rolls is silent for everybody')
+})
+
+test('a disc warns when its next way leads to the ear, seen before the wall or after it, and never at its last wall', () => {
+  for (const [type, vz, ear, warns] of [['bounce', -30, 0, true], ['bounce', 30, 0, true], ['bounce', -30, 20, false], ['impact', -30, 0, false]] as const) {
+    let gain = 0
+    const hearing = createHearing({ play: (_, params) => { gain = Math.max(gain, params!.gain!) }, loop: () => ({ update() {}, stop() {} }) })
+    const p = { id: 7, owner: 1, kind: 'puck', index: 0, seq: -1, age: 20, bounces: 0, stuck: -1, x: 0, y: 1, z: -11, vx: 0, vy: 0, vz, ox: 0, oy: 0, oz: 0 } as const
+    hearing.hear({ type, slot: 1, tick: 9, kind: 'puck', surface: 'iron', x: 0, y: 1, z: -12, nx: 0, ny: 0, nz: 1, speed: 18 }, { self: 0, runners: [], ear: { x: ear, y: 1, z: 0 }, projectiles: [p] })
+    assert.equal(gain > 1, warns, `${type} ${vz} ${ear}: ${gain}`)
+  }
+})
+
+test('pellets that hit somebody on their way back touch no wall, and add nothing to one that does', () => {
+  const p = { owner: 1, kind: 'fragment', seq: -1, age: 20, bounces: 1, stuck: -1, x: 0, y: 1, vx: 0, vy: 0, vz: -62, ox: 0, oy: 0, oz: 0 } as const
+  const at = (id: number, z: number, more = {}) => ({ ...p, id, index: id, z, ...more })
+  for (const [pictures, heard] of [
+    // The second turns a picture after the first, in the same sound. Then both hit somebody in the open.
+    [[[at(1, -11.5, { vz: 62 }), at(2, -10.8, { bounces: 0, vz: -78, age: 18 })], [at(1, -10.5, { vz: 62, age: 22 }), at(2, -11.6, { vz: 62 })], [], []], ['bounce.fragment.1', 'impact.iron']],
+    // One picture misses it just before its last wall.
+    [[[at(1, -9)], [], [at(1, -11, { age: 24 })], [], []], ['impact.fragment.1', 'impact.iron']],
+    // Three hit somebody 3.5 m before the wall that the fourth meets.
+    [[[at(1, -8.5), at(2, -8.5), at(3, -8.5), at(4, -8.6)], [at(4, -9.6, { age: 22 })], [], []], ['impact.fragment.1', 'impact.iron']],
+  ] as const) {
+    const calls: string[] = [], world = start([-1, -1], hall()), hearing = createHearing({ play: id => { calls.push(id) }, loop: () => ({ update() {}, stop() {} }) })
+    for (const projectiles of pictures) hearing.frame({ self: 0, runners: world.runners, space: world.space, ear: { x: 0, y: 1.6, z: 0 }, projectiles }, 1 / 60)
+    assert.deepEqual(calls.filter(id => id.startsWith('impact') || id.startsWith('bounce')), heard)
+  }
 })
 
 test('a picture that misses the pellets, or a rest, plays none of their contacts again', () => {
