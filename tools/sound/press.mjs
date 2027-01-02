@@ -7,7 +7,7 @@ const times = [1, 2, 4, 8, 16, 32, 64, 130], octaves = [60, 125, 250, 500, 1000,
 /** Where the front is, in seconds: nothing before it, and recipes can start right at it. */
 export const lead = .0013
 
-/** `wave`: pushes of the air as [ms behind the front, strength, ms until it turns]. `plan`: a row for each octave, with its level in dB in each stretch of time. */
+/** `tip`: how high the edge of a push stands over its body. `wave`: pushes of the air as [ms behind the front, strength, ms until it turns]. `plan`: a row for each octave, with its level in dB in each stretch of time. */
 const plans = {
   pistol: { wave: [[0, 1, .9], [4.6, .8, 1.3]], plan: [
     [-57, -44, -42, -41, -42, -55, -74], [-45, -31, -29, -31, -40, -62, -75], [-35, -21, -17, -21, -39, -58, -73],
@@ -22,15 +22,15 @@ const plans = {
     [-55, -41, -39, -37, -35, -49, -72], [-43, -28, -23, -25, -34, -58, -73], [-33, -19, -12, -14, -38, -54, -70],
     [-25, -12, -13, -21, -36, -57, -76], [-23, -11, -17, -25, -37, -58, -76], [-22, -18, -23, -28, -39, -57, -72],
     [-24, -23, -26, -32, -42, -57, -72], [-25, -28, -30, -38, -46, -60, -74], [-32, -38, -39, -46, -57, -71, -84]] },
-  heavy: { wave: [[0, 1, 1.4], [3.9, 1, 2]], plan: [
+  heavy: { tip: 2.5, wave: [[0, 1, 1.4], [3.9, 1, 2]], plan: [
     [-54, -35, -30, -28, -25, -37, -57], [-41, -24, -18, -21, -30, -51, -59], [-30, -18, -10, -10, -28, -42, -62],
     [-22, -12, -16, -17, -29, -49, -71], [-22, -9, -13, -22, -31, -50, -67], [-20, -14, -21, -22, -30, -49, -66],
     [-22, -18, -21, -25, -36, -52, -68], [-25, -25, -25, -30, -38, -55, -72], [-33, -35, -33, -37, -49, -65, -84]] },
-  deep: { wave: [[0, 1, 3.4], [5, .9, 9]], plan: [
+  deep: { tip: 2.5, wave: [[0, 1, 3.4], [5, .9, 9]], plan: [
     [-52, -41, -26, -15, -14, -24, -53], [-40, -30, -17, -13, -25, -44, -51], [-30, -18, -11, -18, -37, -45, -54],
     [-23, -8, -10, -25, -35, -47, -56], [-22, -10, -23, -22, -30, -44, -46], [-20, -15, -26, -22, -33, -46, -50],
     [-22, -19, -28, -23, -34, -47, -54], [-24, -22, -32, -26, -37, -47, -58], [-30, -30, -41, -37, -45, -55, -66]] },
-  shotgun: { wave: [[0, 1, 1.8], [5, .95, 2.6]], plan: [
+  shotgun: { tip: 2.5, wave: [[0, 1, 1.8], [5, .95, 2.6]], plan: [
     [-51, -35, -39, -31, -33, -44, -61], [-40, -26, -23, -21, -31, -53, -59], [-31, -15, -12, -12, -27, -48, -64],
     [-24, -12, -10, -16, -30, -48, -68], [-22, -13, -19, -19, -32, -48, -62], [-19, -12, -23, -21, -34, -47, -61],
     [-20, -15, -29, -25, -38, -53, -64], [-25, -21, -33, -31, -42, -54, -69], [-32, -30, -42, -39, -51, -63, -77]] },
@@ -41,16 +41,16 @@ const plans = {
 }
 
 /** A wall of pressure that falls at once and swings a little below the stillness of the air. Most of its brightness is in the first tenth of a millisecond. */
-function push(x, at, strength, turn) {
+function push(x, at, strength, turn, tip) {
   for (let i = Math.round(at * rate), n = i; i < x.length; i++) {
     const s = (i - n) * 1000 / rate / turn
-    x[i] += strength * ((1 - s) * Math.exp(-1.4 * s) + Math.exp((n - i) / 3))
+    x[i] += strength * ((1 - s) * Math.exp(-1.4 * s) + tip * Math.exp((n - i) / 3))
   }
 }
 
 /** `x` begins `lead` before its front. `key` makes two cuts of one plan differ. */
 export function press(x, name, key) {
-  const { wave, plan } = plans[name]
+  const { tip = 1, wave, plan } = plans[name]
   let seed = 2166136261
   for (const c of key) seed = Math.imul(seed ^ c.charCodeAt(0), 16777619)
   const between = (lo, hi) => {
@@ -62,7 +62,7 @@ export function press(x, name, key) {
   for (let i = 0; i < lead * rate; i++) mixed[i] = 0
   // The echo comes back from as far as the gun is high, so never at quite the same time.
   const size = between(.88, 1.14), pushes = wave.map(([at, strength, turn], i) => [lead + at / 1000 * (i ? between(.84, 1.16) : 1), strength, turn * size])
-  for (const [at, strength, turn] of pushes) push(mixed, at, strength, turn)
+  for (const [at, strength, turn] of pushes) push(mixed, at, strength, turn, tip)
 
   const edge = times.map(ms => Math.round(ms * rate / 1000))
   const octave = (from, hz) => filter(filter(Float64Array.from(from), 'band', hz, 1.41), 'band', hz, 1.41)
@@ -79,9 +79,9 @@ export function press(x, name, key) {
         sum[i] += band[i] * 10 ** ((lifts[k][j] + (lifts[k][j + 1] - lifts[k][j]) * way) / 20)
       }
     }
-    for (const [at, strength, length] of pushes) push(sum, at, strength, length)
+    for (const [at, strength, length] of pushes) push(sum, at, strength, length, tip)
     // The ear and the microphone both round off the sharpest tip.
-    const top = pushes.length ? 1.5 : sum.reduce((a, b) => Math.max(a, Math.abs(b)), 1e-9) / 2
+    const top = pushes.length ? tip > 1 ? 2 : 1.5 : sum.reduce((a, b) => Math.max(a, Math.abs(b)), 1e-9) / 2
     for (let i = 0; i < x.length; i++) sum[i] = top * Math.tanh(sum[i] / top)
     for (const [k, hz] of octaves.entries()) {
       const band = octave(sum, hz)
