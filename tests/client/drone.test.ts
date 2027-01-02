@@ -399,6 +399,60 @@ test('What is pressed after the moment of a late picture counts in the next one,
   }
 })
 
+test('Several keys do the same in one picture as in two, each after the one before', () => {
+  const ways: [name: string, keys: string[], end: (string | number)[]][] = [
+    ['the next one after the one picked', ['Digit2', 'Mouse0'], [2, 9]],
+    ['the wheel changes nothing along with somebody', ['Digit2', 'WheelUp', 'KeyD'], [-1, 9]],
+    ['and something after that', ['Digit2', 'KeyD', 'WheelUp'], [-1, 11.25]],
+    ['up in flight, and then through the eyes', ['Space', 'Digit2'], ['eyes', 9]],
+    ['behind, and the next one from behind', ['Digit2', 'Space', 'Mouse0'], ['behind', 9]],
+    ['off and along again', ['Digit2', 'KeyD', 'Digit3'], ['eyes', 9]],
+  ]
+  for (const [name, keys, end] of ways) for (const rate of [5, 20, 60, 144]) {
+    const f = flight({ rate })
+    put(f.world, 1, 5, 0, 40, { yaw: degrees(90) }); put(f.world, 2, -5, 0, 40, { yaw: degrees(200) })
+    for (const [i, code] of keys.entries()) { f.input.press(101 + i * 25, code, true); f.input.press(108 + i * 25, code, false) }
+    f.run(0.4)
+    const { watching } = f.drone, seen = f.drone.eyes({ runners: f.world.runners } as unknown as Frame) >= 0
+    assert.deepEqual([typeof end[0] === 'number' ? watching : watching >= 0 && (seen ? 'eyes' : 'behind'), f.drone.speed], end, `${name}, ${rate} pictures`)
+  }
+})
+
+test('Whoever lets go right after a click flies on from the one they clicked to, and the mouse turns them from there', () => {
+  const ends = [5, 20, 60, 144].map(rate => {
+    const f = flight({ rate }), r = put(f.world, 2, -5, 0, 40, { yaw: degrees(200) })
+    put(f.world, 1, 5, 0, 40)
+    f.input.press(20, 'Digit2', true); f.input.press(101, 'Mouse0', true); f.input.turn(110, 900, 0); f.input.press(126, 'KeyD', true); f.input.press(127, 'KeyD', false); f.input.turn(140, 300, 0)
+    f.run(0.4)
+    assert.equal(f.drone.watching, -1)
+    assert.ok(apart(f.place(), [r.x, r.y + r.eye, r.z]) < 0.6, `${f.place()} at ${rate}`)
+    return (f.view.yaw - r.yaw * ANGLE) * 180 / Math.PI
+  })
+  for (const end of ends) assert.ok(Math.abs(end + 300 * 0.022 * defaults.sensitivity) < 0.05, String(ends))
+})
+
+test('A turn of the mouse that comes before older keys keeps none of them back from the others', () => {
+  const f = flight({ rate: 60 })
+  put(f.world, 1, 5, 0, 40); put(f.world, 2, -5, 0, 40)
+  f.tap('Digit2'); f.run(0.1)
+  const { now } = f
+  f.input.turn(now + 20, 5, 0); f.input.press(now + 13, 'Mouse0', true); f.input.press(now + 16, 'KeyD', true)
+  f.run()
+  assert.equal(f.drone.watching, 1, 'all of them wait for the turn')
+  f.run()
+  assert.equal(f.drone.watching, -1, 'the click and then the key')
+})
+
+test('Without a picture no key picks anybody or empties the screen', () => {
+  const f = flight()
+  put(f.world, 1, 5, 0, 40)
+  f.input.blind = true
+  f.tap('Digit2'); f.tap('KeyH'); f.tap('WheelUp')
+  f.input.blind = false
+  f.run()
+  assert.deepEqual([f.drone.watching, f.input.clean, f.drone.speed], [-1, false, 9])
+})
+
 test('When the mouse goes, nothing that was pressed just before picks a runner or changes the speed', () => {
   const f = flight(), { speed } = f.drone
   put(f.world, 1, 5, 0, 40)
@@ -603,4 +657,7 @@ test('Flying has the keys that the player has set, and a number or H that stands
   plain.tap('KeyH'); assert.equal(plain.input.clean, true)
   plain.tap('KeyH'); assert.equal(plain.input.clean, false)
   plain.tap('Digit8'); assert.equal(plain.drone.watching, -1, 'there are three')
+  plain.tap('KeyH')
+  plain.input.configure(readPreferences({ ...defaults, tool3: 'KeyH' })); assert.equal(plain.input.clean, true, 'a tool does nothing here, so H still works')
+  plain.input.configure(readPreferences({ ...defaults, forward: 'KeyH' })); assert.equal(plain.input.clean, false, 'no key would bring the screen back')
 })

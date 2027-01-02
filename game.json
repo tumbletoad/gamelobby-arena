@@ -243,7 +243,7 @@
         },
         {
           "name": "Go along with a runner",
-          "text": "The number keys pick one as well. Press any movement key to fly on from there.",
+          "text": "A number key picks one as well, unless you gave it to something other than a tool. Press forward, back, left or right to fly on from there.",
           "uses": [
             {
               "key": "fire",
@@ -261,7 +261,7 @@
         },
         {
           "name": "A clean picture",
-          "text": "H hides everything but the picture, and shows it again."
+          "text": "H hides everything but the picture, and shows it again, unless you gave H to something other than a tool."
         }
       ]
     }

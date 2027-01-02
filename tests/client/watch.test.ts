@@ -57,7 +57,7 @@ async function read(id: string, mode: string | undefined, seconds: number, chang
       kills?.update(frame, frame.score?.goal ?? 0)
       for (const sign of place?.signs ?? []) if (!sign.hidden) words.add(sign.text)
       sheet.goal = (place ?? kills)!.goal
-      sheet.update(frame, view, { watching, eyes: true, speed: 9 }, t % 600 > 500, readout, false)
+      sheet.update(frame, view, { watching, speed: 9 }, t % 600 > 500, readout, false)
     }
     for (const row of root.all('keys').flatMap(keys => keys.children)) words.add(row.textContent)
     return { words: [...words].filter(word => /[a-z]/i.test(word)), leads, news, events }
@@ -123,7 +123,7 @@ function screen(settings: Record<string, unknown> = {}, count = 3, team = -1) {
     practice: false, time: 0, dt: 1 / 10, tick: 9999, view: 9999, liveFrom: 1, overAt: 0, outcome: null, phase: 'live', runners, targets: [], events: [], tally,
     points: [3, 1, 2], teamPoints: [], score: 'points', state: { until: 99999 }, net: { silentMs: 0, serverTick: 9999 }, space: { sees: () => true }, self: { alive: false },
   }
-  const view: View = { x: 0, y: 1.6, z: 0, yaw: 0, pitch: 0, roll: 0, fov: 1.8, zoom: 1 }, flight: Flight = { watching: -1, eyes: true, speed: 9 }
+  const view: View = { x: 0, y: 1.6, z: 0, yaw: 0, pitch: 0, roll: 0, fov: 1.8, zoom: 1 }, flight: Flight = { watching: -1, speed: 9 }
   const run = (seconds = 0.1, { scores = false, hidden = false } = {}) => {
     for (let i = 0; i < Math.round(seconds * 10); i++) { frame.time += 0.1; sheet.update(frame as unknown as Frame, view, flight, scores, readout, hidden) }
   }

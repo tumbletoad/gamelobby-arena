@@ -48,8 +48,8 @@ function bars(parent: HTMLElement): Left {
 /** What was charged on top of a full shield shows as full. */
 const fill = ({ armour, life }: Left, r: Runner) => { armour(Math.min(1, r.shield / vitals.shield)); life(r.health / vitals.health) }
 
-/** What the picture shows now: whom it goes along with, or -1, whether through their eyes, and how fast it flies. */
-export interface Flight { watching: number; eyes: boolean; speed: number }
+/** What the picture shows now: whom it goes along with, or -1, and how fast it flies. */
+export interface Flight { watching: number; speed: number }
 
 export function createWatch(root: HTMLElement, options: HudOptions) {
   const { slots, colors } = options, ended = new AbortController()

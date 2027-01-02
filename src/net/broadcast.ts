@@ -91,7 +91,6 @@ export function unpack(data: Uint8Array, world: World): Broadcast | null {
 /** The side of the host. It lives only while somebody watches, and only reads the world. */
 export class Broadcaster {
   private readonly list: Snapshot[] = []
-  private readonly spare: Snapshot[] = []
   private events: GameEvent[] = []
 
   /** Call it after each step. Returns the message when one is due, and throws when the world is too full for one. The next that fits is whole again. */
@@ -101,8 +100,7 @@ export class Broadcaster {
       if (event.type !== 'map' || announcements?.includes(event.name)) this.events.push(event)
     }
     if (w.tick % apart) return
-    if (this.list.length === pictures) this.spare.push(this.list.shift()!)
-    this.list.push(capture(w, this.spare.pop()))
+    this.list.push(capture(w, this.list.length === pictures ? this.list.shift() : undefined))
     if (w.tick % every) return
     this.events = this.events.filter(event => event.tick > w.tick - memory)
     return pack(this.list, this.events, w.rules)

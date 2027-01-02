@@ -44,7 +44,7 @@ export function createWatching({ level, start, input, hud, place, audio, engine,
       hearing.frame(heard, frame.dt)
       hud.goal = place.goal ?? ''
       hud.signs(place.signs, view, frame, input.scores)
-      hud.update(frame, view, { watching, eyes: eyes >= 0, speed: drone.speed }, input.scores, { fps, backend: engine.stats.backend, picture: engine.ready }, input.clean)
+      hud.update(frame, view, { watching, speed: drone.speed }, input.scores, { fps, backend: engine.stats.backend, picture: engine.ready }, input.clean)
       return view
     },
   }
