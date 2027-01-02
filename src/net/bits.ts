@@ -4,9 +4,10 @@ export class Bits {
   readonly data: Uint8Array
   pos = 0
 
-  constructor(data?: Uint8Array) {
+  /** `size` is the room in bytes for writing. */
+  constructor(data?: Uint8Array, size = 2048) {
     this.reading = data !== undefined
-    this.data = data ?? new Uint8Array(2048)
+    this.data = data ?? new Uint8Array(size)
   }
 
   uint(n: number, value = 0): number {

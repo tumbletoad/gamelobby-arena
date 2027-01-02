@@ -51,7 +51,8 @@ export class Clock {
 
 const floor = createTrace()
 
-function pose(r: Runner, other: Runner, f: number): VisibleRunner {
+/** A runner between two pictures, `f` of the way from one to the other. */
+export function pose(r: Runner, other: Runner, f: number): VisibleRunner {
   const turn = ANGLE_STEPS
   const angle = ((other.yaw - r.yaw + turn * 1.5) % turn) - turn * .5
   const near = f < .5 ? r : other
@@ -137,8 +138,13 @@ export function playback(self: Runner, view: number, history: Map<number, Snapsh
     }
     runners.push(runner)
   }
+  tread(runners, space)
+  return runners
+}
+
+/** Finds out what everybody stands on, for the sound of their steps. */
+export function tread(runners: readonly VisibleRunner[], space: Space) {
   for (const r of runners) if (r.grounded) {
     r.surface = space.ray(floor, r.x, r.y + .1, r.z, r.x, r.y - .3, r.z, Blocks.runners).solid?.surface ?? null
   }
-  return runners
 }
