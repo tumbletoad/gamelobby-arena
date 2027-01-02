@@ -1,6 +1,7 @@
 // On the way into deep water and out of it, with a floor under the feet: the boots pass over without a jump, and stay out of the floor.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { Quaternion, Vector3 } from 'three'
 import { sim as sluice } from '../../maps/sluice/sim.ts'
 import { RunnerRig, type Ground } from '../../src/render/runner/index.ts'
 import { ANGLE } from '../../src/sim/math.ts'
@@ -29,7 +30,7 @@ const ways: Record<string, Way> = {
   'slides in': { from: [35, 0, -13], steps: 160, keys: i => ({ forward: 1, buttons: i > 20 ? low : 0 }) },
   'swims out': { from: [35, 0.3, -23], steps: 200, keys: () => ({ forward: 1, yaw: out }) },
   'swims out low': { from: [35, 0, -22], steps: 240, keys: () => ({ forward: 1, buttons: low, yaw: out }) },
-  'swims out and jumps on land': { from: [35, 0.15, -23], steps: 330, keys: i => ({ forward: 1, yaw: out, buttons: i >= 281 ? Button.jump : 0 }) },
+  'swims out and jumps on land': { from: [35, 0.15, -23], steps: 345, keys: i => ({ forward: 1, yaw: out, buttons: i >= 296 ? Button.jump : 0 }) },
   'comes into view well above the bottom': { from: [32, 1.3, -25], steps: 120, floats: true, keys: () => ({}) },
   'swims low over the bottom': { from: [35, 0.05, -25], steps: 200, keys: i => ({ buttons: low, forward: i % 100 < 50 ? 1 : 0 }) },
   'runs while the chamber fills': { from: [-33, -4.098, -4], steps: 400, water: 1, keys: i => ({ forward: 1, yaw: Math.floor(i / 130) % 2 ? west : east }) },
@@ -91,43 +92,81 @@ for (const [name, way] of Object.entries(ways)) test(`the boots of somebody who 
   }
 })
 
-/** Somebody in Sluice, with the floor felt by a little box as in the game: how far the ankles move in each picture, and how deep they are in the floor. */
-function ankles(way: Way, fps: number) {
-  const { track, space } = travel({ ...way, plain: true }), feet = ['footL', 'footR'].map(name => names.indexOf(name) * 3), under = createTrace(), rig = new RunnerRig(anatomy), floor = { y: 0, nx: 0, ny: 1, nz: 0 }
-  const ground: Ground = (x, y, z, floor) => {
+/** The sole in the frame of the foot: to the side, up and back from the ankle. */
+const SOLE = [[0.064, -0.104, 0.105], [-0.064, -0.104, 0.105], [0.07, -0.104, -0.105], [-0.07, -0.104, -0.105], [0, -0.1, -0.15]] as const
+interface View { /** The step from which somebody sees them. */ start?: number; /** Between these steps nobody does, and afterwards they start from a fresh pose as in the game. */ hide?: readonly [number, number] }
+/** Somebody in Sluice, with the floor felt by a little box as in the game: how far the ankles move in each picture, and how deep the lowest point of a sole is in what lies right there. */
+function ankles(way: Way, fps: number, { start = 0, hide }: View = {}) {
+  const { track, space } = travel({ ...way, plain: true }), feet = ['footL', 'footR'].map(name => names.indexOf(name)), under = createTrace(), rig = new RunnerRig(anatomy)
+  rig.ground = (x, y, z, floor) => {
     space.sweep(under, x, y + 0.55, z, x, y - 0.6, z, 0.05, 0.05, 0.05, Blocks.runners)
     if (under.t >= 1 || under.inside) return false
     floor.y = y + 0.5 - 1.15 * under.t; floor.nx = under.nx; floor.ny = under.ny; floor.nz = under.nz
     return true
   }
-  rig.ground = ground
-  const pictures: { step: number; far: number; deep: number }[] = []
-  let was: number[][] | undefined
+  const pictures: { step: number; far: number; deep: number }[] = [], foot = new Quaternion()
+  let was: Vector3[] | undefined
   for (let k = 0; ; k++) {
     const time = k * 120 / fps, step = Math.floor(time), f = time - step, a = track[step], b = track[step + 1]
     if (!a || !b) return { track, pictures }
+    if (step < start) continue
+    if (hide && step >= hide[0] && step <= hide[1]) { rig.reset(); was = undefined; continue }
     const near = f < 0.5 ? a : b, mix = (key: 'x' | 'y' | 'z' | 'vx' | 'vy' | 'vz' | 'eye') => a[key] + (b[key] - a[key]) * f
-    const at = { x: mix('x'), y: mix('y'), z: mix('z'), vx: mix('vx'), vy: mix('vy'), vz: mix('vz'), eye: mix('eye') }, s = Math.sin(near.yaw * ANGLE), c = Math.cos(near.yaw * ANGLE)
-    rig.update({ ...near, ...at, yaw: near.yaw * ANGLE, pitch: 0 }, 1 / fps)
-    const now = feet.map(i => Array.from(rig.at.subarray(i, i + 3)))
-    // The sole is a tenth of a metre under the ankle.
-    const deep = Math.max(...now.map(([x, y, z]) => ground(at.x + x! * c + z! * s, at.y, at.z - x! * s + z! * c, floor) ? floor.y + 0.1 * floor.ny - at.y - y! : 0))
-    pictures.push({ step, far: was ? Math.max(...now.map((foot, j) => Math.hypot(...foot.map((v, k) => v - was![j]![k]!)))) : 0, deep })
+    const at = { x: mix('x'), y: mix('y'), z: mix('z'), vx: mix('vx'), vy: mix('vy'), vz: mix('vz'), eye: mix('eye') }, yaw = near.yaw * ANGLE, body = new Vector3(at.x, at.y, at.z), way = new Vector3(0, 1, 0)
+    rig.update({ ...near, ...at, yaw, pitch: 0 }, 1 / fps)
+    const now = feet.map(i => new Vector3().fromArray(rig.at, i * 3)), deep = feet.flatMap((i, j) => SOLE.map(point => {
+      const p = new Vector3(...point).applyQuaternion(foot.fromArray(rig.turn, i * 4)).add(now[j]!).applyAxisAngle(way, yaw).add(body)
+      space.ray(under, p.x, at.y + 0.6, p.z, p.x, at.y - 1.4, p.z, Blocks.runners)
+      return under.t < 1 && !under.inside ? at.y + 0.6 - 2 * under.t - p.y : -1
+    }))
+    pictures.push({ step, far: was ? Math.max(...now.map((foot, j) => foot.distanceTo(was![j]!))) : 0, deep: Math.max(...deep) })
     was = now
   }
 }
 const down: Way = { from: [-25, -3.3, -23.25], steps: 420, keys: i => ({ forward: i < 230 || i >= 254 ? 1 : 0, yaw: i < 238 ? west : east, buttons: i >= 296 ? low : 0 }) }
-const up: Way = { from: [-22, -4.098, -6.7], steps: 175, keys: () => ({ forward: 1, yaw: west, buttons: low }) }
+const up = (yaw: number): Way => ({ from: [-22, -4.098, -6.7], steps: 175, keys: () => ({ forward: 1, yaw: degrees(yaw), buttons: low }) })
 
-test('a slide on a ramp after a swim moves the boots no more than the slide itself, also where it meets the water or the last of the swim ends', () => {
-  for (const fps of [20, 60, 144]) for (const [what, way, from, to, limit] of [
-    ['down a dry ramp', down, 313, 365, 0.33], ['on into the shallows', down, 366, 380, 0.04], ['up out of the water', up, 118, 166, 0.06],
-  ] as const) {
-    const { track, pictures } = ankles(way, fps), part = pictures.filter(p => p.step >= from && p.step <= to)
-    assert.ok(track.slice(from, to).every(r => r.sliding) && track[from]!.water === 0 && (way === up) === track[to]!.y > track[from]!.y, what)
+/** One stretch of a slide. `limit` is for 60 pictures and more, in metres from one to the next. */
+function stretch(what: string, way: Way, from: number, to: number, limit: number, view?: View) {
+  for (const fps of [20, 60, 144]) {
+    const { track, pictures } = ankles(way, fps, view), part = pictures.filter(p => p.step >= from && p.step <= to)
     const far = Math.max(...part.map(p => p.far)), deep = Math.max(...part.map(p => p.deep)), says = `${what}, ${fps} pictures: ${(far * 100).toFixed(1)} cm from one picture to the next, ${(deep * 100).toFixed(1)} cm in the floor`
     console.log(says)
+    assert.ok(track.slice(from, to).every(r => r.sliding), what)
     assert.ok(far < limit * Math.max(1, 60 / fps), says)
     assert.ok(deep < 0.02, says)
+  }
+}
+
+test('a slide on a ramp after a swim moves the boots no more than the slide itself, also where it meets the water or the last of the swim ends', () => {
+  const { track } = travel({ ...down, plain: true }), wet = track.findIndex((r, i) => i > 313 && r.water > 0), deep = track.findIndex((r, i) => i > 313 && r.water >= 2)
+  assert.ok(wet > 360 && wet < 375 && deep > 380 && deep < 400, `the slide meets the water at ${wet} and deep water at ${deep}`)
+  stretch('down a dry ramp', down, 313, wet - 1, 0.13)
+  stretch('on into the shallows', down, wet, deep - 1, 0.02)
+  stretch('up out of the water', up(90), 118, 166, 0.04)
+})
+
+test('a slide up a ramp moves the boots as little along its wall and over its edge, where a foot has no floor of its own', () => {
+  // At 80 the left foot is in the wall, at 100 and 105 the right edge of the ramp comes nearer until nothing but a corner of the body is on it.
+  for (const [yaw, from, to] of [[80, 120, 169], [100, 120, 169], [105, 118, 123]] as const) stretch(`up at ${yaw} degrees`, up(yaw), from, to, 0.06)
+  // Out of the water, up the ramp and off it, also where no slide begins.
+  for (const yaw of [80, 85, 90, 95, 100, 105, 110]) for (const [fps, limit] of [[60, 0.4], [144, 0.2]] as const) {
+    const pictures = ankles(up(yaw), fps).pictures.filter(p => p.step > 12), far = Math.max(...pictures.map(p => p.far)), deep = Math.max(...pictures.map(p => p.deep))
+    const says = `all the way at ${yaw} degrees, ${fps} pictures: ${(far * 100).toFixed(1)} cm from one picture to the next, ${(deep * 100).toFixed(1)} cm in the floor`
+    console.log(says)
+    assert.ok(far < limit && deep < 0.02, says)
+  }
+})
+
+test('whoever comes into view in a slide has their true pose at once, also just before deep water', () => {
+  const into = travel({ ...down, plain: true }).track.findIndex((r, i) => i > 313 && r.water >= 2)
+  for (const view of [{ start: 330 }, { start: 345 }, { start: 354 }, { start: 362 }, { start: 370 }, { hide: [294, 339] }, { hide: [300, 350] }] as View[]) {
+    const from = view.start ?? view.hide![1] + 1
+    stretch(`into view at ${from}`, down, from, into - 1, 0.03, view)
+    // And on into deep water, where the legs pass over from the slide to the swim.
+    for (const [fps, limit] of [[60, 0.3], [144, 0.15]] as const) {
+      const far = Math.max(...ankles(down, fps, view).pictures.filter(p => p.step >= into && p.step < into + 20).map(p => p.far))
+      assert.ok(far < limit, `into view at ${from} and into deep water, ${fps} pictures: ${(far * 100).toFixed(1)} cm`)
+    }
   }
 })
