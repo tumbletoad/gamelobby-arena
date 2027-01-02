@@ -50,9 +50,9 @@ try {
     console.log(`guide-${name}.webp ${Math.round(done.size / 1000)} kB`)
   }
 } catch (error) { failed = true; console.log(String(error.stack ?? error).slice(0, 1500)) } finally {
-  // The bundle first, so a start that fails halfway leaves nothing beside the pictures.
-  rmSync(script, { force: true })
-  server?.close()
-  await browser?.close()
+  // Each on its own, so one that fails does not keep the others open. The bundle first, as it lies beside the pictures.
+  for (const release of [() => rmSync(script, { force: true }), () => server?.close(), () => browser?.close()]) {
+    try { await release() } catch (error) { failed = true; console.log(String(error.stack ?? error).slice(0, 1500)) }
+  }
 }
 process.exit(failed ? 1 : 0)
