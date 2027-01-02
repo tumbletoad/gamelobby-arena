@@ -127,9 +127,11 @@ function sameStep(e: GameEvent): string | undefined {
   switch (e.type) {
     case 'fire': return e.type + '@' + e.tick + ':' + e.tool + (e.alt ? ':alt' : '')
     case 'shot': return e.type + '@' + e.tick + ':' + e.tool
-    case 'jump': case 'land': case 'kick': case 'slide': case 'splash': return e.type + '@' + e.tick
+    case 'jump': case 'land': case 'kick': case 'slide': case 'splash': case 'step': return e.type + '@' + e.tick
   }
 }
+/** A correction can move a guessed move by so many steps. Nobody does the same one twice that soon. Stairs can follow each other at once. */
+const beside = (e: GameEvent) => e.type === 'step' ? 0 : e.type === 'jump' ? 15 : 5
 
 export function createClient(options: ClientOptions): Client {
   const { map, match, selfId, send } = options
@@ -146,6 +148,12 @@ export function createClient(options: ClientOptions): Client {
     maxError: 0, sent: 0, received: 0, ack: 0, pending: 0, serverTick: 0, unconfirmed: false, capacity: retention }
   const pending: Command[] = []
   const predicted = new Map<string, number>()
+  /** Whether the player already felt this move, on another command or a few steps beside. */
+  const felt = (e: GameEvent) => {
+    if (e.type === 'fire' || e.type === 'shot' || !sameStep(e)) return false
+    for (let tick = e.tick - beside(e); tick <= e.tick + beside(e); tick++) if (predicted.has(sameStep({ ...e, tick })!)) return true
+    return false
+  }
   const arrived = new Set<number>()
   const due: GameEvent[] = []
   let cues: SoundCue[] = []
@@ -237,7 +245,7 @@ export function createClient(options: ClientOptions): Client {
           if (predicted.delete(key)) continue
           const at = predicted.get(step)
           if (at !== undefined && predicted.delete(at + ':' + event.type)) continue
-        } else if (key && predicted.has(key) || step && predicted.has(step)) continue
+        } else if (key && predicted.has(key) || felt(event)) continue
       }
       due.push(event)
     }
@@ -403,10 +411,10 @@ export function createClient(options: ClientOptions): Client {
             predicted.set(press.seq + ':ram', c.seq)
           }
         }
-        const step = sameStep(e)
+        const step = sameStep(e), twice = felt(e)
         if (step) predicted.set(step, c.seq)
         predicted.set(key, c.seq)
-        events.push(e)
+        if (!twice) events.push(e)
       }
     }
     net.pending = pending.length

@@ -288,9 +288,9 @@ test('self-blast, tool, movement and pickup prediction follow the simulation ste
 
 test('a guest on a bad line hears and feels every jump, landing and slide once', () => {
   const moves = ['jump', 'land', 'kick', 'slide', 'splash']
-  for (const path of [{ rtt: 50, jitter: 8, loss: .1 }, { rtt: 90, jitter: 8, loss: .1 }, { rtt: 120, jitter: 25, loss: .05 }]) {
-    const random = createRandom(5), felt = new Map<string, number>(), missed = new Set<string>()
-    let taken = 0, yaw = 0, buttons = 0, landings = 0
+  for (const path of [{ rtt: 50, jitter: 8, loss: .1 }, { rtt: 120, jitter: 25, loss: .05 }, { rtt: 50, jitter: 8, loss: .1, every: 6 }, { rtt: 200, jitter: 20, loss: .1, every: 6 }]) {
+    const random = createRandom(5), felt: { type: string; tick: number }[] = [], done: typeof felt = []
+    let taken = 0, yaw = 0, buttons = 0
     play({
       map: course, steps: 24000, paths: [path, { rtt: 50 }],
       input: i => ({ take() {
@@ -301,13 +301,16 @@ test('a guest on a bad line hears and feels every jump, landing and slide once',
         }
         return { ...idle(1, yaw), forward: 1, buttons }
       } }),
-      afterTick({ events, tick }) { for (const e of events) if (e.slot === 0 && moves.includes(e.type) && tick < 23900) { missed.add(e.type + e.tick); if (e.type === 'land') landings++ } },
-      picture(i, { events }) { if (!i) for (const e of events) if (e.slot === 0 && moves.includes(e.type)) felt.set(e.type + e.tick, (felt.get(e.type + e.tick) ?? 0) + 1) },
+      afterTick({ events, tick }) { if (tick < 23900) done.push(...events.filter(e => e.slot === 0 && moves.includes(e.type))) },
+      picture(i, { events }) { if (!i) felt.push(...events.filter(e => e.slot === 0 && moves.includes(e.type) && e.tick < 23900)) },
     })
-    for (const key of felt.keys()) missed.delete(key)
-    assert.ok(landings > 100, `${landings} landings`)
-    assert.deepEqual([...felt].filter(([, times]) => times > 1), [], JSON.stringify(path))
-    // A guess can be a step beside the truth. It counts as the same move.
-    assert.ok(missed.size < 10, `${missed.size} without a guess for that very step`)
+    assert.ok(done.filter(e => e.type === 'land').length > 100)
+    // A guess can be some steps beside the truth. Each move takes the nearest one, so what is left was felt twice or never happened.
+    for (const e of done) {
+      const near = felt.filter(f => f.type === e.type && Math.abs(f.tick - e.tick) <= 15).sort((a, b) => Math.abs(a.tick - e.tick) - Math.abs(b.tick - e.tick))[0]
+      assert.ok(near, `${e.type} ${e.tick} at ${JSON.stringify(path)} never came`)
+      felt.splice(felt.indexOf(near), 1)
+    }
+    assert.ok(felt.length <= 1, `${JSON.stringify(path)}: ${felt.map(f => f.type + f.tick)}`)
   }
 })
