@@ -20,8 +20,8 @@ export const feel = (space: Space): Ground => {
   }
 }
 
-/** Shows steps at so many pictures a second. Where `hides` says so nobody sees them, and afterwards they start from a fresh pose as in the game. */
-export function watch(anatomy: Anatomy, track: readonly Step[], space: Space, fps: number, each: (picture: Picture) => void, hides: (step: number) => boolean = () => false, ground = feel(space)) {
+/** Shows steps at so many pictures a second. Where `hides`, which is asked before each picture, says so nobody sees them, and afterwards they start from a fresh pose as in the game. */
+export function watch(anatomy: Anatomy, track: readonly Step[], space: Space, fps: number, each: (picture: Picture) => void, hides: (time: number, rig: RunnerRig) => boolean = () => false, ground = feel(space)) {
   const rig = new RunnerRig(anatomy)
   rig.ground = ground
   let heard = 0, shown = 0
@@ -30,7 +30,7 @@ export function watch(anatomy: Anatomy, track: readonly Step[], space: Space, fp
     if (step + 1 >= track.length) return
     const a = track[step], b = track[step + 1]
     for (; heard <= step; heard++) if (shown) for (const e of track[heard]?.events ?? []) { if (e.type === 'jump') rig.jump(); else if (e.type === 'land') rig.land(e.speed); else if (e.type === 'kick') rig.kick(e.nx, e.nz) }
-    if (!a || !b || hides(step)) { if (shown) rig.reset(); shown = 0; continue }
+    if (!a || !b || hides(time, rig)) { if (shown) rig.reset(); shown = 0; continue }
     // What cannot be halfway belongs to the nearer one.
     const near = f < 0.5 ? a : b, who: Runner = { ...near }
     for (const key of ['x', 'y', 'z', 'eye', 'pitch'] as const) who[key] = a[key] + (b[key] - a[key]) * f

@@ -358,8 +358,8 @@ export class RunnerRig {
     this.ax += (pushRight - this.ax) * calm; this.az += (pushAhead - this.az) * calm
     this.dipSpeed += (-this.dip * 420 - this.dipSpeed * 27) * dt; this.dip = clamp(this.dip + this.dipSpeed * dt, -0.34, 0.06)
     this.hips(r, travel, speed, dt)
-    // In the first picture of a slide the feet look first, because the hips lie along the floor that they find.
-    if (this.fresh && this.state[Slide] > 0) { this.legs(r, travel, speed, dt); this.hips(r, travel, speed, dt) }
+    // In the first picture the feet look for the slope first, for their own steps, and in a slide for the hips that lie along it.
+    if (this.fresh) { this.legs(r, travel, speed, dt); if (this.state[Slide] > 0) this.hips(r, travel, speed, dt) }
     this.trunk(r, dt)
     this.arms(r, dt)
     this.legs(r, travel, speed, dt)

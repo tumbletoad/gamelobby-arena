@@ -74,9 +74,10 @@ test('whatever the floor does to the feet, the helmet is drawn where shots look 
     for (const fps of [20, 60, 144]) {
       const random = createRandom(life + fps), gone = Array.from({ length: 64 }, () => random() < 0.12)
       let was: number[] | undefined
-      watch(anatomy, track, space, fps, ({ rig, who, time, shown }) => {
+      watch(anatomy, track, space, fps, ({ rig, who, shown }) => {
         const low = who.eye < 1.2, speed = Math.hypot(who.vx, who.vz), slope = who.grounded && ground(who.x, who.y, who.z, floor) && floor.ny < 0.99 ? ' on a slope' : ''
-        const kind = shown < 4 ? 'coming into view' : who.water >= 2 && !who.grounded ? low ? 'swimming low' : 'swimming' : who.sliding ? 'sliding' + slope : !who.grounded ? low ? 'low in the air' : 'in the air' : (low ? 'low' : speed > 0.5 ? 'on the way' : 'standing') + slope
+        // A jump, a kick or a landing in the first pictures is one like any other.
+        const kind = shown < 4 && !(who as NonNullable<Step>).events?.length ? 'coming into view' : who.water >= 2 && !who.grounded ? low ? 'swimming low' : 'swimming' : who.sliding ? 'sliding' + slope : !who.grounded ? low ? 'low in the air' : 'in the air' : (low ? 'low' : speed > 0.5 ? 'on the way' : 'standing') + slope
         const one = all.get(kind) ?? { off: 0, heads: 0, shots: 0, steps: [] }
         all.set(kind, one)
         const body = { ...who, x: 0, y: 0, z: 0, yaw: 0 }, [x, y, z] = drawn(rig) as unknown as [number, number, number], place = helmetAt(body, { x: 0, y: 0, z: 0 })
@@ -88,11 +89,13 @@ test('whatever the floor does to the feet, the helmet is drawn where shots look 
           if (isHead(body, x, y, z, dx, dy, dz)) one.heads++
         }
         const c = Math.cos(who.yaw * ANGLE), s = Math.sin(who.yaw * ANGLE), now = foot.flatMap(b => [rig.at[b * 3]! * c + rig.at[b * 3 + 2]! * s, rig.at[b * 3 + 1]!, rig.at[b * 3 + 2]! * c - rig.at[b * 3]! * s])
-        if (was && shown > 2 && fps === 144) one.steps.push(Math.max(...[0, 3].map(i => Math.hypot(now[i]! - was![i]!, now[i + 1]! - was![i + 1]!, now[i + 2]! - was![i + 2]!))) * 100)
+        if (was && shown > 1 && fps === 144) one.steps.push(Math.max(...[0, 3].map(i => Math.hypot(now[i]! - was![i]!, now[i + 1]! - was![i + 1]!, now[i + 2]! - was![i + 2]!))) * 100)
         was = now
+      }, (time, rig) => {
         // The steps go by the clock, so that every rig is compared in the same moment of a step.
         Object.assign(rig, { phase: time * 0.0137 % 1 })
-      }, step => gone[Math.floor(step / 45) % 64]!)
+        return gone[Math.floor(time / 45) % 64]!
+      })
     }
   }
   assert.deepEqual([...all.keys()].sort(), Object.keys(STEP).sort())
@@ -129,6 +132,22 @@ test('whoever ends a slide at the steps of a chamber keeps the helmet in its pla
   for (const { step, off, head } of some) assert.ok(head && off < 0.09, `step ${step}: ${(off * 100).toFixed(1)} cm, ${head}`)
 })
 
+test('whoever comes into view on a ramp has their feet in place at once', () => {
+  const world = open(heliostat, 6031), track: Step[] = []
+  world.step([])
+  const r = put(world, 0, -16.4, 0.004, -17.6)
+  for (let i = 0; i < 110; i++) { world.step([press({ forward: 1, yaw: degrees(90) })]); track.push({ ...r }) }
+  for (let back = 40; back < 90; back++) {
+    let was: number[] | undefined, far = 0
+    watch(anatomy, track, world.space, 144, ({ rig, shown }) => {
+      const now = foot.flatMap(b => [...rig.at.subarray(b * 3, b * 3 + 3)])
+      if (was && shown === 2) far = Math.max(...[0, 3].map(i => Math.hypot(now[i]! - was![i]!, now[i + 1]! - was![i + 1]!, now[i + 2]! - was![i + 2]!)))
+      was = now
+    }, time => time >= 31 && time < back)
+    assert.ok(far < 0.05, `back at step ${back}: a foot moves ${(far * 100).toFixed(1)} cm`)
+  }
+})
+
 test('the floor never moves the helmet, and hips and chest only in a slide', () => {
   const back = [pelvis, spine1, spine2, chest, neck], most = { helmet: 0, back: 0, slide: 0 }
   for (const [n, map] of maps.entries()) for (let life = 0; life < 4; life++) {
@@ -140,8 +159,8 @@ test('the floor never moves the helmet, and hips and chest only in a slide', () 
         let slid = -Infinity
         watch(anatomy, track, space, fps, ({ rig, who, time }) => {
           if (who.sliding) slid = time
-          // The pose of a slide takes half a second to go.
-          all.push({ helmet: drawn(rig), back: back.flatMap(b => [...rig.at.subarray(b * 3, b * 3 + 3), ...rig.turn.subarray(b * 4, b * 4 + 4)]), still: time - slid > 60 })
+          // The pose of a slide takes a quarter second to go.
+          all.push({ helmet: drawn(rig), back: back.flatMap(b => [...rig.at.subarray(b * 3, b * 3 + 3), ...rig.turn.subarray(b * 4, b * 4 + 4)]), still: time - slid > 30 })
         }, () => false, ground)
         return all
       })
