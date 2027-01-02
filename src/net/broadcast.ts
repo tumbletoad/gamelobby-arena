@@ -1,6 +1,6 @@
 // What the host tells everybody who only watches. Nobody confirms anything, so each message stands alone. It holds the whole world
 // as it was in the last twelve steps, in pictures two steps apart that build on each other, and what happened in the last half second.
-// So the picture of a viewer goes on over one lost message as if it had come, and no shot, death or sound is missing after nine.
+// So the picture of a viewer goes on over one lost message as if it had come, and no shot, death or sound is missing after nine, unless there are more than a message holds.
 // A viewer sees everything. Nothing in here may go to somebody who plays.
 import type { GameEvent } from '../sim/types.ts'
 import { steps } from '../sim/tuning.ts'

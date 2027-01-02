@@ -61,6 +61,12 @@ export function createDrone(level: Level, input: DroneInput, start: { x: number;
   const still = new SolidSet([...level.solids, ...level.limits ?? []]), { room, sky } = feel, { min, max } = level
   const floor = Math.min(...[...level.spawns, ...level.items].map(({ at }) => at[1])) - feel.under
   let speed = feel.speed, watching = -1, inside = true, moved = true, back = 0, offset = 0
+  /** The eyes of whoever it goes along with. `lies`: they fell, on this part of the machine or on -1, and there. */
+  const head = { x: 0, y: 0, z: 0 }, there = { x: 0, y: 0, z: 0 }
+  let lies = false, carrier = -1
+  /** The last place where a flight may go on: the eyes of that runner (`along`), or else where the last flight ended. */
+  const anchor = { x: 0, y: 0, z: 0 }
+  let along = false
   const look = () => input.face(Math.round(view.yaw / ANGLE), Math.round(view.pitch / ANGLE))
   look()
   begin()
@@ -71,8 +77,8 @@ export function createDrone(level: Level, input: DroneInput, start: { x: number;
   }
 
   /** Whether it is in something that stands still. */
-  function stuck() {
-    still.sweep(clearTrace(hit), view.x, view.y, view.z, view.x, view.y, view.z, room, room, room, Blocks.all)
+  function stuck({ x, y, z }: { x: number; y: number; z: number } = view) {
+    still.sweep(clearTrace(hit), x, y, z, x, y, z, room, room, room, Blocks.all)
     return hit.inside
   }
 
@@ -113,8 +119,46 @@ export function createDrone(level: Level, input: DroneInput, start: { x: number;
   }
   function watch(slot: number) {
     if (slot < 0 || slot === watching) return
+    if (watching < 0) { anchor.x = view.x; anchor.y = view.y; anchor.z = view.z }
     watching = slot
     back = offset = 0
+    lies = along = false
+  }
+
+  /** Finds the eyes of this runner. Whoever fell on a part of the machine goes along with it, and one that comes down on them lifts the picture over itself. */
+  function find(r: Runner, { space }: Frame) {
+    head.x = r.x; head.y = r.y + r.eye; head.z = r.z
+    if (r.alive) lies = false
+    else {
+      if (!lies) {
+        space.sweep(hit, r.x, r.y + 0.5, r.z, r.x, r.y - 0.6, r.z, 0.2, 0.2, 0.2, Blocks.runners)
+        carrier = hit.inside ? -1 : hit.mover
+      }
+      if (carrier >= 0) {
+        const pose = space.machine.poses[carrier], c = Math.cos(pose.yaw), s = Math.sin(pose.yaw)
+        if (!lies) { const x = head.x - pose.x, z = head.z - pose.z; there.x = c * x - s * z; there.y = head.y - pose.y; there.z = c * z + s * x }
+        head.x = pose.x + c * there.x + s * there.z; head.y = pose.y + there.y; head.z = pose.z + c * there.z - s * there.x
+      }
+      lies = true
+      const full = (y: number) => space.sweep(hit, head.x, y, head.z, head.x, y, head.z, room, room, room, Blocks.all).inside
+      let low = head.y, high = low
+      while (full(high) && hit.mover >= 0 && high < sky) high += 0.25
+      if (high > low && !full(high)) {
+        low = high - 0.25
+        for (let i = 0; i < 6; i++) { const y = (low + high) / 2; if (full(y)) low = y; else high = y }
+        head.y = high
+      }
+    }
+    // Runners get to places that a flight does not, and from there it would find no way back.
+    const { x, y, z } = head
+    if (x < min[0] || x > max[0] || y < floor || y > sky || z < min[2] || z > max[2] || stuck(head)) return
+    if (!r.grounded) {
+      // In the air only on a free way from the last place, or over a floor at the start.
+      if (along) still.sweep(clearTrace(hit), anchor.x, anchor.y, anchor.z, x, y, z, room, room, room, Blocks.all)
+      else still.sweep(clearTrace(hit), x, y, z, x, y - 6, z, room, room, room, Blocks.all)
+      if (along !== (hit.t === 1)) return
+    }
+    anchor.x = x; anchor.y = y; anchor.z = z; along = true
   }
 
   function fly(wish: { yaw: number; pitch: number; forward: number; right: number; buttons: number }, dt: number) {
@@ -139,14 +183,14 @@ export function createDrone(level: Level, input: DroneInput, start: { x: number;
       view.pitch += (r.pitch * ANGLE * 0.8 - 0.1 - view.pitch) * part
     } else view.pitch += (-0.35 - view.pitch) * (1 - Math.exp(-3 * dt))
     const flat = Math.cos(view.pitch), x = Math.sin(view.yaw) * flat, y = -Math.sin(view.pitch), z = Math.cos(view.yaw) * flat
-    const high = r.y + r.eye + offset
-    const top = high + feel.over * space.sweep(hit, r.x, high, r.z, r.x, high + feel.over, r.z, room, room, room, Blocks.all).t
-    let free = feel.back * space.sweep(hit, r.x, top, r.z, r.x + x * feel.back, top + y * feel.back, r.z + z * feel.back, room, room, room, Blocks.all).t
+    const high = head.y + offset
+    const top = high + feel.over * space.sweep(hit, head.x, high, head.z, head.x, high + feel.over, head.z, room, room, room, Blocks.all).t
+    let free = feel.back * space.sweep(hit, head.x, top, head.z, head.x + x * feel.back, top + y * feel.back, head.z + z * feel.back, room, room, room, Blocks.all).t
     // Under a low ceiling and over the floor it goes on level, or it would end in the head of whoever it follows.
     const bend = free, rest = feel.back - free
-    if (hit.ny) free += rest * space.sweep(hit, r.x + x * free, top + y * free, r.z + z * free, r.x + x * feel.back, top + y * free, r.z + z * feel.back, room, room, room, Blocks.all).t
+    if (hit.ny) free += rest * space.sweep(hit, head.x + x * free, top + y * free, head.z + z * free, head.x + x * feel.back, top + y * free, head.z + z * feel.back, room, room, room, Blocks.all).t
     back = Math.min(free, back ? back + (feel.back - back) * (1 - Math.exp(-feel.out * dt)) : r.alive ? feel.back : 1.2)
-    view.x = r.x + x * back; view.y = top + y * Math.min(back, bend); view.z = r.z + z * back
+    view.x = head.x + x * back; view.y = top + y * Math.min(back, bend); view.z = head.z + z * back
   }
 
   return {
@@ -163,12 +207,12 @@ export function createDrone(level: Level, input: DroneInput, start: { x: number;
       const moves = !!(wish.forward || wish.right), leaves = moves && !moved && watching >= 0
       moved = moves
       if (leaves) {
-        const last = frame.runners[watching]
         watching = -1
         velocity.x = velocity.y = velocity.z = 0
-        // On a stair the eyes may still be in a ceiling, and whoever falls may take it where it could not fly to.
-        if (stuck()) { view.x = last.x; view.y = last.y + last.eye; view.z = last.z }
-        if (stuck()) begin()
+        // As near to the picture as a flight gets from the last good place.
+        const { x, y, z } = view
+        Object.assign(view, anchor)
+        if (along) move(x - anchor.x, y - anchor.y, z - anchor.z)
         look()
         Object.assign(wish, input.aim())
       } else if (watching >= 0 && pressed & Button.jump) { inside = !inside; back = 0 }
@@ -178,6 +222,7 @@ export function createDrone(level: Level, input: DroneInput, start: { x: number;
       view.zoom += ((eyes ? zoomOf(r) : 1) - view.zoom) * (1 - Math.exp(-dt / feel.zoom))
       if (!r) fly(wish, dt)
       else {
+        find(r, frame)
         if (eyes) { view.x = r.x; view.y = r.y + r.eye + offset; view.z = r.z; view.yaw = r.yaw * ANGLE; view.pitch = r.pitch * ANGLE; back = 0 }
         else trail(r, frame, dt)
         velocity.x = r.vx; velocity.y = r.vy; velocity.z = r.vz

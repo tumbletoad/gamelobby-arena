@@ -363,6 +363,70 @@ test('A newly pressed key lets go where the picture is, and one that is still he
   assert.ok(Math.abs(f.view.yaw - r.yaw * ANGLE) < 0.01 && Math.abs(f.view.pitch - r.pitch * ANGLE) < 0.01, 'and looks the same way')
 })
 
+test('Whoever goes along with a runner over the edge of Heliostat flies on inside the map, from every step of the fall', () => {
+  const [, { sim }] = maps
+  for (const behind of [false, true]) for (const leave of [60, 130, 170, 210, 250, 290]) {
+    const world = start([-1, -1], sim), { level } = world.space, f = flight({ world, level, at: { x: 0, y: 3, z: 0, yaw: 0 }, rate: 120 })
+    put(world, 0, 26.8, 0.01, -16.2, { yaw: degrees(180) })
+    f.tap('Digit1')
+    if (behind) f.tap('Space')
+    let out = false
+    for (let i = 0; i < leave; i++) {
+      world.step([press({ forward: -1, yaw: degrees(180), buttons: i >= 40 ? Button.jump : 0 }), null])
+      f.run()
+      out ||= !border.heliostat(...f.place() as [number, number, number])
+    }
+    const last = f.place()
+    f.key('KeyD', true); f.run()
+    assert.equal(f.drone.watching, -1)
+    assert.ok(border.heliostat(...f.place() as [number, number, number]), `out at ${f.place()} after ${leave} steps`)
+    if (!out) assert.ok(apart(f.place(), last) < 0.5, `${f.place()} and not ${last}`)
+    f.key('KeyD', false)
+    const from = f.place()
+    for (const code of ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'Space']) f.hold(code, 0.5)
+    assert.ok(apart(f.place(), from) > 1, `stays at ${from}`)
+    assert.ok(border.heliostat(...f.place() as [number, number, number]), String(f.place()))
+  }
+})
+
+test('Somebody who falls on a deck of Counterweight is never seen from inside the iron, wherever the deck goes', () => {
+  const [, , { sim }] = maps, hit = createTrace()
+  for (const fast of [144, 60]) for (const behind of [false, true]) {
+    const world = start([0, 0, 1, 1], sim), { space } = world, f = flight({ world, level: space.level, rate: fast })
+    f.tap('Digit1')
+    if (behind) f.tap('Space')
+    let least = Infinity, most = -Infinity
+    for (let i = 0, n = 0; i < 2400; i++) {
+      world.step([null, null, null, null])
+      if (i === 600) world.kill(world.runners[0], world.runners[2], 'riveter')
+      for (; n * 120 / fast <= i; n++) {
+        f.run()
+        const [x, y, z] = f.place()
+        space.sweep(hit, x, y, z, x, y, z, 0.1, 0.1, 0.1, Blocks.all)
+        assert.ok(!hit.inside, `in ${hit.solid?.name} at step ${i}, ${f.place()}`)
+        if (i > 600 && !world.runners[0].alive) { least = Math.min(least, y); most = Math.max(most, y) }
+      }
+    }
+    assert.ok(most - least > 2, `the deck moved, and the picture only from ${least} to ${most}`)
+  }
+})
+
+test('What comes down on somebody who fell lifts the picture over itself and lets it down again', () => {
+  const f = flight({ rate: 120 }), { world } = f, { space } = world, hit = createTrace(), r = put(world, 0, 0, 0, 50)
+  Object.assign(world.rules.state, { lift: 3 }); world.step([])
+  f.tap('Digit1'); world.kill(r, null, 'machine'); r.respawnLeft = 1e6; f.run(2)
+  const was = f.view.y
+  let most = 0
+  for (let i = -200; i <= 200; i++) {
+    Object.assign(world.rules.state, { lift: 0.5 + Math.abs(i) / 80 })
+    world.step([]); f.run()
+    const [x, y, z] = f.place()
+    assert.ok(!space.sweep(hit, x, y, z, x, y, z, 0.1, 0.1, 0.1, Blocks.all).inside, `in ${hit.solid?.name} with the lift at ${world.rules.state.lift}`)
+    most = Math.max(most, y)
+  }
+  assert.ok(most > was + 0.3 && Math.abs(f.view.y - was) < 0.3, `${most}, then ${f.view.y} and before ${was}`)
+})
+
 test('What the mouse did while it went along with somebody does not turn the free camera', () => {
   const f = flight(), r = put(f.world, 1, 5, 0, 40, { yaw: degrees(120) })
   f.tap('Digit2'); f.turn(5000, 900); f.run(0.2); f.turn(5000, 900)
