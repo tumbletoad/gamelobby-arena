@@ -21,9 +21,9 @@ export const feel = (space: Space): Ground => {
 }
 
 /** Shows steps at so many pictures a second. Where `hides` says so nobody sees them, and afterwards they start from a fresh pose as in the game. */
-export function watch(anatomy: Anatomy, track: readonly Step[], space: Space, fps: number, each: (picture: Picture) => void, hides: (step: number) => boolean = () => false) {
+export function watch(anatomy: Anatomy, track: readonly Step[], space: Space, fps: number, each: (picture: Picture) => void, hides: (step: number) => boolean = () => false, ground = feel(space)) {
   const rig = new RunnerRig(anatomy)
-  rig.ground = feel(space)
+  rig.ground = ground
   let heard = 0, shown = 0
   for (let k = 0; ; k++) {
     const time = k * 120 / fps, step = Math.floor(time), f = time - step

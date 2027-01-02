@@ -1,4 +1,4 @@
-// Hips, back and head have their place from the body that shots hit. Nothing that is done for the feet moves them.
+// Nothing done for the feet moves the helmet. Hips and chest follow the floor only in a slide. And no knee goes into it.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { sim as counterweight } from '../../maps/counterweight/sim.ts'
@@ -12,10 +12,10 @@ import { Blocks, createTrace } from '../../src/sim/solids.ts'
 import { Button, type Command, type Runner } from '../../src/sim/types.ts'
 import { World } from '../../src/sim/world.ts'
 import { course, degrees, pitchDegrees, press, put } from '../sim/yard.ts'
-import { anatomyOf, load } from './load.ts'
+import { anatomyOf, bend, load, type Shape } from './load.ts'
 import { feel, watch, type Step } from './watch.ts'
 
-const anatomy = anatomyOf((await load('runner')).source), { head, foot } = anatomy
+const { source, shapes } = await load('runner'), anatomy = anatomyOf(source), { head, foot, pelvis, spine1, spine2, chest, neck } = anatomy
 const maps = [course, sluice, heliostat, counterweight]
 const open = (map: typeof course, seed = 3) => new World(map, { teams: map.teams ? [0, 1] : [-1, -1], settings: {}, random: createRandom(seed), countdown: 0 })
 
@@ -127,4 +127,60 @@ test('whoever slides down a dry ramp after a swim is hit in the head where other
 test('whoever ends a slide at the steps of a chamber keeps the helmet in its place', () => {
   const some = shots([-22, -2.48, -5], [-26.7, -4.098, 1], 110, i => ({ forward: 1, buttons: i >= 25 ? Button.slide : 0 }), scenes[2]!.state.balance).filter(p => p.step >= 80)
   for (const { step, off, head } of some) assert.ok(head && off < 0.09, `step ${step}: ${(off * 100).toFixed(1)} cm, ${head}`)
+})
+
+test('the floor never moves the helmet, and hips and chest only in a slide', () => {
+  const back = [pelvis, spine1, spine2, chest, neck], most = { helmet: 0, back: 0, slide: 0 }
+  for (const [n, map] of maps.entries()) for (let life = 0; life < 4; life++) {
+    const { track, space } = wander(map, 100 * n + life + 1, 1900)
+    for (const fps of [20, 60, 144]) {
+      // The same moments twice: with the floor under the feet, and with nothing to feel.
+      const [felt, blind] = [feel(space), () => false].map(ground => {
+        const all: { helmet: Float64Array; back: number[]; still: boolean }[] = []
+        let slid = -Infinity
+        watch(anatomy, track, space, fps, ({ rig, who, time }) => {
+          if (who.sliding) slid = time
+          // The pose of a slide takes half a second to go.
+          all.push({ helmet: drawn(rig), back: back.flatMap(b => [...rig.at.subarray(b * 3, b * 3 + 3), ...rig.turn.subarray(b * 4, b * 4 + 4)]), still: time - slid > 60 })
+        }, () => false, ground)
+        return all
+      })
+      assert.equal(felt!.length, blind!.length)
+      for (const [i, a] of felt!.entries()) {
+        const b = blind![i]!, moved = Math.max(...a.back.map((x, k) => Math.abs(x - b.back[k]!)))
+        most.helmet = Math.max(most.helmet, Math.hypot(...a.helmet.map((x, k) => x - b.helmet[k]!)))
+        if (a.still) most.back = Math.max(most.back, moved); else most.slide = Math.max(most.slide, moved)
+      }
+    }
+  }
+  console.log(`the floor moves the helmet by ${(most.helmet * 1000).toFixed(3)} mm, hips and chest by ${(most.back * 1000).toFixed(3)}, and in a slide by ${(most.slide * 1000).toFixed(0)} thousandths of a metre or of a turn`)
+  assert.ok(most.helmet < 0.001 && most.back < 0.001)
+  assert.ok(most.slide > 0.05, 'a slide lies along the slope')
+})
+
+test('no knee goes into a ramp, up, down and across, upright and low', () => {
+  const { at, uv, joints, weights } = shapes.find(s => s.name === 'body_0')!, { names } = anatomy.bones, trace = createTrace(), skinned = new Float32Array(names.length * 16)
+  const some = Array.from({ length: at.length / 3 }, (_, i) => i).filter(i => [0, 1, 2, 3].some(k => weights[i * 4 + k]! > 0.5 && /^knee/.test(names[joints[i * 4 + k]!]!)))
+  const take = (from: ArrayLike<number>, n: number) => some.flatMap(i => Array.from({ length: n }, (_, k) => from[i * n + k]!))
+  const knees: Shape = { name: 'knees', at: Float32Array.from(take(at, 3)), uv: Float32Array.from(take(uv, 2)), joints: Uint16Array.from(take(joints, 4)), weights: Float32Array.from(take(weights, 4)), index: new Uint32Array() }
+  assert.ok(some.length > 500)
+  for (const buttons of [0, Button.slide]) for (const yaw of [-90, 0, 90, 180]) for (const keys of [{ forward: 1 }, { forward: -1 }, { right: 1 }] as const) {
+    const world = open(sluice, 813), track: Step[] = []
+    world.step([])
+    const r = put(world, 0, -30, -1.61, -23.25)
+    for (let i = 0; i < 118; i++) { world.step([press({ ...keys, buttons, yaw: degrees(yaw) })]); track.push({ ...r }) }
+    for (const fps of [20, 60, 144]) {
+      let deep = -Infinity
+      watch(anatomy, track, world.space, fps, ({ rig, who }) => {
+        rig.skin(skinned)
+        const points = bend(knees, skinned), c = Math.cos(who.yaw * ANGLE), s = Math.sin(who.yaw * ANGLE)
+        for (let i = 0; i < points.length; i += 3) {
+          const x = who.x + points[i]! * c + points[i + 2]! * s, z = who.z - points[i]! * s + points[i + 2]! * c
+          world.space.ray(trace, x, who.y + 1.2, z, x, who.y - 1.8, z, Blocks.runners)
+          if (trace.t < 1 && !trace.inside) deep = Math.max(deep, (1.2 - 3 * trace.t - points[i + 1]!) * trace.ny)
+        }
+      })
+      assert.ok(deep < 0.01, `${buttons ? 'low' : 'upright'}, facing ${yaw}, ${JSON.stringify(keys)}, ${fps} pictures: a knee is ${(deep * 100).toFixed(1)} cm in the ramp`)
+    }
+  }
 })

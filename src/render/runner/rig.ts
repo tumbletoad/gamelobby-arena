@@ -64,7 +64,7 @@ const THICK = 0.15
 const FOLLOW = 0.02
 /** As steep as a boot may point down when its heel rises to reach the floor, in radians. */
 const TIPTOE = 1.2
-/** Metres that the steps move up a slope of one in one. */
+/** Metres that the steps move up a slope of one in one. Low they do not, or a knee would go into it. */
 const CLIMB = 0.45
 
 interface Hold { frames: number; chestAt: Float32Array; chest: Float32Array; hand: Float32Array; handTurn: Float32Array; pole: Float32Array; other: Float32Array; otherTurn: Float32Array; otherPole: Float32Array; clip: Clip }
@@ -233,7 +233,6 @@ export class RunnerRig {
   private clock: number
   private crouch = 0
   private moving = 0
-  private pace = 0
   private fresh = true
   private was = { vx: 0, vy: 0, vz: 0, yaw: 0, grounded: true, sliding: false, speed: 0, x: 0, z: 0 }
   private ax = 0; private az = 0
@@ -359,8 +358,8 @@ export class RunnerRig {
     this.ax += (pushRight - this.ax) * calm; this.az += (pushAhead - this.az) * calm
     this.dipSpeed += (-this.dip * 420 - this.dipSpeed * 27) * dt; this.dip = clamp(this.dip + this.dipSpeed * dt, -0.34, 0.06)
     this.hips(r, travel, speed, dt)
-    // The hips lean with the floor that the feet find. In the first picture the feet look first.
-    if (this.fresh) { this.legs(r, travel, speed, dt); this.hips(r, travel, speed, dt) }
+    // In the first picture of a slide the feet look first, because the hips lie along the floor that they find.
+    if (this.fresh && this.state[Slide] > 0) { this.legs(r, travel, speed, dt); this.hips(r, travel, speed, dt) }
     this.trunk(r, dt)
     this.arms(r, dt)
     this.legs(r, travel, speed, dt)
@@ -378,7 +377,6 @@ export class RunnerRig {
     if (r.grounded && whole.clip && /^(jump|kick)/.test(whole.clip.name) && whole.time > 0.05) whole.time = Math.max(whole.time, whole.clip.seconds - whole.out * 0.6)
     const push = (which: Float32Array, x: number, z: number, power: number) => { const l = Math.hypot(x, z) || 1; accent.which = which; accent.time = 0; accent.x = x / l; accent.z = z / l; accent.power = power }
     if (r.grounded && was.grounded && !r.sliding && this.crouch < 0.5) {
-      this.pace += (speed - this.pace) * 0.2
       if (speed > 2.4 && was.speed <= 2.4) push(this.anatomy.accents.start, r.vx, r.vz, 0.5)
       if (speed < 5 && was.speed >= 5) push(this.anatomy.accents.stop, was.vx, was.vz, 1)
     }
@@ -509,12 +507,10 @@ export class RunnerRig {
     ahead *= ground + air * 0.55; right *= ground + air * 0.7
     // Weight goes against the way of a fall and with the way of a flight.
     ahead += air * clamp((-r.vx * s - r.vz * c) * 0.008, -0.10, 0.12); right += air * clamp((r.vx * c - r.vz * s) * 0.010, -0.12, 0.12)
-    // Into a hill, and back on the way down.
-    ahead += clamp(-this.slopeZ * 0.12, -0.07, 0.07) * ground; right += clamp(this.slopeX * 0.12, -0.07, 0.07) * ground
     this.tip = right
     lean(q0, 0, -ahead, right, 0)
     const steep = Math.hypot(this.slopeX, this.slopeZ)
-    // A slide lies on the slope.
+    // Nothing done for the feet moves the helmet. Hips and chest follow the floor only in a slide, which lies along the slope.
     if (state[Slide] > 0.01 && steep > 0.01) { about(q1, 0, -this.slopeZ / steep, 0, this.slopeX / steep, Math.atan(steep) * state[Slide]); mul(q0, 0, q1, 0, q0, 0) }
     about(q1, 0, 0, 1, 0, this.facing * Math.max(along, hang) + clamp(this.turning * 0.035, -0.26, 0.26) * still)
     mul(q0, 0, q0, 0, q1, 0)
@@ -816,7 +812,7 @@ export class RunnerRig {
       } else {
         spin(v2, 0, q2, 0, bones.offset[to * 3], bones.offset[to * 3 + 1], bones.offset[to * 3 + 2], v1[0], v1[1], v1[2])
         // Longer or shorter steps along the way of travel. Uphill the feet land and leave further ahead, downhill further back, where the legs reach.
-        const far = ((v2[0] * wx + v2[2] * wz) * (this.stride - 1) + clamp((this.slopeX * wx + this.slopeZ * wz) * CLIMB, -0.2, 0.2)) * this.moving * (1 - wet)
+        const far = ((v2[0] * wx + v2[2] * wz) * (this.stride - 1) + clamp((this.slopeX * wx + this.slopeZ * wz) * CLIMB * (1 - this.crouch), -0.2, 0.2)) * this.moving * (1 - wet)
         const bx = v2[0] + wx * far, bz = v2[2] + wz * far
         const x = r.x + bx * c + bz * s, z = r.z - bx * s + bz * c
         const phase = (this.phase + (i ? 0.5 : 0)) % 1, standing = this.moving < 0.5, hold = r.grounded && !r.sliding && whole < 0.6 && ground > 0.6 && (standing ? v2[1] < 0.075 : phase < this.stand * 0.97)

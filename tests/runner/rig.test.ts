@@ -43,7 +43,7 @@ test('on a slope the helmet stays where shots look for it, and the feet reach do
   // The body of the simulation touches a slope with its lower edge, 0.4 m from the middle. So the floor lies deeper under it, by 19 cm here, and the body does not come down for it.
   const rise = Math.tan(25 * Math.PI / 180), long = Math.hypot(1, rise), seen: string[] = []
   for (const [name, vx, vz, eye, most] of [['standing', 0, 0, 1.62, 0.025], ['low', 0, 0, 0.82, 0.01], ['low up', 0, -4, 0.82, 0.01], ['walking up', 0, -2.6, 1.62, 0.015], ['walking down', 0, 2.6, 1.62, 0.015], ['up', 0, -8.1, 1.62, 0.04], ['down', 0, 8.1, 1.62, 0.015], ['along', 8.1, 0, 1.62, 0.04], ['across', 5.7, -5.7, 1.62, 0.065]] as const) for (const back of [false, true]) {
-    const rig = new RunnerRig(anatomy), r = input({ vx, vz, eye, yaw: back ? Math.PI : 0 }), h = id('head'), middle = new Float64Array(3), place = lay(eye, 0, Math.min(1, Math.hypot(vx, vz) / move.run), 0, 0)
+    const rig = new RunnerRig(anatomy), r = input({ vx, vz, eye, yaw: back ? Math.PI : 0 }), h = id('head'), middle = new Float64Array(3), place = [...lay(eye, 0, Math.min(1, Math.hypot(vx, vz) / move.run), 0, 0)]
     rig.ground = (_x, y, z, out) => { out.y = -z * rise; out.nx = 0; out.ny = 1 / long; out.nz = rise / long; return out.y - y < 0.55 && out.y - y > -0.6 }
     let least = 9, deep = 0, off = 0
     for (let i = 0; i < 180; i++) {
