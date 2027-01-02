@@ -132,7 +132,7 @@ export async function createEngine(canvas: HTMLCanvasElement, options: EngineOpt
   return engine
 }
 
-class Renderer implements Engine {
+export class Renderer implements Engine {
   readonly still = new Group()
   readonly first = new Group()
   firstFov = 68 * Math.PI / 180

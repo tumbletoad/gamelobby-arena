@@ -13,23 +13,26 @@ export interface Spot { x: number; y: number; far: number; out: boolean; side: n
 /**
  * Where a point lies on the picture, in half screen heights from the middle, `y` upward. What is out of view goes to the edge
  * to which one turns, at the height where it will come into view. What lies straight behind keeps its last side.
+ * A picture that rolls takes all of this along, also the way on which a place comes in.
  */
-export function project(at: { x: number; y: number; z: number }, view: Pick<View, 'x' | 'y' | 'z' | 'yaw' | 'pitch' | 'fov' | 'zoom'>, edgeX: number, edgeY: number, to: Spot) {
-  const c = Math.cos(view.yaw), s = Math.sin(view.yaw), cp = Math.cos(view.pitch), sp = Math.sin(view.pitch)
+export function project(at: { x: number; y: number; z: number }, view: View, edgeX: number, edgeY: number, to: Spot) {
+  const c = Math.cos(view.yaw), s = Math.sin(view.yaw), cp = Math.cos(view.pitch), sp = Math.sin(view.pitch), cr = Math.cos(view.roll), sr = Math.sin(view.roll)
   const dx = at.x - view.x, dy = at.y - view.y, dz = at.z - view.z
   const right = dx * c - dz * s, flat = -dx * s - dz * c, away = Math.hypot(right, flat)
   const size = 1 / (Math.tan(view.fov / 2) * 9 / 16 / view.zoom)
-  const ahead = flat * cp + dy * sp
+  const ahead = flat * cp + dy * sp, x = right * size / ahead, y = (dy * cp - flat * sp) * size / ahead
   to.far = Math.hypot(away, dy)
-  to.x = right * size / ahead; to.y = (dy * cp - flat * sp) * size / ahead
+  to.x = x * cr + y * sr; to.y = y * cr - x * sr
   to.out = ahead < 0.1 || Math.abs(to.x) > edgeX || Math.abs(to.y) > edgeY
   if (!to.out) return to
-  if (ahead >= 0.1 && Math.abs(to.x) <= edgeX) to.side = 0
+  // Where it comes in over the upper or the lower edge, if it does.
+  const over = (x + Math.sign(to.y) * edgeY * sr) / cr
+  if (ahead >= 0.1 && Math.abs(to.y) > edgeY && Math.abs(over) <= edgeX) { to.side = 0; to.x = over }
   else {
     if (!to.side || flat > -4 * Math.abs(right)) to.side = Math.sign(right) || 1
     const then = away * cp + dy * sp
     to.x = to.side * edgeX
-    to.y = then > 0.1 ? (dy * cp - away * sp) * size / then : dy * edgeY
+    to.y = then > 0.1 ? ((dy * cp - away * sp) * size / then - to.x * sr) / cr : dy * edgeY
   }
   to.y = Math.max(-edgeY, Math.min(edgeY, to.y))
   return to

@@ -18,6 +18,7 @@ import type { World } from '../../src/sim/world.ts'
 import { play } from '../net/links.ts'
 import { bodies } from '../runner/crew.ts'
 import { course, degrees, pitchDegrees, press, put, start, yard } from '../sim/yard.ts'
+import { lens } from './lens.ts'
 import { Page } from './page.ts'
 
 type Crew = Awaited<ReturnType<typeof bodies>>
@@ -306,6 +307,22 @@ test('Behind a straight edge, in any pose and also as a fallen body, more than 2
 })
 const dot = (a: number[], b: number[]) => a.reduce((sum, v, i) => sum + v * b[i]!, 0)
 const cross = (a: number[], b: number[]) => { const c = [a[1]! * b[2]! - a[2]! * b[1]!, a[2]! * b[0]! - a[0]! * b[2]!, a[0]! * b[1]! - a[1]! * b[0]!], long = Math.hypot(...c); return c.map(v => v / long) }
+
+test('A hit at 60 m has its number with the armour that the leaning picture shows at its edge, and none once that has turned out of it', () => {
+  // The case of the review: 0.019 radians, and a rival high or low at either edge of the screen.
+  const open = new Space(yard()), random = createRandom(3), camera = lens(1920, 1080), count = { shown: 0, hidden: 0, lean: 0 }
+  for (let i = 0; i < 4000; i++) {
+    const roll = i % 2 ? -0.019 : 0.16 * random() - 0.08, zoom = i % 3 ? 1 : 1 + 3 * random(), up = 9 / 16 * Math.tan(0.85) / zoom, view = from(0, 60, 0, { roll, zoom })
+    // Somewhere along the four edges, a little inside or outside.
+    const along = 2 * random() - 1, edge = (random() < 0.5 ? -1 : 1) * (1 + 0.1 * (random() - 0.5)), [x, y] = i % 4 < 2 ? [edge * 16 / 9, along] : [along * 16 / 9, edge], at = [60 * up * x!, 60 + 60 * up * y!, -60]
+    const drawn = camera(view)(at[0]!, at[1]!, at[2]!), shown = Math.abs(drawn.x) <= 16 / 9 && Math.abs(drawn.y) <= 1
+    const rival = Object.assign(createRunner(1, -1), { alive: true, x: at[0], y: at[1]! - 0.72 * body.eye, z: at[2] }), frame = { self: createRunner(0, -1), runners: [rival], time: 10, space: open } as unknown as Scene
+    assert.equal(told(frame, view, () => at, 1), shown, `roll ${roll}, zoom ${zoom}, ${JSON.stringify(drawn)}`)
+    count[shown ? 'shown' : 'hidden']++
+    if (shown !== (Math.abs(x!) <= 16 / 9 && Math.abs(y!) <= 1)) count.lean++
+  }
+  assert.ok(Math.min(count.shown, count.hidden) > 1000 && count.lean > 300, JSON.stringify(count))
+})
 
 test('A rival is looked at once in a picture, and not at all without a number that could stand there', async () => {
   const { space } = start(), { crew, draw, frame, rival } = await scene(space), view = from(0, 1.62, 10), page = new Page(), damage = createDamage(page as never, s => s === 1)

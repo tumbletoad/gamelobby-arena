@@ -27,7 +27,7 @@ function display({ teams = [-1, -1, -1], settings = { damageNumbers: true, motio
   const root = new Page(), slots = teams.map((team, i) => ({ id: 'p' + i, name: 'P' + i, team, bot: i > 0 }))
   const hud = createHud(root as never, { slots: slots as never, self: 0, colors: ['#888', '#c33', '#33c'], teamNames: teams[0]! < 0 ? [] : ['Ember', 'Tide'], preferences: readPreferences(settings), sound: true })
   const runners = teams.map((team, slot) => Object.assign(createRunner(slot, team), { alive: true, x: slot === 2 ? 4 : 0, y: 0, z: slot ? -10 : 0, eye: 1.62 }))
-  const view = { x: 0, y: 1.62, z: 0, yaw: 0, pitch: 0, fov: 100 * Math.PI / 180, zoom: 1 }, box = root.all('damage')[0]!
+  const view = { x: 0, y: 1.62, z: 0, yaw: 0, pitch: 0, roll: 0, fov: 100 * Math.PI / 180, zoom: 1 }, box = root.all('damage')[0]!
   const world = { time: 10, wall: false, scores: false, phase: 'live' as Frame['phase'], seen: runners }
   const frame = () => ({ practice: false, self: runners[0], authorityAlive: true, runners: world.seen, dt: 1 / 60, time: world.time, tick: world.time * 120, liveFrom: 0, overAt: 0, outcome: null, phase: world.phase, projectiles: [], items: [], space: { sees: () => !world.wall, glimpse: (_x: number, _y: number, _z: number, at: number[], wanted: (...at: number[]) => boolean) => !world.wall && wanted(...at) ? 0 : -1, water: () => -100 }, state: {}, targets: [], points: [0], teamPoints: [], tally: [], events: [], cues: [], net: { rttMs: 60, pending: 0, loss: 0 } }) as unknown as Frame
   const draw = (after = 0) => { world.time += after; hud.signs(undefined, view as never, frame(), world.scores, slot => chest(runners[slot]!)) }
@@ -166,7 +166,7 @@ test('The total of a kill is what the host has, for a host and for a guest on a 
         if (slot !== shooter) return
         for (const e of f.events) { if (e.type === 'hit' && e.attacker === shooter) blows += e.amount; hud.event(e, f) }
         const { x, y, z, eye } = f.self
-        hud.signs(undefined, { x, y: y + eye, z, yaw: 0, pitch: 0, fov: 1.7, zoom: 1 } as never, f, false, slot => chest(f.runners.find(r => r.slot === slot)))
+        hud.signs(undefined, { x, y: y + eye, z, yaw: 0, pitch: 0, roll: 0, fov: 1.7, zoom: 1 } as never, f, false, slot => chest(f.runners.find(r => r.slot === slot)))
         for (const node of root.all('damage')[0]!.children) if (Number(node.style.opacity) > 0.05) says.push(`${node.children[0]!.className} ${node.children[0]!.textContent.trim()}`)
       } })
     assert.equal(says.at(-1), `kill ${Math.round(host)}`, `seat ${shooter}, loss ${loss}`)
@@ -478,7 +478,7 @@ test('A guest on a bad line sees no number between two rounds', () => {
           hud.event(e, f)
         }
         const { x, y, z, eye } = f.self
-        hud.signs(undefined, { x, y: y + eye, z, yaw: 0, pitch: 0, fov: 1.7, zoom: 1 } as never, f, false, slot => chest(f.runners.find(r => r.slot === slot)))
+        hud.signs(undefined, { x, y: y + eye, z, yaw: 0, pitch: 0, roll: 0, fov: 1.7, zoom: 1 } as never, f, false, slot => chest(f.runners.find(r => r.slot === slot)))
         if (born) for (const node of root.all('damage')[0]!.children) assert.ok(Number(node.style.opacity) <= 0.05, `${node.children[0]!.textContent} in the new round, ${wait} steps after the start`)
       } })
     assert.ok(born)
@@ -592,7 +592,7 @@ test('The scores and the setting take it away, and the last blow of a match keep
   assert.deepEqual(says(), [], 'nothing old comes back')
   // The first look at every sign ends with the setting as well.
   const first = new Page(), early = createHud(first as never, { slots: [{ id: 'a', name: 'A', team: -1, bot: false }, { id: 'b', name: 'B', team: -1, bot: true }] as never, self: 0, colors: ['#888', '#c33'], teamNames: [], preferences: readPreferences({ damageNumbers: true }), sound: true })
-  for (let i = 0; i < 10; i++) early.signs(undefined, { x: 0, y: 1.62, z: 0, yaw: 0, pitch: 0, fov: 1.7, zoom: 1 } as never, frame(), false, () => null)
+  for (let i = 0; i < 10; i++) early.signs(undefined, { x: 0, y: 1.62, z: 0, yaw: 0, pitch: 0, roll: 0, fov: 1.7, zoom: 1 } as never, frame(), false, () => null)
   assert.equal(first.all('damage')[0]!.children.length, 1)
   early.configure(readPreferences({ damageNumbers: false }))
   assert.equal(first.all('damage')[0]!.children.length, 0)

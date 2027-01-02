@@ -1,33 +1,52 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { PerspectiveCamera, Vector3 } from 'three'
 import { beside, clear, createSigns, lowest, part, place, project, storey, under } from '../../src/hud/signs.ts'
 import { style } from '../../src/hud/style.ts'
 import { createRandom } from '../../src/sim/random.ts'
 import { body } from '../../src/sim/tuning.ts'
 import { stations } from '../../maps/heliostat/plan.ts'
+import { lens } from './lens.ts'
 import { Page, resized } from './page.ts'
 
 const spot = () => ({ x: 0, y: 0, far: 0, out: false, side: 0 })
 const view = (more = {}) => ({ x: 3, y: 1.6, z: -4, yaw: 0, pitch: 0, roll: 0, fov: 1.75, zoom: 1, ...more })
 
-test('a sign lies where the camera draws its place', () => {
-  const camera = new PerspectiveCamera()
-  camera.rotation.order = 'YXZ'
-  for (let i = 0; i < 400; i++) {
-    const v = view({ yaw: i * 0.37, pitch: Math.sin(i) * 1.2, zoom: i % 3 ? 1 : 2.6 })
-    camera.fov = Math.atan(Math.tan(v.fov / 2) * 9 / 16 / v.zoom) * 360 / Math.PI
-    camera.aspect = 1
-    camera.position.set(v.x, v.y, v.z)
-    camera.rotation.set(v.pitch, v.yaw, 0)
-    camera.updateProjectionMatrix(); camera.updateMatrixWorld()
-    const at = new Vector3(Math.sin(i * 1.7) * 30, Math.cos(i * 0.9) * 8, Math.cos(i * 2.3) * 30)
-    const drawn = at.clone().project(camera), ahead = camera.worldToLocal(at.clone()).z < -0.1
-    const found = project(at, v, 1.5, 0.64, spot())
-    if (found.out) {
-      assert.ok(!ahead || Math.abs(drawn.x) > 1.5 || Math.abs(drawn.y) > 0.64)
-      assert.ok(Math.abs(found.y) <= 0.64 && (found.side ? found.x === 1.5 * found.side : Math.abs(found.y) === 0.64), 'on the edge')
-    } else assert.ok(Math.hypot(found.x - drawn.x, found.y - drawn.y) < 1e-6)
+/** Any look, with the picture as far on its side as slides, kicks and breaks ever bring it, and a little further. */
+const anyhow = (random: () => number) => view({ x: 20 * random() - 10, y: 8 * random(), z: 20 * random() - 10, yaw: 7 * random() - 3.5, pitch: 2.8 * random() - 1.4, roll: 0.16 * random() - 0.08, fov: 1.4 + 0.7 * random(), zoom: random() < 0.5 ? 1 : 1 + 3 * random() })
+
+test('a sign lies where the camera draws its place, less than a pixel off, also while the picture leans', () => {
+  const random = createRandom(7)
+  for (const [width, height] of [[1920, 1080], [3440, 1440], [1000, 1400]] as const) {
+    const camera = lens(width, height), pixel = 2 / height, count = { in: 0, out: 0, edge: 0 }
+    for (let i = 0; i < 20000; i++) {
+      const v = anyhow(random), at = { x: v.x + 60 * random() - 30, y: v.y + 16 * random() - 8, z: v.z + 60 * random() - 30 }
+      // Most of them look about there.
+      if (i % 4) { v.yaw = Math.atan2(v.x - at.x, v.z - at.z) + 1.6 * (random() - 0.5); v.pitch = Math.atan2(at.y - v.y, Math.hypot(at.x - v.x, at.z - v.z)) + 1.2 * (random() - 0.5) }
+      const drawn = camera(v)(at.x, at.y, at.z), found = project(at, v, width / height, 1, spot())
+      if (Math.abs(drawn.ahead - 0.1) < 1e-4) continue
+      const beyond = Math.max(Math.abs(drawn.x) * height / width, Math.abs(drawn.y))
+      assert.equal(found.out, drawn.ahead < 0.1 || beyond > 1, `${beyond} ${JSON.stringify(v)}`)
+      if (found.out) count.out++
+      else { count.in++; assert.ok(Math.hypot(found.x - drawn.x, found.y - drawn.y) < pixel / 100, JSON.stringify(v)) }
+      // The lean alone decides here.
+      if (found.out !== project(at, { ...v, roll: 0 }, width / height, 1, spot()).out) count.edge++
+    }
+    assert.ok(count.in > 1000 && count.out > 1000 && count.edge > 100, JSON.stringify(count))
+  }
+})
+
+test('a tag at the edge waits where its place comes into the picture, however that leans', () => {
+  for (const roll of [-0.06, 0, 0.06]) for (const side of [-1, 1]) {
+    const v = view({ roll }), to = spot()
+    // As high as the eyes, and one turns to it. Then straight ahead, and one looks up or down to it.
+    const ways = [(n: number) => ({ at: { x: v.x + side * 20, y: v.y, z: v.z }, look: { ...v, yaw: -side * n * 1e-4 } }), (n: number) => ({ at: { x: v.x, y: v.y + side * 20, z: v.z - 5 }, look: { ...v, pitch: side * n * 1e-4 } })]
+    for (const way of ways) {
+      const stood: typeof to[] = []
+      for (let n = 0; n < 20000 && (!n || to.out); n++) { const { at, look } = way(n); stood.push({ ...project(at, look, 1.5, 0.64, to) }) }
+      const came = stood.pop()!
+      assert.ok(!came.out && stood.length > 1000)
+      for (const tag of stood) assert.ok(Math.hypot(tag.x - came.x, tag.y - came.y) < 0.001, `${roll} ${side}: ${JSON.stringify([tag, came])}`)
+    }
   }
 })
 

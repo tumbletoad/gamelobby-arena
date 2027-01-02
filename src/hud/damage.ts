@@ -103,18 +103,19 @@ export function createDamage(parent: HTMLElement, rival: (slot: number) => boole
   /** What each rival has in sight in this picture, as far as somebody asked. */
   const looked = new Map<number, Place | null>()
   /** Turns the view, which is the same for every place of a picture. */
-  const eyes = { c: 1, s: 0, cp: 1, sp: 0, side: 1, up: 1, below: false }
+  const eyes = { c: 1, s: 0, cp: 1, sp: 0, cr: 1, sr: 0, side: 1, up: 1, below: false }
   function open() {
-    const { x, y, z, yaw, pitch, fov, zoom } = view
-    eyes.c = Math.cos(yaw); eyes.s = Math.sin(yaw); eyes.cp = Math.cos(pitch); eyes.sp = Math.sin(pitch)
+    const { x, y, z, yaw, pitch, roll, fov, zoom } = view
+    eyes.c = Math.cos(yaw); eyes.s = Math.sin(yaw); eyes.cp = Math.cos(pitch); eyes.sp = Math.sin(pitch); eyes.cr = Math.cos(roll); eyes.sr = Math.sin(roll)
     eyes.up = Math.tan(fov / 2) * 9 / 16 / zoom; eyes.side = eyes.up * wide / half
     eyes.below = scene.space.water(x, y, z) > y
     looked.clear()
   }
   /** Inside the picture, and on the same side of the water as the eyes. */
   function wanted(x: number, y: number, z: number) {
-    const { c, s, cp, sp, side, up, below } = eyes, dx = x - view.x, dy = y - view.y, dz = z - view.z, flat = -dx * s - dz * c, ahead = flat * cp + dy * sp
-    return ahead >= 0.1 && Math.abs(dx * c - dz * s) <= side * ahead && Math.abs(dy * cp - flat * sp) <= up * ahead && (scene.space.water(x, y, z) > y) === below
+    const { c, s, cp, sp, cr, sr, side, up, below } = eyes, dx = x - view.x, dy = y - view.y, dz = z - view.z, flat = -dx * s - dz * c, ahead = flat * cp + dy * sp
+    const right = dx * c - dz * s, high = dy * cp - flat * sp
+    return ahead >= 0.1 && Math.abs(right * cr + high * sr) <= side * ahead && Math.abs(high * cr - right * sr) <= up * ahead && (scene.space.water(x, y, z) > y) === below
   }
   /** The first of these places in sight. */
   function glimpse(places: ArrayLike<number>): Place | null {

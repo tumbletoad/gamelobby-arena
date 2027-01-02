@@ -108,7 +108,7 @@ test('the dead have none from their last moment on, and the picture beside the o
 test('it stands close over the helmet and never touches it, at every distance, standing and in a slide', () => {
   // Its lowest point over the place it hangs on, read from the drawing, in pixels at 1080p, where the font has 16.7.
   const low = Number(/bottom:([\d.]+)em/.exec(arrowhead)![1]) * 16.7
-  const spot = () => ({ x: 0, y: 0, far: 0, out: false, side: 0 }), view = { x: 0, y: 1.62, z: 0, yaw: 0, pitch: 0, fov: 1.8, zoom: 1 }
+  const spot = () => ({ x: 0, y: 0, far: 0, out: false, side: 0 }), view = { x: 0, y: 1.62, z: 0, yaw: 0, pitch: 0, roll: 0, fov: 1.8, zoom: 1 }
   for (const eye of [1.62, 0.82]) for (const far of [2, 3, 10, 30, 60]) {
     const tip = project({ x: 0, y: eye + over, z: -far }, view, 2, 1, spot()), top = project({ x: 0, y: eye + 0.18, z: -far }, view, 2, 1, spot())
     const room = (tip.y - top.y) * 540 + low
