@@ -24,7 +24,7 @@ A shot can start inside a rival standing behind the thrower. Until it clears tha
 
 Alternating seats receive 60 snapshots/s against acknowledged history, following [Quake III](https://github.com/id-Software/Quake-III-Arena/blob/master/code/server/sv_snapshot.c). Each contains complete local state, public poses, rules, phase, points, tallies and visible items. Local and nearby projectiles take priority within 1,376 bytes. Events repeat until acknowledged and play once.
 
-Following [Riot’s visibility work](https://www.riotgames.com/en/news/demolishing-wallhacks-valorants-fog-war), the host tests head, feet, chest and sides. It projects both players for RTT plus 50 ms, capped at 250 ms, stopping at walls. At 250 ms RTT a modified client could detect a crossing 117 ms early, or 100 ms early after losing one packet.
+Following [Riot’s visibility work](https://www.riotgames.com/en/news/demolishing-wallhacks-valorants-fog-war), the host tests the top and sides of the helmet, feet, chest and shoulders. It projects both players for RTT plus 50 ms, capped at 250 ms, stopping at walls. At 250 ms RTT a modified client could detect a crossing 117 ms early, or 100 ms early after losing one packet.
 
 A fallen team player with more than 3 s to wait watches friends, so the host adds what living friends see, and those who fell in the last 1.5 s. With a shorter wait, in a new life and in games without teams only the own eyes count. Hidden sounds are then measured from the nearest of these runners and name them.
 

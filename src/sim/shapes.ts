@@ -1,4 +1,4 @@
-import { ANGLE, cos, sin } from './math.ts'
+import { ANGLE, cos, sin, type Vec } from './math.ts'
 import { body, move } from './tuning.ts'
 import type { Runner } from './types.ts'
 
@@ -58,6 +58,9 @@ export function meetCapsule(x: number, y: number, z: number, dx: number, dy: num
 /** What a hit needs to know of a runner. Yaw and pitch are angle steps. */
 export type Body = Pick<Runner, 'x' | 'y' | 'z' | 'vx' | 'vz' | 'eye' | 'yaw' | 'pitch' | 'grounded' | 'sliding'>
 
+/** Half of the helmet: to the side, up and ahead. */
+export const helmet = [0.118, 0.162, 0.15]
+
 /**
  * The helmet, and what can be in front of it, measured on the drawn armour. They lean and bend with the aim and the way somebody moves.
  * Each line moves the helmet, the shoulders, the top of the chest and the waist: metres ahead of the middle and above the eye.
@@ -79,8 +82,7 @@ const figure = {
     [0, 0.05, 0.009, 0.045, 0, 0.053, 0, 0.05],
     [0, -0.035, 0.005, 0.025, 0.008, -0.035, 0, -0.035],
   ],
-  /** Half of the helmet: to the side, up and ahead. */
-  helmet: [0.118, 0.162, 0.15],
+  helmet,
   /** The shoulders are balls this far to each side. */
   shoulder: 0.09, apart: 0.192,
   chest: 0.185,
@@ -96,6 +98,20 @@ export function lay(eye: number, pitch: number, run: number, air: number, slide:
     for (let k = 0; k < 12; k++) places[i] += shares[k] * figure.places[k][i]
   }
   return places
+}
+
+function pose(who: Body): Readonly<Float64Array> {
+  const run = who.grounded ? Math.min(1, Math.sqrt(who.vx * who.vx + who.vz * who.vz) / move.run) : 0
+  return lay(who.eye, who.pitch * ANGLE, run, who.grounded ? 0 : 1, who.sliding ? 1 : 0)
+}
+
+/** The middle of the helmet. Somebody low holds it well above the body that collides. */
+export function helmetAt(who: Body, out: Vec): Vec {
+  const p = pose(who)
+  out.x = who.x - p[0] * sin(who.yaw * ANGLE)
+  out.y = who.y + who.eye + p[1]
+  out.z = who.z - p[0] * cos(who.yaw * ANGLE)
+  return out
 }
 
 /** Fraction along a segment where it enters a ball with three radii, 0 inside it, or 2. */
@@ -133,8 +149,7 @@ export function meetRunner(x: number, y: number, z: number, dx: number, dy: numb
   // From here on x is to the right of the body and z ahead of it.
   const s = sin(who.yaw * ANGLE), c = cos(who.yaw * ANGLE), ox = x - who.x, oz = z - who.z, oy = y - who.y - who.eye
   const px = ox * c - oz * s, pz = -ox * s - oz * c, wx = dx * c - dz * s, wz = -dx * s - dz * c
-  const run = who.grounded ? Math.min(1, Math.sqrt(who.vx * who.vx + who.vz * who.vz) / move.run) : 0
-  const p = lay(who.eye, who.pitch * ANGLE, run, who.grounded ? 0 : 1, who.sliding ? 1 : 0), [side, up, ahead] = figure.helmet
+  const p = pose(who), [side, up, ahead] = figure.helmet
   const t = meetBall(px, oy - p[1], pz - p[0], wx, dy, wz, side + extra, up + extra, ahead + extra)
   if (t > 1) return out.t <= 1
   const r = figure.shoulder + extra, sy = oy - p[3], sz = pz - p[2]
