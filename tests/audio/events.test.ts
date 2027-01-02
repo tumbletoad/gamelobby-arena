@@ -201,13 +201,8 @@ test('only repeated entries of the listener into water soften, then recover', ()
   assert.deepEqual(calls.map(c => c.params?.gain), [.8, 1, .52, .8])
 })
 
-test('a rupture owns its attack and another runner keeps a full first bounce', () => {
+test('a rupture owns its attack', () => {
   const { hearing, view, calls } = recorder()
-  for (const [slot, tick] of [[0, 0], [0, 5], [1, 7], [0, 27]]) {
-    hearing.hear({ slot, tick, type: 'bounce', kind: 'charge', surface: 'tile', x: 0, y: 1, z: 2, nx: 0, ny: 1, nz: 0 }, view)
-  }
-  assert.deepEqual(calls.filter(c => c.id === 'bounce.charge').map(c => c.params?.gain), [1, .48, 1, 1])
-  calls.length = 0
   for (const tick of [0, 6, 12, 35]) {
     hearing.hear({ slot: 0, tick, type: 'hit', cause: 'riveter', amount: 20, attacker: 1, broke: tick === 12,
       head: false, shield: tick < 12, x: 0, y: 1, z: 2 }, view)
@@ -537,8 +532,9 @@ test('every sound that an event can ask for is in the bank, and every recording 
   const bank = JSON.parse(readFileSync('assets/sound/bank.json', 'utf8'))
   const floors = ['concrete', 'tile', 'iron', 'grate', 'stone', 'sand', 'wood', 'glass', 'rubber'] satisfies Surface[]
   for (const floor of [...floors, 'water']) for (const id of ['step.', 'land.', 'slide.', 'kick.', 'grind.']) assert.ok(bank[id + floor], id + floor)
-  for (const floor of floors) for (const id of ['impact.' + floor, 'breach.' + floor, `step.${floor}.soft`]) assert.ok(bank[id], id)
+  for (const floor of floors) for (const id of ['impact.' + floor, 'breach.' + floor, 'knock.' + floor, `step.${floor}.soft`]) assert.ok(bank[id], id)
   for (const tool of toolNames) if (tool !== 'arc') assert.ok(bank[tool + '.far'], tool)
+  for (const id of ['bounce.charge', 'bounce.charge.soft', 'bounce.puck', ...[1, 2, 3].flatMap(n => ['bounce.fragment.' + n, 'impact.fragment.' + n])]) assert.ok(bank[id], id)
   for (const kind of ['slug', 'charge', 'rivet']) assert.ok(bank[`explode.${kind}.far`], kind)
   for (const id of ['gear', 'gear.heavy', 'climb', 'emerge', 'miss.rivet', 'miss.rail', 'jump']) assert.ok(bank[id].starts.length >= 4, id)
 

@@ -174,18 +174,93 @@ export function impacts(add) {
     open({ tune }, -5)
   }, 1.2, true)
 
-  // Each rebound has the weight of the thing itself. events.ts adds the floor it meets.
-  add('bounce.charge', 'impact', 5, .42, -17, ({ lay, thump, between }) => {
+  // What comes down heavily: the floor answers with its depth, not with the chips that a rivet tears out of it.
+  const floors = {
+    concrete({ lay, between }) {
+      lay('slab', { take: [0, 2, 1], pitch: between(.74, .84), fade: .045 })
+      lay('stone', { take: [2, 3, 6], at: .001, db: -5, pitch: between(.56, .64), high: 140, fade: .03 })
+      lay('crumble', { take: [1, 2, 3], at: .018, db: -17, pitch: .9, rise: .008, fade: .05 })
+    },
+    tile({ lay, between }) {
+      lay('slab', { take: [3, 2], db: -1, pitch: between(.92, 1.02), fade: .035 })
+      lay('stone', { take: [4, 5, 1], db: -3, pitch: between(.78, .88), fade: .035 })
+      lay('glass', { take: [1, 2, 3], at: .002, db: -11, pitch: between(.55, .64), fade: .05 })
+    },
+    iron({ lay, between }) {
+      lay('plate', { take: [3, 4, 5, 6, 7], pitch: between(.46, .54), fade: .12 })
+      lay('sheet', { take: [3, 5, 7], db: -3, pitch: between(.62, .7), fade: .1 })
+      lay('barrel', { take: [4, 5, 6], at: .001, db: -7, pitch: between(.6, .66), fade: .09 })
+    },
+    grate({ lay, between }) {
+      lay('sheet', { take: [3, 4, 6, 2], pitch: between(.78, .88), high: 140, fade: .07 })
+      lay('plate', { take: [8, 9, 10], at: .001, db: -4, pitch: between(.66, .76), fade: .06 })
+      for (let i = 0; i < 3; i++) lay('small', { take: [1, 2, 6], at: between(.03, .05) + i * .035, db: -14 - 3 * i, pitch: between(.7, .85), fade: .02 })
+    },
+    stone({ lay, between }) {
+      lay('slab', { take: [2, 0, 1], pitch: between(.6, .68), fade: .05 })
+      lay('stone', { take: [3, 6, 2], at: .001, db: -3, pitch: between(.48, .56), high: 110, fade: .04 })
+    },
+    sand({ lay, between }) {
+      lay('tube', { db: -3, pitch: between(.66, .74), low: 700, fade: .03 })
+      lay('sand', { at: .002, db: -5, pitch: between(.72, .84), rise: .003, fade: .06 })
+    },
+    wood({ lay, between }) {
+      lay('wood', { pitch: between(.6, .7), fade: .06 })
+      lay('slam', { take: [0, 2], from: .038, db: -8, pitch: .95, low: 1600, fade: .05 })
+    },
+    glass({ lay, between }) {
+      lay('glass', { take: [1, 2, 3], pitch: between(.5, .58), fade: .07 })
+      lay('slab', { take: [3, 2], db: -3, pitch: between(1, 1.12), fade: .03 })
+    },
+    rubber({ lay, between }) {
+      lay('tube', { pitch: between(.78, .88), low: 1300, fade: .035 })
+      lay('leather', { at: .002, db: -11, pitch: .8, high: 130, fade: .04 })
+    },
+  }
+  for (const [material, answer] of Object.entries(floors)) add('knock.' + material, 'impact', 4, .36, -17.5, s => {
+    answer(s)
+    s.thump({ db: -5, from: 165, to: 78, slide: .012, fade: .026 })
+  })
+
+  // Each rebound has the weight of the thing itself. events.ts adds the floor it meets, and how hard.
+  add('bounce.charge', 'impact', 5, .42, -18.5, ({ lay, between }) => {
     lay('barrel', { take: [0, 1, 2, 3], pitch: between(1.3, 1.45), fade: .05 })
+    lay('tube', { db: -2, pitch: between(1.05, 1.2), fade: .07 })
     lay('coupler', { db: -5, pitch: between(.66, .74), length: .08 })
-    thump({ db: -6, from: 190, to: 96, slide: .01, fade: .022 })
     lay('ratchet', { take: clacks, at: between(.03, .05), db: -11, pitch: .8 })
   })
-  add('bounce.puck', 'impact', 5, .46, -16, ({ lay, thump, between }) => {
+  // The last of them barely leave the ground: less edge, and the pin inside rattles.
+  add('bounce.charge.soft', 'impact', 5, .24, -18.5, ({ lay, between }) => {
+    lay('tube', { pitch: between(1.3, 1.5), low: 2400, fade: .035 })
+    lay('barrel', { take: [0, 1, 2, 3], db: -6, pitch: between(1.45, 1.6), low: 2400, fade: .03 })
+    lay('small', { take: [1, 2, 6], at: between(.008, .016), db: -13, pitch: between(.85, 1), fade: .015 })
+  })
+  add('bounce.puck', 'impact', 5, .46, -18, ({ lay, thump, between }) => {
     lay('plate', { take: [3, 4, 5, 6, 7], pitch: between(.95, 1.08), fade: .07 })
     lay('steel', { take: [3, 0], db: -2, pitch: between(.9, 1.05), fade: .05 })
     thump({ db: -6, from: 210, to: 105, slide: .01, fade: .02 })
   })
+  // Pellets of the Breaker, one, some, or most of a shot. They meet a wall in one moment, so many are one sound with more body and not many clicks.
+  for (const [n, { more, spread, level, long }] of [
+    { more: 0, spread: 0, level: -22, long: .2 }, { more: 2, spread: .018, level: -20, long: .26 }, { more: 4, spread: .034, level: -18.5, long: .32 },
+  ].entries()) {
+    add('bounce.fragment.' + (n + 1), 'impact', 5, long, level, ({ lay, thump, air, between }) => {
+      lay('shell', { pitch: between(.62, .74), fade: .03 })
+      lay('steel', { take: [4, 6, 0], db: -5 + n, pitch: between(1.5, 1.7) - .2 * n, fade: .022 })
+      for (let i = 0; i < more; i++) lay('shell', { at: between(.002, spread), db: -3 - i, pitch: between(.55, .8), fade: .025 })
+      if (n) lay('shells', { db: -9 + 2 * n, pitch: between(.62, .72), fade: .03 * n })
+      if (n) thump({ db: -12 + 4 * n, from: 240, to: 110, slide: .008, fade: .01 + .006 * n })
+      // It flies on, hot and no longer round.
+      air({ at: .004, db: -13, hz: between(3400, 4300), sweep: .45, q: 7, length: .14 + .04 * n, rise: .1, curve: 1.3 })
+    })
+    add('impact.fragment.' + (n + 1), 'impact', 5, long - .05, level, ({ lay, thump, between }) => {
+      lay('knuckle', { take: snaps, pitch: between(1.1, 1.3) - .15 * n, high: 200, length: .03, fade: .006 })
+      lay('shell', { db: -5, pitch: between(.5, .58), low: 5200, fade: .012 })
+      for (let i = 0; i < more; i++) lay('chips', { at: between(.002, spread), db: -5 - i, pitch: between(.7, .95), fade: .02 })
+      if (n) lay('crumble', { take: [1, 2, 3, 5], at: .006, db: -14 + 3 * n, pitch: between(1, 1.2), rise: .006, fade: .03 * n })
+      if (n) thump({ db: -11 + 4 * n, from: 220, to: 100, slide: .008, fade: .01 + .006 * n })
+    })
+  }
   add('throw', 'detail', 5, .38, -19, ({ lay, air, between }) => {
     lay('ratchet', { take: clacks, pitch: between(.9, 1) })
     lay('strap', { at: .004, db: -6, length: .12, fade: .03 })

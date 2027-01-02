@@ -152,7 +152,7 @@ export async function play(session: GameSession, map: MapPackage, fail: Failure)
     if (frame.spawn) input.face(frame.spawn.yaw, frame.spawn.pitch)
     input.carry(self)
 
-    ears.body = self; ears.runners = shown.runners; ears.items = frame.items; ears.projectiles = frame.projectiles
+    ears.body = self; ears.runners = shown.runners; ears.items = frame.items; ears.projectiles = frame.projectiles; ears.space = frame.space
     ears.tick = frame.tick; ears.news = frame.net.serverTick; ears.life = lifeOf(frame, slot)
     for (const event of frame.events) {
       camera.event(event, preferences.motion)
