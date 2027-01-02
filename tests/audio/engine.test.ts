@@ -176,6 +176,11 @@ test('every signal and every step gets its whole gap, whichever was asked for fi
   for (const { tool, back } of [first, last]) { near(tool, .3); near(back, .2) }
   const [here, there] = played([[0, true, .1], [.016, true]], [.06, .16])
   for (const { tool, band } of [here, there]) { near(tool, levels.tool[5]); near(band, -9, .1) }
+  // Steps of two runners 40 ms apart, in both orders. The later one keeps its end.
+  for (const asks of [[[0, true, .005], [0, true, .045]], [[0, true, .045], [0, true, .005]], [[.005, true], [.045, true]]]) {
+    const [end, over] = played(asks as [number, boolean, number?][], [.18, .5])
+    near(end.tool, levels.tool[5]); near(end.machine, .28); near(end.back, .2); assert.ok(over.tool > .9)
+  }
   // A step and a signal together, in both orders, at once and one after the other.
   for (const late of [0, .05]) {
     const times = [.03, .1, .13, .19, .22, .3, .5]
