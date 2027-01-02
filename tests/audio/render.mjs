@@ -99,6 +99,22 @@ export async function handoff(headphones) {
   return { first, reveal, stride, timed, simultaneous, loadMs, ...info(result) }
 }
 
+/** How loud 100 ms are while the page is there, put away, turned up meanwhile, and back. */
+export async function away() {
+  const context = new OfflineAudioContext(2, rate * 2, rate)
+  if (typeof context.suspend !== 'function') return null
+  const audio = createAudio(core, { context, mapLoad: map('sluice'), trace: () => false })
+  await audio.ready
+  audio.listener(origin, 0, 0)
+  audio.loop('sea', {})
+  audio.state({ health: 100, shield: 20, shieldReturning: false, water: 0, ramReady: true })
+  const steps = [[.5, () => audio.mute(true)], [1, () => audio.settings({ volume: 1 })], [1.5, () => audio.mute(false)]]
+  for (const [at, act] of steps) void context.suspend(at).then(() => { act(); return context.resume() })
+  const data = (await context.startRendering()).getChannelData(0)
+  audio.dispose()
+  return [.35, .85, 1.35, 1.85].map(at => Math.hypot(...data.subarray(at * rate, (at + .1) * rate)) / Math.sqrt(.1 * rate))
+}
+
 export async function unlockProbe() {
   // Detached destination and zero master, even if a browser ignores its mute flag.
   const context = new AudioContext({ latencyHint: 'interactive' })

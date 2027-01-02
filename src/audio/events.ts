@@ -232,6 +232,7 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
           if (event.feat) audio.play('feat.' + event.feat)
         }
         if (own || runner) audio.play('death', at)
+        if (own) passing.length = 0
         break
       case 'splash':
         // Keep the first water entry emphatic. A runner repeatedly
@@ -249,6 +250,7 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
         const s = strides.get(owner)
         if (s) { hush(s); strides.delete(owner) }
         audio.play('spawn', at)
+        if (own) passing.length = 0
         break
       }
       case 'throw': audio.play('throw', at); break
@@ -410,10 +412,10 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
     }
   }
 
-  /** Stops all that lasts. The next picture starts again what still goes on. */
+  /** Stops all that lasts and all that still waits. The next picture starts again what still goes on. */
   function rest() {
     for (const g of glimpses) g.sound.stop()
-    glimpses.length = 0
+    glimpses.length = passing.length = 0
     for (const s of strides.values()) hush(s)
     for (const f of flights.values()) f.sound.stop()
     flights.clear()

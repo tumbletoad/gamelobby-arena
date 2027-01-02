@@ -74,7 +74,7 @@ for (const [name, engine] of Object.entries(engines)) {
   if (selected.length && !selected.includes(name)) continue
   const browser = await engine.launch(name === 'firefox'
     ? { headless: true, executablePath: process.env.ARENA_FIREFOX, firefoxUserPrefs: { 'media.volume_scale': '0.0' } }
-    : { channel: name, headless: true, args: ['--disable-gpu', '--mute-audio'] })
+    : { channel: name === 'chrome' && process.env.BROWSER_CHANNEL || name, headless: true, args: ['--disable-gpu', '--mute-audio'] })
   try {
     const page = await browser.newPage()
     page.on('pageerror', e => console.error(e.message))
@@ -117,6 +117,8 @@ for (const [name, engine] of Object.entries(engines)) {
       assert.deepEqual([handoff.first, handoff.reveal, handoff.stride], [1, 1, 2])
       assert.equal(handoff.simultaneous, 3)
       assert.ok(handoff.energy[1] > handoff.energy[0])
+      const away = await side.evaluate(() => drill.away())
+      if (away) assert.ok(away[0] > .002 && away[1] < 1e-6 && away[2] < 1e-6 && away[3] > .5 * away[0], 'a page put away is heard: ' + away)
       report.sides.push({ host, latency, ownership, probes, handoff })
     }
     writeFileSync(output + '/' + name + '.json', JSON.stringify(report, null, 2))

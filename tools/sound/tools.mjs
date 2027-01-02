@@ -195,12 +195,12 @@ export function tools(add) {
   }
   for (const [tool, { weight, hammer, stop }] of Object.entries(grips)) {
     const stops = stop === 'slam' ? [3, 4] : stop === 'steel' ? [1, 4, 5] : undefined
-    add(tool + '.dry', 'detail', 4, .2, -21, ({ lay, thump, weave, between }) => {
+    // Only the tether can find nothing to hold on to. The others change by themselves before they are empty.
+    if (tool === 'arc') add('arc.dry', 'detail', 4, .2, -21, ({ lay, thump, weave, between }) => {
       lay('ratchet', { take: hammer, pitch: weight * between(.96, 1.04), length: .06 })
       thump({ at: .001, db: -10, from: 160 * weight + 60, to: 90, slide: .008, fade: .012 })
       lay('coupler', { at: between(.026, .034), db: -5, pitch: weight, length: .06, fade: .014 })
-      if (tool === 'arc') weave('weld', { at: .004, db: -9, length: .07, grain: .011, high: 1000, fade: .014 })
-      if (tool === 'riveter' || tool === 'breaker') lay('steam', { from: .1, at: .008, db: -17, length: .08, rise: .006, fade: .018 })
+      weave('weld', { at: .004, db: -9, length: .07, grain: .011, high: 1000, fade: .014 })
     })
     add(tool + '.raise', 'detail', 4, .36, -20, ({ lay, thump, weave, between }) => {
       lay('leather', { db: -11, length: .16, pitch: between(.9, 1.05), rise: .02, fade: .05, hold: .06, high: 160 })

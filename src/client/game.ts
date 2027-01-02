@@ -87,7 +87,9 @@ export async function play(session: GameSession, map: MapPackage, fail: Failure)
   fail.keep(hearing)
   const ears: HearingView = { self: slot, runners: [], ear: camera.view }
   // A page out of sight gets no pictures, so nothing there would end a sound that lasts.
-  addEventListener('visibilitychange', () => { if (document.hidden && !fail.over) hearing.rest() })
+  const look = () => { if (fail.over) return; audio.mute(document.hidden); if (document.hidden) hearing.rest() }
+  addEventListener('visibilitychange', look)
+  look()
 
   // Also calls at once when somebody changed them in the lobby while the map was loading.
   session.onLocalSettings(next => {

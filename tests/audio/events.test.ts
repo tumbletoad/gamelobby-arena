@@ -263,7 +263,9 @@ test('banks fit their packages and cover the simulation inventory', () => {
   const bank = JSON.parse(readFileSync('assets/sound/bank.json', 'utf8'))
   for (const feat of feats) assert.ok(bank['feat.' + feat].starts.length >= 4)
   for (const tool of toolNames) {
-    for (const action of ['fire', 'alt', 'dry', 'raise']) assert.ok(bank[tool + '.' + action].starts.length >= 4)
+    for (const action of ['fire', 'alt', 'raise']) assert.ok(bank[tool + '.' + action].starts.length >= 4)
+    // Only the tether can find nothing to hold on to.
+    assert.equal(tool + '.dry' in bank, tool === 'arc')
   }
   for (const item in items) {
     if (item === 'radius') continue
@@ -302,6 +304,20 @@ test('a shot past the head is a near miss at the closest point, a hit or an own 
   hearing.hear({ ...shot, tool: Tool.plumbline, surface: 'iron' }, view)
   wait()
   assert.deepEqual(calls.slice(1).map(c => c.id), ['breach.iron', 'miss.rail'])
+})
+
+test('a near miss that still waits is not heard after the page was away, nor in the next life', () => {
+  for (const end of ['rest', 'death', 'spawn', 'nothing'] as const) {
+    const { hearing, view, calls } = recorder()
+    view.ear = { x: 0, y: 1.6, z: 0 }
+    hearing.hear(shot, view)
+    hearing.frame(view, 1 / 60)
+    if (end === 'rest') hearing.rest()
+    if (end === 'death') hearing.hear({ slot: 0, tick: 2, type: 'death', attacker: 1, cause: 'plumbline', vx: 0, vy: 0, vz: 0, feat: null, run: 1 }, view)
+    if (end === 'spawn') hearing.hear({ slot: 0, tick: 2, type: 'spawn', yaw: 0 }, view)
+    for (let i = 0; i < 20; i++) hearing.frame(view, i ? 1 / 60 : 4)
+    assert.equal(calls.filter(c => c.id === 'miss.rivet').length, end === 'nothing' ? 1 : 0, end)
+  }
 })
 
 test('a near miss gives the hit forty milliseconds from the picture that heard the shot, however long a picture lasts', () => {
