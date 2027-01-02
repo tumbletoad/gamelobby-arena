@@ -11,7 +11,7 @@ import { createViewer } from '../../src/net/viewer.ts'
 import { deck } from '../../maps/counterweight/plan.ts'
 import { great } from '../../maps/heliostat/layout.ts'
 import { ANGLE } from '../../src/sim/math.ts'
-import { Blocks, createTrace } from '../../src/sim/solids.ts'
+import { Blocks, createTrace, SolidSet } from '../../src/sim/solids.ts'
 import { body, TICK, tools } from '../../src/sim/tuning.ts'
 import { Button, Tool, type Command } from '../../src/sim/types.ts'
 import { match } from '../net/match.ts'
@@ -362,6 +362,43 @@ test('A newly pressed key lets go where the picture is, and one that is still he
   assert.equal(f.drone.watching, -1)
   assert.ok(apart(f.place(), [r.x, r.y + r.eye, r.z]) < 0.1)
   assert.ok(Math.abs(f.view.yaw - r.yaw * ANGLE) < 0.01 && Math.abs(f.view.pitch - r.pitch * ANGLE) < 0.01, 'and looks the same way')
+})
+
+test('Any key for flying that goes down after the choice lets go, however short, whatever else is held and at every frame rate', () => {
+  for (const rate of [20, 60, 144]) for (const behind of [false, true]) {
+    const going = () => { const f = flight({ rate }); put(f.world, 1, 5, 0, 40); return f }, along = (f: ReturnType<typeof flight>, pick = 'Digit2') => { f.tap(pick); if (behind) f.tap('Space'); f.run(0.1); assert.ok(f.drone.watching >= 0) }
+    const over = going()
+    over.key('KeyW', true); over.run(0.2); along(over); over.key('KeyD', true); over.key('KeyW', false); over.run()
+    assert.equal(over.drone.watching, -1, 'another key while the first is still down')
+    const against = going()
+    against.key('KeyW', true); against.run(0.2); along(against, 'Mouse0'); against.key('KeyS', true); against.run()
+    assert.equal(against.drone.watching, -1, 'the opposite key')
+    const short = going()
+    along(short); short.tap('KeyA')
+    assert.equal(short.drone.watching, -1, 'down and up within one picture')
+    const both = going()
+    both.key('KeyW', true); both.tap('Digit2')
+    assert.equal(both.drone.watching, 1, 'the key came before the choice, in the same picture')
+  }
+})
+
+test('To leave a runner never takes more than some looks around, also where no way leads back into the map', () => {
+  const [, { sim }, { sim: counterweight }] = maps
+  for (const [what, map, at, steps, hand] of [
+    ['far down beside Heliostat', sim, [24.5, 0.004, -16.2], 228, (i: number) => ({ forward: 1, yaw: degrees(i < 145 ? 0 : 120), buttons: i === 46 ? Button.jump : 0 })],
+    ['in the middle of Counterweight', counterweight, [8, 0.004, 0], 1, () => ({})],
+  ] as const) {
+    const world = start(map.teams ? [0, 1] : [-1, -1], map), f = flight({ world, level: world.space.level, at: { x: at[0], y: 3, z: at[2], yaw: 0 } })
+    put(world, 0, ...at as [number, number, number])
+    for (let i = 0; i < steps; i++) world.step([press(hand(i)), null])
+    f.tap('Digit1')
+    const sweep = SolidSet.prototype.sweep
+    let looks = 0
+    SolidSet.prototype.sweep = function (this: SolidSet, ...all: Parameters<typeof sweep>) { looks++; return sweep.apply(this, all) }
+    try { f.key('KeyD', true); f.run() } finally { SolidSet.prototype.sweep = sweep }
+    assert.equal(f.drone.watching, -1)
+    assert.ok(looks > 100 && looks < 9000, `${what}: ${looks}`)
+  }
 })
 
 test('Whoever goes along with a runner over the edge of Heliostat flies on inside the map, from every step of the fall', () => {

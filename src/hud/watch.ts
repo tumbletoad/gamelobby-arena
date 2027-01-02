@@ -40,10 +40,10 @@ const stay = { keys: 10, speed: 0.9 }
 /** Metres within which a tag has its full size, the least part of it, and metres from which it is only a number. */
 const near = 18, least = 0.72, far = 42
 
-interface Left { armour: (v: number) => void; life: (v: number) => void }
+interface Left { armour: (v: number) => void; life: (v: number) => void; hide: (v: boolean) => void }
 function bars(parent: HTMLElement): Left {
   const box = element(parent, 'left'), bar = (name: string) => scale(element(element(box, 'bar ' + name), '', 'i'))
-  return { armour: bar('armour'), life: bar('life') }
+  return { armour: bar('armour'), life: bar('life'), hide: toggle(box, 'hidden') }
 }
 /** What was charged on top of a full shield shows as full. */
 const fill = ({ armour, life }: Left, r: Runner) => { armour(Math.min(1, r.shield / vitals.shield)); life(r.health / vitals.health) }
@@ -117,6 +117,7 @@ export function createWatch(root: HTMLElement, options: HudOptions) {
       const size = Math.max(least, Math.min(1, near / long)).toFixed(2)
       if (box.dataset.size !== size) { box.dataset.size = size; box.style.transform = `translateX(-50%) scale(${size})` }
       name(long > far ? String(r.slot + 1) : full)
+      left.hide(long > far)
       hurt(r.shield <= 0)
       fill(left, r)
       // Behind a wall it is fainter, so one knows who is in the open.

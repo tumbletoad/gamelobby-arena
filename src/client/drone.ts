@@ -40,6 +40,8 @@ export class DroneInput extends Input {
   pick = -1
   notches = 0
   clean = false
+  /** Whether a key for flying went down after the last choice of a runner. One that was down before does not count, or nobody could pick a runner in flight. */
+  private fresh = false
 
   private own(code: string): string | undefined {
     return spare(this.preferences, code) ? /^(Digit[1-8]|KeyH)$/.exec(code)?.[0] : undefined
@@ -47,16 +49,18 @@ export class DroneInput extends Input {
   override uses(code: string) { return !!this.own(code) || super.uses(code) }
   override press(at: number, code: string, down: boolean) {
     const own = this.own(code), action = this.preferences.actions.get(code)
-    if (down && own) { if (own === 'KeyH') this.clean = !this.clean; else this.pick = Number(own[5]) - 1 }
+    if (down && own) { if (own === 'KeyH') this.clean = !this.clean; else { this.pick = Number(own[5]) - 1; this.fresh = false } }
     if (down && action === 'nextTool') this.notches--
     if (down && action === 'previousTool') this.notches++
+    if (down && action) { if (/^(forward|back|left|right)$/.test(action)) this.fresh = true; else if (action === 'fire' || action === 'alt') this.fresh = false }
     return !!own || super.press(at, code, down)
   }
+  override release() { super.release(); this.fresh = false }
   /** Takes what came in since the last picture. */
   asked() {
-    const { pick, notches } = this
-    this.pick = -1; this.notches = 0
-    return { pick, notches }
+    const { pick, notches, fresh } = this
+    this.pick = -1; this.notches = 0; this.fresh = false
+    return { pick, notches, fresh }
   }
 }
 
@@ -64,9 +68,11 @@ export class DroneInput extends Input {
 export function createDrone(level: Level, input: DroneInput, start: { x: number; y: number; z: number; yaw: number }) {
   const view: View = { ...start, pitch: -0.4, roll: 0, fov: 1.8, zoom: 1 }, velocity = { x: 0, y: 0, z: 0 }, hit = createTrace()
   const still = new SolidSet([...level.solids, ...level.limits ?? []]), { room, sky } = feel, { min, max } = level
+  /** Spots that one search looks at, and that all of them may when somebody is left. That is a few milliseconds, whatever happens. */
+  const most = 400, each = 100
   const places = [...level.spawns, ...level.items].map(({ at: [x, y, z] }) => ({ x, y: y + 1.2, z }))
   const floor = Math.min(...places.map(p => p.y)) - 1.2 - feel.under
-  let speed = feel.speed, watching = -1, inside = true, moved = true, back = 0, offset = 0
+  let speed = feel.speed, watching = -1, inside = true, back = 0, offset = 0
   /** Of every runner, also of those whom nobody picked yet: afterwards nobody can tell what they fell on. */
   const falls: (Fall | undefined)[] = [], head = place()
   const look = () => input.face(Math.round(view.yaw / ANGLE), Math.round(view.pitch / ANGLE))
@@ -137,21 +143,22 @@ export function createDrone(level: Level, input: DroneInput, start: { x: number;
 
   /**
    * Whether a flight finds a way from here to a place of the map. It looks from one spot to the next, first where such a place is near.
-   * Behind the walls and under the ground there is none, and the search ends after some milliseconds.
+   * Behind the walls and under the ground there is none, so it gives up after `limit` spots.
    */
-  function open(from: Place): boolean {
-    const seen = new Set<string>(), spots: (Place & { near: Place[]; far: number })[] = []
+  function open(from: Place, limit: number): boolean {
+    const seen = new Set<string>(), spots: (Place & { far: number })[] = []
     const add = (x: number, y: number, z: number) => {
       const key = `${Math.round((x - from.x) * 4)} ${Math.round((y - from.y) * 4)} ${Math.round((z - from.z) * 4)}`
       if (seen.has(key) || apart(within({ x, y, z }), { x, y, z })) return
       seen.add(key)
-      const near = nearest({ x, y, z }, 6)
-      spots.push({ x, y, z, near, far: apart(near[0], { x, y, z }) })
+      let far = Infinity
+      for (const p of places) far = Math.min(far, Math.hypot(p.x - x, p.y - y, p.z - z))
+      spots.push({ x, y, z, far })
     }
     add(from.x, from.y, from.z)
-    for (let i = 0; i < 400 && spots.length; i++) {
+    for (let i = 0; i < limit && spots.length; i++) {
       const first = spots.reduce((best, s, k) => s.far < spots[best].far ? k : best, 0), [spot] = spots.splice(first, 1)
-      if (spot.near.some(p => free(spot, p))) return true
+      if (nearest(spot, 6).some(p => free(spot, p))) return true
       for (const step of [0.75, 4]) for (const [x, y, z] of ways) {
         const to = { x: spot.x + x * step, y: spot.y + y * step, z: spot.z + z * step }
         if (free(spot, to)) add(to.x, to.y, to.z)
@@ -166,7 +173,7 @@ export function createDrone(level: Level, input: DroneInput, start: { x: number;
     const to = within(view)
     Object.assign(view, to)
     watching = -1
-    if (!open(to) && !(stuck() && beside(to))) {
+    if (!open(to, most) && !(stuck() && beside(to))) {
       let best = Infinity, at = to
       for (const from of nearest(to, 12)) {
         Object.assign(view, from)
@@ -180,9 +187,12 @@ export function createDrone(level: Level, input: DroneInput, start: { x: number;
   }
   /** Out of a roof or a wall, first downwards, where the body is. */
   function beside(to: Place): boolean {
+    let searches = most / each
     for (const [x, y, z] of ways) for (const step of [0.25, 0.5, 0.75, 1]) {
       Object.assign(view, { x: to.x + x * step, y: to.y + y * step, z: to.z + z * step })
-      if (!stuck() && open({ x: view.x, y: view.y, z: view.z })) return true
+      if (stuck()) continue
+      if (open({ x: view.x, y: view.y, z: view.z }, each)) return true
+      if (!--searches) return false
     }
     return false
   }
@@ -261,16 +271,13 @@ export function createDrone(level: Level, input: DroneInput, start: { x: number;
     event(e: GameEvent) { if (e.type === 'step' && e.slot === watching) offset -= e.rise },
     /** Moves the picture up to the moment `now`, as the hand wants it. */
     update(frame: Frame, now: number, { fov }: Preferences): View {
-      const wish = input.take(now), { pressed } = input, { pick, notches } = input.asked(), dt = Math.min(0.1, frame.dt)
+      const wish = input.take(now), { pressed } = input, { pick, notches, fresh } = input.asked(), dt = Math.min(0.1, frame.dt)
       view.fov = fov * Math.PI / 180
       if (pick >= 0) { if (pick < frame.runners.length) watch(pick) }
       else if (pressed & Button.fire) watch(watching < 0 ? aimed(frame) : next(frame, 1))
       else if (pressed & Button.alt) watch(watching < 0 ? aimed(frame) : next(frame, -1))
-      // A key that was down before does not count, or nobody could pick a runner in flight.
-      const moves = !!(wish.forward || wish.right), leaves = moves && !moved && watching >= 0
-      moved = moves
       for (const r of frame.runners) fell(r, frame)
-      if (leaves) {
+      if (fresh && watching >= 0) {
         leave()
         look()
         Object.assign(wish, input.aim())

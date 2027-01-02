@@ -169,8 +169,9 @@ test('The keys are always those for what one does, and only those that do it', (
 })
 
 test('Over each living runner stand number, name and what they have left. Far away only the number stays, and a wall makes it faint', () => {
-  const s = screen(), full = () => s.tags().map(tag => tag.is('hidden') ? '' : tag.textContent.trim())
+  const s = screen(), full = () => s.tags().map(tag => tag.is('hidden') ? '' : tag.textContent.trim()), bars = () => s.tags().filter(tag => !tag.is('hidden') && !tag.all('left')[0].is('hidden')).length
   s.run()
+  assert.equal(bars(), 3)
   assert.deepEqual(full(), ['1 Name0', '2 Name1', '3 Name2'])
   s.flight.watching = 1; s.runners[0].alive = false; s.run()
   assert.deepEqual(full(), ['', '', '3 Name2'], 'not over the dead, nor over whom the picture goes along with')
@@ -181,10 +182,12 @@ test('Over each living runner stand number, name and what they have left. Far aw
   s.frame.space.sees = () => false
   s.run()
   assert.deepEqual(full(), ['1', '2', '3'])
+  assert.equal(bars(), 0, 'the bars go with the name')
   assert.ok(size() < near && size() > 0.5)
   assert.deepEqual(s.tags().map(tag => tag.style.opacity), ['.55', '.55', '.55'])
   s.view.zoom = 4; s.run()
   assert.deepEqual(full(), ['1 Name0', '2 Name1', '3 Name2'], 'through a sight they are near')
+  assert.equal(bars(), 3)
   s.view.yaw = Math.PI; s.run()
   assert.deepEqual(full(), ['', '', ''])
 })
