@@ -53,6 +53,8 @@ Respawning takes at least 19 steps and clears pose history. Held attacks need a 
 | 100 ms | 99.1 / 94.7 / 87.9 / 66.9 / 37.0% | 5.0% | 1.71 m |
 | 150 ms | 99.1 / 94.7 / 87.4 / 80.7 / 58.7% | 8.8% | 2.61 m |
 
+The table was measured with the faster movement of 2026. With the movement of January 2027, 100 ms hit 99.4 / 97.3 / 93.1 / 77.0 / 51.8%.
+
 At **250 ms RTT**, shortening forecasts from 150 to 100 ms cut false pictures from **21.8% to 9.6%**. Mixed hits fell from **58.7% to 37.0%** and tracking from **49 to 5 of 53**. With the previous speed limit, hits fell from 45.9% to 31.8% and tracking from 49 to 3 of 53.
 
 Through 150 ms RTT tracking scored 53/53. At 150 ms a corner death followed cover by 100 ms on the host and 167 ms on screen.

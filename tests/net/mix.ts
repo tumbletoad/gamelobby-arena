@@ -1,5 +1,5 @@
 /** node tests/net/mix.ts. Each replay uses real input, queues and hitscan.
- * Suppress only the test rifle's damage and push to keep paths comparable. */
+ * Suppress only the test rifle's push and refill the shield to keep paths comparable. */
 import { LevelBuilder } from '../../src/map/build.ts'
 import { ANGLE, clampPitch, wrapYaw, type Vec } from '../../src/sim/math.ts'
 import { createRandom } from '../../src/sim/random.ts'
@@ -45,13 +45,15 @@ function trial(mode: typeof modes[number], rtt: number, every: number, seed: num
     } }),
     afterTick(w) {
       const r = w.runners[1]
+      // A shot without damage counts as no hit, so the shield is always full.
+      r.shield = 100
       if (w.tick === 480) {
         w.restart(1)
         put(w, 0, 0, .004, 0)
         put(w, 1, mode === 'steady' ? -32 : mode === 'peek' ? 1.65 : 0, .004, -10)
         const hurt = w.hurt.bind(w), line = w.line.bind(w)
         w.hurt = (...args) => {
-          if (args[3] === 'riveter') args[1] = args[4] = args[5] = args[6] = 0
+          if (args[3] === 'riveter') args[4] = args[5] = args[6] = 0
           hurt(...args)
         }
         w.line = (a, c, ...args) => {
