@@ -3,7 +3,7 @@
 /** Hard puffs of the exhaust. */
 const puffs = [0]
 /** A train door lets its air go, and a train door that shuts. */
-const sigh = [0], shut = [1, 3]
+const sigh = [0], shut = [1, 2]
 
 export function sluice(add) {
   // Two catches let go one after the other. Equal lengths of chain cross the wheel, ever closer together as the leaf gathers speed.
@@ -44,7 +44,7 @@ export function sluice(add) {
     tone({ at: .04, db: -1, hz: 236, fade: .9, parts: [1, 1.007, 2], rise: .2 })
     lay('thud', { take: 1, at: 2.58, db: -3, pitch: .8, high: 60, fade: .06 })
   })
-  // Both galleries hear the same ship's horn. The dry side answers a fourth higher, the flooded side sags and chokes.
+  // Both galleries hear the same ship's horn. The dry side answers a major third higher, the flooded side sags and chokes.
   for (const won of [false, true]) {
     add(won ? 'horn.won' : 'horn.lost', 'objective', 4, 1.94, won ? -17 : -16.8, ({ n, lay, tone, between }) => {
       const low = .837
