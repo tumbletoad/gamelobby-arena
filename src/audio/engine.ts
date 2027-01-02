@@ -131,7 +131,7 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
   const loops: { tick(): void }[] = []
   let headphones = options.headphones ?? true, readyToPlay = false, disposed = false, listening = false, volume = 1, away = false
   const shape = options.map && new Shape(options.map.level), echo = createEcho(ctx, mix.back, headphones)
-  const found = new WeakMap<Somebody, { seen: boolean; way: Way | undefined; at: number; next: number }>()
+  const found = new WeakMap<Somebody, { seen: boolean; way: Way | undefined; at: number; next: number; points: Float64Array }>()
   let ways: Ways | undefined, looks = 0, turnOf = 0, gaps = 0, nextCount = 0
   /** Where the ear was when it last looked around. */
   const heard = { x: Infinity, y: 0, z: 0 }
@@ -196,10 +196,14 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
   /** From where the ear has a runner, for all that they do, or a shot and a step of one of them would come from two sides. In view they are heard where they are. Otherwise they come the way that leads to them. */
   function find(who: Somebody, t: number, first: boolean) {
     let it = found.get(who)
-    if (!it) found.set(who, it = { seen: true, way: undefined, at: -1, next: 0 })
-    if (looks > 0 && (t >= it.next || (first && t > it.at))) {
+    if (!it) found.set(who, it = { seen: true, way: undefined, at: -1, next: 0, points: new Float64Array(21) })
+    if (!looks || (!first && t < it.next)) return it
+    const { points } = it, p = pointsOf(ear, who)
+    // The ear may have looked in this same moment, before the picture moved them on. What starts now needs the place they have now.
+    if (t >= it.next || t > it.at || p.some((v, i) => v !== points[i])) {
       looks--
-      const { x, y, z } = ear, p = pointsOf(ear, who), chest = { x: who.x, y: p[1], z: who.z }
+      points.set(p)
+      const { x, y, z } = ear, chest = { x: who.x, y: p[1], z: who.z }
       it.seen = false
       for (let i = 0; i < p.length && !it.seen; i += 3) it.seen = shape!.sees(x, y, z, p[i], p[i + 1], p[i + 2])
       // Bars that stop the eye let a sound straight through.

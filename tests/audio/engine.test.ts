@@ -160,17 +160,21 @@ const looked: Record<string, { name: string; ear: number[]; rival: number[]; low
 }
 /** Everything a runner does that others hear, as the rules tell it, and what the picture makes of somebody who moves. */
 const deeds: Record<string, object> = {
-  shot: { type: 'fire', tool: Tool.breaker, alt: false }, beam: { type: 'fire', tool: Tool.arc, alt: false }, raise: { type: 'swap', tool: Tool.riveter }, click: { type: 'dry', tool: Tool.riveter },
+  shot: { type: 'fire', tool: Tool.breaker, alt: false }, beam: { type: 'fire', tool: Tool.arc, alt: false }, raise: { type: 'swap', tool: Tool.riveter }, click: { type: 'dry', tool: Tool.arc },
   'shield hit': { type: 'hit', amount: 30, shield: true }, blow: { type: 'hit', amount: 30, shield: false }, 'shield breaks': { type: 'shield-break' }, 'shield returns': { type: 'shield-return' }, fall: { type: 'death', run: 1 },
-  splash: { type: 'splash' }, jump: { type: 'jump' }, spawn: { type: 'spawn' }, throw: { type: 'throw' }, landing: { type: 'land', speed: 14 }, slide: { type: 'slide' }, kick: { type: 'kick' }, climb: { type: 'step', rise: 1.2 },
+  splash: { type: 'splash' }, jump: { type: 'jump' }, spawn: { type: 'spawn' }, throw: { type: 'throw' }, landing: { type: 'land', speed: 14 }, slide: { type: 'slide' }, kick: { type: 'kick' },
   ram: { type: 'ram', on: 'air' }, tether: { type: 'tether', on: true }, pickup: { type: 'pickup', kind: 'health', item: 0 },
 }
+/** What has to be heard of it on every map: of somebody in the picture, then what the picture itself makes of them, and of somebody hidden. */
+const told = ['breaker.fire', 'beam', 'arc.fire', 'riveter.raise', 'arc.dry', 'shield.break', 'shield.return', 'splash', 'jump', 'spawn', 'throw', 'land.concrete', 'slide.concrete', 'kick.concrete', 'ram.air', 'arc.alt', 'pickup.health', 'step.concrete']
+const kinds = [...told, 'shield.hit', 'armour', 'death', 'gear.heavy', ...['step.concrete', 'gear', 'grind.concrete', 'tether', 'emerge'].map(id => 'picture ' + id), ...told.map(id => 'hidden ' + id)]
 for (const folder of shipped) test(`everything that a runner does is heard from one side, where the host sees them or else from the opening, in ${folder}`, async t => {
   const { audio, ctx, sim } = await open(folder), { world, scenes, comes, shape } = hide(sim, folder), heard: Record<string, number> = {}, stances = new Set<string>()
-  let places = 0, sounds = 0, straight = 0
+  let places = 0, straight = 0, leans = 0
   const check = (me: Runner, other: Runner, yaw: number, stance: string) => {
     const ear = { x: me.x, y: me.y + me.eye, z: me.z }, a = yaw * Math.PI / 180, events: GameEvent[] = [], cues: Cue[] = [], s = capture(world)
-    const all = Object.values(deeds).map(deed => ({ tick: world.tick, slot: 1, attacker: 0, x: me.x, y: me.y, z: me.z, ...deed }) as unknown as GameEvent)
+    // Small noises of the hands have few voices. With an empty tool as well the plates of the armour would find none, so that one sounds at every second place.
+    const all = Object.entries(deeds).filter(([name]) => name !== 'click' || places % 2).map(([, deed]) => ({ tick: world.tick, slot: 1, attacker: 0, x: me.x, y: me.y, z: me.z, ...deed }) as unknown as GameEvent)
     // What they pick up lies where they are. When the guest does not see the thing itself, the host tells it like a sound of somebody hidden.
     Object.assign(world.items[0], { x: other.x, y: other.y, z: other.z })
     new Interest(e => { if (e.type === 'cue') cues.push(e); else events.push(e) }).filter(world, me, s, all)
@@ -181,35 +185,39 @@ for (const folder of shipped) test(`everything that a runner does is heard from 
     other.team = 1
     const clear = shape.open(ear.x, ear.y, ear.z, chest.x, chest.y, chest.z), seen = !!(visibleSlots(world, me, 0) & 2)
     other.team = team
-    const view: HearingView = { self: 0, ear, body: me, runners, tick: world.tick, news: world.tick }, hearing = createHearing(audio)
+    const view: HearingView = { self: 0, ear, body: me, runners, tick: world.tick, news: world.tick }, first = ctx.panners.length, of: { name: string; want: Vec }[] = []
+    let want: Vec, kind = ''
+    const note = (id: string) => { while (first + of.length < ctx.panners.length) { of.push({ name: kind + id, want }); heard[kind + id] = (heard[kind + id] ?? 0) + 1 } }
+    const hearing = createHearing({ play(id, params) { audio.play(id, params); note(id) }, loop(id, params) { const loop = audio.loop(id, params); note(id); return loop } })
+    const verify = (moment: string, from = 0) => of.slice(from).forEach(({ name, want }, i) => {
+      const { positionX: { value: x }, positionZ: { value: z } } = ctx.panners[first + from + i], flat = Math.hypot(x, z), to = Math.hypot(want.x, want.z)
+      if (flat < 1e-3 || to < 1e-3) return
+      const turned = [want.x * Math.cos(a) - want.z * Math.sin(a), want.x * Math.sin(a) + want.z * Math.cos(a)]
+      const off = Math.abs(Math.atan2(x * turned[1] - z * turned[0], x * turned[0] + z * turned[1])) * 180 / Math.PI
+      assert.ok(off < .01, `${folder}: ${name} ${moment} ${off.toFixed(2)} degrees aside, ${JSON.stringify({ stance, shown, seen, ear, yaw, other: [other.x, other.y, other.z] })}`)
+    })
+    const picture = () => { ctx.currentTime += 1 / 60; view.tick! += 2; view.news! += 2; audio.listener(ear, a, 0) }
     ctx.currentTime += 5
-    audio.listener(ear, a, 0)
-    const first = ctx.panners.length, of: { name: string; want: Vec }[] = [], note = (name: string, want: Vec) => { while (first + of.length < ctx.panners.length) of.push({ name, want }) }
-    const theirs = shown ? comes(ear, chest, false, seen || clear) : undefined
-    for (const e of events) { hearing.hear({ ...e, ...e.type === 'hit' ? { x: me.x, y: me.y, z: me.z } : {} }, view); note(e.type, theirs!) }
-    for (const c of cues) { const at = locate(c, me); hearing.cue(at, view); note(c.id, comes(ear, at, true)) }
+    picture()
+    const theirs = want = shown ? comes(ear, chest, false, seen || clear) : chest
+    for (const e of events) hearing.hear({ ...e, ...e.type === 'hit' ? { x: me.x, y: me.y, z: me.z } : {} }, view)
+    for (const c of cues) { const at = locate(c, me); kind = 'hidden '; want = comes(ear, at, true); hearing.cue(at, view) }
+    verify('at once')
     if (shown) {
-      // On the spot, until a step is full: the feet, the plates, a slide, and out of the water.
-      const r = runners[1], from = r.x
+      // To and fro on the line between the two until a step is full: the feet, the plates, a slide, and out of the water.
+      const r = runners[1], { x, z } = r, dx = (x - ear.x) / Math.hypot(x - ear.x, z - ear.z) * .05, dz = (z - ear.z) / Math.hypot(x - ear.x, z - ear.z) * .05
+      kind = 'picture '; want = theirs
       r.vx = 9; r.tether = {} as never
-      for (let k = 0; k < 200; k++) { r.x = from + k % 2 * .01; hearing.frame(view, 1 / 60) }
-      // Whoever runs leans, and the host saw them stand.
-      r.x = from; r.vx = 0
-      for (r.water of [2, 0]) hearing.frame(view, 1 / 60)
-      note('picture', theirs!)
+      // Whoever runs leans, and the host saw them stand. Hardly ever does that bring a helmet into view or out of it.
+      const p = pointsOf(ear, r), same = clear || [0, 3, 6, 9, 12, 15, 18].some(i => world.space.sees(ear.x, ear.y, ear.z, p[i], p[i + 1], p[i + 2])) === seen
+      if (!same) leans++
+      for (let k = 0; same && k < 56; k++) { const n = of.length; r.x = x + k % 2 * dx; r.z = z + k % 2 * dz; picture(); hearing.frame(view, 1 / 60); verify('at once', n) }
+      r.x = x; r.z = z; r.vx = 0
+      for (r.water of [2, 0]) { const n = of.length; picture(); hearing.frame(view, 1 / 60); verify('at once', n) }
     }
-    for (const moment of ['at once', 'later']) {
-      for (const [i, { name, want }] of of.entries()) {
-        const { positionX: { value: x }, positionZ: { value: z } } = ctx.panners[first + i], flat = Math.hypot(x, z), to = Math.hypot(want.x, want.z)
-        if (flat < 1e-3 || to < 1e-3) continue
-        const turned = [want.x * Math.cos(a) - want.z * Math.sin(a), want.x * Math.sin(a) + want.z * Math.cos(a)]
-        const off = Math.abs(Math.atan2(x * turned[1] - z * turned[0], x * turned[0] + z * turned[1])) * 180 / Math.PI
-        assert.ok(off < (name === 'picture' ? 1 : .01), `${folder}: ${name} ${moment} ${off.toFixed(1)} degrees aside, ${JSON.stringify({ stance, shown, seen, ear, yaw, other: [other.x, other.y, other.z] })}`)
-        sounds++; heard[name] = (heard[name] ?? 0) + 1
-      }
-      ctx.currentTime += .2
-      audio.listener(ear, a, 0)
-    }
+    // They stand still again. The way to them is asked for once more, and then it has to settle.
+    for (let i = 0; i < 2; i++) { ctx.currentTime += .4; picture() }
+    verify('later')
     places++; straight += +(seen || clear); stances.add(stance)
     hearing.dispose()
     for (const source of ctx.sources.splice(0)) source.onended?.()
@@ -221,8 +229,30 @@ for (const folder of shipped) test(`everything that a runner does is heard from 
   }
   assert.equal(places, straight, 'the places from reviews have the rival in view')
   for (const { me, other, yaw, stance } of scenes(1200)) check(me, other, yaw, stance)
-  t.diagnostic(`${places} places, ${straight} in view, ${stances.size} pairs of stances, ${sounds} sounds: ${JSON.stringify(heard)}`)
-  assert.ok(places >= 1200 && stances.size >= 12 && sounds > 40000)
+  const sounds = Object.values(heard).reduce((a, b) => a + b, 0)
+  t.diagnostic(`${places} places, ${straight} in view, ${leans} only while they lean, ${stances.size} pairs of stances, ${sounds} sounds: ${JSON.stringify(heard)}`)
+  assert.ok(places >= 1200 && stances.size >= 12 && leans < places / 100)
+  assert.deepEqual(kinds.filter(kind => !(heard[kind] >= 40)), [], 'heard too seldom')
+})
+
+test('a sound that starts while its runner stands up comes from where this picture has them', async () => {
+  // A friend fires low behind an edge and stands up as the shield breaks, ten pictures later. The ear looked just before the picture moved them.
+  const ear = { x: -4.25, y: 9.828125, z: 10.75 }, yaw = 99 * Math.PI / 180, places: number[][] = []
+  for (const stood of [false, true]) {
+    const { audio, ctx } = await open('maps/heliostat'), friend = Object.assign(createRunner(1, 0), { x: -13.75, y: .0078125, z: 8.25, alive: true, grounded: true }), low = friend.eye - .8
+    const view: HearingView = { self: 0, ear, runners: [friend] }, hearing = createHearing(audio), tell = (event: object) => hearing.hear({ tick: 9, slot: 1, ...event } as unknown as GameEvent, view)
+    const picture = (eye: number) => { ctx.currentTime += 1 / 60; audio.listener(ear, yaw, 0); friend.eye = eye }
+    const { eye } = friend
+    for (let i = 0; i < 520; i++) audio.listener(ear, yaw, 0)
+    picture(stood ? eye : low)
+    tell({ type: 'fire', tool: Tool.riveter, alt: false })
+    for (let i = 1; i < 10; i++) { picture(stood ? eye : low); hearing.frame(view, 1 / 60) }
+    picture(eye)
+    const first = ctx.panners.length
+    tell({ type: 'shield-break' })
+    places.push([ctx.panners[first].positionX.value, ctx.panners[first].positionZ.value])
+  }
+  assert.ok(Math.hypot(places[0][0] - places[1][0], places[0][1] - places[1][1]) < 1e-6, `${places[0]} instead of ${places[1]}`)
 })
 
 test('the beam of somebody unseen goes where the last report has it', async () => {
@@ -403,8 +433,8 @@ for (const folder of shipped) test(`around a corner every sound keeps its side o
         assert.deepEqual(ctx.sends().map(v => v.toFixed(4)), still.map(v => v.toFixed(4)), 'a turn of the head changes the echo')
         // Somebody runs past the doors with the beam, and then the ear does. Rooms come and go without a jump in any of them.
         for (let i = 0, was = still, wrong = 0; loop && i < 120; i++, was = ctx.sends()) {
-          const who = i < 60 ? at : ear
-          who.x += 8 / 60 * Math.cos(n * 2.4); who.z += 8 / 60 * Math.sin(n * 2.4)
+          const moves = i < 60 ? at : ear
+          moves.x += 8 / 60 * Math.cos(n * 2.4); moves.z += 8 / 60 * Math.sin(n * 2.4)
           if (who) { who.x = at.x; who.z = at.z }
           loop.update({ position: at })
           look(yaw)
