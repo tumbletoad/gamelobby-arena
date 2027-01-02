@@ -107,15 +107,32 @@ export const swim = {
 }
 
 export const vitals = {
-  health: 100,
-  shield: 100,
-  plate: 50,
+  /** The shield is the fight and the body is the finish. */
+  health: 60,
+  shield: 120,
+  plate: 60,
+  /** At most this much of the hit that breaks a shield reaches the body. So nobody whole dies by one heavy shot. */
+  through: 30,
+  /** From the last hit until the shield returns. `off` when nothing of it is left. */
   wait: steps(4),
+  off: steps(5),
   /** Shield per step while returning. */
-  refill: 100 / (1.6 * TICK),
+  refill: 120 / (2 * TICK),
   low: 30,
+  /** From here on the health is shown as a danger: a third of a body, so the next heavy hit ends it. What is left after a break is not yet that. */
+  faint: 20,
   safe: steps(1.2),
   respawn: steps(2),
+}
+
+/** From the last hit until a shield returns. A broken one takes longer. */
+export const quiet = (shield: number) => shield > 0 ? vitals.wait : vitals.off
+
+/** What others see of a shield, in 3 bits: 0 is off, 1 to 6 are sixths of a whole one, and 7 is whole. */
+export const strain = {
+  of: (shield: number) => shield >= vitals.shield ? 7 : Math.ceil(shield / vitals.shield * 6),
+  /** The middle of such a part, as a shield. */
+  shield: (level: number) => level > 6 ? vitals.shield : Math.max(0, (level - 0.5) / 6 * vitals.shield),
 }
 
 /** Metres to the nearest enemy for whoever returns. More than `far` is worth nothing, less than `near` is a risk. */
@@ -152,25 +169,26 @@ export const push = {
 
 export const tools = {
   riveter: {
-    wait: steps(0.1333), damage: 16, head: 1.5, range: 120,
+    wait: steps(0.1333), damage: 15, head: 2, range: 120,
     /** Damage falls to `farDamage` between these distances. Long shots belong to the Plumbline. */
-    near: 20, far: 32, farDamage: 8,
+    near: 20, far: 32, farDamage: 7.5,
     alt: { wait: steps(0.75), speed: 42, damage: 45, radius: 2.6, life: steps(3), fuse: steps(0.1) },
   },
   breaker: {
-    wait: steps(0.95), damage: 20, speed: 78, life: steps(0.42), bounces: 1, spread: 0.075, ammo: 12,
+    wait: steps(0.95), damage: 18, speed: 78, life: steps(0.42), bounces: 1, spread: 0.075, ammo: 12,
     alt: { wait: steps(0.95), speed: 34, damage: 65, life: steps(2.6), bounces: 3 },
   },
   arc: {
-    wait: steps(0.05), damage: 6.5, range: 14, push: 0.24, ammo: 140,
+    /** `suck` is what it takes from a full shield and from the last of one. It pulls harder the emptier the shield is. */
+    wait: steps(0.05), damage: 4, suck: [6, 12], range: 14, push: 0.24, ammo: 140,
     alt: { range: 17, pull: 30, top: 15.5, drain: steps(0.05), gravity: 0.48 },
   },
   piledriver: {
-    wait: steps(1.15), speed: 38, damage: 100, splash: 90, radius: 3.4, ammo: 8, life: steps(8),
+    wait: steps(1.15), speed: 38, damage: 120, splash: 90, radius: 3.4, ammo: 8, life: steps(8),
     alt: { arm: steps(0.12) },
   },
   plumbline: {
-    wait: steps(1.8), damage: 100, head: 1.25, range: 200, ammo: 6,
+    wait: steps(1.8), damage: 120, head: 1.25, range: 200, ammo: 6,
     alt: { zoom: 2.6 },
   },
   swap: steps(0.25),
@@ -186,7 +204,7 @@ export const items = {
   plumbline: { wait: steps(15) },
   health: { wait: steps(20), amount: 25 },
   'health-large': { wait: steps(30), amount: 50 },
-  plate: { wait: steps(30), amount: 50 },
+  plate: { wait: steps(30), amount: vitals.plate },
   charges: { wait: steps(20), amount: 2 },
 }
 

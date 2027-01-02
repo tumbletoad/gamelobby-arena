@@ -17,8 +17,10 @@ function hits(motion: boolean) {
   const hud = createHud(root as never, { slots: slots as never, self: 0, colors: ['#888', '#c33'], teamNames: [], preferences: readPreferences({ motion }), sound: true }), rim = root.all('rim')[0]!
   Object.assign(rim, { animate: (frames: Fade['frames'], time: Fade['time']) => { const one = { frames, time, over: false }; fades.push(one); return { cancel() { one.over = true } } } })
   const runners = [0, 1].map(slot => Object.assign(createRunner(slot, -1), { alive: true, z: slot * 5 }))
+  const frame = { self: runners[0], runners, time: 1, tick: 1, liveFrom: 0, overAt: 0, outcome: null, phase: 'live', authorityAlive: true, projectiles: [], items: [], space: { sees: () => true, level: {} }, state: {}, targets: [], points: [0, 0], teamPoints: [],
+    tally: runners.map(() => ({ kills: 0, deaths: 0, damage: 0, points: 0 })), events: [], cues: [], net: { rttMs: 0, pending: 0, loss: 0 } } as unknown as Frame
   return {
-    rim, fades,
+    rim, fades, root, draw: () => hud.update(frame, 0, false, { fps: 60, backend: '', picture: true }),
     hit(fields: object) { hud.event({ type: 'hit', tick: 1, slot: 0, attacker: 1, cause: 'riveter', amount: 16, shield: false, broke: false, head: false, x: 0, y: 1, z: 0, ...fields } as GameEvent, { self: runners[0], runners, time: 1 } as unknown as Frame) },
   }
 }
@@ -28,7 +30,7 @@ function edge(fields: object, motion = true) {
   hit(fields)
   assert.equal(fades.length, 1)
   const { frames, time } = fades[0]!
-  return { frames, time, held: rim.is('held'), wet: rim.is('wet') }
+  return { frames, time, held: rim.is('held'), broke: rim.is('broke'), wet: rim.is('wet') }
 }
 
 test('a hit on the shield is as strong at the edge as one on the health, and no longer', () => {
@@ -46,6 +48,18 @@ test('cold water shows as before', () => {
     assert.ok(wet && frames[0]!.opacity === 0.7 && frames.length === 2)
     assert.deepEqual(time, { duration: 900, easing: 'ease-out' })
   }
+})
+
+test('the break of the own shield has an edge of its own, longer than any hit, and the rest of its blast does not take it away', () => {
+  const broke = edge({ broke: true, through: 5 })
+  assert.deepEqual([broke.broke, broke.held, broke.wet], [true, false, false])
+  assert.ok((broke.time as { duration: number }).duration > (edge({ amount: 100 }).time as { duration: number }).duration)
+  const { rim, fades, hit } = hits(true)
+  for (let i = 0; i < 3; i++) hit({ broke: i === 1, shield: i < 1 })
+  assert.deepEqual(fades.map(one => one.over), [true, false])
+  hit({ tick: 2 })
+  assert.deepEqual([rim.is('broke'), rim.is('held'), fades.length], [false, false, 3], 'the next one is red')
+  assert.equal(edge({ cause: 'water', broke: true }).broke, false)
 })
 
 test('with reduced motion it keeps one tone while the hits of a Riveter go on, and the red one is as it was', () => {
@@ -99,4 +113,17 @@ test('the edge of the shield is seen as well as the red one, and no eye takes on
     assert.ok(between > 12, `${place}, ${name}: only ${between.toFixed(1)} between them`)
     if (name === 'usual') assert.ok(shield > health * 0.8 && shield > 10, `${place}: ${shield.toFixed(1)} for the shield, ${health.toFixed(1)} for the health`)
   }
+})
+
+test('The first picture shows a break once, for the browser to get ready and too faint for anybody to see', () => {
+  const { rim, fades, root, draw, hit } = hits(true), shards = root.all('shard'), seen: number[] = []
+  assert.equal(shards.length, 5)
+  for (const node of shards) Object.assign(node, { animate: (frames: Fade['frames']) => { seen.push(...frames.map(one => one.opacity)) } })
+  draw(); draw()
+  assert.equal(fades.length, 1)
+  assert.ok(rim.is('broke') && fades[0]!.frames.every(one => one.opacity <= 0.01))
+  assert.equal(seen.length, 15)
+  assert.ok(seen.every(opacity => opacity <= 0.01))
+  hit({ broke: true })
+  assert.equal(fades[1]!.frames[0]!.opacity, 1)
 })

@@ -33,7 +33,7 @@ A rivet chips a wall. The rod of the Plumbline breaks pieces out of it, and you 
 
 ## Danger and relief
 
-At 30 shield or less the seal gasps twice per breath. A rupture is a pop with a falling body, a short hole, and then the plates that land. The gasps stop. Four quiet seconds let you listen for pursuit. Refill draws air for as long as it lasts and latches shut. Damage cuts it short.
+At 30 shield or less the seal gasps twice per breath. A rupture is a pop with a falling body, a short hole, and then the plates that land. The gasps stop. Five quiet seconds let you listen for pursuit. Refill draws air for as long as it lasts and latches shut. Damage cuts it short.
 
 The attacker hears one confirmation for a volley. Pitch steps up at 25 and 60 damage. A head hit has a second bright tap. A low hammer confirms a kill. Each quick follow-up increases its pitch and weight up to the sixth kill. A trick changes what the hammer strikes. Its one short accent stays below the next hit. The held Breaker, Piledriver and Plumbline seat their catches after 0.95, 1.15 and 1.8 seconds. Their last 100 ms of travel follow the runner's ready counter. Switching away or running out of ammunition suppresses the warning.
 

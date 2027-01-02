@@ -5,6 +5,7 @@ import type { World } from '../../src/sim/world.ts'
 import { credit, items, outro, ram, rewind, tools, vitals } from '../../src/sim/tuning.ts'
 import { degrees, pitchDegrees, press, put, start } from './yard.ts'
 
+const whole = vitals.health + vitals.shield
 const seen = (world: World, type: string) => world.events.filter(e => e.type === type)
 
 function duel(distance = 10, teams = [-1, -1]) {
@@ -13,7 +14,7 @@ function duel(distance = 10, teams = [-1, -1]) {
   return { world, a, b }
 }
 
-test('a perfect Riveter kill takes about 1.6 seconds and breaks the shield on the way', () => {
+test('a perfect Riveter kill takes about a second and a half and breaks the shield on the way', () => {
   const { world, b } = duel()
   let broke = 0, ticks = 0
   // Hold the target still. Its own push would move it otherwise.
@@ -24,32 +25,32 @@ test('a perfect Riveter kill takes about 1.6 seconds and breaks the shield on th
     ticks++
   }
   assert.equal(broke, 1)
-  assert.ok(ticks / 120 > 1.5 && ticks / 120 < 1.7, 'seconds to kill ' + ticks / 120)
+  assert.ok(ticks / 120 > 1.4 && ticks / 120 < 1.55, 'seconds to kill ' + ticks / 120)
   assert.equal(world.tally[0].kills, 1)
   assert.equal(world.tally[1].deaths, 1)
-  assert.equal(world.tally[0].damage, 200)
+  assert.equal(world.tally[0].damage, whole)
 })
 
 test('head hits end a fight sooner, but only once the shield is down', () => {
   const { world, b } = duel()
   world.step([press({ buttons: Button.fire, pitch: 0 })])
-  assert.equal(b.shield, 100 - tools.riveter.damage)
+  assert.equal(b.shield, vitals.shield - tools.riveter.damage)
   Object.assign(b, { shield: 0 })
   world.runners[0].ready[0] = 0
   put(world, 1, 0, 0, -10)
   world.step([press({ buttons: Button.fire, pitch: 0 })])
-  assert.equal(b.health, 100 - tools.riveter.damage * tools.riveter.head)
+  assert.equal(b.health, vitals.health - tools.riveter.damage * tools.riveter.head)
   assert.ok(world.events.some(e => e.type === 'hit' && e.head))
 })
 
-test('the shield waits four seconds, then fills in under two', () => {
+test('the shield waits four seconds, then fills in two', () => {
   const { world, b } = duel()
   b.shield = 10; b.shieldWait = vitals.wait
   for (let i = 0; i < vitals.wait - 1; i++) world.step([])
   assert.equal(b.shield, 10)
   let ticks = 0, told = 0
-  while (b.shield < 100 && ticks < 600) { world.step([]); told += seen(world, 'shield-return').length; ticks++ }
-  assert.ok(ticks / 120 < 1.7)
+  while (b.shield < vitals.shield && ticks < 600) { world.step([]); told += seen(world, 'shield-return').length; ticks++ }
+  assert.ok(ticks <= 2 * 120)
   assert.equal(told, 1)
 })
 
@@ -58,12 +59,12 @@ test('a hot rivet sticks to an opponent and goes off when shot', () => {
   world.step([press({ buttons: Button.alt, pitch: pitchDegrees(-3) })])
   for (let i = 0; i < 40; i++) world.step([press({ pitch: pitchDegrees(-3) })])
   assert.equal(world.projectiles[0]?.stuck, 1)
-  assert.equal(b.shield, 100, 'sticking does no damage by itself')
+  assert.equal(b.shield, vitals.shield, 'sticking does no damage by itself')
   const before = b.shield
   world.step([press({ buttons: Button.fire, pitch: pitchDegrees(-3) })])
   assert.equal(seen(world, 'explode').length, 1)
   assert.ok(before - b.shield > 35, 'blast damage ' + (before - b.shield))
-  assert.equal(a.shield, 100)
+  assert.equal(a.shield, vitals.shield)
 })
 
 test('a slug at the feet throws its owner up at a price', () => {
@@ -75,7 +76,7 @@ test('a slug at the feet throws its owner up at a price', () => {
     top = Math.max(top, r.y)
   }
   assert.ok(top > 5 && top < 11, 'height ' + top)
-  assert.ok(r.shield + r.health < 175 && r.alive)
+  assert.ok(r.shield + r.health < whole - 25 && r.alive)
 })
 
 test('a direct slug nearly kills, the second function sets it off in the air', () => {
@@ -84,15 +85,15 @@ test('a direct slug nearly kills, the second function sets it off in the air', (
   world.step([press({ buttons: Button.fire, pitch: pitchDegrees(-3) })])
   for (let i = 0; i < 80; i++) world.step([press({ pitch: pitchDegrees(-3) })])
   assert.equal(b.shield, 0)
-  assert.equal(b.health, 100)
-  put(world, 1, 0, 0, -12, { shield: 100, health: 100 })
+  assert.equal(b.health, vitals.health)
+  put(world, 1, 0, 0, -12, { shield: vitals.shield, health: vitals.health })
   world.runners[0].ready[3] = 0; world.runners[0].toolWait = 0
   world.step([press({ buttons: Button.fire, pitch: pitchDegrees(6) })])
   for (let i = 0; i < 12 / tools.piledriver.speed * 120; i++) world.step([press()])
-  assert.equal(b.shield, 100)
+  assert.equal(b.shield, vitals.shield)
   world.step([press({ buttons: Button.alt })])
   assert.equal(seen(world, 'explode').length, 1)
-  assert.ok(b.shield < 90, 'air burst hurts nearby ' + b.shield)
+  assert.ok(b.shield < vitals.shield - 10, 'air burst hurts nearby ' + b.shield)
 })
 
 test('nine fragments up close hurt far more than from a distance', () => {
@@ -101,7 +102,7 @@ test('nine fragments up close hurt far more than from a distance', () => {
     Object.assign(world.runners[0], { owned: 3, ammo: [0, 5, 0, 0, 0], tool: 1, toolNext: 1 })
     world.step([press({ buttons: Button.fire, pitch: pitchDegrees(-6 / Math.sqrt(distance)) })])
     for (let i = 0; i < 60; i++) world.step([press()])
-    return 200 - b.shield - b.health
+    return whole - b.shield - b.health
   }
   assert.ok(damage(2.2) >= 80, 'close ' + damage(2.2))
   assert.ok(damage(15) <= damage(2.2) / 3, 'far ' + damage(15))
@@ -110,7 +111,7 @@ test('nine fragments up close hurt far more than from a distance', () => {
 test('the Ram hurts and throws an enemy, throws a friend without harm and returns after 3.5 seconds', () => {
   const { world, a, b } = duel(2)
   world.step([press({ buttons: Button.ram })])
-  assert.equal(b.shield, 100 - ram.damage)
+  assert.equal(b.shield, vitals.shield - ram.damage)
   assert.ok(b.vz < -8 && b.vy > 2)
   for (let i = 0; i < ram.wait - 1; i++) world.step([press()])
   assert.ok(a.ramWait > 0)
@@ -118,7 +119,7 @@ test('the Ram hurts and throws an enemy, throws a friend without harm and return
   assert.equal(a.ramWait, 0)
   const friends = duel(2, [0, 0])
   friends.world.step([press({ buttons: Button.ram })])
-  assert.equal(friends.b.shield, 100)
+  assert.equal(friends.b.shield, vitals.shield)
   assert.ok(friends.b.vz < -8)
 })
 
@@ -138,14 +139,14 @@ test('a slug rammed at the right moment goes back to its sender', () => {
   const { world, a, b } = duel(14)
   Object.assign(b, { owned: 9, ammo: [0, 0, 0, 5, 0], tool: 3, toolNext: 3 })
   let sent = false
-  for (let i = 0; i < 200 && a.shield === 100 && b.shield === 100; i++) {
+  for (let i = 0; i < 200 && a.shield === vitals.shield && b.shield === vitals.shield; i++) {
     const slug = world.projectiles[0]
     const now = slug && !sent && slug.z > -2.4
     if (now) sent = true
     world.step([press({ buttons: now ? Button.ram : 0 }), press({ yaw: degrees(180), buttons: i === 0 ? Button.fire : 0 })])
   }
   assert.ok(sent)
-  assert.ok(b.shield < 40 && a.shield === 100, `sender ${b.shield}, defender ${a.shield}`)
+  assert.ok(b.shield < 40 && a.shield === vitals.shield, `sender ${b.shield}, defender ${a.shield}`)
   assert.equal(world.tally[0].damage > 0, true)
 })
 
@@ -154,8 +155,8 @@ test('the Plumbline passes through people and cannot be hurried by changing tool
   put(world, 0, 0, 0, 0, { owned: 17, ammo: [0, 0, 0, 0, 5], tool: 4, toolNext: 4 })
   const b = put(world, 1, 0, 0, -10), c = put(world, 2, 0, 0, -20)
   world.step([press({ buttons: Button.fire, pitch: pitchDegrees(-2) })])
-  assert.equal(b.shield, 100 - tools.plumbline.damage)
-  assert.equal(c.shield, 100 - tools.plumbline.damage)
+  assert.equal(b.shield, vitals.shield - tools.plumbline.damage)
+  assert.equal(c.shield, vitals.shield - tools.plumbline.damage)
   let second = 0
   for (let i = 1; i < 400 && !second; i++) {
     put(world, 1, 5, 0, -10); put(world, 2, 5, 0, -20)
@@ -176,8 +177,8 @@ test('a shot is judged where the target was seen, but never further back than th
     world.step([press({ buttons: Button.fire, yaw, pitch: pitchDegrees(-1.6), view: world.tick - late }), press({ right: 1 })])
     return b.shield
   }
-  assert.ok(run(12) < 100, '100 ms ago')
-  assert.equal(run(rewind + 24), 100, '400 ms ago')
+  assert.ok(run(12) < vitals.shield, '100 ms ago')
+  assert.equal(run(rewind + 24), vitals.shield, '400 ms ago')
 })
 
 test('items are taken once, only when useful, and return on time', () => {
@@ -197,21 +198,22 @@ test('items are taken once, only when useful, and return on time', () => {
 test('friends cannot hurt each other, and nobody is hurt just after returning', () => {
   const { world, b } = duel(10, [1, 1])
   world.step([press({ buttons: Button.fire, pitch: pitchDegrees(-3) })])
-  assert.equal(b.shield, 100)
+  assert.equal(b.shield, vitals.shield)
   const other = duel(10)
   other.b.safeLeft = 60
   other.world.step([press({ buttons: Button.fire, pitch: pitchDegrees(-3) })])
-  assert.equal(other.b.shield, 100)
+  assert.equal(other.b.shield, vitals.shield)
 })
 
 test('a kill tells what was special about it', () => {
   const death = (world: World) => world.events.find(e => e.type === 'death') as Extract<GameEvent, { type: 'death' }>
   const plain = duel()
+  plain.b.shield = 0
   plain.world.hurt(plain.b, 1000, plain.a, 'riveter', 0, 0, 0)
   assert.deepEqual([death(plain.world).feat, death(plain.world).run], [null, 1])
 
   const air = duel()
-  air.b.airborne = 80
+  Object.assign(air.b, { airborne: 80, shield: 0 })
   air.world.hurt(air.b, 1000, air.a, 'plumbline', 0, 0, 0)
   assert.equal(death(air.world).feat, 'air')
 
@@ -281,7 +283,7 @@ test('the dead return with the same kit as everybody else', () => {
   assert.ok(Math.abs(ticks - vitals.respawn) <= 2)
   assert.equal(b.owned, 1)
   assert.equal(b.charges, tools.charge.carry)
-  assert.equal(b.health + b.shield, 200)
+  assert.equal(b.health + b.shield, whole)
 })
 
 test('rules can start another round inside a match', () => {
@@ -299,7 +301,7 @@ test('rules can start another round inside a match', () => {
   while (world.tick < 50) step(0)
   assert.equal(world.runners[1].alive, false, 'waits for the round')
   step(0)
-  assert.deepEqual(world.runners.map(r => [r.alive, r.health, r.shield, r.owned, r.tool]), [[true, 100, 100, 1, 0], [true, 100, 100, 1, 0]])
+  assert.deepEqual(world.runners.map(r => [r.alive, r.health, r.shield, r.owned, r.tool]), [[true, vitals.health, vitals.shield, 1, 0], [true, vitals.health, vitals.shield, 1, 0]])
   assert.ok(world.items.every(item => item.wait === 0))
   assert.equal(world.projectiles.length, 0)
   const shots = world.tally[0].shots
@@ -312,7 +314,7 @@ test('a charge that lies still from the start bursts like any other', () => {
   const world = start(), a = put(world, 0, 0, 0, 0), b = put(world, 1, 0, 0, 2)
   world.launch(a, press(), 'charge', 0, 0, 0.13, 1, 0, 0, 0)
   for (let i = 0; i <= tools.charge.life + 1; i++) world.step([])
-  assert.ok(b.shield < 100)
+  assert.ok(b.shield < vitals.shield)
 })
 
 test('a fall after the end ends below the map and changes no score', () => {

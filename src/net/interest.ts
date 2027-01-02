@@ -201,7 +201,7 @@ export class Interest {
     if (e.type === 'death') return this.tell(visible ? e : { ...e, vx: 0, vy: 0, vz: 0 })
     if (e.type === 'hit') {
       if (e.slot === a.slot) this.tell(e)
-      else if (e.attacker === a.slot) this.tell(visible ? e : { ...e, x: a.x, y: a.y, z: a.z })
+      else if (e.attacker === a.slot) this.tell(visible ? e : { ...e, x: a.x, y: a.y, z: a.z, left: undefined, through: undefined })
       return
     }
     if (e.type === 'shot' && e.victim >= 0 && !(s.visible & (1 << e.victim))) return

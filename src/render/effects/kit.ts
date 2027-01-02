@@ -18,7 +18,6 @@ import { Pins } from './pins.ts'
 import type { Pool } from './pool.ts'
 import { Ribbons } from './ribbons.ts'
 import { Rings } from './rings.ts'
-import { Shields } from './shields.ts'
 import { Sprites } from './sprites.ts'
 import { Sun } from './sun.ts'
 
@@ -44,7 +43,6 @@ export class Kit {
   readonly bits: Bits
   readonly marks: Marks
   readonly pins: Pins
-  readonly shields: Shields
   readonly armour: Armour
   /** Everything that rides on the mouth of a tool. */
   readonly mouths: Mouths
@@ -81,10 +79,9 @@ export class Kit {
     this.bits = new Bits(engine, air)
     this.marks = new Marks(engine, air, stamps)
     this.pins = new Pins(engine, air)
-    this.shields = new Shields(engine, air, this.wears)
     this.armour = new Armour(engine)
     this.mouths = new Mouths(this)
-    this.pools = [this.sprites, this.ribbons, this.bolts, this.fronts, this.rings, this.bits, this.marks, this.pins, this.shields].map(kind => kind.pool)
+    this.pools = [this.sprites, this.ribbons, this.bolts, this.fronts, this.rings, this.bits, this.marks, this.pins].map(kind => kind.pool)
   }
 
   /** The moment that is being drawn. */

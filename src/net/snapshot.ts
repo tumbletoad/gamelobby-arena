@@ -2,7 +2,7 @@ import type { Outcome } from '../map/contract.ts'
 import type { Projectile, Runner } from '../sim/types.ts'
 import type { World, Tally } from '../sim/world.ts'
 import { GRID, snap } from '../sim/math.ts'
-import { DT, ram } from '../sim/tuning.ts'
+import { DT, ram, strain } from '../sim/tuning.ts'
 import { copyRunner, createRunner } from '../sim/runner.ts'
 import { Bits } from './bits.ts'
 import { kinds, readEvent, writeEvent, type Notice } from './events.ts'
@@ -160,9 +160,9 @@ function state(b: Bits, s: Snapshot, self: number, fields: Record<string, number
     }
     if (i === self) inventory(b, r, prev)
     else {
-      // Only whether the body can be contacted. Its timer stays private.
-      const protectedNow = b.flag(r.safeLeft > 0)
-      if (b.reading) r.safeLeft = Number(protectedNow)
+      // Only whether the body can be contacted, and how strained a shield looks. The timer and the numbers stay private.
+      const protectedNow = b.flag(r.safeLeft > 0), level = b.uint(3, strain.of(r.shield))
+      if (b.reading) { r.safeLeft = Number(protectedNow); r.shield = strain.shield(level) }
     }
   }
   rules(b, s, fields, base)
@@ -234,7 +234,7 @@ export function packSnapshot(s: Snapshot, self: number, fields: Record<string, n
   extra?: Notice): Uint8Array {
   const b = writer
   b.pos = 0
-  b.uint(8, 0xbc)
+  b.uint(8, 0xbe)
   b.uint(16, s.epoch)
   b.uint(24, s.tick)
   b.uint(24, base?.tick)
@@ -293,7 +293,7 @@ export function readProjectile(b: Bits, s: Snapshot, id: number, base: Snapshot 
 export function unpackSnapshot(data: Uint8Array, self: number, world: World, history: Map<number, Snapshot>): Snapshot | null {
   if (!(data instanceof Uint8Array) || data.length > limit || data.length < 16) return null
   const b = new Bits(data)
-  if (b.uint(8) !== 0xbc) return null
+  if (b.uint(8) !== 0xbe) return null
   const epoch = b.uint(16), tick = b.uint(24), from = b.uint(24)
   const base = history.get(from)
   if (!tick || (from && (!base || base.epoch !== epoch || from >= tick || ((tick - from) & 1)))) return null

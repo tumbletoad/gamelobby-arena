@@ -3,7 +3,7 @@ import { ANGLE, clampPitch, wrapYaw } from '../sim/math.ts'
 import { has } from '../sim/hands.ts'
 import { eyeHeight } from '../sim/move.ts'
 import { Blocks, createTrace } from '../sim/solids.ts'
-import { TICK, leap, move, ram, slide, swim, tools, items as itemRules } from '../sim/tuning.ts'
+import { TICK, leap, move, ram, slide, swim, tools, vitals, items as itemRules } from '../sim/tuning.ts'
 import { Button, Tool, type Command, type Projectile, type Runner } from '../sim/types.ts'
 import type { World } from '../sim/world.ts'
 import { burst, meet, promise, suits, wanted, type Shot } from './arms.ts'
@@ -15,6 +15,8 @@ import { LOOK, Senses, type Contact, type Watch } from './senses.ts'
 import type { Ability } from './skill.ts'
 
 const DEG = Math.PI / 180
+/** Shield and health of somebody who is whole. */
+const whole = vitals.health + vitals.shield
 const steps = (seconds: number) => Math.round(seconds * TICK)
 const flatOf = (x: number, z: number) => Math.sqrt(x * x + z * z)
 const yawTo = (x: number, z: number) => Math.atan2(-x, -z)
@@ -273,9 +275,12 @@ export class Bot {
   private worthOf(kind: ItemKind): number {
     const { r } = this
     switch (kind) {
-      case 'health': return Math.min(25, 100 - r.health) / 25 * (r.health < 55 ? 0.9 : 0.45)
-      case 'health-large': return Math.min(50, 100 - r.health) / 50 * (r.health < 60 ? 1.15 : 0.7)
-      case 'plate': return r.shield >= 145 ? 0 : 0.55 + Math.min(50, 150 - r.shield) / 50 * 0.45
+      case 'health': return Math.min(25, vitals.health - r.health) / 25 * (r.health < 0.55 * vitals.health ? 0.9 : 0.45)
+      case 'health-large': return Math.min(50, vitals.health - r.health) / 50 * (r.health < 0.6 * vitals.health ? 1.15 : 0.7)
+      case 'plate': {
+        const room = vitals.shield + vitals.plate - r.shield
+        return room <= 5 ? 0 : 0.55 + Math.min(vitals.plate, room) / vitals.plate * 0.45
+      }
       case 'charges': return Math.max(0, tools.charge.most - r.charges) / 4 * 0.5
       default: {
         const tool = Tool[kind], full = tools[kind].ammo
@@ -290,7 +295,8 @@ export class Bot {
 
   // Decisions.
 
-  private vigour(): number { return this.r.health + this.r.shield }
+  /** Shares of a whole runner. */
+  private vigour(): number { return (this.r.health + this.r.shield) / whole }
 
   private chooseFoe() {
     const { senses, r, world } = this, now = world.tick
@@ -303,7 +309,7 @@ export class Bot {
       if (c.visible && c.noticed) score *= 2.4
       else score *= Math.max(0.1, 1 - age / 6) * (c.blur > 3 ? 0.6 : 1)
       if (now - c.hurtAt < 2 * TICK) score *= 1.35
-      if (now - c.brokeAt < 4 * TICK) score *= 1.5
+      if (now - c.brokeAt < vitals.off) score *= 1.5
       if (c === this.foe) score *= 1.3
       // Nothing hurts somebody who just returned, and everybody can see that.
       if (c.visible && world.runners[c.slot].safeLeft > 0) score *= 0.4
@@ -348,7 +354,7 @@ export class Bot {
     if (many) this.letGo(now)
     const foe = this.foe, vigour = this.vigour()
     const age = foe ? (now - foe.tick) / TICK : Infinity
-    const theirs = foe ? senses.left(foe) : 200
+    const theirs = foe ? senses.left(foe) / whole : 1
     const foeFar = foe ? Math.sqrt((foe.x - r.x) ** 2 + (foe.y - r.y) ** 2 + (foe.z - r.z) ** 2) : Infinity
     const behind = few && seeks && foe !== null && foe.tick > this.missedAt[foe.slot] && age < 4 && foeFar < 14
 
@@ -401,7 +407,7 @@ export class Bot {
       for (const mate of crew.bots) if (mate !== this && mate.r.alive && mate.r.team === r.team && r.team !== -1 && mate.plan.kind === 'goal' &&
         flatOf(mate.plan.x - x, mate.plan.z - z) < 4) worth *= 0.6
       // Weak runners leave the objective to others for a moment.
-      if (vigour < 80) worth *= 0.55 + 0.45 * (1 - skill.prudence)
+      if (vigour < 0.4) worth *= 0.55 + 0.45 * (1 - skill.prudence)
       // Beginners finish what is in front of them first.
       if (foe && age < 3 && foeFar < 20) worth *= 1 - skill.quarrel * 0.6
       if (!g.urgent) worth *= skill.zeal * (hit ? 1 - skill.yields : 1)
@@ -410,20 +416,20 @@ export class Bot {
 
     // Fight or go away.
     if (foe && age < 6) {
-      const edge = (vigour - theirs) / 100
+      const edge = 2 * (vigour - theirs)
       const close = 1 / (1 + foeFar / 22)
       let worth = (0.75 + edge * 0.4 * skill.prudence) * this.nerve * (0.5 + close)
       if (!foe.visible) worth *= Math.max(0, 1 - age / 6) * (foe.blur > 3 ? 0.5 : 0.85)
-      if (now - foe.brokeAt < 4 * TICK) worth *= 1.35
+      if (now - foe.brokeAt < vitals.off) worth *= 1.35
       const node = nav.nodeAt(foe.x, foe.y + 0.2, foe.z)
       offer('fight', node, foe.x, foe.y, foe.z, Math.max(0.12, worth), 2, 'reach', foe.slot)
-      const danger = (foe.visible || age < 2.5) && vigour < 95 && theirs > vigour - 15
+      const danger = (foe.visible || age < 2.5) && vigour < 0.475 && theirs > vigour - 0.075
       if (danger && this.random() < skill.prudence) {
         const away = this.shelter(here, foe)
-        if (away >= 0) offer('retreat', away, nav.x[away], nav.y[away], nav.z[away], 1.0 + (95 - vigour) / 60, 0.8, 'reach', 0)
+        if (away >= 0) offer('retreat', away, nav.x[away], nav.y[away], nav.z[away], 1.0 + (0.475 - vigour) * 3.3, 0.8, 'reach', 0)
       }
     }
-    if (this.plan.kind === 'retreat' && this.plan.node >= 0 && r.shield < 70 && now - this.plan.since < 6 * TICK && age < 5) {
+    if (this.plan.kind === 'retreat' && this.plan.node >= 0 && r.shield < 0.7 * vitals.shield && now - this.plan.since < vitals.off + steps(2) && age < 5) {
       offer('retreat', this.plan.node, this.plan.x, this.plan.y, this.plan.z, 0.9, 0.8, 'reach', 0)
     }
 
@@ -938,7 +944,7 @@ export class Bot {
   private dives(): boolean {
     const { r, plan } = this
     if (this.under) return r.water >= 1 && !r.grounded && r.y > this.targetY + 0.5
-    return plan.kind === 'item' && plan.y < r.y - 0.6 && r.water >= 1 && !r.grounded && flatOf(plan.x - r.x, plan.z - r.z) < 1.4 + (r.y - plan.y) * 0.6 && r.health > 40
+    return plan.kind === 'item' && plan.y < r.y - 0.6 && r.water >= 1 && !r.grounded && flatOf(plan.x - r.x, plan.z - r.z) < 1.4 + (r.y - plan.y) * 0.6 && r.health > 0.4 * vitals.health
   }
 
   /** Comes to a jump from behind, so that the run and the jump are one line. */
@@ -1987,18 +1993,19 @@ export class Bot {
   }
 
   /** What a tool promises. Beginners cannot tell how well they shoot, so they go more by what a tool is made for. */
-  private likes(tool: number, far: number, grounded: boolean): number {
-    return promise(this.r, tool, far, this.skill, grounded) * (suits(tool, far) ? 1 + Math.min(0.63, 1 - this.skill.combo) : 1)
+  private likes(tool: number, far: number, grounded: boolean, bare = false): number {
+    return promise(this.r, tool, far, this.skill, grounded, bare) * (suits(tool, far) ? 1 + Math.min(0.63, 1 - this.skill.combo) : 1)
   }
 
   private chooseTool(foe: Contact, far: number, now: number) {
     const { r, skill } = this
     if (this.orders) { this.tool = this.orders.tool; if (r.tool !== this.tool) this.cmd.tool = this.tool; return }
     if (now - this.toolAt < 100 - skill.combo * 50 || (now + r.slot) % 6) { if (r.tool !== this.tool) this.cmd.tool = this.tool; return }
-    let best = r.tool, most = this.likes(r.tool, far, foe.grounded) * (1.42 - skill.combo * 0.25)
+    const bare = senseWeak(this.senses, foe)
+    let best = r.tool, most = this.likes(r.tool, far, foe.grounded, bare) * (1.42 - skill.combo * 0.25)
     for (let t = 0; t < 5; t++) {
       if (t === r.tool) continue
-      const value = this.likes(t, far, foe.grounded)
+      const value = this.likes(t, far, foe.grounded, bare)
       if (value > most) { most = value; best = t }
     }
     if (best !== this.tool) { this.tool = best; this.toolAt = now }
@@ -2154,4 +2161,4 @@ export class Bot {
   get stuck(): boolean { return this.stuckCount > 0 }
 }
 
-const senseWeak = (senses: Senses, foe: Contact) => senses.left(foe) < 100
+const senseWeak = (senses: Senses, foe: Contact) => senses.left(foe) <= vitals.health

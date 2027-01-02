@@ -20,6 +20,8 @@ export interface EffectsOptions {
   muzzle(slot: number, out: Vector3): Vector3
   /** Where the Ram of a runner is. */
   ram(slot: number, out: Vector3): Vector3
+  /** How white, from 0 to 1, a runner may turn whose shield just broke. */
+  flare(slot: number, strength: number): void
 }
 
 export interface Effects {
@@ -46,7 +48,6 @@ export async function createEffects(engine: Engine, options: EffectsOptions): Pr
         case 'explode': explode(kit, e); break
         case 'hit': runners.hit(e, frame); break
         case 'shield-break': runners.shieldBreak(e.slot, frame); break
-        case 'shield-return': runners.shieldReturn(e.slot); break
         case 'spawn': runners.spawn(e.slot, frame); break
         case 'death': runners.death(e, frame); break
         case 'ram': runners.ram(e, frame); break

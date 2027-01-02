@@ -7,7 +7,7 @@ import { eyeHeight, free, moveRunner, settle } from './move.ts'
 import { ramFaces, ramWorks, take, useHands, type Outside } from './hands.ts'
 import { createRunner, equip, idle } from './runner.ts'
 import { behind, gap, meetRunner, type Body, type Meeting } from './shapes.ts'
-import { DT, TICK, body, countdown, credit, items, mixed, outro, push, ram, returns, rewind, tools, vitals } from './tuning.ts'
+import { DT, TICK, body, countdown, credit, items, mixed, outro, push, quiet, ram, returns, rewind, strain, tools, vitals } from './tuning.ts'
 import {
   Button, Tool, toolNames,
   type Cause, type Command, type EventBody, type Feat, type GameEvent, type Item, type Projectile, type ProjectileKind, type Runner,
@@ -503,24 +503,26 @@ export class World implements Outside {
     if (amount > 0) this.hit(report, victim)
     this.throwBack(victim, vx, vy, vz)
     let rest = attacker === victim ? amount * 0.5 : amount
-    victim.shieldWait = vitals.wait
-    const shielded = victim.shield > 0
-    const absorbed = Math.min(victim.shield, rest)
+    const shielded = victim.shield > 0, [full, last] = tools.arc.suck
+    const pull = cause === 'arc' ? (last + (full - last) * Math.min(1, victim.shield / vitals.shield)) / tools.arc.damage : 1
+    const absorbed = Math.min(victim.shield, rest * pull)
     victim.shield = snap(victim.shield - absorbed)
-    rest -= absorbed
+    victim.shieldWait = quiet(victim.shield)
+    rest -= absorbed / pull
     // A head hit counts extra only for what reaches the body.
-    const wound = rest * (rest > 0 ? head : 1)
+    const wound = Math.min(rest * (rest > 0 ? head : 1), shielded ? vitals.through : Infinity)
     const dealt = Math.min(victim.health, wound) + absorbed, spare = snap(absorbed + wound - dealt)
     victim.health = snap(Math.max(0, victim.health - wound))
     if (attacker && attacker !== victim) {
       this.tally[attacker.slot].damage += dealt
       Object.assign(this.pushed[victim.slot], { by: attacker.slot, tick: this.tick })
     }
+    const held = victim.shield > 0, broke = shielded && !held
     this.emit(victim, {
-      type: 'hit', attacker: attacker ? attacker.slot : -1, cause, amount: snap(absorbed + wound), ...(spare && { spare }), shield: shielded && victim.shield > 0,
-      broke: shielded && victim.shield === 0, head: head > 1 && wound > 0, x: snap(x), y: snap(y), z: snap(z),
+      type: 'hit', attacker: attacker ? attacker.slot : -1, cause, amount: snap(absorbed + wound), ...(broke && { through: snap(wound) }), ...(spare && { spare }),
+      ...(held && { left: strain.of(victim.shield) }), shield: held, broke, head: head > 1 && wound > 0, x: snap(x), y: snap(y), z: snap(z),
     })
-    if (shielded && victim.shield === 0) this.emit(victim, { type: 'shield-break' })
+    if (broke) this.emit(victim, { type: 'shield-break' })
     if (victim.health <= 0) this.kill(victim, attacker, cause, shot)
   }
 

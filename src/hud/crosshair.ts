@@ -6,11 +6,12 @@ const shapes: Record<Preferences['crosshair'], string> = {
   'dot-cross': '<path d="M-14 0H-7M7 0H14M0-14V-7M0 7V14"/><circle class="dot" r="1.7"/>',
   circle: '<circle r="9"/><circle class="dot" r="1.5"/>',
 }
-/** What a shot did. Each has its own shape, so nobody needs the colour. */
+/** What a shot did. Each has its own shape, so nobody needs the colour. Around a shield four corners stay open, they spring apart when it breaks, and on the body the mark is closed. */
 const marks = {
+  shield: ['M-18-11L-11-18M18-11L11-18M-18 11L-11 18M18 11L11 18', '#d6f1f6'],
   hit: ['M-17-17L-9-9M17-17L9-9M-17 17L-9 9M17 17L9 9', '#ffffff'],
   head: ['M-17-17L-9-9M17-17L9-9M-17 17L-9 9M17 17L9 9M-6-24L0-18L6-24', '#ffffff'],
-  broke: ['M-25-18L-18-25M25-18L18-25M-25 18L-18 25M25 18L18 25', '#8fe3f5'],
+  broke: ['M-19-11L-15-15-11-19M19-11L15-15 11-19M-19 11L-15 15-11 19M19 11L15 15 11 19', '#ffffff'],
   kill: ['M0-21L21 0L0 21L-21 0Z', '#ff6a4d'],
   /** A line that found nothing to hold on to. */
   miss: ['M-9.900-9.900A14 14 0 0 1 9.900-9.900M9.900 9.900A14 14 0 0 1-9.900 9.900', '#ffffff'],
@@ -31,10 +32,11 @@ export function crosshair(parent: HTMLElement) {
   const ram = svg.querySelector('.ramming')!, line = ram.querySelector<SVGElement>('path:last-child')!
   let shown = -1, visible = true, whole = true
 
-  function flash(id: keyof typeof marks, size: number, ms: number) {
+  /** `light` is how much of it one sees. */
+  function flash(id: keyof typeof marks, size: number, ms: number, light = 1) {
     node[id].animate([
-      { opacity: 1, transform: `scale(${size * 1.25})` },
-      { opacity: 1, transform: `scale(${size})`, offset: 0.25 },
+      { opacity: light, transform: `scale(${size * 1.25})` },
+      { opacity: light, transform: `scale(${size})`, offset: 0.25 },
       { opacity: 0, transform: `scale(${size})` },
     ], { duration: ms, easing: 'ease-out' })
   }
@@ -44,11 +46,15 @@ export function crosshair(parent: HTMLElement) {
       edge.innerHTML = cross.innerHTML = shapes[p.crosshair]
       svg.style.setProperty('--cross', p.crosshairColor)
     },
-    hit(amount: number, head: boolean) { flash(head ? 'head' : 'hit', 0.8 + Math.min(0.5, amount / 140), 190 + amount * 1.5) },
-    broke() { flash('broke', 1, 260) },
+    hit(amount: number, head: boolean, shield = false, light = 1) { flash(shield ? 'shield' : head ? 'head' : 'hit', 0.8 + Math.min(0.5, amount / 140), 190 + amount * 1.5, light) },
+    /** The whole moment is its own, so no other mark stands in it. */
+    broke(light = 1) {
+      for (const id of ['shield', 'hit', 'head'] as const) for (const a of node[id].getAnimations()) a.cancel()
+      node.broke.animate([{ opacity: light, transform: 'scale(.9)' }, { opacity: light, transform: 'scale(1.75)', offset: 0.3 }, { opacity: light, transform: 'scale(1.95)', offset: 0.55 }, { opacity: 0, transform: 'scale(2.05)' }], { duration: 380, easing: 'ease-out' })
+    },
     /** Says it alone. The hit that did it steps back. */
     kill() {
-      for (const id of ['hit', 'head', 'broke'] as const) for (const a of node[id].getAnimations()) a.cancel()
+      for (const id of ['shield', 'hit', 'head', 'broke'] as const) for (const a of node[id].getAnimations()) a.cancel()
       flash('kill', 1.1, 560)
     },
     miss() { flash('miss', 1, 240) },

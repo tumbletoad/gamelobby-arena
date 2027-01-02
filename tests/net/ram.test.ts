@@ -5,7 +5,7 @@ import { createClient } from '../../src/net/client.ts'
 import { InputQueue } from '../../src/net/queue.ts'
 import { capture, packSnapshot, unpackSnapshot, type Snapshot } from '../../src/net/snapshot.ts'
 import { Button } from '../../src/sim/types.ts'
-import { ram, TICK } from '../../src/sim/tuning.ts'
+import { ram, TICK, vitals } from '../../src/sim/tuning.ts'
 import { course, degrees, press, put, start } from '../sim/yard.ts'
 import { play } from './links.ts'
 import { match } from './match.ts'
@@ -94,7 +94,7 @@ test('a gap spends the stored press using the last aim and the current host step
     w.step([missing])
     assert.equal(q.ack, 2)
     assert.equal(me.ramWait, ram.wait)
-    assert.equal(other.shield, 100 - ram.damage)
+    assert.equal(other.shield, vitals.shield - ram.damage)
     assert.ok(w.events.some(e => e.type === 'ram' && e.on === 'runner' && e.seq === undefined))
   }
 })

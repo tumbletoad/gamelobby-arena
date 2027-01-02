@@ -3,7 +3,7 @@ import type { Space } from './space.ts'
 import { Blocks, createTrace } from './solids.ts'
 import { aim, snap } from './math.ts'
 import { eyeHeight } from './move.ts'
-import { items, ram, tools } from './tuning.ts'
+import { items, ram, tools, vitals } from './tuning.ts'
 import { Button, Tool, toolNames, type Command, type Emit, type ProjectileKind, type Runner } from './types.ts'
 
 /** What tools do to the outside. The authority resolves it. The prediction shows only what belongs to its own runner. */
@@ -217,12 +217,12 @@ function throwCharge(r: Runner, cmd: Command, ex: number, ey: number, ez: number
 export function take(r: Runner, kind: keyof Omit<typeof items, 'radius'>): boolean {
   switch (kind) {
     case 'health': case 'health-large':
-      if (r.health >= 100) return false
-      r.health = Math.min(100, r.health + items[kind].amount)
+      if (r.health >= vitals.health) return false
+      r.health = Math.min(vitals.health, r.health + items[kind].amount)
       return true
     case 'plate':
-      if (r.shield >= 150) return false
-      r.shield = Math.min(150, r.shield + items.plate.amount)
+      if (r.shield >= vitals.shield + vitals.plate) return false
+      r.shield = Math.min(vitals.shield + vitals.plate, r.shield + items.plate.amount)
       return true
     case 'charges':
       if (r.charges >= tools.charge.most) return false

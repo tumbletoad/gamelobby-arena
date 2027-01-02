@@ -75,6 +75,8 @@ export class Anatomy {
   readonly lengths: { upper: number; fore: number; thigh: number; shin: number }
   /** 1 for the pelvis and the legs. */
   readonly lower: Uint8Array
+  /** 1 for what carries the shell of a shield. */
+  readonly trunk: Uint8Array
   readonly run: Clip[]; readonly walk: Clip[]; readonly low: Clip[]
   readonly holds: Hold[]
   /** Way of the right hand and turn of the tool while it is put away and drawn. */
@@ -93,6 +95,7 @@ export class Anatomy {
     const far = (b: number) => Math.hypot(bones.offset[b * 3], bones.offset[b * 3 + 1], bones.offset[b * 3 + 2])
     this.lengths = { upper: far(this.fore[0]), fore: far(this.hand[0]), thigh: far(this.shin[0]), shin: far(this.foot[0]) }
     this.lower = Uint8Array.from(bones.names, n => /^(root|pelvis|thigh|shin|foot|toe|knee|skirt)/.test(n) ? 1 : 0)
+    this.trunk = Uint8Array.from(bones.names, n => /^(pelvis|spine|chest|head|thigh|shin|upperarm)/.test(n) ? 1 : 0)
     const set = (kind: string) => WAYS.map(w => bones.clip(`${kind}_${w}`))
     this.run = set('run'); this.walk = set('walk'); this.low = set('low')
     this.holds = TOOLS.map(t => this.hold(bones.clip('hold_' + t)))
@@ -299,6 +302,8 @@ export class RunnerRig {
     this.flinch.f = (-dx * s - dz * c) / l; this.flinch.r = (dx * c - dz * s) / l
     this.flinch.power = clamp(0.35 + amount / 55, 0.4, 1.25); this.flinch.time = 0
   }
+  /** Their shield burst: a blow through the whole body, the way the hit that did it pushed. */
+  stagger() { const { flinch } = this; if (flinch.time > 0) { flinch.f = -1; flinch.r = 0 } flinch.power = 1.6; flinch.time = 0 }
   win(which: 'a' | 'b') { this.play(this.whole, 'win_' + which, 0.2, 0.2, true) }
   /** Hands the body over to gravity. (vx, vy, vz) is its speed at that moment. Whoever `drowned` is not thrown. */
   die(vx: number, vy: number, vz: number, drowned = false) {
@@ -894,6 +899,17 @@ export class RunnerRig {
   /** Parts that follow others: plates, twist bones and the Ram. Also used by the ragdoll. */
   loose(ram = this.base.ram, vent = true) { follow(this.anatomy, this.at, this.turn, ram, vent ? this.base.turns : null) }
 
+  /** Where a place, seen from the root, would be on a runner at rest. It stays with the nearest bone of the trunk, the legs or the head. Hands and tools are in front of them. */
+  still(place: { x: number; y: number; z: number }) {
+    const { at, turn } = this, { bones: { count, restAt, restTurn }, trunk } = this.anatomy, { x, y, z } = place
+    let b = 0, least = Infinity
+    for (let i = 0; i < count; i++) if (trunk[i]) { const far = (at[i * 3]! - x) ** 2 + (at[i * 3 + 1]! - y) ** 2 + (at[i * 3 + 2]! - z) ** 2; if (far < least) { least = far; b = i } }
+    const i = b * 3, j = b * 4
+    q2[0] = -turn[j]!; q2[1] = -turn[j + 1]!; q2[2] = -turn[j + 2]!; q2[3] = turn[j + 3]!
+    spin(q3, 0, q2, 0, x - at[i]!, y - at[i + 1]!, z - at[i + 2]!)
+    spin(q3, 0, restTurn, j, q3[0]!, q3[1]!, q3[2]!, restAt[i]!, restAt[i + 1]!, restAt[i + 2]!)
+    place.x = q3[0]!; place.y = q3[1]!; place.z = q3[2]!
+  }
   /** Writes the matrices for the renderer. */
   skin(out: Float32Array) { skin(this.anatomy.bones, this.at, this.turn, out) }
 

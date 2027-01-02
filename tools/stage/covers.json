@@ -49,7 +49,7 @@
         "speed": [0, 0, 0],
         "tool": "riveter",
         "team": 1,
-        "shield": 100,
+        "shield": 120,
         "does": [
           { "from": -1, "aim": [-0.495, 0.64, -0.588], "aimed": true },
           { "from": 0.033, "aim": [-0.495, 0.64, -0.588], "aimed": true, "press": ["jump"] },
@@ -62,7 +62,7 @@
         "speed": [0, 0, 0],
         "tool": "breaker",
         "team": 0,
-        "shield": 100,
+        "shield": 120,
         "does": [
           { "from": -1, "aim": [0.469, -0.668, 0.577], "aimed": true },
           { "from": 0.05, "aim": [0.469, -0.668, 0.577], "aimed": true, "press": ["jump"] },
@@ -92,7 +92,7 @@
         "speed": [-7, 0, 2],
         "tool": "plumbline",
         "color": "#a678ff",
-        "shield": 100,
+        "shield": 120,
         "does": [
           { "from": -1, "aim": [-0.938, 0.033, 0.344], "aimed": true, "right": 1 },
           { "from": 0.148, "aim": [-0.938, 0.033, 0.344], "aimed": true, "right": 1, "press": ["fire"] }
@@ -103,7 +103,7 @@
         "speed": [0, 0, 0],
         "tool": "breaker",
         "color": "#a8e04a",
-        "shield": 100,
+        "shield": 120,
         "does": [
           { "from": -1, "aim": [0.934, -0.306, -0.184], "aimed": true },
           { "from": 0.05, "aim": [0.934, -0.306, -0.184], "aimed": true, "press": ["jump"] },
@@ -115,7 +115,7 @@
         "speed": [0, 0, 0],
         "tool": "riveter",
         "color": "#f2ead8",
-        "shield": 100,
+        "shield": 120,
         "does": [
           { "from": -1, "aim": [-0.338, -0.359, -0.87], "aimed": true },
           { "from": 0.033, "aim": [-0.338, -0.359, -0.87], "aimed": true, "press": ["jump"] },
@@ -143,7 +143,7 @@
         "speed": [3, 0, -4.4],
         "tool": "piledriver",
         "team": 0,
-        "shield": 100,
+        "shield": 120,
         "does": [
           { "from": -1, "aim": [0.413, 0.452, -0.791], "aimed": true, "forward": 1 },
           { "from": 0.158, "aim": [0.413, 0.452, -0.791], "aimed": true, "forward": 1, "press": ["fire"] }
@@ -154,7 +154,7 @@
         "speed": [0, 0, 0],
         "tool": "breaker",
         "team": 1,
-        "shield": 100,
+        "shield": 120,
         "does": [
           { "from": -1, "aim": [-0.458, -0.679, 0.574], "aimed": true },
           { "from": 0.05, "aim": [-0.458, -0.679, 0.574], "aimed": true, "press": ["jump"] },
@@ -166,7 +166,7 @@
         "speed": [0, -2.6, 0],
         "tool": "riveter",
         "team": 0,
-        "shield": 100,
+        "shield": 120,
         "does": [{ "from": -1, "aim": [0.122, 0.624, -0.772], "aimed": true }]
       },
       {
@@ -174,7 +174,7 @@
         "speed": [0, -2.6, 0],
         "tool": "arc",
         "team": 0,
-        "shield": 100,
+        "shield": 120,
         "does": [{ "from": -1, "aim": [-0.045, 0.492, -0.869], "aimed": true }]
       },
       {
@@ -182,7 +182,7 @@
         "speed": [0, -2.6, 0],
         "tool": "plumbline",
         "team": 0,
-        "shield": 100,
+        "shield": 120,
         "does": [{ "from": -1, "aim": [-0.033, 0.589, -0.807], "aimed": true }]
       },
       {
@@ -190,7 +190,7 @@
         "speed": [0, 0, 0],
         "tool": "plumbline",
         "team": 1,
-        "shield": 100,
+        "shield": 120,
         "does": [{ "from": -1, "aim": [-0.993, -0.11, 0.033], "aimed": true }]
       }
     ]

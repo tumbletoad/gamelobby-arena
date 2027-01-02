@@ -60,7 +60,7 @@ const stand = (world: World, slot: number, name: StationName, off = 0) => {
   const [x, y, z] = off ? stations[name].at : stations[name].stand ?? stations[name].at
   return put(world, slot, x - off, y + 0.02, z, { grounded: true })
 }
-const kill = (world: World, victim: number, killer: number) => { world.runners[victim].safeLeft = 0; world.hurt(world.runners[victim], 1000, world.runners[killer], 'riveter', 0, 0, 0) }
+const kill = (world: World, victim: number, killer: number) => { Object.assign(world.runners[victim], { safeLeft: 0, shield: 0 }); world.hurt(world.runners[victim], 1000, world.runners[killer], 'riveter', 0, 0, 0) }
 const ram = (world: World, slot: number, name: StationName) => {
   const { wheel: { at: [x, y, z], face } } = stations[name], a = face * Math.PI / 180, dx = -Math.sin(a) * 2.2, dz = -Math.cos(a) * 2.2
   put(world, slot, x + dx, 0.02, z + dz, { ramWait: 0, grounded: true })

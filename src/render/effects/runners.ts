@@ -3,10 +3,11 @@ import { Vector3 } from 'three/webgpu'
 import type { Frame, VisibleRunner } from '../../net/client.ts'
 import { aim, ANGLE } from '../../sim/math.ts'
 import { Blocks, createTrace } from '../../sim/solids.ts'
-import { body as shape, gravity, ram as push, vitals } from '../../sim/tuning.ts'
+import { body as shape, gravity, ram as push } from '../../sim/tuning.ts'
 import type { GameEvent } from '../../sim/types.ts'
 import { graphite, painted, type Plate } from './armour.ts'
 import type { BitLook } from './bits.ts'
+import { WEAK } from './calm.ts'
 import type { FrontLook } from './fronts.ts'
 import type { Kit } from './kit.ts'
 import { air, heat, light, machine, random, surfaceOf, water, type Light3 } from './looks.ts'
@@ -18,12 +19,15 @@ import { bubble, dust, froth, spark, splash } from './strike.ts'
 import { face, place, turnUp } from './tumble.ts'
 
 const glint: SpriteLook = { cells: sheet.flash, life: [0.04, 0.055], size: [0.07, 0.14], from: light('#dcf7fb', 9), fade: 0.8, soft: 0.03 }
-/** The moment the shield gives in. */
-const burst: SpriteLook = { ...glint, life: [0.07, 0.07], size: [0.5, 0.95], from: light('#d8f6fb', 5) }
 const headLight = light('#fff4e6', 3), punchLight = light('#fff6ea', 1.6)
+/** Splinters of the shell where a shot hits it. */
+const splinter: BitLook = { shape: [0.016, 0.011, 0.003], life: [0.2, 0.42], drag: 3, fall: 12, spin: 6, color: light('#cfdcdf', 0.8), shine: 0.9, bounce: 0.3 }
+/** Of a Ram that meets a body. */
 const needle: SpriteLook = { cells: sheet.needle, life: [0.1, 0.2], size: [0.008, 0.005], drag: 6, fall: 5, from: light('#d2f4fa', 9), to: light('#7fc4d0', 1.5), stretch: 0.03, fade: 1, soft: 0.02 }
 const wound: SpriteLook = { ...dust, life: [0.24, 0.36], size: [0.05, 0.2], from: light('#4d4a48'), cover: 0.5 }
-const plate: BitLook = { shape: [0.05, 0.042, 0.004], life: [0.55, 1.05], drag: 2.6, fall: 9, spin: 4.5, color: light('#9fd6df', 0.5), glow: light('#c6f3fa', 9), shine: 1.2, bounce: 0.35 }
+/** The shell itself when it bursts: clear plates, light with a dark one between them. They fly before anybody can count them, and slow down in the air. */
+const plate: BitLook = { shape: [0.085, 0.062, 0.005], life: [0.35, 0.7], drag: 5, fall: 8, spin: 4, color: light('#dbe7ea', 0.95), shine: 1.5, bounce: 0.3 }
+const smoked = light('#1b2022', 0.9)
 /** Under water they only drift apart. */
 const drifting: BitLook = { ...plate, life: [0.5, 0.85], drag: 7, fall: 5, spin: 1.6 }
 const shell: BitLook = { shape: [0.07, 0.05, 0.016], life: [1.1, 2], drag: 0.7, fall: 19, spin: 3.6, color: [1, 1, 1], shine: 0.25, bounce: 0.3 }
@@ -62,13 +66,22 @@ const mist: SpriteLook = { cells: sheet.mist, life: [0.3, 0.5], size: [0.08, 0.3
 const drop: SpriteLook = { cells: sheet.drop, life: [0.25, 0.5], size: [0.014, 0.009], vary: 0.6, drag: 0.8, fall: 17, from: water.foam, cover: 0.7, lit: 1, stretch: 0.025, fade: 0.6, soft: 0.02 }
 const scuff: MarkLook = { stamp: stamps.scuff, size: [0.15, 0.19], life: 12, cover: 0.8, relief: 0.2 }
 
-const breakFront: FrontLook = { grow: 0.07, hold: 0.02, fade: 0.14, start: 0.55, rim: light('#d8f6fb', 1.7), paint: 0.9, bend: 0.8, line: 0.12 }
+/** What was inside the shell, at once, and then what leaks from the seams for as long as it is off. */
+const gasp: SpriteLook = { cells: sheet.puff, life: [0.25, 0.5], size: [0.1, 0.5], drag: 7, from: light('#e6eef0'), cover: 0.5, lit: 1, erode: 0.9, spin: 0.15, fade: 0.9, soft: 0.25 }
+const vent: SpriteLook = { cells: sheet.puff, life: [0.35, 0.6], size: [0.05, 0.3], drag: 5, fall: -0.9, from: light('#eef4f5'), cover: 0.8, lit: 1, erode: 0.8, spin: 0.15, fade: 0.8, soft: 0.15 }
+/** Seconds after a shield that broke in which the next one in the same part of the picture does not light up as well. */
+const AGAIN = 0.4
+/** Seconds between two breaths of the seams. */
+const BREATH = 0.11
+/** Right of the runner, above the soles and ahead: neck, hips, knees and the small of the back. */
+const seams = [[0.17, 1.47, -0.06], [-0.16, 1, 0.06], [-0.17, 1.47, -0.06], [0.16, 1, 0.06], [0, 1.2, -0.2]] as const
 /** The wave of a Ram. A cap of dense air that runs to the end of the arm's reach. */
 const wave: FrontLook = { grow: 0.075, hold: 0.012, fade: 0.1, start: 0.28, rim: light('#f0f6f7', 1), paint: 1.2, bend: 1.5, line: 0.12 }
 const bulge: FrontLook = { grow: 0.085, hold: 0, fade: 0.09, start: 0.12, rim: light('#f0f6f7', 0.5), paint: 0, bend: 2, line: 0.02 }
 const slap: FrontLook = { grow: 0.09, hold: 0, fade: 0.1, start: 0.1, rim: [0, 0, 0], paint: 1.6, bend: 0.4, line: 0.12 }
 
-interface Body { shield: number; back: number; slide: number; wade: number; swim: number; x: number; y: number; z: number; seen: boolean; water: number }
+/** `leak` is the time of the next breath, and `hit` the place of the last hit on the shield, from the soles. */
+interface Body { leak: number; hit: Vector3; /** The step in which the shield broke. */ split: number; slide: number; wade: number; swim: number; x: number; y: number; z: number; seen: boolean; water: number }
 
 export class Runners {
   private readonly kit: Kit
@@ -77,9 +90,12 @@ export class Runners {
   private readonly ahead = { x: 0, y: 0, z: 0 }
   private readonly trace = createTrace()
 
+  /** The last shield that lit up its runner. */
+  private readonly lit = { x: 0, y: 0, z: 0, time: -Infinity }
+
   constructor(kit: Kit) {
     this.kit = kit
-    this.bodies = kit.wears.map(() => ({ shield: 1, back: -1, slide: 0, wade: 0, swim: 0, x: 0, y: 0, z: 0, seen: false, water: 0 }))
+    this.bodies = kit.wears.map(() => ({ leak: 0, hit: new Vector3(), split: -1, slide: 0, wade: 0, swim: 0, x: 0, y: 0, z: 0, seen: false, water: 0 }))
   }
 
   private who(frame: Frame, slot: number): VisibleRunner | undefined {
@@ -90,7 +106,6 @@ export class Runners {
   hit(e: Extract<GameEvent, { type: 'hit' }>, frame: Frame): void {
     const { kit } = this, body = this.bodies[e.slot], r = this.who(frame, e.slot)
     if (!body || !r) return
-    if (e.shield) body.shield = Math.max(0.05, body.shield - e.amount / vitals.shield)
     if (e.slot === kit.options.self) return
     const { sprites, bits } = kit
     // Outwards from the body, so it shows on the side that was hit.
@@ -102,11 +117,14 @@ export class Runners {
     nx /= s; nz /= s
     const x = from ? r.x + nx * 0.38 : e.x, z = from ? r.z + nz * 0.38 : e.z
     const force = Math.min(2.2, 0.75 + e.amount / 40)
+    if (e.shield || e.broke) body.hit.set(x - r.x, e.y - r.y, z - r.z)
+    // The burst has its moment to itself. Neither the hit that did it nor the rest of its blast is a wound.
+    if (e.broke) body.split = e.tick
+    if (e.tick === body.split) return
     if (e.shield) {
-      // Close by its rings are as wide as a face, so it answers more quietly there.
-      kit.shields.hit(e.slot, x - r.x, e.y - r.y, z - r.z, body.shield, Math.min(1.5, 0.8 + e.amount / 60), Math.min(1, 0.25 + kit.away(x, e.y, z) * 0.14))
-      sprites.add(glint, x + nx * 0.06, e.y, z + nz * 0.06, 0, 0, 0, force * 0.8)
-      sprites.spray(needle, Math.round(3 + force * 3), x + nx * 0.05, e.y, z + nz * 0.05, nx, 0.15, nz, 2, 8, 1.1)
+      const far = kit.away(x, e.y, z)
+      sprites.add(glint, x + nx * 0.06, e.y, z + nz * 0.06, 0, 0, 0, force * 0.5)
+      bits.spray(splinter, Math.round(2 + force * 2), x + nx * 0.05, e.y, z + nz * 0.05, nx, 0.3, nz, 1.5, 5, 0.9, Math.min(3, 1 + far / 14), undefined, undefined, kit.floor(r.x, r.y + 0.3, r.z))
     } else {
       if (r.water >= 3) sprites.spray(froth, Math.round(2 + force * 2), x + nx * 0.05, e.y, z + nz * 0.05, nx, 0.3, nz, 0.5, 2.5, 0.8, 0.7)
       else {
@@ -125,39 +143,46 @@ export class Runners {
   shieldBreak(slot: number, frame: Frame): void {
     const { kit } = this, body = this.bodies[slot], r = this.who(frame, slot)
     if (!body || !r) return
-    body.shield = 0; body.back = -1
-    kit.shields.drop(slot)
+    body.leak = kit.time + 0.22
     if (slot === kit.options.self) return
     const tall = r.eye + shape.crown, y = r.y + tall * 0.53
-    // Seen from anywhere: from far away the plates and the wave grow, so they keep a readable size on the screen.
-    const far = kit.away(r.x, y, r.z), big = Math.min(3.2, Math.max(1, far / 16)), loud = kit.calm.allow(r.x, y, r.z, kit.time)
-    kit.fronts.add(breakFront, r.x, y, r.z, 1.12 * Math.sqrt(big), 0, 1, 0, -1.1, loud)
+    // Seen from anywhere: from far away the plates grow, so they keep a readable size on the screen.
+    const far = kit.away(r.x, y, r.z), big = Math.min(3.2, Math.max(1, far / 16))
 
-    const floor = kit.floor(r.x, r.y + 0.3, r.z), wet = r.water >= 3
-    for (let i = 0; i < 38; i++) {
-      // The skin comes apart where it stood, all around the body.
-      const a = i * 2.39996, h = (i + 0.5) / 38, wide = 0.36 + 0.12 * Math.sin(h * Math.PI), c = Math.cos(a), d = Math.sin(a), v = 3.2 + random() * 4.2
-      kit.bits.add(wet ? drifting : plate, r.x + c * wide, r.y + h * (tall + 0.05), r.z + d * wide, r.vx * 0.6 + c * v, r.vy * 0.4 + 1.4 + (h - 0.4) * 4.5 + random() * 1.5, r.vz * 0.6 + d * v, big * (0.75 + random() * 0.95), undefined, undefined, floor)
+    // Several that break right after each other are one signal. Those of the same moment melt into one.
+    const { lit } = this, since = kit.time - lit.time, again = since >= 0.02 && since < AGAIN && kit.calm.together(lit, r.x, y, r.z)
+    if (again) kit.options.flare(slot, WEAK)
+    else { Object.assign(lit, { x: r.x, y, z: r.z, time: kit.time }); kit.options.flare(slot, kit.calm.allow(r.x, y, r.z, kit.time)) }
+
+    const floor = kit.floor(r.x, r.y + 0.3, r.z), wet = r.water >= 3, { hit } = body
+    for (let i = 0; i < 44; i++) {
+      // The skin comes apart where it stood, all around the body. It splits from the place of the hit, and what flies on from there is fastest.
+      const a = i * 2.39996, h = (i + 0.5) / 44, wide = 0.3 + 0.12 * Math.sin(h * Math.PI), c = Math.cos(a), d = Math.sin(a), up = h * (tall + 0.05)
+      const from = Math.hypot(c * wide - hit.x, up - hit.y, d * wide - hit.z), v = (5.5 + random() * 5) * (1.35 - Math.min(0.8, from * 0.5))
+      kit.bits.add(wet ? drifting : plate, r.x + c * wide, r.y + up, r.z + d * wide, r.vx * 0.6 + c * v, r.vy * 0.4 + 1 + (h - 0.4) * 5 + random() * 1.5, r.vz * 0.6 + d * v,
+        big * (0.55 + random() * 0.95), i % 3 ? undefined : smoked, undefined, floor, Math.min(0.06, from * 0.045))
     }
-    if (!wet) kit.sprites.spray(needle, 26, r.x, y, r.z, 0, 0.2, 0, 7, 17, 1.8, big * 1.3)
-    kit.sprites.add(burst, r.x, y, r.z, 0, 0, 0, Math.sqrt(big) * (0.4 + 0.6 * loud))
-    kit.flash(r.x, y + 0.2, r.z, '#c9f1f7', 9, 8, 0.14, loud < 1 ? 0.03 : 1)
+    if (wet) kit.sprites.spray(froth, 24, r.x, y, r.z, 0, 0.3, 0, 1, 4, 2, big)
+    else kit.sprites.spray(gasp, 14, r.x, y, r.z, 0, 0.1, 0, 2, 6, 2, big)
   }
 
-  shieldReturn(slot: number): void {
-    const body = this.bodies[slot]
-    if (!body) return
-    body.back = this.kit.time
-    if (slot !== this.kit.options.self) this.kit.shields.back(slot)
+  /** Mist from the seams of whoever has no shield. It says so from every side, and to those who did not see it break. */
+  private vent(r: VisibleRunner, body: Body): void {
+    const { kit } = this
+    if (kit.time < body.leak) return
+    body.leak = kit.time + BREATH
+    const [side, up, ahead] = seams[Math.floor(kit.time / BREATH) % seams.length]!, yaw = r.yaw * ANGLE, c = Math.cos(yaw), d = Math.sin(yaw)
+    const ox = c * side - d * ahead, oz = -d * side - c * ahead, far = Math.hypot(ox, oz) || 1, y = r.y + up * r.eye / 1.62, big = Math.min(3, Math.max(1, kit.away(r.x, y, r.z) / 9))
+    // Somebody is in the picture a little before they come around a corner. Their mist may not go ahead.
+    if (!kit.space.sees(kit.eye.x, kit.eye.y, kit.eye.z, r.x + ox, y, r.z + oz)) return
+    for (let i = 0; i < 2; i++) kit.sprites.add(r.water >= 3 ? froth : vent, r.x + ox, y, r.z + oz, r.vx * 0.8 + ox / far * (1.6 + i), 0.5 + random() * 0.4, r.vz * 0.8 + oz / far * (1.6 + i), big)
   }
 
   spawn(slot: number, frame: Frame): void {
     const { kit } = this, body = this.bodies[slot], r = this.who(frame, slot)
     if (!body || !r) return
-    body.shield = 1; body.back = -1; body.seen = false
-    kit.shields.drop(slot)
+    body.seen = false
     if (slot === kit.options.self) return
-    kit.shields.arrive(slot)
     const wear = edgeOf(kit.wears[slot] ?? air.bright, 3)
     for (let i = 0; i < 3; i++) kit.rings.add('air', r.x, r.y + 0.1 + i * 0.75, r.z, 0, 1, 0, 1.0 - i * 0.2, 0.5, 0.34, 0.03, wear, 0, i * 0.05)
     kit.sprites.spray(puff, 7, r.x, r.y + 0.15, r.z, 0, 0.1, 0, 2.5, 4, 1.4, 0.8)
@@ -165,9 +190,7 @@ export class Runners {
 
   death(e: Extract<GameEvent, { type: 'death' }>, frame: Frame): void {
     const { kit } = this, body = this.bodies[e.slot], r = this.who(frame, e.slot)
-    kit.shields.drop(e.slot)
     if (!body || !r) return
-    body.shield = 0; body.back = -1
     const wear = painted(kit.wears[e.slot] ?? air.bright), tall = r.eye / 1.62, yaw = r.yaw * ANGLE, c = Math.cos(yaw), d = Math.sin(yaw)
     if (r.water >= 3 || e.cause === 'water') { this.drown(r, wear, c, d); return }
     const vx = e.vx * 0.5, vy = Math.max(0, e.vy) * 0.35, vz = e.vz * 0.5, floor = kit.floor(r.x, r.y + 0.3, r.z), big = Math.min(1.3, Math.max(1, kit.away(r.x, r.y + 1, r.z) / 20))
@@ -311,9 +334,8 @@ export class Runners {
       const body = this.bodies[r.slot]
       if (!body) continue
       const mine = r.slot === kit.options.self
-      if (body.back >= 0) body.shield = Math.min(1, body.shield + dt / 1.6)
-      if (!mine) kit.shields.place(r.slot, r.x, r.y, r.z, r.eye + shape.crown, r.alive)
       if (!r.alive) { body.seen = false; continue }
+      if (!mine && !r.shield) this.vent(r, body)
       const speed = Math.hypot(r.vx, r.vz)
       if (r.sliding && r.grounded && speed > 3.4) this.slide(r, body, speed, dt)
       if (r.water > 0) this.wade(r, body, speed, dt, mine)

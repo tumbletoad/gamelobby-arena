@@ -96,6 +96,26 @@ test('A landing dips less than five centimetres, equally at every frame rate, an
   assert.equal(lowest(120, false), 0)
 })
 
+test('When the own shield breaks the picture drops and leans away from the hit, the aim stays, and a calm picture does nothing', () => {
+  const moved = (side: number, motion: boolean, fields: object = {}) => {
+    const { frame, camera } = setup(), from = { ...camera.update(frame, { yaw: 0, pitch: 300 }, preferences(motion)) }
+    camera.event({ tick: 1, slot: 0, type: 'hit', attacker: 1, cause: 'riveter', amount: 15, shield: false, broke: true, through: 3, head: false, x: from.x + side, y: 1, z: from.z, ...fields }, motion)
+    let dip = 0, roll = 0
+    for (let i = 0; i < 120; i++) {
+      const view = camera.update(frame, { yaw: 0, pitch: 300 }, preferences(motion))
+      assert.deepEqual([view.yaw, view.pitch, view.x, view.z], [from.yaw, from.pitch, from.x, from.z])
+      dip = Math.max(dip, from.y - view.y)
+      if (Math.abs(view.roll) > Math.abs(roll)) roll = view.roll
+    }
+    assert.ok(Math.abs(from.y - camera.update(frame, { yaw: 0, pitch: 300 }, preferences(motion)).y) < 1e-4, 'and it is back after a second')
+    return { dip, roll }
+  }
+  const right = moved(1, true), left = moved(-1, true)
+  assert.ok(right.dip > 0.03 && right.dip < 0.05, String(right.dip))
+  assert.ok(right.roll * left.roll < 0 && Math.abs(right.roll) > 0.02, `${right.roll} ${left.roll}`)
+  for (const still of [moved(1, false), moved(1, true, { broke: false }), moved(1, true, { slot: 1 })]) assert.deepEqual(still, { dip: 0, roll: 0 })
+})
+
 test('After a death the picture stays inside the room', () => {
   const { self, frame, camera } = setup()
   camera.update(frame, ahead, preferences())

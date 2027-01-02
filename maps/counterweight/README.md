@@ -9,11 +9,11 @@ A hoist in a deep shaft. Up to eight runners split between two crews, each on it
 - The last crew standing takes the round. Five rounds take the match. If the last two take each other out, nobody gets the round.
 - In a match of four against four, a difference of one runner moves both decks 3.25 m. A difference of two moves them 6.5 m. In smaller matches the runners weigh more, so the last one of two counts as much as the last two of four.
 - A deck starts 0.4 s after the loss and needs 1.9 s for one step and 2.9 s for two. It stays under 4 m/s.
-- Shields run on the height of the deck. They return half a second after the last hit at the top, 4 s when level and 9 s at the bottom. That wait goes with the deck while it moves, also for whoever was hit before. All the way up they charge to 150.
+- Shields run on the height of the deck. They return half a second after the last hit at the top, 4 s when level and 9 s at the bottom. A broken one takes a second longer. That wait goes with the deck while it moves, also for whoever was hit before. All the way up they charge to half as much again.
 - A Ram on the yellow wheel turns the winch. The own deck goes up one step, the other one down one step, on top of the weight. It stays that way until the others turn it back, 3 s later at the earliest. No deck goes past its ends.
 - The great wheel lets go 22 s after the start, in a duel after 26 s. Every loss brings that 8 s closer, but never closer than the 8 s in which it creaks before. Both decks and both counterweights sink, and after 3 s the water rises. Whoever runs at the creak or even at the drop gets to the head dry.
-- Deep water takes a whole runner in exactly 9 s, at every height of the deck, also one who hops at its surface. It takes first what a high deck charged on top of a full shield. Nobody gets a shield back while adrift, and whoever stands again waits 4 s for it.
-- 28 s after the wheel the water reaches the head and stays knee-deep over it. Only the bridge in the middle stays dry, a low hump 0.15 m above the last water, 9 m long and 3.4 m wide. The last stand begins: everybody loses life, 4 every half second and a little more each time, wherever they are and whatever they do. A whole runner has 11 s. Only a crew that has the dry part of the bridge for itself loses nothing. While both stand on it, both lose. The phase line counts the seconds until then with "Be on the bridge in 23 s" and says "Get on the bridge" from 5 s before. The sign names the bridge to everybody who is up.
+- Deep water takes a whole runner in exactly 9 s, at every height of the deck, also one who hops at its surface. It takes first what a high deck charged on top of a full shield. Nobody gets a shield back while adrift, and whoever stands again waits for it as after a hit.
+- 28 s after the wheel the water reaches the head and stays knee-deep over it. Only the bridge in the middle stays dry, a low hump 0.15 m above the last water, 9 m long and 3.4 m wide. The last stand begins: everybody loses life, 3.5 every half second and a little more each time, wherever they are and whatever they do. A whole runner has 11 s. Only a crew that has the dry part of the bridge for itself loses nothing. While both stand on it, both lose. The phase line counts the seconds until then with "Be on the bridge in 23 s" and says "Get on the bridge" from 5 s before. The sign names the bridge to everybody who is up.
 - A round needs somebody on both sides. If a crew has left, the next one waits up to 30 s for its return. Then the match belongs to those who stayed.
 - Whoever comes back into the match while a round runs enters on the own deck as it stands. Once the great wheel has let go they wait for the next round, and the panel says so.
 - Draws cannot go on for ever. After twice the rounds plus one the match ends with whoever leads.
@@ -67,7 +67,7 @@ Both crews are as fast, so a race for the middle is a fight.
 
 ## When only kills count
 
-In a deathmatch and a team deathmatch the machine rests. Both decks lie level with the winch floor, the dock stays dry, and everybody's shield returns after 4 s. Nobody can turn the wheel of the winch, so it is grey: yellow belongs to what a Ram works.
+In a deathmatch and a team deathmatch the machine rests. Both decks lie level with the winch floor, the dock stays dry, and everybody's shield returns as on any other map. Nobody can turn the wheel of the winch, so it is grey: yellow belongs to what a Ram works.
 
 `b.free()` in [layout.ts](layout.ts) has the places to which people return, eleven on each half and equal after half a turn: three on a deck behind cargo, one at the far end of the gutter, one in the gate room, one in each aisle, three in the sump and one on the head between the drum and the wall. Each has something tall or a floor between it and the middle of the head. None lies on the shelf, which is as high as the head and hides nobody. They were chosen by hand. In matches of six regular bots, each for themselves, 4% of 1138 returns were hit within 3 s.
 
@@ -160,7 +160,7 @@ Before, somebody who held Space at the surface breathed for ever, and two who hi
 | Stands on the bridge with 40 life left | Hides or holds Space, whole | **The one on the bridge** |
 | Stands on the bridge | Stands on the bridge | Nobody, until one of them shoots |
 
-The shields above 100 that a high deck charged are gone when it begins. It holds on the drum of the great wheel, on a counterweight, on every step and crate, on a tether and in the air.
+What a high deck charged on top of a full shield is gone when it begins. The last stand holds on the drum of the great wheel, on a counterweight, on every step and crate, on a tether and in the air.
 
 The same against a hard, a regular or an easy bot, 24 rounds for each of nine hiding places, once still and once with Space held. The bot fights and the other one waits:
 

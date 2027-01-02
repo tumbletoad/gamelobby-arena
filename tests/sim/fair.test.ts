@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { LevelBuilder } from '../../src/map/build.ts'
-import { body, move, ram, tools } from '../../src/sim/tuning.ts'
+import { body, move, ram, tools, vitals } from '../../src/sim/tuning.ts'
 import { Button, Tool, type Runner } from '../../src/sim/types.ts'
 import type { World } from '../../src/sim/world.ts'
 import { course, degrees, flat, pitchDegrees, plainRules, press, put, start } from './yard.ts'
@@ -61,14 +61,14 @@ test('a wall stops the Ram', () => {
   world.projectiles[0].age = 20
   world.step([press({ yaw: degrees(-90), buttons: Button.ram })])
   assert.equal(seen(world, 'ram', 0).length, 1)
-  assert.equal(b.shield, 100)
+  assert.equal(b.shield, vitals.shield)
   assert.equal(world.projectiles[0].owner, 1)
   assert.equal(worked, 0)
   // The same thing without a wall in between.
   world.step([press()])
   put(world, 0, 23.6, 0, 0, { ramWait: 0 })
   world.step([press({ yaw: degrees(90), buttons: Button.ram })])
-  assert.ok(b.shield < 100)
+  assert.ok(b.shield < vitals.shield)
   assert.equal(worked, 1)
 })
 
@@ -187,7 +187,7 @@ test('ramps of any slope and direction are climbed without a stop', () => {
 test('the Ram is the same for a runner on either side', () => {
   const [world, a, b] = duel(2)
   world.step([facing(0, Button.ram), facing(1, Button.ram)])
-  assert.equal(a.shield, 100 - ram.damage)
+  assert.equal(a.shield, vitals.shield - ram.damage)
   assert.equal(b.shield, a.shield)
   assert.ok(Math.abs(a.vz + b.vz) < 0.02)
 })

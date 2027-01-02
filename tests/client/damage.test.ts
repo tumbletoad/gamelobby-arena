@@ -9,10 +9,10 @@ import type { Frame } from '../../src/net/client.ts'
 import { createRandom } from '../../src/sim/random.ts'
 import { createRunner } from '../../src/sim/runner.ts'
 import { Button } from '../../src/sim/types.ts'
-import { TICK, countdown } from '../../src/sim/tuning.ts'
+import { TICK, countdown, vitals } from '../../src/sim/tuning.ts'
 import { play } from '../net/links.ts'
-import { course, put } from '../sim/yard.ts'
-import type { Cause } from '../../src/sim/types.ts'
+import { course, put, start } from '../sim/yard.ts'
+import type { Cause, GameEvent } from '../../src/sim/types.ts'
 import { Page } from './page.ts'
 
 let ready = false
@@ -142,7 +142,7 @@ test('The total of a kill is what the host has, for a host and for a guest on a 
       input: slot => ({ take: () => ({ yaw: 0, pitch: 0, forward: 0, right: 0, buttons: 0, tool: -1, ...slot === shooter && ready && { buttons: Button.fire } }) }) as never,
       afterTick(w) {
         ready = w.tick >= countdown
-        if (w.tick === countdown - 1) { put(w, shooter, 0, 0, 0); put(w, victim, 0, 0, -6) }
+        if (w.tick === countdown - 1) { put(w, shooter, 0, 0, 0); put(w, victim, 0, 0, -6, { health: 55 }) }
         if (!host && w.tally[shooter].kills) host = w.tally[shooter].damage
       },
       picture(slot, f) {
@@ -154,6 +154,17 @@ test('The total of a kill is what the host has, for a host and for a guest on a 
       } })
     assert.equal(says.at(-1), `kill ${Math.round(host)}`, `seat ${shooter}, loss ${loss}`)
     assert.ok(blows > host, 'the blow itself stays as hard as it was')
+  }
+})
+
+test('What goes through a break and finds less than that left is not counted', () => {
+  for (const [shield, health, amount, counts] of [[50, 20, 200, 70], [50, 20, 60, 60], [50, 20, 70, 70], [0, 20, 100, 20], [50, 60, 200, 50 + vitals.through]] as const) {
+    const world = start(), me = put(world, 0, 0, 0, 0), rival = put(world, 1, 0, 0, -6, { shield, health }), { draw, hit, says } = display()
+    world.hurt(rival, amount, me, 'piledriver', 0, 0, 0)
+    const blow = world.events.find((e): e is Extract<GameEvent, { type: 'hit' }> => e.type === 'hit')!
+    hit(blow.amount, { spare: blow.spare, broke: blow.broke }); draw()
+    assert.equal(world.tally[0]!.damage, counts, `${amount} on ${shield} and ${health}`)
+    assert.match(says()[0]!, new RegExp(` ${counts}$`))
   }
 })
 

@@ -69,23 +69,23 @@ test('the setting of the lobby decides how they begin', () => {
 
 test('a target has the shield and the health of a runner, falls like one and is back in less than a second', () => {
   const { world, me, targets: [r], run } = begin()
-  world.hurt(r, 150, me, 'riveter', 0, 0, 0)
-  assert.deepEqual([r.shield, r.health], [0, 50])
+  world.hurt(r, vitals.shield + 90, me, 'riveter', 0, 0, 0)
+  assert.deepEqual([r.shield, r.health], [0, vitals.health - vitals.through])
   world.hurt(r, 60, me, 'riveter', 0, 0, 0)
   assert.equal(r.alive, false)
   assert.equal(world.tally[me.slot].kills, 1)
   run(back / TICK + 0.05)
-  assert.ok(r.alive && r.health === 100 && r.shield === 100 && r.safeLeft === 0)
+  assert.ok(r.alive && r.health === vitals.health && r.shield === vitals.shield && r.safeLeft === 0)
   assert.ok(off(r, posts[0].at) < 0.1)
 })
 
 test('a target that is left alone is whole again once its shield is back', () => {
   const { world, me, targets: [r], run } = begin()
-  world.hurt(r, 150, me, 'riveter', 0, 0, 0)
-  run(vitals.wait / TICK + 1)
-  assert.equal(r.health, 50)
-  run(1)
-  assert.deepEqual([r.shield, r.health], [100, 100])
+  world.hurt(r, vitals.shield + 90, me, 'riveter', 0, 0, 0)
+  run(vitals.off / TICK + vitals.shield / vitals.refill / TICK - 0.2)
+  assert.equal(r.health, vitals.health - vitals.through)
+  run(0.4)
+  assert.deepEqual([r.shield, r.health], [vitals.shield, vitals.health])
 })
 
 test('a target that was pushed walks back, also one that fell off the deck', () => {

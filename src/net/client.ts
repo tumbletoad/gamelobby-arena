@@ -39,7 +39,9 @@ export type VisibleRunner = Pick<Runner, 'slot' | 'team' | 'alive' | 'x' | 'y' |
   'yaw' | 'pitch' | 'eye' | 'low' | 'grounded' | 'sliding' | 'water' | 'tether' | 'tetherX' | 'tetherY' | 'tetherZ' | 'tool'> &
   { surface?: Surface | null; held?: number
     /** Above zero while shots pass them. Of anybody else the host only tells whether, as 1. */
-    safeLeft?: number }
+    safeLeft?: number
+    /** Of anybody else only about as much as their shield shows, see `strain`. */
+    shield?: number }
 
 export interface NetStats {
   rttMs: number
@@ -321,7 +323,7 @@ export function createClient(options: ClientOptions): Client {
     const events: GameEvent[] = []
     let waiting = 0
     for (const e of due) {
-      if (e.slot === slot || e.type === 'hit' || e.type === 'death' || e.tick <= view) events.push(e)
+      if (e.slot === slot || e.type === 'hit' || e.type === 'shield-break' || e.type === 'death' || e.tick <= view) events.push(e)
       else due[waiting++] = e
     }
     due.length = waiting

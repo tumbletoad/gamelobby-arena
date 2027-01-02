@@ -8,6 +8,7 @@ import type { Engine, View } from '../../src/render/engine.ts'
 import { runnerState } from '../../src/render/material/runner.ts'
 import { RunnerRig, Runners, type RunnerInput } from '../../src/render/runner/index.ts'
 import type { GameEvent } from '../../src/sim/types.ts'
+import { vitals } from '../../src/sim/tuning.ts'
 import { anatomyOf, load } from '../runner/load.ts'
 import { start } from '../sim/yard.ts'
 
@@ -19,7 +20,7 @@ async function scene(t: TestContext) {
   const bodies: ReturnType<typeof create>[] = []
   const create = (color: Color, seed: number) => {
     const rig = new RunnerRig(anatomy, seed)
-    return { state: runnerState(color), root: new Group(), rig, carry() {}, update(input: RunnerInput, dt: number) { rig.update(input, dt) } }
+    return { state: runnerState(color), root: new Group(), rig, carry() {}, update(input: RunnerInput, dt: number) { rig.update(input, dt); this.state.fresh = false } }
   }
   t.mock.method(Runners, 'load', async () => ({ create(color: Color, seed: number) { const body = create(color, seed); bodies.push(body); return body } }))
   const engine = { assets: {}, materials: {}, scene: { add() {} }, contacts: { add() {} } } as unknown as Engine
@@ -41,89 +42,68 @@ async function scene(t: TestContext) {
     }
   }
   const tell = (e: object) => told.push({ tick: 0, slot: 1, ...e } as GameEvent)
-  const hit = (amount = 16, side = 0.3, tick = 0) => tell({ type: 'hit', tick, attacker: 0, x: other.x + side, y: other.y + 1.2, z: other.z, shield: true, amount })
+  const hit = (amount = 16, side = 0.3, tick = 0, high = 1.2) => tell({ type: 'hit', tick, attacker: 0, x: other.x + side, y: other.y + high, z: other.z, shield: true, amount })
   go(0.2)
-  return { frame, bodies, state, rig, root, world, other, go, tell, hit, /** Height of the hips. */ hips: () => rig.at[pelvis]!, ages: () => [state.hitAge, ...state.earlier.map(e => e.age)] }
+  return { frame, bodies, state, rig, root, world, other, go, tell, hit, /** Height of the hips. */ hips: () => rig.at[pelvis]!, /** Ages of the places where the shell is hurt. */ ages: () => state.strains.filter(one => one.power).map(one => one.age) }
 }
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-6, `${a}, not ${b}`)
+const whole = vitals.shield
 
-test('A hit goes on while its runner is out of the picture, and starts anew only for a new hit', async t => {
-  const { go, hit, ages } = await scene(t)
-  go(DT); hit()
+test('Lines start where a hit was, go on by the clock while their runner is out of the picture, and end when the shield is whole', async t => {
+  const { go, hit, other, state, ages } = await scene(t)
+  assert.deepEqual(ages(), [])
+  other.shield = whole - 15; hit(15, 0.3)
   // The first picture shows it one step old.
   go(DT); near(ages()[0]!, DT)
-  go(0.05); near(ages()[0]!, 0.05 + DT)
-  go(2, false); go(DT)
-  assert.ok(ages().every(age => age > 1), `${ages()}`)
-  hit(); go(DT)
-  near(ages()[0]!, DT)
-  assert.ok(ages().slice(1).every(age => age > 1), `${ages()}`)
+  assert.ok(state.strains.find(one => one.power)!.at.x > 0.05, 'on the side of the hit')
+  go(0.5, false); go(DT); near(ages()[0]!, 0.5 + 2 * DT)
+  assert.equal(ages().length, 1)
+  other.shield = whole; go(1)
+  assert.deepEqual([state.shield, ages()], [1, []])
 })
 
-test('Of two hits each keeps its own age, seen or not', async t => {
-  const { go, hit, ages, state } = await scene(t)
-  hit(16, 0.3); go(0.05); hit(16, -0.3); go(DT)
-  near(ages()[0]!, DT); near(ages()[1]!, 0.05 + DT)
-  go(0.05, false); go(DT)
-  near(ages()[0]!, 0.05 + 2 * DT); near(ages()[1]!, 0.1 + 2 * DT)
-  // One of them lands while nobody sees it.
-  go(0.05, false); hit(100, 0.3); go(0.1, false); go(DT)
-  near(ages()[0]!, 0.1 + DT); near(ages()[1]!, 0.2 + 3 * DT); near(ages()[2]!, 0.25 + 3 * DT)
-  assert.equal(state.hitPower, 1)
+test('Hits that land together are one place, others add up, and each keeps its age', async t => {
+  const { go, hit, other, ages } = await scene(t)
+  other.shield = whole - 18; hit(9, 0.3); hit(9, 0.32); go(DT)
+  assert.equal(ages().length, 1)
+  other.shield = whole - 33; hit(15, 0.3, 0, 0.5); go(0.05)
+  assert.equal(ages().length, 2)
+  near(Math.max(...ages()), 0.05 + DT)
 })
 
-test('Shots of one moment are one hit, seen or not, and whoever is not hit keeps still', async t => {
-  const { go, hit, ages, state } = await scene(t)
-  assert.deepEqual(ages(), [10, 10, 10, 10])
-  hit(9, 0.3); hit(9, 0.35); go(0.05, false); go(DT)
-  near(ages()[0]!, 0.05 + DT)
-  assert.ok(ages().slice(1).every(age => age > 1), `${ages()}`)
-  // Out of sight as well, two moments are two hits.
-  hit(9, 0.3); go(0.05, false); hit(9, 0.3); go(DT)
-  near(ages()[0]!, DT); near(ages()[1]!, 0.05 + DT)
-  assert.ok(state.hitPower < 1)
+test('Whoever hears of no hit still sees the shell give way, once for every step down and never for one up', async t => {
+  const { go, other, ages, state } = await scene(t)
+  other.shield = 90; go(DT)
+  near(Math.min(...ages()), 0)
+  go(0.3); assert.ok(Math.min(...ages()) > 0.29)
+  other.shield = 110; go(0.1); assert.ok(Math.min(...ages()) > 0.39)
+  assert.ok(state.shield > 0.7 && state.shield < 1)
 })
 
-test('The first hit of a new life shows, also when nobody saw that life begin', async t => {
-  const { go, hit, tell, ages, state } = await scene(t)
-  tell({ type: 'shield-break' }); tell({ type: 'death', attacker: 0, cause: 'rivet', vx: 0, vy: 0, vz: 0 })
-  go(3, false); hit(); go(DT)
-  near(ages()[0]!, DT)
-  assert.equal(state.shield, 1)
-  tell({ type: 'death', attacker: 0, cause: 'rivet', vx: 0, vy: 0, vz: 0 })
-  go(3, false); tell({ type: 'shield-break' }); go(DT)
-  assert.equal(state.shield, 0, 'broken in the first picture')
+test('The shield of somebody who comes into view is at once as the host has it, and nothing of it looks new', async t => {
+  const { go, other, ages, state } = await scene(t)
+  go(1, false); other.shield = 30; go(DT)
+  assert.equal(state.shield, 30 / whole)
+  assert.ok(ages().length > 0 && Math.min(...ages()) >= 1)
+  assert.ok(state.burst >= 1)
+  go(1, false); other.shield = 0; go(DT)
+  assert.deepEqual([state.shield, ages()], [0, []])
+  assert.ok(state.burst >= 1, 'it broke out of sight')
 })
 
-for (const told of [true, false]) test(`Nothing of a hit is left on the dead or in the next life, ${told ? 'told' : 'and nobody told of either'}`, async t => {
-  const { go, hit, tell, ages, other, state } = await scene(t), gone = () => assert.ok(ages().every(age => age > 1), `${ages()}`)
-  hit(16, 0.3); go(0.05); hit(16, -0.3)
-  tell({ type: 'shield-break' })
-  if (told) tell({ type: 'death', attacker: 0, cause: 'rivet', vx: 0, vy: 0, vz: 0 })
-  other.alive = false; go(DT); gone()
-  other.alive = true
-  if (told) tell({ type: 'spawn', yaw: 0 })
-  go(DT); gone()
-  assert.equal(state.shield, 1)
-})
-
-test('A death out of sight ends a hit, and the shield is whole when the next life comes into view', async t => {
-  const { go, hit, tell, ages, state } = await scene(t)
-  hit(); tell({ type: 'shield-break' }); go(DT)
-  tell({ type: 'death', attacker: 0, cause: 'rivet', vx: 0, vy: 0, vz: 0 })
-  go(2.1, false); go(DT)
-  assert.ok(ages().every(age => age > 1))
-  assert.equal(state.shield, 1)
-})
-
-test('The shield follows only what is told, however long its runner was away', async t => {
-  const { go, tell, state } = await scene(t)
-  tell({ type: 'shield-break' }); go(3.9); go(0.2, false); go(1)
-  assert.equal(state.shield, 0)
-  go(10, false); go(DT)
-  assert.equal(state.shield, 0)
-  tell({ type: 'shield-return' }); go(DT)
-  assert.equal(state.shield, 1)
+test('A break shows at once, leaves no line, and is over before the next life', async t => {
+  const { go, hit, tell, other, ages, state } = await scene(t)
+  other.shield = 10; hit(50); go(0.2); assert.equal(ages().length, 1)
+  other.shield = 0; tell({ type: 'shield-break' }); go(DT)
+  assert.deepEqual([state.shield, ages()], [0, []])
+  assert.equal(state.burst, 0, 'the first picture has all of it, however long it took')
+  other.shield = 20; go(DT)
+  assert.ok(state.shield > 0)
+  other.alive = false; go(DT)
+  assert.deepEqual([state.shield, ages()], [0, []])
+  Object.assign(other, { alive: true, shield: whole }); tell({ type: 'spawn', yaw: 0 }); go(DT)
+  assert.deepEqual([state.shield, ages()], [1, []])
+  assert.ok(state.burst > 1)
 })
 
 test('A fall that was seen to begin goes on out of sight, and nobody stands up to fall again', async t => {
@@ -233,7 +213,7 @@ async function rounds(t: TestContext) {
 }
 
 for (const wait of [480, 0]) test(`Whoever lives through a round begins the next one anew, and only once, ${wait ? 'before a countdown' : 'also where play goes on at once'}`, async t => {
-  const { state, go, tell, hit, blow, ages, moves, begun, restart } = await rounds(t), born = () => tell({ type: 'spawn', tick: 2400, yaw: 0 })
+  const { state, other, go, tell, hit, blow, ages, moves, begun, restart } = await rounds(t), born = () => tell({ type: 'spawn', tick: 2400, yaw: 0 })
   const old = () => { hit(16, 0.3, 2399); blow(2400); tell({ type: 'shield-break', tick: 2400 }) }
   const anew = (what: string) => { go(DT); assert.deepEqual([begun(), ...moves(), state.shield, ages().every(age => age > 1)], [1, false, false, 1, true], what) }
   hit(16, 0.3, 2390); blow(2390); go(3 * DT)
@@ -243,7 +223,7 @@ for (const wait of [480, 0]) test(`Whoever lives through a round begins the next
   born(); anew('the word itself')
   old(); anew('they come after it, because they got lost at first')
   born(); anew('the word comes twice')
-  hit(16, 0.3, 2900); blow(2900); go(DT)
+  other.shield = whole - 16; hit(16, 0.3, 2900); blow(2900); go(DT)
   assert.deepEqual([begun(), ...moves()], [1, true, true]); near(ages()[0]!, DT)
 })
 
@@ -269,12 +249,12 @@ test('Whoever comes in between the restart and the start begins once', async t =
 })
 
 test('The first hit and the first blow move whoever is in the picture again, after a gap, after a return and in a new round', async t => {
-  const { state, go, tell, hit, blow, ages, moves, begun, restart } = await rounds(t)
+  const { state, other, go, tell, hit, blow, moves, begun, restart } = await rounds(t)
   /** They come back into the picture with all of it at once. */
   const back = (gap: number, tick: number, times: number, first?: () => void) => {
-    go(gap, false); first?.(); hit(16, 0.3, tick); blow(tick); tell({ type: 'shield-break', tick }); go(DT)
-    assert.deepEqual([begun(), ...moves(), state.shield], [times, true, true, 0], `at ${tick}`); near(ages()[0]!, DT)
-    go(1); assert.deepEqual(moves(), [false, false])
+    go(gap, false); first?.(); hit(16, 0.3, tick); blow(tick); tell({ type: 'shield-break', tick }); other.shield = 0; go(DT)
+    assert.deepEqual([begun(), ...moves(), state.shield], [times, true, true, 0], `at ${tick}`)
+    other.shield = whole; go(1); assert.deepEqual(moves(), [false, false])
   }
   back(0.5, 600, 1)
   back(0.5, 1200, 2, () => tell({ type: 'spawn', tick: 1200, yaw: 0 }))
@@ -283,7 +263,7 @@ test('The first hit and the first blow move whoever is in the picture again, aft
 })
 
 test('A shield that breaks out of sight in a new round is still broken when its runner comes into view', async t => {
-  const { state, go, tell, restart } = await rounds(t)
-  restart(0); go(0.1, false); tell({ type: 'shield-break', tick: 2450 }); go(DT, false); go(DT)
+  const { state, other, go, tell, restart } = await rounds(t)
+  other.shield = 0; restart(0); go(0.1, false); tell({ type: 'shield-break', tick: 2450 }); go(DT, false); go(DT)
   assert.equal(state.shield, 0)
 })

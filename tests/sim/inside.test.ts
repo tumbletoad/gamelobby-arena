@@ -36,8 +36,8 @@ test('a shot goes on to the rival it was meant for, with what a head is worth', 
   for (const tool of [Tool.riveter, Tool.plumbline]) pairs(near, tool, {}, (world, me, rival, name) => {
     const far = put(world, 2, 0, 0, -10, bare), { damage, head } = tools[tool === Tool.riveter ? 'riveter' : 'plumbline']
     fire(world, me.slot)
-    assert.equal(far.health, Math.max(0, 100 - damage * head), name)
-    assert.equal(total(rival), 200, name)
+    assert.equal(far.health, Math.max(0, vitals.health - damage * head), name)
+    assert.equal(total(rival), vitals.health + vitals.shield, name)
   })
 })
 
@@ -45,10 +45,10 @@ test('point blank before the eye a shot counts, and a head only from outside it'
   const { damage, head } = tools.riveter
   for (const [z, worth] of [[-near, damage], [-0.1, damage], [-169 / 1024, damage * head], [-0.3, damage * head], [-0.6, damage * head]]) pairs(z, Tool.riveter, bare, (world, me, rival, name) => {
     fire(world, me.slot)
-    assert.equal(rival.health, 100 - worth, `${name}, ${-z.toFixed(2)} m ahead`)
+    assert.equal(rival.health, vitals.health - worth, `${name}, ${-z.toFixed(2)} m ahead`)
   })
   // Turned round, whoever was behind is ahead.
-  pairs(near, Tool.riveter, bare, (world, me, rival, name) => { fire(world, me.slot, { yaw: degrees(180) }); assert.equal(rival.health, 100 - damage, name) })
+  pairs(near, Tool.riveter, bare, (world, me, rival, name) => { fire(world, me.slot, { yaw: degrees(180) }); assert.equal(rival.health, vitals.health - damage, name) })
 })
 
 test('where the shooter saw the rival decides, not where it is by now', () => {
@@ -56,7 +56,7 @@ test('where the shooter saw the rival decides, not where it is by now', () => {
     for (let i = 0; i < rewind; i++) { put(world, rival.slot, 0, 0, then); world.step([]) }
     put(world, rival.slot, 0, 0, now)
     fire(world, me.slot, { view: world.tick - 4 })
-    assert.equal(rival.health < 100, hit, `${name}, seen at ${then.toFixed(2)}, now at ${now.toFixed(2)}`)
+    assert.equal(rival.health < vitals.health, hit, `${name}, seen at ${then.toFixed(2)}, now at ${now.toFixed(2)}`)
   })
 })
 
@@ -66,9 +66,9 @@ test('low down it is the same, and nobody has a side at the very same place', ()
     assert.ok(me.low && me.eye < 1.2, name)
     Object.assign(rival, bare)
     fire(world, me.slot, { buttons: Button.fire | Button.slide })
-    assert.equal(rival.health < 100, hit, `${name}, ${z} m`)
+    assert.equal(rival.health < vitals.health, hit, `${name}, ${z} m`)
   })
-  for (const yaw of [0, 90, 180, 270]) pairs(0, Tool.riveter, bare, (world, me, rival, name) => { fire(world, me.slot, { yaw: degrees(yaw) }); assert.equal(rival.health, 100, `${name}, ${yaw} degrees`) })
+  for (const yaw of [0, 90, 180, 270]) pairs(0, Tool.riveter, bare, (world, me, rival, name) => { fire(world, me.slot, { yaw: degrees(yaw) }); assert.equal(rival.health, vitals.health, `${name}, ${yaw} degrees`) })
 })
 
 test('what flies leaves a rival behind the hands alone, and meets one before them', () => {
@@ -79,7 +79,7 @@ test('what flies leaves a rival behind the hands alone, and meets one before the
       fire(world, me.slot, { buttons: i ? 0 : button })
       burst += world.events.filter(e => e.type === 'explode').length; stuck ||= world.projectiles.some(p => p.stuck === rival.slot)
     }
-    assert.equal(total(rival) < 200 || stuck, hit, `${name}, button ${button}, ${z.toFixed(2)} m`)
+    assert.equal(total(rival) < vitals.health + vitals.shield || stuck, hit, `${name}, button ${button}, ${z.toFixed(2)} m`)
     if (!hit) assert.equal(burst, 0, `${name}: goes off in the own face`)
   })
 })
@@ -94,7 +94,7 @@ test('a steep shot passes a rival behind it down to the floor, and may meet them
   pairs(near, Tool.breaker, {}, (world, me, rival, name) => {
     let bounced = false, hurt = false
     for (let i = 0; i < 20 && !hurt; i++) {
-      fire(world, me.slot, { ...steep, buttons: i ? 0 : Button.alt }); hurt = total(rival) < 200
+      fire(world, me.slot, { ...steep, buttons: i ? 0 : Button.alt }); hurt = total(rival) < vitals.health + vitals.shield
       bounced ||= world.events.some(e => e.type === 'bounce')
       assert.ok(bounced || !hurt, `${name}: hurt before the floor`)
     }
@@ -105,6 +105,6 @@ test('a steep shot passes a rival behind it down to the floor, and may meet them
 test('whoever runs into a fresh shot from the side does not escape it', () => {
   pairs(-256 / 1024, Tool.breaker, {}, (world, me, rival, name) => {
     for (const [i, x] of [390, 322, 254].entries()) { put(world, rival.slot, x / 1024, 0, -256 / 1024, { shield: rival.shield, health: rival.health }); fire(world, me.slot, { buttons: i ? 0 : Button.alt }) }
-    assert.ok(total(rival) < 200, name)
+    assert.ok(total(rival) < vitals.health + vitals.shield, name)
   }, 390 / 1024)
 })

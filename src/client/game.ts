@@ -15,7 +15,7 @@ import { clock, timed, times } from '../render/trace.ts'
 import { has, ramWorks } from '../sim/hands.ts'
 import { ramReady } from '../sim/runner.ts'
 import { Blocks, createTrace } from '../sim/solids.ts'
-import { TICK } from '../sim/tuning.ts'
+import { TICK, vitals } from '../sim/tuning.ts'
 import { Button, toolNames } from '../sim/types.ts'
 import { createCamera } from './camera.ts'
 import { createCast } from './cast.ts'
@@ -189,7 +189,7 @@ export async function play(session: GameSession, map: MapPackage, fail: Failure)
     kills?.update(seen, seen.score?.goal ?? 0)
     cast.update(seen, view, preferences, camera.watching)
     body.health = self.alive ? self.health : 0; body.shield = self.shield; body.water = self.water
-    body.shieldReturning = self.shieldWait === 0 && self.shield < 100; body.ramReady = ramReady(self) === 1
+    body.shieldReturning = self.shieldWait === 0 && self.shield < vitals.shield; body.ramReady = ramReady(self) === 1
     audio.state(body)
     hearing.frame(ears, dt)
     hud.goal = place.goal ?? ''

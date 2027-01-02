@@ -14,6 +14,8 @@ const feel = {
   duck: 0.02,
   dipPerSpeed: 0.0035, dipMost: 0.045, dipRate: 15,
   strafeRoll: 0.0011, slideRoll: 0.02, kickRoll: 0.022, rollRate: 11,
+  /** The own shield breaks: how far the picture drops and leans away from the side of the hit. */
+  breakDip: 0.045, breakRoll: 0.035,
   zoomTime: 0.035,
   /** Metres that the picture sinks until the host confirms a death, and how fast. */
   sink: 0.12, sinkRate: 10,
@@ -77,6 +79,10 @@ export function createCamera(slot: number) {
     if (e.type === 'step') offset -= e.rise
     else if (e.type === 'land' && motion) dipSpeed -= Math.min(feel.dipMost, e.speed * feel.dipPerSpeed) * feel.dipRate * Math.E
     else if (e.type === 'kick' && motion) roll += Math.sign(e.nx * Math.cos(view.yaw) - e.nz * Math.sin(view.yaw)) * -feel.kickRoll
+    else if (e.type === 'hit' && e.broke && motion) {
+      dipSpeed -= feel.breakDip * feel.dipRate * Math.E
+      roll += (Math.sign((e.x - view.x) * Math.cos(view.yaw) - (e.z - view.z) * Math.sin(view.yaw)) || 1) * feel.breakRoll
+    }
     else if (e.type === 'spawn') { offset = eye = ducked = dip = dipSpeed = roll = 0 }
   }
 

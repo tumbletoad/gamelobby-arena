@@ -1,7 +1,7 @@
 import type { GameEvent, Runner } from '../sim/types.ts'
 import type { World } from '../sim/world.ts'
 import { eyeHeight } from '../sim/move.ts'
-import { TICK } from '../sim/tuning.ts'
+import { TICK, vitals } from '../sim/tuning.ts'
 import { turnTo } from './hand.ts'
 import type { Ability } from './skill.ts'
 
@@ -255,7 +255,7 @@ export class Senses {
   /** Rough health and shield left of an opponent, from what was seen. */
   left(c: Contact): number {
     const now = this.watch.world.tick
-    if (now - c.brokeAt < 4.5 * TICK) return Math.max(10, 100 - Math.max(0, c.dealt - 100))
-    return Math.max(100, 200 - c.dealt)
+    const { health, shield, off } = vitals, open = now - c.brokeAt < off + 0.5 * TICK
+    return Math.max(open ? 6 : health, health + Math.min(open ? 0 : shield, shield - c.dealt))
   }
 }
