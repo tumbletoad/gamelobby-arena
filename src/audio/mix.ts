@@ -22,7 +22,7 @@ export const levels = {
 } as const
 export type Bus = keyof typeof levels
 /** How far each group gives way while a step lands nearby, at least. Guns keep the weight they have under any threat, and what somebody has to hear at once never gives way. */
-const aside: Partial<Record<Bus, number>> = { feet: 1, confirm: 1, tool: 1, blast: 1, alarm: 1, objective: 1, score: .5, body: .5, injury: .35 }
+const aside: Partial<Record<Bus, number>> = { feet: 1, confirm: 1, tool: 1, blast: 1, alarm: 1, objective: 1, score: 1, body: .5, injury: .35 }
 /** Guns step back further for a signal than for a step. */
 const under: Partial<Record<Bus, number>> = { tool: .3, blast: .28 }
 /** Seconds that everything stays back for a step and for a signal, and that the contact band stays open for a step. */

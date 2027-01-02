@@ -144,10 +144,12 @@ test('speakers get an echo for speakers from the start, and headphones get their
 
 test('guns give way to a signal longer and further than to a step, and a signal to nothing', () => {
   const ctx = new Paper(), mix = mixer(ctx as unknown as OfflineAudioContext, {} as AudioNode)
-  const at = (t: number, bus: 'tool' | 'objective' | 'machine') => { ctx.currentTime = t; return mix.buses[bus].gain.value / levels[bus][4] }
+  const at = (t: number, bus: Bus) => { ctx.currentTime = t; return mix.buses[bus].gain.value / levels[bus][4] }
   mix.duck('step')
   const step = at(.1, 'tool')
   assert.ok(Math.abs(step - levels.tool[5]) < .02 && at(.1, 'objective') === 1 && at(.1, 'machine') < .3)
+  // The last minute and a change of the lead are told while people run around.
+  assert.ok(at(.1, 'score') > .9)
   ctx.currentTime = 2
   mix.duck('signal')
   const signal = at(2.1, 'tool')
