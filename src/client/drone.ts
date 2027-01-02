@@ -36,12 +36,10 @@ interface Fall extends Place { carrier: number; on: Place }
 
 /** Mouse and keys of a viewer. Flying uses the keys of a runner. Numbers pick one, and H stands for nothing in the settings. */
 export class DroneInput extends Input {
-  /** Since the last picture: the runner asked for, or -1, the notches of the wheel, and whether the screen should change between full and empty. */
-  pick = -1
-  notches = 0
+  /** Whether the screen is empty. */
   clean = false
-  /** Whether a key for flying went down after the last choice of a runner. One that was down before does not count, or nobody could pick a runner in flight. */
-  private fresh = false
+  /** What went down and when. A key can come after the moment of the picture that is about to be drawn. */
+  private readonly news: { at: number; key: string }[] = []
 
   private own(code: string): string | undefined {
     return spare(this.preferences, code) ? /^(Digit[1-8]|KeyH)$/.exec(code)?.[0] : undefined
@@ -49,17 +47,25 @@ export class DroneInput extends Input {
   override uses(code: string) { return !!this.own(code) || super.uses(code) }
   override press(at: number, code: string, down: boolean) {
     const own = this.own(code), action = this.preferences.actions.get(code)
-    if (down && own) { if (own === 'KeyH') this.clean = !this.clean; else { this.pick = Number(own[5]) - 1; this.fresh = false } }
-    if (down && action === 'nextTool') this.notches--
-    if (down && action === 'previousTool') this.notches++
-    if (down && action) { if (/^(forward|back|left|right)$/.test(action)) this.fresh = true; else if (action === 'fire' || action === 'alt') this.fresh = false }
+    if (down && own === 'KeyH') this.clean = !this.clean
+    else if (down && (own || action)) this.news.push({ at, key: own ?? action! })
     return !!own || super.press(at, code, down)
   }
-  override release() { super.release(); this.fresh = false }
-  /** Takes what came in since the last picture. */
-  asked() {
-    const { pick, notches, fresh } = this
-    this.pick = -1; this.notches = 0; this.fresh = false
+  override release() { super.release(); this.news.length = 0 }
+  /**
+   * Takes what came in up to a moment, the same one as for `take`: the runner asked for, or -1, the notches of the wheel, and whether a key for flying went down
+   * after the last choice of a runner. One that was down before does not count, or nobody could pick a runner in flight.
+   */
+  asked(until: number) {
+    let pick = -1, notches = 0, fresh = false
+    while (this.news.length && this.news[0]!.at <= until) {
+      const { key } = this.news.shift()!
+      if (key.startsWith('Digit')) { pick = Number(key[5]) - 1; fresh = false }
+      else if (key === 'fire' || key === 'alt') fresh = false
+      else if (/^(forward|back|left|right)$/.test(key)) fresh = true
+      else if (key === 'previousTool') notches++
+      else if (key === 'nextTool') notches--
+    }
     return { pick, notches, fresh }
   }
 }
@@ -68,7 +74,7 @@ export class DroneInput extends Input {
 export function createDrone(level: Level, input: DroneInput, start: { x: number; y: number; z: number; yaw: number }) {
   const view: View = { ...start, pitch: -0.4, roll: 0, fov: 1.8, zoom: 1 }, velocity = { x: 0, y: 0, z: 0 }, hit = createTrace()
   const still = new SolidSet([...level.solids, ...level.limits ?? []]), { room, sky } = feel, { min, max } = level
-  /** Spots that one search looks at, and that all of them may when somebody is left. That is a few milliseconds, whatever happens. */
+  /** Spots that one search looks at, and that all of them may when somebody is left. */
   const most = 400, each = 100
   const places = [...level.spawns, ...level.items].map(({ at: [x, y, z] }) => ({ x, y: y + 1.2, z }))
   const floor = Math.min(...places.map(p => p.y)) - 1.2 - feel.under
@@ -271,7 +277,7 @@ export function createDrone(level: Level, input: DroneInput, start: { x: number;
     event(e: GameEvent) { if (e.type === 'step' && e.slot === watching) offset -= e.rise },
     /** Moves the picture up to the moment `now`, as the hand wants it. */
     update(frame: Frame, now: number, { fov }: Preferences): View {
-      const wish = input.take(now), { pressed } = input, { pick, notches, fresh } = input.asked(), dt = Math.min(0.1, frame.dt)
+      const wish = input.take(now), { pressed } = input, { pick, notches, fresh } = input.asked(now), dt = Math.min(0.1, frame.dt)
       view.fov = fov * Math.PI / 180
       if (pick >= 0) { if (pick < frame.runners.length) watch(pick) }
       else if (pressed & Button.fire) watch(watching < 0 ? aimed(frame) : next(frame, 1))

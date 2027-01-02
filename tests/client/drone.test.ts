@@ -382,6 +382,30 @@ test('Any key for flying that goes down after the choice lets go, however short,
   }
 })
 
+test('What is pressed after the moment of a late picture counts in the next one, all of it and in its order', () => {
+  for (const rate of [20, 60, 144]) for (const settings of [{}, { fire: 'KeyF', right: 'KeyL' }]) {
+    const f = flight({ rate, settings }), [click, right] = 'fire' in settings ? ['KeyF', 'KeyL'] : ['Mouse0', 'KeyD']
+    put(f.world, 1, 5, 0, 40); put(f.world, 2, -5, 0, 40)
+    // The picture after this one begins at a moment that is over already when these come.
+    const late = (...codes: string[]) => { for (const [i, code] of codes.entries()) f.input.press(f.now + 1000 / rate + 1 + i, code, true); f.run() }
+    f.tap('Digit2'); f.run(0.1)
+    late(click, right)
+    assert.equal(f.drone.watching, 1, 'nothing of it yet')
+    f.run()
+    assert.equal(f.drone.watching, -1, 'the key for flying came last')
+    f.key(click, false); f.key(right, false); f.tap('Digit2'); f.run(0.1)
+    late(right, click); f.run()
+    assert.equal(f.drone.watching, 2, 'the click came last')
+  }
+})
+
+test('When the mouse goes, nothing that was pressed just before picks a runner or changes the speed', () => {
+  const f = flight(), { speed } = f.drone
+  put(f.world, 1, 5, 0, 40)
+  f.key('Digit2', true); f.key('WheelUp', true); f.key('KeyD', true); f.input.release(); f.run()
+  assert.deepEqual([f.drone.watching, f.drone.speed, f.view.x], [-1, speed, 0])
+})
+
 test('To leave a runner never takes more than some looks around, also where no way leads back into the map', () => {
   const [, { sim }, { sim: counterweight }] = maps
   for (const [what, map, at, steps, hand] of [
