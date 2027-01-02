@@ -20,8 +20,8 @@ const feel = {
   room: 0.15,
   /** The height where its sky ends, and how far it goes under the lowest place where a runner starts or finds something. Beyond that the walls of a map may leave a way out. */
   sky: 26, under: 2,
-  /** Metres over the eyes of a runner at the start. */
-  above: 1.4,
+  /** Metres over the eyes of a runner at the start. No deck lifts anybody that high. */
+  above: 7.5,
   /** Behind a runner: how far, how high over the eyes, and the way out from a wall and the turn, in parts a second. */
   back: 3.2, over: 0.35, out: 4, turn: 14,
   /** Seconds to forget most of a stair, and to look through the sight. As for the own eyes. */
@@ -58,7 +58,7 @@ export class DroneInput extends Input {
 
 /** `start` is where the eyes of a runner would be. */
 export function createDrone(level: Level, input: DroneInput, start: { x: number; y: number; z: number; yaw: number }) {
-  const view: View = { ...start, pitch: -0.2, roll: 0, fov: 1.8, zoom: 1 }, velocity = { x: 0, y: 0, z: 0 }, hit = createTrace()
+  const view: View = { ...start, pitch: -0.4, roll: 0, fov: 1.8, zoom: 1 }, velocity = { x: 0, y: 0, z: 0 }, hit = createTrace()
   const still = new SolidSet(level.solids), { room, sky } = feel, { min, max } = level
   const floor = Math.min(...[...level.spawns, ...level.items].map(({ at }) => at[1])) - feel.under
   let speed = feel.speed, watching = -1, inside = true, moved = true, back = 0, offset = 0

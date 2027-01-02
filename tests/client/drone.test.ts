@@ -6,6 +6,7 @@ import { createDrone, DroneInput } from '../../src/client/drone.ts'
 import { readPreferences } from '../../src/client/preferences.ts'
 import type { Level, MapSim } from '../../src/map/contract.ts'
 import type { Frame } from '../../src/net/client.ts'
+import { deck } from '../../maps/counterweight/plan.ts'
 import { ANGLE } from '../../src/sim/math.ts'
 import { Blocks, createTrace } from '../../src/sim/solids.ts'
 import { body, tools } from '../../src/sim/tuning.ts'
@@ -118,6 +119,15 @@ test('However wild the flight, on no map does it see one from behind its walls o
     }
     assert.ok(met > 200, `${id}: ${met} times at a wall`)
   }
+})
+
+test('It begins over the first place of a map, higher than a deck lifts the heads of those who stand there', async () => {
+  const { sim } = await import('../../maps/counterweight/sim.ts'), world = start(Array(8).fill(-1), sim), { level } = world.space, { at: [x, y, z] } = level.spawns[0]
+  const { view } = flight({ world, level, at: { x, y: y + body.eye, z, yaw: 0 } })
+  assert.ok(view.y > y + deck.most + body.tall, String(view.y))
+  // Under a roof it begins as high as there is room.
+  const low = flight({ at: { x: -35, y: body.eye - 0.5, z: 5, yaw: 0 } })
+  assert.ok(low.view.y < 1.3 && low.view.y > 1.1, String(low.view.y))
 })
 
 test('It slides along a wall without losing the way beside it, and passes what the machine moves', () => {

@@ -165,6 +165,9 @@ test('What is left fills the bars by the numbers of the rules, and a charge over
 })
 
 test('A map for more than eight names them all, and its numbers still end at eight', () => {
+  const alone = screen({}, 1)
+  alone.frame.points = [0]; alone.sheet.mouse('held'); alone.run()
+  assert.match(alone.keys(), / 1:Pick one/)
   const s = screen({}, 12)
   s.frame.points = Array(12).fill(0)
   s.sheet.mouse('held'); s.run()

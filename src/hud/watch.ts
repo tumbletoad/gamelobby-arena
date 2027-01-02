@@ -85,7 +85,7 @@ export function createWatch(root: HTMLElement, options: HudOptions) {
     const key = (action: string) => keyName(preferences, action), fly = ['forward', 'left', 'back', 'right'].map(key).join(' ')
     const rows = along
       ? [[key('fire'), 'Next runner'], [key('alt'), 'Previous'], [key('jump'), 'Eyes or behind'], [fly, 'Fly on from here']]
-      : [[fly, 'Fly'], [key('jump'), 'Up'], [key('slide'), 'Down'], [key('previousTool'), 'Faster'], [key('nextTool'), 'Slower'], [key('fire'), 'Go along with a runner'], [`1 to ${Math.min(8, slots.length)}`, 'Pick one'], ['H', 'Hide all of this']]
+      : [[fly, 'Fly'], [key('jump'), 'Up'], [key('slide'), 'Down'], [key('previousTool'), 'Faster'], [key('nextTool'), 'Slower'], [key('fire'), 'Go along with a runner'], [slots.length > 1 ? `1 to ${Math.min(8, slots.length)}` : '1', 'Pick one'], ['H', 'Hide all of this']]
     const next = JSON.stringify(rows)
     if (next === lines) return
     lines = next

@@ -102,7 +102,7 @@ Sound is half of the awareness. Footsteps, slides, kicks and rams have a directi
 
 ## Watching
 
-Whoever watches flies freely with the keys of a runner, starts and stops softly, and sets the speed with the wheel. The camera stops at everything that stands still, also at the unseen limits for runners, so a map never shows its back. It passes what the machine moves, because a door or a deck would push it.
+Whoever watches begins high over the first place of a map and flies freely with the keys of a runner. The camera starts and stops softly, and the wheel sets its speed. It stops at everything that stands still, also at the unseen limits for runners, so a map never shows its back. It passes what the machine moves, because a door or a deck would push it.
 
 A click goes along with the runner nearest the middle of the picture, the next with the one after them. A number picks one. The picture is through their eyes with their tool and sight, or from behind. A key for flying lets go right there.
 
