@@ -3,7 +3,7 @@ import { Vector3 } from 'three/webgpu'
 import type { Frame, VisibleRunner } from '../../net/client.ts'
 import { aim, ANGLE } from '../../sim/math.ts'
 import { Blocks, createTrace } from '../../sim/solids.ts'
-import { gravity, ram as push, vitals } from '../../sim/tuning.ts'
+import { body as shape, gravity, ram as push, vitals } from '../../sim/tuning.ts'
 import type { GameEvent } from '../../sim/types.ts'
 import { graphite, painted, type Plate } from './armour.ts'
 import type { BitLook } from './bits.ts'
@@ -128,7 +128,7 @@ export class Runners {
     body.shield = 0; body.back = -1
     kit.shields.drop(slot)
     if (slot === kit.options.self) return
-    const y = r.y + (r.low ? 0.5 : 0.95)
+    const tall = r.eye + shape.crown, y = r.y + tall * 0.53
     // Seen from anywhere: from far away the plates and the wave grow, so they keep a readable size on the screen.
     const far = kit.away(r.x, y, r.z), big = Math.min(3.2, Math.max(1, far / 16)), loud = kit.calm.allow(r.x, y, r.z, kit.time)
     kit.fronts.add(breakFront, r.x, y, r.z, 1.12 * Math.sqrt(big), 0, 1, 0, -1.1, loud)
@@ -137,7 +137,7 @@ export class Runners {
     for (let i = 0; i < 38; i++) {
       // The skin comes apart where it stood, all around the body.
       const a = i * 2.39996, h = (i + 0.5) / 38, wide = 0.36 + 0.12 * Math.sin(h * Math.PI), c = Math.cos(a), d = Math.sin(a), v = 3.2 + random() * 4.2
-      kit.bits.add(wet ? drifting : plate, r.x + c * wide, r.y + h * (r.low ? 1.05 : 1.85), r.z + d * wide, r.vx * 0.6 + c * v, r.vy * 0.4 + 1.4 + (h - 0.4) * 4.5 + random() * 1.5, r.vz * 0.6 + d * v, big * (0.75 + random() * 0.95), undefined, undefined, floor)
+      kit.bits.add(wet ? drifting : plate, r.x + c * wide, r.y + h * (tall + 0.05), r.z + d * wide, r.vx * 0.6 + c * v, r.vy * 0.4 + 1.4 + (h - 0.4) * 4.5 + random() * 1.5, r.vz * 0.6 + d * v, big * (0.75 + random() * 0.95), undefined, undefined, floor)
     }
     if (!wet) kit.sprites.spray(needle, 26, r.x, y, r.z, 0, 0.2, 0, 7, 17, 1.8, big * 1.3)
     kit.sprites.add(burst, r.x, y, r.z, 0, 0, 0, Math.sqrt(big) * (0.4 + 0.6 * loud))
@@ -312,7 +312,7 @@ export class Runners {
       if (!body) continue
       const mine = r.slot === kit.options.self
       if (body.back >= 0) body.shield = Math.min(1, body.shield + dt / 1.6)
-      if (!mine) kit.shields.place(r.slot, r.x, r.y, r.z, r.low ? 1.02 : 1.8, r.alive)
+      if (!mine) kit.shields.place(r.slot, r.x, r.y, r.z, r.eye + shape.crown, r.alive)
       if (!r.alive) { body.seen = false; continue }
       const speed = Math.hypot(r.vx, r.vz)
       if (r.sliding && r.grounded && speed > 3.4) this.slide(r, body, speed, dt)
