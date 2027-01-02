@@ -8,6 +8,9 @@ export const causes: Record<Cause, string> = {
   charge: 'Charge', ram: 'Ram', fall: 'Fall', machine: 'Machine', water: 'Water',
 }
 
+/** What took them down. The host says whether it counts. A friend who did it gets nothing, and the word says why. */
+export const word = (e: Extract<GameEvent, { type: 'death' }>): string => e.attacker >= 0 && !e.run ? 'Team kill' : causes[e.cause]
+
 /** The short list of who took down whom. */
 export function createFeed(parent: HTMLElement, { slots, self, colors }: Pick<HudOptions, 'slots' | 'self' | 'colors'>) {
   const box = element(parent, 'feed'), team = slots[self]?.team ?? -1
@@ -28,7 +31,7 @@ export function createFeed(parent: HTMLElement, { slots, self, colors }: Pick<Hu
       if (frame.overAt && e.tick > frame.overAt) return false
       const own = e.slot === self || e.attacker === self, line = element(box, own ? 'own' : '')
       const how = document.createElement('em')
-      how.textContent = causes[e.cause]
+      how.textContent = word(e)
       if (e.attacker >= 0 && e.attacker !== e.slot) line.append(named(e.attacker), how, named(e.slot))
       else line.append(how, named(e.slot))
       while (box.children.length > 3) box.firstElementChild!.remove()

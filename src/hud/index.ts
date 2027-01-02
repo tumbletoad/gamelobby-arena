@@ -13,7 +13,7 @@ import type { Preferences } from '../client/preferences.ts'
 import { boxes, createAside } from './aside.ts'
 import { crosshair } from './crosshair.ts'
 import { createDamage, type Drawn } from './damage.ts'
-import { causes, createFeed } from './feed.ts'
+import { causes, createFeed, word } from './feed.ts'
 import { createFriends } from './friends.ts'
 import { createLessons, lessons, stay } from './lessons.ts'
 import { createScore } from './score.ts'
@@ -276,7 +276,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
       case 'death': {
         if (!fell(e, frame)) break
         damage.fell(e.slot, e.tick, e.attacker === self)
-        if (e.attacker === self && e.slot !== self) {
+        if (e.attacker === self && e.slot !== self && e.run) {
           kills.tell(e); settle(frame)
           // Of two kills in one step the later one in the row is praised.
           if (runs[e.run] && news('praise', { tick: e.tick, at: e.tick, kind: e.run, amount: 0 })) say('', 2200, runs[e.run])
@@ -289,7 +289,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
           killerSlot = by ? e.attacker : -1
           if (by) { killer.text = name(e.attacker); killer.color = readable(colors[e.attacker]) }
           deathName.style.color = by ? readable(colors[e.attacker]) : ''
-          deathNote(by ? causes[e.cause] : '')
+          deathNote(by ? word(e) : '')
         }
         break
       }

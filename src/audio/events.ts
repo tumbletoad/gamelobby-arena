@@ -237,7 +237,7 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
       case 'shield-break': voice('shield.break', { gain: own ? 1 : .76 }); break
       case 'shield-return': voice('shield.return'); break
       case 'death':
-        if (event.attacker === view.self && !own) {
+        if (event.attacker === view.self && !own && event.run) {
           const run = Math.min(5, Math.max(0, event.run - 1))
           audio.play('eliminate', { pitch: 1 + .064 * run, gain: .74 + .052 * run })
           if (event.feat) audio.play('feat.' + event.feat)

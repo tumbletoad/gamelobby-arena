@@ -145,7 +145,7 @@
           "uses": [
             {
               "key": "ram",
-              "text": "Shoves what is in front of you. The floor throws you up, a wall throws you back, a person flies, a slug flies back where you aim, a yellow wheel turns."
+              "text": "Shoves what is in front of you. The floor throws you up, a wall throws you back, a person flies, a slug flies back where you aim, a yellow wheel turns. Whoever falls after your push or your hit is your kill, as long as you were the last opponent to touch them."
             }
           ]
         }

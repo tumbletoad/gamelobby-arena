@@ -332,15 +332,15 @@ function rules({ settings, slots }: RulesOptions): Rules {
       if (tick >= state.last + clock.last) return finish(world, -1)
     }
     // Until the last stand everybody has their own time in the water. Then all of it comes in one bite.
-    if (!state.last) for (const r of world.runners) if (soaked[r.slot] >= beat) { soaked[r.slot] = 0; world.hurt(r, drown, null, 'water', 0, 0, 0) }
+    if (!state.last) world.together(() => { for (const r of world.runners) if (soaked[r.slot] >= beat) { soaked[r.slot] = 0; world.hurt(r, drown, null, 'water', 0, 0, 0) } })
     if (!state.last || tick % beat) return
     // Not more than twice a second, for two who push each other around on its edge.
     if (state.hold !== told) { told = state.hold; world.announce('bridge', told ? told > 0 ? 0 : 1 : -1, 0, crown + 0.4, 0) }
     const cold = drain.first + drain.more * Math.floor((tick - state.last) / beat)
-    for (const r of world.runners) {
+    world.together(() => { for (const r of world.runners) {
       const lost = (state.hold === (r.team ? -1 : 1) ? 0 : cold) + (adrift[r.slot] ? drown : 0)
       if (r.alive && lost) world.hurt(r, lost, null, 'water', 0, 0, 0)
-    }
+    } })
   }
 
   /** Nobody comes in fresh for the last stand, nor into the picture of a victory. */

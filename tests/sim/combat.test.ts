@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Button, Tool, type GameEvent } from '../../src/sim/types.ts'
 import type { World } from '../../src/sim/world.ts'
-import { credit, items, outro, ram, rewind, tools, vitals } from '../../src/sim/tuning.ts'
+import { items, outro, ram, rewind, tools, vitals } from '../../src/sim/tuning.ts'
 import { degrees, pitchDegrees, press, put, start } from './yard.ts'
 
 const whole = vitals.health + vitals.shield
@@ -217,14 +217,11 @@ test('a kill tells what was special about it', () => {
   air.world.hurt(air.b, 1000, air.a, 'plumbline', 0, 0, 0)
   assert.equal(death(air.world).feat, 'air')
 
-  // A push and a fall soon after belong together. Later it is a fall like any other.
-  for (const [late, attacker, feat, kills] of [[credit - 1, 0, 'drop', 1], [credit + 1, -1, null, 0]] as const) {
-    const { world, a, b } = duel()
-    world.hurt(b, 20, a, 'ram', 5, 3, 0)
-    world.tick += late
-    world.kill(b, null, 'fall')
-    assert.deepEqual([death(world).attacker, death(world).feat, world.tally[0].kills], [attacker, feat, kills])
-  }
+  // A push and a fall belong together. How long, and for whom, is in credit.test.ts.
+  const drop = duel()
+  drop.world.hurt(drop.b, 20, drop.a, 'ram', 5, 3, 0)
+  drop.world.kill(drop.b, null, 'fall')
+  assert.deepEqual([death(drop.world).attacker, death(drop.world).feat, drop.world.tally[0].kills], [0, 'drop', 1])
 
   const run = duel()
   for (let i = 1; i <= 3; i++) {

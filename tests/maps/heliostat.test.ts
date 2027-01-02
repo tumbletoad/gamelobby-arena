@@ -142,7 +142,7 @@ describe('the light', () => {
     assert.deepEqual(down(0, 1, 0.1, world => { out(world); stand(world, 2, 'lip') }), [0, 0, 0], 'somebody else has it')
   })
 
-  test('gives a fall to whoever hit last, for four seconds', () => {
+  test('gives a fall to whoever hit last, for five seconds', () => {
     const fall = (hit: boolean, wait: number) => {
       const world = begin()
       rest(world, 'lip')
@@ -159,7 +159,8 @@ describe('the light', () => {
       return world.rules.points
     }
     assert.deepEqual(fall(true, 1), [worth.holder, 0])
-    assert.deepEqual(fall(true, 4.2), [0, 0])
+    assert.deepEqual(fall(true, 4.9), [worth.holder, 0])
+    assert.deepEqual(fall(true, 5.1), [0, 0])
     assert.deepEqual(fall(false, 0), [0, 0])
   })
 

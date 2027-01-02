@@ -72,7 +72,7 @@ export interface Rules {
   step(world: World): void
   /** Authority only. A runner hit a target with the Ram. */
   rammed?(target: number, runner: Runner, world: World): void
-  /** Authority only. `killer` is null after a fall or a machine. */
+  /** Authority only. `killer` gets the kill, also after a push and a fall. It is null when no enemy had a part, so after a team kill too. */
   died?(victim: Runner, killer: Runner | null, world: World): void
   /** Where a runner begins a life. Without it, or without an answer, the core chooses among the places of the level. */
   start?(runner: Runner, world: World): Pick<Spawn, 'at' | 'yaw'> | undefined

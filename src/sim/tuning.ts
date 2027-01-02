@@ -208,8 +208,10 @@ export const items = {
   charges: { wait: steps(20), amount: 2 },
 }
 
-/** This long after a hit, a fall still counts for the one who hit, and one more kill still belongs to the same run. */
-export const credit = steps(4)
+/** Whoever hit, threw or pushed somebody keeps a part in their death for at least this long, see `World.decide`. A throw over an edge takes up to 4 seconds to the end of the fall, for one who fights it seldom 5. */
+export const credit = steps(5)
+/** This long after a kill, one more still belongs to the same run. */
+export const row = steps(4)
 /** The authority looks back at most this far when it checks a shot. */
 export const rewind = steps(0.15)
 /** Two pictures that came over a line further apart than this are not mixed. */

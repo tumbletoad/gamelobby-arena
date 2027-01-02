@@ -289,7 +289,7 @@ function play(world: World, skill: Skill, seed: number, data: NavData, kind: Han
     worked = world.rules.work?.[0] ?? 0
     for (const e of world.events) {
       if (e.type === 'hit' && e.attacker >= 0 && e.attacker !== e.slot && (e.slot === 0 || e.attacker === 0)) { part[e.slot ? 'dealt' : 'took'] += e.amount; part.met ??= since }
-      if (e.type === 'death' && e.slot === 0) { if (e.cause === 'water') part.water++; else if (e.cause === 'fall' && e.attacker < 0) part.fell++; else if (e.attacker > 0) part.shot++ }
+      if (e.type === 'death' && e.slot === 0) { if (e.cause === 'water') part.water++; else if (e.cause === 'fall' && !e.run) part.fell++; else if (e.run) part.shot++ }
     }
     if (live < steps(10) && world.events.some(e => e.type === 'death' && e.slot === 0)) early = 1
   }

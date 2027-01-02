@@ -52,7 +52,7 @@ function fall(at: { x: number; z: number }) {
   picture()
   const life = [picture([hit]), picture()]
   Object.assign(self, { alive: false, respawnLeft: 72000, health: 0 })
-  const after = [picture([hit, { type: 'death', tick: 2, slot: 0, attacker: 1, cause: 'charge', vx: 0, vy: 0, vz: 0, feat: null, run: 0 }])]
+  const after = [picture([hit, { type: 'death', tick: 2, slot: 0, attacker: 1, cause: 'charge', vx: 0, vy: 0, vz: 0, feat: null, run: 1 }])]
   while (after.length < 120) after.push(picture())
   return { life, after }
 }
@@ -91,6 +91,13 @@ function tell() {
   return {
     lines,
     kill: (attacker: number, slot: number, run = 1, feat: string | null = null) => read('notice', { type: 'death', slot, attacker, cause: 'charge', vx: 0, vy: 0, vz: 0, feat, run }),
+    /** The line of the list, the words after the own death, and how many signs of a kill the crosshair shows. */
+    death: (slot: number, attacker: number, cause: string, run: number) => {
+      let marks = 0
+      Object.assign(root.all('hud')[0]!.querySelector('.aim').querySelector('.kill'), { animate() { marks++; return { cancel() {} } } })
+      hud.event({ tick: 1, type: 'death', slot, attacker, cause, run, vx: 0, vy: 0, vz: 0, feat: null } as never, frame)
+      return [feed.children.at(-1)!.textContent, root.all('death')[0]!.textContent.trim(), marks]
+    },
     pickup: (kind: string, keep = false) => read('taken', { type: 'pickup', slot: 0, item: 0, kind }, keep),
   }
 }
@@ -102,6 +109,18 @@ test('the list tells of others more faintly and for a shorter time than of onese
   assert.deepEqual([mine, me, others], [{ own: true, bright: 1, ms: 5500 }, { own: true, bright: 1, ms: 5500 }, { own: false, bright: 0.7, ms: 3500 }])
   // The tool in it has no shade of its own, which would come on top of that.
   assert.doesNotMatch(style, /\.feed em \{[^}]*opacity/)
+})
+
+test('the list and the own death name a team kill, and whoever did it gets no sign of a kill', () => {
+  const names = slots.map(s => s.name), mate = slots.findIndex((s, i) => i && s.team === slots[0].team), rival = slots.findIndex(s => s.team !== slots[0].team)
+  const did = tell(), [line, , marks] = did.death(mate, 0, 'fall', 0)
+  assert.match(String(line), new RegExp(`${names[0]}.*Team kill.*${names[mate]}`)); assert.equal(marks, 0)
+  const [list, words] = tell().death(0, mate, 'fall', 0)
+  assert.match(String(list), /Team kill/); assert.match(String(words), new RegExp(`Taken out by.*${names[mate]}.*Team kill`))
+  // A push by an enemy before the same fall is a kill like any other.
+  const [push, , sign] = tell().death(rival, 0, 'fall', 1)
+  assert.match(String(push), /Fall/); assert.equal(sign, 1)
+  assert.match(String(tell().death(0, rival, 'fall', 1)[1]), /Taken out by.*Fall/)
 })
 
 test('a kill has no word but how many it makes in a row', () => {

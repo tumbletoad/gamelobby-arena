@@ -1,0 +1,209 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { credit, ram, vitals } from '../../src/sim/tuning.ts'
+import { Button, type Cause, type Runner } from '../../src/sim/types.ts'
+import type { World } from '../../src/sim/world.ts'
+import { course, degrees, plainRules, press, put, start } from './yard.ts'
+
+/** Two against two: the victim with a friend, and two enemies. `died` has what the rules of the map hear. */
+function field(teams = [0, 0, 1, 1]) {
+  const died: [number, number][] = []
+  const world = start(teams, { ...course, rules: options => ({ ...plainRules(options), died(v, k) { died.push([v.slot, k ? k.slot : -1]) } }) })
+  const [victim, friend, enemy, other] = teams.map((_, slot) => put(world, slot, slot * 8 - 30, 0, 20))
+  return { world, victim, friend, enemy, other, died }
+}
+const hit = (world: World, victim: Runner, by: Runner | null, amount: number, cause: Cause = 'riveter') => world.hurt(victim, amount, by, cause, 0, 0, 0)
+const wait = (world: World, steps: number) => { for (let i = 0; i < steps; i++) world.step([]) }
+/** Every death of the last step as the clients hear it. */
+const told = (world: World) => world.events.flatMap(e => e.type === 'death' ? [{ slot: e.slot, by: e.attacker, cause: e.cause, run: e.run, feat: e.feat }] : [])
+const kills = (world: World) => world.tally.map(t => t.kills)
+/** Below the map in the next step. */
+const fall = (world: World, ...who: Runner[]) => { for (const r of who) Object.assign(r, { y: world.map.level.floor - 1, ride: -1, grounded: false }); world.step([]) }
+
+test('after a hit the map makes the kill of the last enemy, and everything hears the same of it', () => {
+  for (const cause of ['fall', 'machine', 'water'] as const) {
+    const { world, victim, enemy, other, died } = field()
+    hit(world, victim, enemy, 90)
+    hit(world, victim, other, 10)
+    world.events = []
+    world.kill(victim, null, cause)
+    assert.deepEqual(told(world), [{ slot: 0, by: 3, cause, run: 1, feat: cause === 'fall' ? 'drop' : null }], 'the last one, not the one who did the most')
+    assert.deepEqual([kills(world), died, world.tally[3].streak, world.tally[0].deaths], [[0, 0, 0, 1], [[0, 3]], 1, 1])
+  }
+})
+
+test('a throw without damage is a part as well', () => {
+  const { world, victim, enemy, other } = field()
+  hit(world, victim, other, 30)
+  hit(world, victim, enemy, 0, 'ram')
+  fall(world, victim)
+  assert.deepEqual([told(world)[0].by, kills(world)], [2, [0, 0, 1, 0]])
+  // Whoever was there first and comes again is the last one.
+  const again = field()
+  for (const by of [again.enemy, again.other, again.enemy]) hit(again.world, again.victim, by, 1)
+  fall(again.world, again.victim)
+  assert.equal(told(again.world)[0].by, 2)
+})
+
+test('the own blast gives the kill to the last enemy, with the word of their tool and no praise for the blast', () => {
+  const { world, victim, enemy, friend, died } = field()
+  hit(world, victim, enemy, 100, 'arc')
+  hit(world, victim, friend, 0, 'ram')
+  victim.airborne = 100
+  world.events = []
+  world.hurt(victim, 999, victim, 'piledriver', 0, 0, 0, 1, victim.x, victim.y, victim.z, 'return')
+  assert.deepEqual(told(world), [{ slot: 0, by: 2, cause: 'arc', run: 1, feat: null }])
+  assert.deepEqual(died, [[0, 2]])
+  // Nobody else had a part, so it stays the own doing, also after a push by a friend.
+  const alone = field()
+  hit(alone.world, alone.victim, alone.friend, 0, 'ram')
+  Object.assign(alone.victim, { health: 1, shield: 0 })
+  alone.world.events = []
+  hit(alone.world, alone.victim, alone.victim, 50, 'charge')
+  assert.deepEqual([told(alone.world), kills(alone.world), alone.died], [[{ slot: 0, by: -1, cause: 'charge', run: 0, feat: null }], [0, 0, 0, 0], [[0, -1]]])
+})
+
+test('a part lasts until the shield is full again, and at least a few seconds', () => {
+  // The shield is whole at once. Then the time alone counts.
+  for (const [late, by] of [[credit - 1, 2], [credit + 1, -1]]) {
+    const { world, victim, enemy } = field()
+    hit(world, victim, enemy, 0, 'ram')
+    wait(world, late)
+    fall(world, victim)
+    assert.equal(told(world)[0].by, by, `${late} steps later`)
+  }
+  // Broken, it takes longer than that.
+  const { world, victim, enemy } = field()
+  hit(world, victim, enemy, vitals.shield)
+  wait(world, vitals.off)
+  assert.ok(vitals.off >= credit && victim.shield < vitals.shield)
+  fall(world, victim)
+  assert.equal(told(world)[0].by, 2, 'while the shield still fills')
+  const whole = field()
+  hit(whole.world, whole.victim, whole.enemy, vitals.shield + 10)
+  while (whole.victim.shield < vitals.shield) whole.world.step([])
+  whole.world.step([])
+  fall(whole.world, whole.victim)
+  assert.equal(told(whole.world)[0].by, -1, 'a wound that stays does not keep it')
+})
+
+test('whoever has not stood since the throw is still on the way down', () => {
+  const { world, victim, enemy } = field()
+  hit(world, victim, enemy, 0, 'ram')
+  for (let i = 0; i < credit * 1.5; i++) { Object.assign(victim, { y: 30, vy: 0, grounded: false }); world.step([]) }
+  fall(world, victim)
+  assert.equal(told(world)[0].by, 2)
+})
+
+test('the small last blow of a friend gives the kill to the enemy who did the most', () => {
+  const { world, victim, friend, enemy, other, died } = field()
+  hit(world, victim, enemy, 120, 'breaker')
+  hit(world, victim, other, 50)
+  world.events = []
+  hit(world, victim, friend, 30, 'ram')
+  assert.deepEqual(told(world), [{ slot: 0, by: 2, cause: 'breaker', run: 1, feat: null }])
+  assert.deepEqual([kills(world), died], [[0, 0, 1, 0], [[0, 2]]])
+})
+
+test('a friend who did the most has a team kill, which counts for nobody', () => {
+  const { world, victim, friend, enemy, died } = field()
+  Object.assign(world.tally[1], { streak: 3, best: 3 })
+  hit(world, victim, enemy, 60)
+  world.events = []
+  hit(world, victim, friend, 60)
+  hit(world, victim, friend, 60)
+  assert.deepEqual(told(world), [{ slot: 0, by: 1, cause: 'riveter', run: 0, feat: null }])
+  assert.deepEqual([kills(world), died, world.tally[1].streak, world.tally[0].deaths], [[0, 0, 0, 0], [[0, -1]], 3, 1])
+})
+
+test('what was done before the shield was full again is not compared', () => {
+  const { world, victim, friend, enemy } = field()
+  const from = world.tick
+  hit(world, victim, enemy, 30)
+  while (victim.shield < vitals.shield) world.step([])
+  world.step([])
+  assert.ok(world.tick - from < credit, 'the enemy still has a part')
+  hit(world, victim, enemy, 20)
+  // More than the 20 of the enemy, and less than all that the enemy ever did.
+  Object.assign(victim, { shield: 0, health: 40 })
+  hit(world, victim, friend, 30)
+  world.events = []
+  hit(world, victim, friend, 10)
+  assert.deepEqual([told(world)[0].by, told(world)[0].run], [1, 0])
+})
+
+test('a friend who rams somebody over the edge has a team kill, unless an enemy had a part', () => {
+  for (const shot of [false, true]) {
+    const { world, victim, friend, enemy, died } = field()
+    Object.assign(victim, { x: friend.x, z: friend.z - 1.5 })
+    if (shot) hit(world, victim, enemy, 10)
+    world.step([press(), press({ buttons: Button.ram })])
+    wait(world, ram.buffer)
+    assert.ok(Math.abs(victim.vz) > 3 && victim.shield === vitals.shield - (shot ? 10 : 0), 'thrown, and not hurt')
+    fall(world, victim)
+    assert.deepEqual(told(world), [{ slot: 0, by: shot ? 2 : 1, cause: 'fall', run: shot ? 1 : 0, feat: shot ? 'drop' : null }])
+    assert.deepEqual(died, [[0, shot ? 2 : -1]])
+  }
+})
+
+test('without teams everybody else is an enemy', () => {
+  const { world, victim, friend, enemy } = field([-1, -1, -1, -1])
+  hit(world, victim, enemy, 100)
+  hit(world, victim, friend, 5)
+  fall(world, victim)
+  assert.deepEqual(told(world), [{ slot: 0, by: 1, cause: 'fall', run: 1, feat: 'drop' }])
+})
+
+test('what was sent back belongs to whoever sent it', () => {
+  const { world, victim, enemy } = field()
+  // The victim throws at the enemy, whose Ram sends the charge back to the feet of the victim.
+  Object.assign(victim, { x: 0, z: 0 }); Object.assign(enemy, { x: 0, z: -6 })
+  world.step([press({ buttons: Button.charge })])
+  let sent = false
+  for (let i = 0; i < 400 && !world.events.some(e => e.type === 'explode'); i++) {
+    const p = world.projectiles[0]
+    const near: boolean = !!p && !sent && Math.hypot(p.x - enemy.x, p.z - enemy.z) < 2.6
+    sent ||= near
+    world.step([press(), null, press({ yaw: degrees(180), buttons: near ? Button.ram : 0 })])
+  }
+  assert.ok(sent && world.events.some(e => e.type === 'hit' && e.slot === 0 && e.attacker === 2), 'it comes back and hurts')
+  fall(world, victim)
+  assert.equal(told(world)[0].by, 2)
+})
+
+test('a new life and a new round owe nobody anything', () => {
+  for (const anew of [(world: World) => { world.kill(world.runners[0], null, 'fall'); while (!world.runners[0].alive) world.step([]) }, (world: World) => world.restart(0)]) {
+    const { world, victim, enemy, friend } = field()
+    hit(world, victim, enemy, 20)
+    hit(world, victim, friend, 0)
+    anew(world)
+    const before = kills(world)
+    wait(world, 2)
+    fall(world, victim)
+    assert.deepEqual([told(world)[0].by, kills(world)], [-1, before])
+  }
+})
+
+test('the part stays with its player through a death of their own and a lost line', () => {
+  for (const gone of [(world: World) => world.kill(world.runners[2], null, 'fall'), (world: World) => world.leave(2), (world: World) => { world.leave(2); world.join(2) }]) {
+    const { world, victim, enemy } = field()
+    hit(world, victim, enemy, 20)
+    gone(world)
+    fall(world, victim)
+    assert.deepEqual([told(world).find(d => d.slot === 0)!.by, kills(world)[2]], [2, 1])
+  }
+})
+
+test('two who throw each other down in one step get the same, whatever the slot', () => {
+  for (const odd of [0, 1]) for (const streak of [0, 5]) {
+    const { world, victim, enemy } = field()
+    wait(world, odd)
+    for (const r of [victim, enemy]) world.tally[r.slot].streak = streak
+    hit(world, victim, enemy, 10)
+    hit(world, enemy, victim, 10)
+    fall(world, victim, enemy)
+    const feat = 'drop', deaths = told(world).sort((a, b) => a.slot - b.slot)
+    assert.deepEqual(deaths, [{ slot: 0, by: 2, cause: 'fall', run: 1, feat }, { slot: 2, by: 0, cause: 'fall', run: 1, feat }])
+    assert.deepEqual([0, 2].map(i => [world.tally[i].kills, world.tally[i].deaths, world.tally[i].streak]), [[1, 1, 0], [1, 1, 0]])
+  }
+})
