@@ -37,7 +37,7 @@ function category(id, p, desert) {
   if (id.startsWith('gate.')) return 'gate'
   if (id.startsWith('horn.')) return 'horn'
   if (id === 'first.light') return 'dish'
-  if (id.startsWith('cw.') && !['cw.chain', 'cw.shaft', 'cw.sump'].includes(id)) return 'winch'
+  if (id.startsWith('cw.') && !['cw.chain', 'cw.sump'].includes(id)) return 'winch'
   if (id.endsWith('.ready')) return 'ready'
   if (id === 'down') return 'down'
   if (['time', 'last', 'overtime'].includes(id)) return 'clock'
@@ -102,12 +102,13 @@ function meters(ctx, log, detailed, groups, desert) {
 
 // Second-order bandpass. Compare the energy over each attack, allowing
 // for the stronger ear. Also record absolute level to catch silent windows.
-function energy(ch, other, start, end, hz, q) {
+function energy(ch, others, start, end, hz, q) {
   const omega = 2 * Math.PI * hz / rate, alpha = Math.sin(omega) / (2 * q)
   const b = alpha / (1 + alpha), c = 2 * Math.cos(omega) / (1 + alpha), d = (alpha - 1) / (1 + alpha)
   let x1 = 0, x2 = 0, y1 = 0, y2 = 0, power = 0
   for (let i = Math.max(0, start - 480); i < end; i++) {
-    const x = ch[i] - (other ? other[i] : 0)
+    let x = ch[i]
+    for (const other of others) x -= other[i]
     const y = b * (x - x2) + c * y1 + d * y2
     x2 = x1; x1 = x; y2 = y1; y1 = y
     if (i >= start) power += y * y
@@ -125,9 +126,11 @@ function margins(buffer, log, groups) {
       const start = Math.round((event.at + offset) * rate)
       const end = Math.min(buffer.length, start + Math.round(duration * rate))
       return [0, 1].map(ear => {
-        const stem = buffer.getChannelData(4 + groups.indexOf(event.group) * 2 + ear)
-        const db = energy(stem, null, start, end, hz, q)
-        const rest = energy(buffer.getChannelData(2 + ear), stem, start, end, hz, q)
+        const stem = group => buffer.getChannelData(4 + groups.indexOf(group) * 2 + ear)
+        const db = energy(stem(event.group), [], start, end, hz, q)
+        // A rival who steps beside you may cover a gate far away. Nothing else may.
+        const apart = event.group === 'gate' ? ['gate', 'enemy'] : [event.group]
+        const rest = energy(buffer.getChannelData(2 + ear), apart.map(stem), start, end, hz, q)
         return { db, margin: db - rest }
       })
     }
@@ -167,7 +170,7 @@ export async function render({ scene, seconds, frames, mapId }) {
   console.log(scene, 'banks ready')
   const hearing = createHearing(audio)
   const team = scene === 'gateAway' || scene === 'reverse' ? 1 : 0
-  const place = detailed || ['tour', 'heliostat', 'sluice', 'end', 'victory'].includes(scene) ?
+  const place = detailed || ['tour', 'still', 'heliostat', 'sluice', 'end', 'victory'].includes(scene) ?
     (decks ? tower : desert ? sun : hall)(audio, map.level, team) : null
   const rules = map.rules({ settings: {}, slots: 8, level: map.level, random: () => .23 })
   const items = map.level.items.map(({ at: [x, y, z] }) => ({ x, y, z }))
@@ -227,6 +230,12 @@ export async function render({ scene, seconds, frames, mapId }) {
       return
     }
     if (scene === 'tour') visit(n)
+    else if (scene === 'still') {
+      // Nothing but the map itself, 12 s in every place.
+      const { ear } = stops[Math.floor(n / 360)]
+      Object.assign(self, { x: ear.x, y: ear.y - 1.62, z: ear.z, vx: 0 })
+      audio.listener(ear, ear.yaw * Math.PI / 180, 0)
+    }
     else audio.listener(origin, 0, 0)
     if (scene === 'duel' && n % 4 === 1) {
       audio.play('riveter.fire', { owner: 0 })
@@ -264,7 +273,7 @@ export async function render({ scene, seconds, frames, mapId }) {
         place.event({ type: 'map', name: 'horn', value: won ? 0 : 1, ...foe }, view)
         audio.play(won ? 'won' : 'lostRound')
       }
-    } else if (scene !== 'tour') {
+    } else if (scene !== 'tour' && scene !== 'still') {
       self.x = (desert ? -2 : -12) + n * dt * self.vx
       origin.z = self.z = desert ? 11 : 0
       origin.x = self.x

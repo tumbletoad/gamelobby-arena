@@ -67,6 +67,6 @@ test('the core bank was built from the recipes of today, and the sound of a retu
   assert.ok(length > refill && length < refill + 0.3, `the built sound takes ${length} s, the shield ${refill} s`)
   // A recipe may follow a number of the game. Who changes that has to build again: node tools/sound/build.mjs assets/sound
   const wanted: Record<string, unknown> = {}
-  for (const file of ['tools', 'impacts', 'runner', 'body', 'signals']) (await import(`../../tools/sound/${file}.mjs`))[file]((id: string, _bus: string, takes: number, seconds: number) => { wanted[id] = [file, takes, seconds] })
+  for (const file of ['tools', 'impacts', 'runner', 'body', 'signals', 'places']) (await import(`../../tools/sound/${file}.mjs`))[file]((id: string, _bus: string, takes: number, seconds: number) => { wanted[id] = [file, takes, seconds] })
   assert.deepEqual(Object.fromEntries(Object.entries(index).map(([id, cue]) => [id, [cue.file, cue.starts.length, cue.length]])), wanted)
 })

@@ -110,7 +110,7 @@ export async function away() {
     const audio = createAudio(core, { context, mapLoad: map('sluice'), trace: () => false, volume: .5 })
     await audio.ready
     audio.listener(origin, 0, 0)
-    audio.loop('sea', {})
+    audio.loop('beam', {})
     audio.state({ health: 100, shield: 20, shieldReturning: false, water: 0, ramReady: true })
     const steps = [[.5, () => audio.mute(gone)], [1, () => audio.settings({ volume: 1 })], [1.5, () => audio.mute(false)]]
     for (const [at, act] of steps) void context.suspend(at).then(() => { act(); return context.resume() })
@@ -221,7 +221,7 @@ export async function fight(mute) {
   const pumps = [-10, -3, 10].map((x, i) => ({ x, y: 1.9, z: i === 1 ? -7 : 4 }))
   audio.listener(origin, 0, 0)
   const loops = pumps.map((position, i) => audio.loop('pump.' + i + '.idle', { position }))
-  loops.push(audio.loop('hall'), audio.loop('sea'))
+  audio.scene([{ id: 'drip', at: pumps, every: [.4, 1.5] }, { id: 'lap', at: pumps, every: [1, 3] }])
   let flight
   // Suspend at render quanta to run the real frame loop on the audio timeline.
   // 20 ms frames, with continuous fire spanning all three scoring windows.

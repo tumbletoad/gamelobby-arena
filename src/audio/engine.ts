@@ -7,7 +7,9 @@ import type { Vec } from '../sim/math.ts'
 import { pointsOf, type Body as Figure } from '../sim/shapes.ts'
 import { TICK, vitals } from '../sim/tuning.ts'
 import { approach, attenuation, doppler, levels, mixer, voiceLimit, type Bus } from './mix.ts'
+import { createScene, type Bit, type Scene } from './scene.ts'
 import { silent } from './silent.ts'
+import { createRandom } from '../sim/random.ts'
 
 export type Load = (path: string) => Promise<ArrayBuffer>
 export interface Settings { volume?: number; headphones?: boolean }
@@ -129,6 +131,10 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
   const ear = { ...zero }, speed = { ...zero }
   const voices: Voice[] = []
   const loops: { tick(): void }[] = []
+  const scenes = new Set<Scene>()
+  /** The same in every render. */
+  const chance = live ? Math.random : createRandom(7)
+  let scenesAt = 0
   let headphones = options.headphones ?? true, readyToPlay = false, disposed = false, listening = false, volume = 1, away = false
   const shape = options.map && new Shape(options.map.level), echo = createEcho(ctx, mix.back, headphones)
   const found = new WeakMap<Somebody, { seen: boolean; way: Way | undefined; at: number; next: number; points: Float64Array }>()
@@ -484,6 +490,13 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
     return handle
   }
 
+  /** What a map sounds like by itself. It follows the ear on its own. */
+  function scene(bits: readonly Bit[]) {
+    const one = createScene({ play }, bits, chance)
+    scenes.add(one)
+    return { stop() { scenes.delete(one) } }
+  }
+
   /** Hears where the ear is now: which spaces are here, and from where the echo of the others comes in. */
   function place(all: boolean) {
     if (!ways) return
@@ -533,6 +546,8 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
       if (v.pan || v.clip.loop) move(v, false)
     }
     for (let i = 0; i < loops.length; i++) loops[i].tick()
+    for (const one of scenes) one.update(ear, ctx.currentTime - scenesAt)
+    scenesAt = ctx.currentTime
   }
 
   function state(body: Body) {
@@ -562,11 +577,12 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
     }
     for (const voice of voices) silence(voice, ctx.currentTime)
     loops.length = voices.length = 0
+    scenes.clear()
     samples.clear()
     mix.disconnect()
     if (live && !options.context) void live.close()
   }
-  return { ready, listener, play, loop, state, settings, mute, score, unlock, dispose }
+  return { ready, listener, play, loop, scene, state, settings, mute, score, unlock, dispose }
 }
 
 export type ArenaAudio = ReturnType<typeof connect>

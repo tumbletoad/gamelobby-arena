@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
-import type { ArenaAudio } from '../../src/audio/index.ts'
+import type { ArenaAudio, Bit } from '../../src/audio/index.ts'
 import type { Machine, Point } from '../../src/map/contract.ts'
 import { simFor } from '../../src/map/modes.ts'
 import type { ViewFrame } from '../../src/map/view.ts'
@@ -719,11 +719,11 @@ describe('the machine at rest', () => {
     }
   })
 
-  test('is heard as the desert, the vents and the Kiln, without the light and without a score', () => {
+  test('is heard as the wind, the vents and hot metal, without the light and without a score', () => {
     const { space, rules, runners, tick } = start(), heard: string[] = []
-    const audio = { room() {}, score() { assert.fail('The core tells the score') }, loop(name: string) { heard.push(name); return { update() {}, stop() {} } } } as unknown as ArenaAudio
+    const audio = { scene(bits: Bit[]) { heard.push(...bits.map(bit => bit.id)); return { stop() {} } }, score() { assert.fail('The core tells the score') }, loop(name: string) { heard.push(name); return { update() {}, stop() {} } } } as unknown as ArenaAudio
     const sound = createMachineSound(audio, level, -1, true)
     for (let i = 0; i < 3; i++) sound.update({ tick: tick + i, dt: 1 / 60, phase: 'live', state: rules.state, machine: space.machine, points: rules.points, self: runners[0] } as unknown as ViewFrame)
-    assert.deepEqual(heard.sort(), ['desert', ...Object.keys(vents).map(() => 'thermal'), 'tick'])
+    assert.deepEqual(heard.sort(), ['grit', 'gust', 'gust', 'pop', ...Object.keys(vents).map(() => 'thermal'), 'tick'])
   })
 })

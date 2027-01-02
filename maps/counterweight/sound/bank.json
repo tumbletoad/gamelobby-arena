@@ -47,62 +47,26 @@
     "length": 0.94,
     "loop": false
   },
-  "cw.rope": {
-    "file": "counterweight",
-    "bus": "machine",
-    "starts": [
-      12.879999999999999
-    ],
-    "length": 2.4,
-    "loop": true
-  },
   "cw.stop": {
     "file": "counterweight",
     "bus": "objective",
     "starts": [
-      15.36,
-      15.97,
-      16.58,
-      17.19
+      12.84,
+      13.45,
+      14.06,
+      14.67
     ],
     "length": 0.57,
     "loop": false
-  },
-  "cw.shaft": {
-    "file": "counterweight",
-    "bus": "bed",
-    "starts": [
-      17.84
-    ],
-    "length": 7.64,
-    "loop": true
-  },
-  "cw.chain": {
-    "file": "counterweight",
-    "bus": "machine",
-    "starts": [
-      25.599999999999998
-    ],
-    "length": 2.64,
-    "loop": true
-  },
-  "cw.sump": {
-    "file": "counterweight",
-    "bus": "machine",
-    "starts": [
-      28.36
-    ],
-    "length": 4.7,
-    "loop": true
   },
   "cw.creak": {
     "file": "counterweight",
     "bus": "objective",
     "starts": [
-      33.14,
-      35.44,
-      37.74,
-      40.04
+      15.28,
+      17.58,
+      19.88,
+      22.18
     ],
     "length": 2.26,
     "loop": false
@@ -111,10 +75,10 @@
     "file": "counterweight",
     "bus": "objective",
     "starts": [
-      42.34,
-      44.88,
-      47.42,
-      49.96
+      24.48,
+      27.02,
+      29.56,
+      32.1
     ],
     "length": 2.5,
     "loop": false
@@ -123,10 +87,10 @@
     "file": "counterweight",
     "bus": "objective",
     "starts": [
-      52.5,
-      53.25,
-      54,
-      54.75
+      34.64,
+      35.39,
+      36.14,
+      36.89
     ],
     "length": 0.71,
     "loop": false
@@ -135,10 +99,10 @@
     "file": "counterweight",
     "bus": "objective",
     "starts": [
-      55.5,
-      55.768,
-      56.036,
-      56.304
+      37.64,
+      37.908,
+      38.176,
+      38.444
     ],
     "length": 0.228,
     "loop": false
@@ -147,10 +111,10 @@
     "file": "counterweight",
     "bus": "objective",
     "starts": [
-      56.572,
-      56.84,
-      57.108,
-      57.376
+      38.712,
+      38.98,
+      39.248,
+      39.516
     ],
     "length": 0.228,
     "loop": false
@@ -159,10 +123,10 @@
     "file": "counterweight",
     "bus": "objective",
     "starts": [
-      57.644,
-      57.912,
-      58.18,
-      58.448
+      39.784,
+      40.052,
+      40.32,
+      40.588
     ],
     "length": 0.228,
     "loop": false
@@ -171,10 +135,10 @@
     "file": "counterweight",
     "bus": "objective",
     "starts": [
-      58.716,
-      60.176,
-      61.636,
-      63.096
+      40.856,
+      42.316,
+      43.776,
+      45.236
     ],
     "length": 1.42,
     "loop": false
@@ -183,10 +147,10 @@
     "file": "counterweight",
     "bus": "objective",
     "starts": [
-      64.556,
-      66.016,
-      67.476,
-      68.936
+      46.696,
+      48.156,
+      49.616,
+      51.076
     ],
     "length": 1.42,
     "loop": false
@@ -195,12 +159,39 @@
     "file": "counterweight",
     "bus": "objective",
     "starts": [
-      70.396,
-      71.856,
-      73.316,
-      74.776
+      52.536,
+      53.996,
+      55.456,
+      56.916
     ],
     "length": 1.42,
     "loop": false
+  },
+  "cw.rope": {
+    "file": "engines",
+    "bus": "machine",
+    "starts": [
+      0.08
+    ],
+    "length": 2.4,
+    "loop": true
+  },
+  "cw.chain": {
+    "file": "engines",
+    "bus": "machine",
+    "starts": [
+      2.6
+    ],
+    "length": 2.64,
+    "loop": true
+  },
+  "cw.sump": {
+    "file": "engines",
+    "bus": "machine",
+    "starts": [
+      5.36
+    ],
+    "length": 5.2,
+    "loop": true
   }
 }

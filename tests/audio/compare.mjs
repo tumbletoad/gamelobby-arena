@@ -53,13 +53,21 @@ const { outputFiles } = await build({ entryPoints: ['tests/audio/replay.mjs'], b
 })
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--disable-gpu', '--mute-audio'] })
 const panels = [], report = { seed, map, settings }
+/** What a place sounds like by itself: how loud, how much the level moves, and the share of time in which hardly anything sounds. */
+function still(data, names) {
+  return Object.fromEntries(names.map((name, place) => {
+    const levels = Array.from({ length: 120 }, (_, i) => db(band(data, place * 12 + i / 10, place * 12 + (i + 1) / 10, 120, 12000))).sort((a, b) => a - b)
+    const loud = levels[114]
+    return [name, { median: levels[60], loud, moves: Math.round(loud - levels[12]), rest: +(levels.filter(l => l < loud - 20).length / 120).toFixed(2) }]
+  }))
+}
 const db = n => Math.round(100 * Math.log10(Math.max(1e-14, n))) / 10
 try {
   const page = await browser.newPage()
   page.on('console', message => console.log(message.text()))
   await page.evaluate(outputFiles[0].text + '\nwindow.test = test; void 0')
   await page.evaluate(data => test.receive(data), files)
-  const scenes = tour ? { tour: 6 * Object.keys(places[map]).length } : machinery ? { gateChamber: 7, gateHall: 7, gateWindow: 7, gateAway: 7, winch: 8, reverse: 8, drop: 14, stand: 7 } :
+  const scenes = tour ? { tour: 6 * Object.keys(places[map]).length, still: 12 * Object.keys(places[map]).length } : machinery ? { gateChamber: 7, gateHall: 7, gateWindow: 7, gateAway: 7, winch: 8, reverse: 8, drop: 14, stand: 7 } :
     opening ? { opening: 14 } : whole ? { whole: frames.length / 30 } : map === 'heliostat' ? { match: 60, deadline: 12 } : map === 'counterweight' ? { match: 60 } :
     { match: 60, duel: 12, countdown: 5, end: 8, victory: 8, sluice: 7, heliostat: 7, arc: 6, wall: 5, land: 10 }
   for (const [scene, seconds] of Object.entries(scenes)) {
@@ -99,7 +107,7 @@ try {
       }
       for (const e of stats.events) {
         const margin = Math.max(...e.ears.map(ear => ear.margin))
-        assert.ok(margin > (e.id === 'gate.fall' ? 0 : 3), scene + ' masked ' + e.id + ' at ' + e.at)
+        assert.ok(margin > ({ 'gate.fall': 0, 'gate.hit': 12 }[e.id] ?? 3), scene + ' masked ' + e.id + ' at ' + e.at)
       }
     }
     if (whole) {
@@ -109,6 +117,7 @@ try {
       writeFileSync(output + '/' + label + '-levels.json', JSON.stringify(windows))
     }
     panels.push({ name: scene + '     /     ' + loudness + ' LUFS', data: image(data, 1240, seconds), seconds })
+    if (scene === 'still') stats.places = still(data, Object.keys(places[map]))
     if (!whole && !tour) {
       const total = band(data, 0, seconds, 0, 16000)
       stats.lowShare = db(band(data, 0, seconds, 0, 300) / total)

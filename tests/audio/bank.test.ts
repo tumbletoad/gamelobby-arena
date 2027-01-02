@@ -15,7 +15,7 @@ test('a refused file leaves the other banks playable', async () => {
     return good
   }), core, map)
   assert.ok(result.missed)
-  assert.deepEqual(new Set([...result.samples.values()].map(s => s.file)), new Set(['impacts', 'runner', 'body', 'signals', 'sluice']))
+  assert.deepEqual(new Set([...result.samples.values()].map(s => s.file)), new Set(['impacts', 'runner', 'body', 'signals', 'places', 'sluice', 'engines']))
 })
 
 test('valid files can all be refused, synchronously or asynchronously', async () => {
@@ -118,7 +118,7 @@ test('a refused file does not end the work of a decoder that is only slow', asyn
     return good
   }), core, undefined, 20)
   assert.ok(missed && samples.size)
-  assert.equal(asked.length, 5)
+  assert.equal(asked.length, 6)
 })
 
 test('a map without sounds of its own plays with those of the game, as the map starter does', async () => {

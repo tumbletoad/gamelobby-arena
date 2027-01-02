@@ -152,7 +152,30 @@
     "422758": {"title": "Footsteps_Gravel_4.wav", "author": "KieranKeegan", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/422758/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/422758.wav", "sha256": "7f0921a53e6bafe4b613d22e49dddfb8bae98905ffcb0d49ca690df2bb41bb2d"},
     "422762": {"title": "Footsteps_Stone_4.wav", "author": "KieranKeegan", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/422762/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/422762.wav", "sha256": "9335b478f6a7d64af0f2f42234a8e3d5dbbb385c2ed1de36772879169c79cfcb"},
     "431831": {"title": "Sauer 404 close shot 3.wav", "author": "moosegravy", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/431831/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/431831.wav", "sha256": "c4b6453b8a00274f142a27007a719791f8e7a8b40e4fd11cce5841a9aaf877a6"},
-    "433998": {"title": "Retro Fridge", "author": "Snake16547", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/433998/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/433998.wav", "sha256": "4a45d6ee1178897872b352580d695eb0b755eedaacea5377fd84a0db5c47f2c8"}
+    "433998": {"title": "Retro Fridge", "author": "Snake16547", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/433998/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/433998.wav", "sha256": "4a45d6ee1178897872b352580d695eb0b755eedaacea5377fd84a0db5c47f2c8"},
+    "42978": {"title": "3 waterdrops.wav", "author": "jaava73", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/42978/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/42978.wav", "sha256": "4b10bc4a6274ce874093cc9196c139e58c8f4c2426da27d60484ff603f514d48"},
+    "104367": {"title": "Squeaking Metal Closet Door in Basement 1.aif", "author": "RutgerMuller", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/104367/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/104367.wav", "sha256": "444aa8eaca98c8c9f5829217d16ad25a64cca4881527aee4fc441ce6c7172afd"},
+    "121546": {"title": "tap dripping in sink.wav", "author": "odilonmarcenaro", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/121546/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/121546.wav", "sha256": "3469ff3cdc4595c7da3db3a587ec55a8a9f47483c9cbc670a72e494445b986a6"},
+    "184304": {"title": "Emptying the Bath Gurgle", "author": "swiftoid", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/184304/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/184304.wav", "sha256": "f5c95a259b120032532f3d1b324c29ef443a95afc3789fd42dfeaf807903244d"},
+    "187293": {"title": "Babbling Brook.WAV", "author": "believesas", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/187293/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/187293.wav", "sha256": "3359f5792468064ded431900509e38e60472dfa86856af0d264164713bc5c782"},
+    "190594": {"title": "gurgling.wav", "author": "imeil", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/190594/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/190594.wav", "sha256": "8fc60f34124ef4bf7d20a3e62512b712cef81f3deaa3e9f5abae1775d8779824"},
+    "254878": {"title": "water brook.wav", "author": "blukotek", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/254878/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/eval/254878.wav", "sha256": "6b5da3dc7bed1294aaf48b67b98faa179d040753dbf7ad2ad155ea0616b5d170"},
+    "318092": {"title": "Seagull", "author": "Vurca", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/318092/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/318092.wav", "sha256": "147d203f038e88f717a9eacb45848f0481419414602a01e0663eb8abc89e8fa0"},
+    "331685": {"title": "GullsChatter.wav", "author": "LouisDirector", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/331685/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/331685.wav", "sha256": "c2ddee2ebf3fa880886ccac27f8245e91cce0edcb0567387d7e6e178ef72ac62"},
+    "340633": {"title": "Factory_Crane_Roll_Long.wav", "author": "mickyman5000", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/340633/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/340633.wav", "sha256": "bfcf2865fe728f05d9205f3f22da2def109752e5edb2fe0988b41141f13b3fd2"},
+    "386205": {"title": "Ratchet - Stahlwille - Tighten 4", "author": "ldezem", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/386205/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/386205.wav", "sha256": "73a36a209a698fe360f11ca73c856f09877ac90ed5823399d04e9798e4851c70"},
+    "386209": {"title": "Ratchet drill - Unbranded - Tighten fast and short", "author": "ldezem", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/386209/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/386209.wav", "sha256": "f11aafbdbd75732b787b4fe32d983d04968b7b6aa419a6ef30ca4a05632bf6fb"},
+    "399449": {"title": "cemeterygate16.aif", "author": "celadon_noise", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/399449/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/399449.wav", "sha256": "77704a87b6905bfe60a8b78f31c873a5cccb078f3da06d13b6fdccd8b5a5af1a"},
+    "165197": {"title": "Water_Schwapp_Bucket_Metal.wav", "author": "Rincewind87", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/165197/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/165197.wav", "sha256": "882c0657c9ae29f0fedfbd33f05d3b7397240244e41b9b0bd9d5839b97293bd0"},
+    "166970": {"title": "Slap_004.wav", "author": "jamesabels", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/166970/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/166970.wav", "sha256": "f2a5b9582feb4ac60c88be6a193f5f9c34fad116dc0504c87e191ba1c9a47762"},
+    "166971": {"title": "Slap_003.wav", "author": "jamesabels", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/166971/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/166971.wav", "sha256": "29b6dbe79c69db866a2272359469b799775bb7e7a022da6d3702de15c653e611"},
+    "166972": {"title": "Slap_002.wav", "author": "jamesabels", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/166972/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/166972.wav", "sha256": "440c37c84bf76ce3605e248962812a4ae8d81d1ef2bf6cd912394ff8dd528395"},
+    "166973": {"title": "Slap_001.wav", "author": "jamesabels", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/166973/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/166973.wav", "sha256": "ffe67d09878dbb4ce539186a041d0746f8c6452700c613bf916414baf0261f1e"},
+    "166976": {"title": "Slap_006.wav", "author": "jamesabels", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/166976/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/166976.wav", "sha256": "78d34a04088497b5fcf748447fc806d0204b550c28d8e1ff4721dcda8efc39c2"},
+    "166977": {"title": "Slap_005.wav", "author": "jamesabels", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/166977/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/166977.wav", "sha256": "a10edfadffb89e9c9912d8f20740826b7917687cbb0d718fdc04d02d2b9425f0"},
+    "166985": {"title": "Two_Slaps_001.wav", "author": "jamesabels", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/166985/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/166985.wav", "sha256": "928e23212e7d938324258d91c193ec3d0371e89e9ef48170209f51555212eada"},
+    "386172": {"title": "Chain pulley 750kg - Pulled up 1 short", "author": "ldezem", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/386172/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/386172.wav", "sha256": "080009813f13d4e73c326046a4f7685459267111d9fca6723772ba330b05a589"},
+    "433749": {"title": "creaky hinge on the USS North Carolina", "author": "ChrisReierson", "licence": "CC0-1.0", "proof": "FSD50K metadata, https://zenodo.org/records/4060432", "checked": "2027-01-02", "page": "https://freesound.org/s/433749/", "url": "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/ccf1acaff12f3f4a4c10052dddafbb6d22152c9b/clips/dev/433749.wav", "sha256": "a7add0c4f19684fbdbb87619fbb94e2263fde4d11c387616351208db67973526"}
   },
   "layers": {
     "pistol": [
@@ -627,6 +650,88 @@
     ],
     "gravelrun": [
       ["401346", 0, 6.0]
+    ],
+    "drop": [
+      ["121546", 0.23, 0.4],
+      ["121546", 2.67, 0.4],
+      ["42978", 0.04, 0.42],
+      ["121546", 5.17, 0.42],
+      ["121546", 7.8, 0.4],
+      ["42978", 1.93, 0.44],
+      ["121546", 10.47, 0.4],
+      ["121546", 13.27, 0.36],
+      ["121546", 16.11, 0.4],
+      ["42978", 4.39, 0.44],
+      ["121546", 18.99, 0.4],
+      ["121546", 21.86, 0.4],
+      ["121546", 24.64, 0.4],
+      ["121546", 27.27, 0.36]
+    ],
+    "lap": [
+      ["165197", 11.78, 0.6],
+      ["165197", 1.24, 0.5],
+      ["165197", 3.6, 0.55],
+      ["165197", 25.62, 0.7],
+      ["165197", 7.24, 0.45],
+      ["165197", 19.34, 0.4],
+      ["165197", 3.06, 0.45],
+      ["165197", 11.08, 0.6],
+      ["165197", 14.92, 0.4],
+      ["165197", 26.64, 0.5],
+      ["165197", 6.22, 0.35],
+      ["165197", 20.34, 0.45],
+      ["165197", 12.54, 0.45]
+    ],
+    "brook": [
+      ["254878", 0.2, 8],
+      ["187293", 0.1, 6.8]
+    ],
+    "drain": [
+      ["190594", 3.4, 6],
+      ["190594", 9.4, 6],
+      ["184304", 11, 7.5]
+    ],
+    "gull": [
+      ["318092", 3.36, 1.3],
+      ["318092", 7, 1.4],
+      ["318092", 4.69, 1.77],
+      ["318092", 10.24, 1.9],
+      ["318092", 11.14, 2.1],
+      ["331685", 5.85, 1.5],
+      ["331685", 12.6, 1.55]
+    ],
+    "groan": [
+      ["104367", 0.45, 3.2],
+      ["399449", 0, 0.78],
+      ["104367", 2.85, 1.25],
+      ["399449", 2.05, 1.1],
+      ["104367", 1.55, 2.6],
+      ["433749", 0.05, 0.75]
+    ],
+    "pawl": [
+      ["386209", 0, 0.045],
+      ["386205", 2.948, 0.045],
+      ["386209", 0.102, 0.045],
+      ["386205", 3.63, 0.05],
+      ["386209", 0.192, 0.045],
+      ["386205", 0.764, 0.045],
+      ["386209", 0.282, 0.045],
+      ["386205", 3.82, 0.05],
+      ["386209", 0.398, 0.045]
+    ],
+    "hoist": [
+      ["340633", 2.2, 6],
+      ["386173", 0, 0.6],
+      ["386172", 0, 0.42]
+    ],
+    "slap": [
+      ["166970", 0, 0.5],
+      ["166973", 0, 0.24],
+      ["166985", 0.58, 0.42],
+      ["166971", 0, 0.4],
+      ["166976", 0, 0.58],
+      ["166972", 0, 0.29],
+      ["166977", 0, 0.34]
     ]
   }
 }

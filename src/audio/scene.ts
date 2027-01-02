@@ -9,6 +9,8 @@ export interface Bit {
   /** Shortest and longest pause in seconds, from one start to the next. */
   every: readonly [number, number]
   gain?: number
+  /** Below 1 is a larger thing of the same kind, above 1 a smaller one. */
+  pitch?: number
   /** How far the pitch strays to both sides, as a share. */
   stray?: number
   /** Metres within which it sounds at all. */
@@ -41,7 +43,7 @@ export function createScene(audio: Pick<ArenaAudio, 'play'>, bits: readonly Bit[
         if (found < 0) continue
         one.last = found
         const stray = bit.stray ?? .06
-        audio.play(bit.id, { position: places[found], gain: (bit.gain ?? 1) * (.7 + .3 * random()), pitch: 1 + stray * (2 * random() - 1) })
+        audio.play(bit.id, { position: places[found], gain: (bit.gain ?? 1) * (.7 + .3 * random()), pitch: (bit.pitch ?? 1) * (1 + stray * (2 * random() - 1)) })
       }
     },
   }

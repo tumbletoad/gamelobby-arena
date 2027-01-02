@@ -25,21 +25,6 @@ export function counterweight(add) {
       strike(.296, .46, f / 2, .078)
     })
   }
-  // Follow the measured speed. The rope takes the load between teeth.
-  add('cw.rope', 'machine', 1, 2.4, -20.5, ({ air, mode, strike, between }) => {
-    air(0, .46, 231, 1.6, 33)
-    for (let i = 0; i < 16; i++) {
-      const t = i * .15
-      strike(t, between(.48, .77), i % 4 ? 416 : 237, .029, [1, 1.49, 2.47])
-      air(t + .015, .42, 947, 1.47, .041)
-      if (i % 2 === 0) {
-        const f = between(147, 161)
-        mode(t + .038, .45, f, .113, .024, -.21, .078, .012)
-        mode(t + .043, .22, f * 2.07, .092, .021, -.19, .086, .009)
-        air(t + .033, .63, 512, 2.4, .065, .027)
-      }
-    }
-  }, 1.44, true)
   add('cw.stop', 'objective', 4, .57, -18.3, ({ air, strike, mode, grains }) => {
     strike(0, .89, 217, .085)
     mode(.002, 1.04, 89, .087, .003, .42, .026)
@@ -47,31 +32,6 @@ export function counterweight(add) {
     strike(.062, .61, 481, .04)
     grains(.093, .17, 26, .23, 1320)
   })
-  add('cw.shaft', 'bed', 1, 7.64, -26, ({ air, mode, duration, between, strike }) => {
-    air(0, .41, 154, 1.7, 37)
-    air(0, .22, 526, 2.2, 37)
-    for (const f of [76, 77.3, 227]) mode(0, .085, f, 49, .04, 0, .1, .008)
-    for (let t = .25; t < duration; t += between(.82, 2.25)) {
-      strike(t, .21, between(268, 343), .196)
-      air(t + .28, .24, 961, 1.41, .27, .126)
-    }
-  }, 1.4, true)
-  add('cw.chain', 'machine', 1, 2.64, -22, ({ air, strike, duration, between }) => {
-    air(0, .42, 124, 1.52, 18)
-    for (let t = 0; t < duration; t += .22) {
-      strike(t, .55, between(230, 265), .037)
-      air(t + .027, .61, 626, 1.63, .064, .023)
-      strike(t + .102, .32, between(615, 700), .032)
-      air(t + .124, .37, 150, 2, .061)
-    }
-  }, 1.52, true)
-  add('cw.sump', 'machine', 1, 4.7, -24, ({ air, grains, duration, between }) => {
-    air(0, .66, 227, 1.3, 32)
-    for (let t = 0; t < duration; t += between(.23, .62)) {
-      grains(t, .51, 112, .24, 1360)
-      air(t, .29, 1124, 1.1, .24, .12)
-    }
-  }, 1.39, true)
   add('cw.creak', 'objective', 4, 2.26, -17, ({ air, mode, strike, between }) => {
     for (const t of [.003, .33, .77, 1.18]) {
       const f = 312 + 138 * t

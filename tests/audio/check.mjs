@@ -132,7 +132,8 @@ for (const [name, engine] of Object.entries(engines)) {
       console.log(name, side.name(), 'checking hidden runner handoff')
       const handoff = await side.evaluate(headphones => drill.handoff(headphones), host)
       assert.deepEqual([handoff.first, handoff.reveal, handoff.stride], [1, 1, 2])
-      assert.equal(handoff.simultaneous, 3)
+      // Two decoders for the bank of the game and two for the one of the map.
+      assert.equal(handoff.simultaneous, 4)
       assert.ok(handoff.energy[1] > handoff.energy[0])
       const away = await side.evaluate(() => drill.away())
       if (away) {

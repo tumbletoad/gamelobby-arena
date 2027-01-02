@@ -1,15 +1,3 @@
-function wind(s, sea) {
-  const { air, duration, between, mode } = s
-  air(0, .35, sea ? 138 : 261, 1, 54)
-  air(0, .13, sea ? 2340 : 4330, 1.63, 54)
-  for (let t = 0; t < duration; t += between(.41, 1.39)) {
-    const speed = between(.63, 1.43)
-    air(t, .49, (sea ? 320 : 760) * speed, 1.5, 1 / speed, .5)
-    air(t, .43, 95 * speed, 1.4, .59, .25)
-    mode(t, .081, (sea ? 196 : 421) * speed, .85, .42, -.14, .31, .018)
-  }
-}
-
 export function sluice(add) {
   // Two catches release independently. Equal lengths of chain cross the
   // sprocket at progressively shorter intervals as the leaf accelerates.
@@ -118,20 +106,6 @@ export function sluice(add) {
   // Three bores, three different crank speeds. The valve changes its rhythm.
   for (const [index, pipe, period] of [[0, 734, 1.26], [1, 842, 1.04], [2, 961, .84]]) {
     for (const [state, accents] of Object.entries({ idle: [0], ember: [0, .24], tide: [0, .48, .68] })) {
-      add('pump.' + index + '.' + state, 'machine', 1, period * 4, -22, ({ mode, air, strike, duration }) => {
-        air(0, .26, 184, 1.5, 26)
-        mode(0, .21, pipe / 8, 41, .02, 0, .02, .006)
-        for (let t = .26; t < duration; t += period) {
-          for (const offset of accents) {
-            const tap = t + period * offset
-            const force = state === 'idle' ? .45 : offset ? .62 : .93
-            strike(tap, force * .47, pipe, .092, [1, 2.48, 3.19])
-            air(tap, force, pipe / 5, 1.81, .085)
-            mode(tap, force * .77, pipe / 8, .136, .008, .22, .029)
-            air(tap + .066, force * .59, 416, 1.71, .1, .035)
-          }
-        }
-      }, 1.48, true)
       const level = { idle: [-14.2, -14.1, -14.2], ember: [-14.3, -14.5, -14], tide: [-14.2, -13.9, -14.1] }
       add('valve.' + index + '.' + state, 'objective', 4, 1.23, level[state][index], ({ strike, air, mode, grains }) => {
         air(0, .61, 248, 1, .13)
@@ -148,16 +122,6 @@ export function sluice(add) {
       })
     }
   }
-  for (const rise of [true, false]) {
-    add(rise ? 'rise' : 'drain', 'machine', 1, 4.93, -23, ({ air, grains, duration, between, mode }) => {
-      air(0, .57, rise ? 690 : 275, 1.27, 38)
-      for (let t = 0; t < duration; t += between(.16, .43)) {
-        grains(t, .44, rise ? 86 : 37, .31, 0, true)
-        air(t, .46, rise ? 1630 : 414, 1.68, .18, .066)
-        mode(t, .31, rise ? 464 : 118, .145, .046, rise ? -.46 : 1.6, .13)
-      }
-    }, 1.42, true)
-  }
   add('flood', 'objective', 4, 1.71, -15, ({ strike, air, mode }) => {
     for (const t of [0, .46, .71]) {
       mode(t, .74, 364, .18, .021, -.29, .039)
@@ -166,25 +130,6 @@ export function sluice(add) {
       air(t, .38, 572, 1.57, .12)
     }
   })
-  add('sea', 'bed', 1, 10.11, -25, s => wind(s, true), 1.32, true)
-  add('culvert', 'bed', 1, 9.91, -26, ({ duration, between, air, strike, grains }) => {
-    // Thin sheets of runoff follow the rivets to the edge of a steel plate.
-    air(0, .19, 407, 1.6, 79)
-    air(0, .12, 2080, 1.84, 48)
-    for (let t = .79; t < duration; t += between(1.43, 3.17)) {
-      const span = between(.22, .76)
-      air(t, .47, between(647, 1180), 1.8, span * .46, .086)
-      grains(t, span, 153, .15, 1960)
-      strike(t + span * .42, .16, between(260, 521), .047, [1, 1.73, 2.33])
-      air(t + span * .42, .32, between(291, 589), 1.42, .042)
-    }
-  }, 1.4, true)
-  add('hall', 'bed', 1, 7.47, -25, ({ air, strike, mode }) => {
-    air(0, .33, 139, 1.79, 63)
-    air(0, .21, 411, 2, 51)
-    for (const f of [73, 147, 147.64, 294.2]) mode(0, .097, f, 61, .02, 0, .02, .003)
-    for (const t of [.72, 1.15, 3.98, 6.05]) strike(t, .21, 198, .39)
-  }, 1.39, true)
 }
 
 export function heliostat(add) {
@@ -219,20 +164,6 @@ export function heliostat(add) {
       if (name === 'arrive') air(.17, .87, 147, 1.64, .13)
     })
   }
-  add('light', 'machine', 1, 6.43, -22, ({ mode, air, grains }) => {
-    for (const f of [426, 427.25, 852.5, 1277]) mode(0, f < 500 ? .37 : .137, f, 49, .03, 0, .02, .00051)
-    air(0, .21, 496, 4.9, 44)
-    air(0, .138, 2810, 1.62, 44)
-    for (let t = .17; t < 6.66; t += .79) grains(t, .49, 68, .081, 5650)
-  }, 1.39, true)
-  add('mirror', 'machine', 1, 4.19, -23, ({ mode, strike, air, duration }) => {
-    air(0, .41, 423, 1.5, 24)
-    mode(0, .44, 113, 15, .12, 0, .02, .013)
-    for (let t = 0; t < duration; t += 4.19 / 31) {
-      strike(t, .36, 319, .059)
-      air(t, .33, 1280, 2, .052, .014)
-    }
-  }, 1.46, true)
   add('travel', 'objective', 4, 1.55, -17.2, ({ strike, mode, air, grains }) => {
     strike(0, .62, 814, .024)
     air(.006, .47, 2720, 2, .324, .156)
@@ -243,23 +174,6 @@ export function heliostat(add) {
     grains(.071, .97, 156, .21, 6300)
     strike(.84, .34, 1278, .027)
   })
-  add('thermal', 'machine', 1, 3.79, -23, ({ air, mode, duration, between }) => {
-    air(0, .52, 233, 1.57, 21)
-    air(0, .42, 1140, 1.6, 25)
-    for (let t = 0; t < duration; t += between(.12, .48)) {
-      air(t, .58, between(650, 1820), 2.37, .25, .079)
-      air(t, .29, between(410, 690), 4.1, .19, .067)
-    }
-  }, 1.41, true)
-  add('desert', 'bed', 1, 10.32, -25, s => wind(s, false), 1.4, true)
-  add('tick', 'bed', 1, 8.76, -26, ({ duration, between, strike, air }) => {
-    air(0, .11, 677, 1.61, 68)
-    for (let t = .36; t < duration; t += between(.26, 1.77)) {
-      const frame = between(680, 2850)
-      strike(t, .38, frame, .048)
-      strike(t + .042, .16, frame * 1.01, .064)
-    }
-  }, 1.28, true)
   // The dish seats once. A broad pulse of air and the rim breathing out
   // into the same split resonance as the shaft. No second stroke.
   add('first.light', 'objective', 4, .89, -19.1, ({ mode, air, grains, between }) => {

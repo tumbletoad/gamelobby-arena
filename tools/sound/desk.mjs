@@ -201,6 +201,34 @@ export function desk(key, seconds, loop = false, n = 0) {
     put(x, t, db)
   }
 
+  /**
+   * Wind, from noise alone. A gust has a speed that wanders and never stands still. A wire or a gap sings in it, higher and much louder the faster it blows,
+   * and a pipe or a chimney has notes of its own that the gust only wakes. `sings` and `moans` hold the pitch, the sharpness and the strength in dB of each.
+   */
+  function wind({ at: t = 0, db = 0, length = seconds, rise = .4, sings = [], moans = [], rush = -14 }) {
+    const n = loop ? size : at(length), x = new Float64Array(n), noise = Float64Array.from({ length: n }, () => between(-1, 1))
+    // Whole turns only, so that a loop closes.
+    const waves = [1, 2, 3, 5, 8, 13, 21].map(k => [tau * k / n, between(0, tau), k ** -.6 * between(.7, 1.3)]), most = waves.reduce((sum, w) => sum + w[2], 0)
+    const speed = i => {
+      const p = i / n, wander = waves.reduce((sum, [w, turn, much]) => sum + much * Math.sin(w * i + turn), 0) / most
+      return (loop ? .62 : p < rise ? Math.sin(Math.PI / 2 * p / rise) : Math.cos(Math.PI / 2 * (p - rise) / (1 - rise))) * (1 + .75 * wander)
+    }
+    const voices = [...sings.map(v => [...v, true]), ...moans.map(v => [...v, false]), [620, .5, rush, true]]
+    for (const [hz, q, level, follows] of voices) {
+      const part = new Float64Array(n), slow = between(.9, 1.1)
+      let a = 0, b = 0
+      for (let pass = loop ? 0 : 1; pass < 2; pass++) for (let i = 0; i < n; i++) {
+        const v = Math.max(0, speed(i)), f = 2 * Math.sin(Math.PI * Math.min(7000, hz * slow * (follows ? .45 + .75 * v : 1 + .04 * v)) / rate)
+        a += f * b
+        b += f * (noise[i] - a - b / q)
+        if (pass) part[i] = b * v ** (follows ? 2.6 : 1.8)
+      }
+      const even = gain(level) / (loudest(part, .1) + 1e-9)
+      for (let i = 0; i < n; i++) x[i] += part[i] * even
+    }
+    put(x, t, db)
+  }
+
   /** A struck piece of metal as a few partials, each with its own life. For notes, never for the body of a blow. */
   function tone({ at: t = 0, db = 0, hz = 440, fade = .2, parts = [1, 2.76, 5.4], rise = .002, dull = .9, bend = 0 }) {
     const x = new Float64Array(at(fade * 6))
@@ -273,5 +301,5 @@ export function desk(key, seconds, loop = false, n = 0) {
     if (!loop) for (let i = 0, n = at(onset); i < n; i++) pcm[i] *= .5 - .5 * Math.cos(Math.PI * i / n)
     return pcm
   }
-  return { n, seconds, random, between, lay, thump, gas, air, tone, weave, ride, tune, finish }
+  return { n, seconds, random, between, lay, thump, gas, air, wind, tone, weave, ride, tune, finish }
 }
