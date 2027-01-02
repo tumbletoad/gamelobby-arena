@@ -6,6 +6,8 @@ import {
   about, clamp, copy4, ease, lean, Mix, mix4, mul, mulInv, normal4, part4, push, reach, skin, smooth, spin, turnTo, wrap, Bones, type Clip,
 } from './pose.ts'
 import { Ragdoll } from './ragdoll.ts'
+import { lay } from '../../sim/shapes.ts'
+import { move as pace } from '../../sim/tuning.ts'
 
 /** What the rig needs to know of a runner in a frame. Angles are radians, places and speeds are those of the world. */
 export interface RunnerInput {
@@ -188,7 +190,7 @@ const foot = (): Foot => ({ x: 0, z: 0, yaw: 0, ox: 0, oz: 0, oyaw: 0, held: fal
 
 // Work space shared by all rigs. They are updated one after the other.
 const q0 = new Float64Array(4), q1 = new Float64Array(4), q2 = new Float64Array(4), q3 = new Float64Array(4)
-const v0 = new Float64Array(3), v1 = new Float64Array(3), v2 = new Float64Array(3)
+const chestWas = new Float64Array(3), v0 = new Float64Array(3), v1 = new Float64Array(3), v2 = new Float64Array(3)
 const D = new Float64Array(4), H = new Float64Array(4), wrist = new Float64Array(3), wristTurn = new Float64Array(4), other = new Float64Array(3), otherTurn = new Float64Array(4), pole = new Float64Array(3), otherPole = new Float64Array(3)
 const armClip = new Float64Array(12)
 const floor = { y: 0, nx: 0, ny: 1, nz: 0 }
@@ -508,6 +510,7 @@ export class RunnerRig {
 
   private trunk(r: RunnerInput, dt: number) {
     const a = this.anatomy, { bones } = a, { at, turn, state, base, flinch, whole, arm } = this, t = base.turns
+    for (let i = 0; i < 3; i++) chestWas[i] = at[a.chest * 3 + i]
     turnTo(turn, 0, 0, 0, 0, 1)
     at[0] = at[1] = at[2] = 0
     // A flinch bends the back in the way of the hit, on top of everything.
@@ -572,13 +575,18 @@ export class RunnerRig {
     spin(at, i, turn, n * 4, bones.offset[i], bones.offset[i + 1], bones.offset[i + 2], at[n * 3], at[n * 3 + 1], at[n * 3 + 2])
     copy4(turn, a.head * 4, q3, 0)
     if (this.aloft > 0.004) this.closer(q3)
-    this.level(r.eye)
+    this.level(r, pitch, Math.hypot(r.vx, r.vz), 1 - show)
   }
-  /** The helmet may lean and bob by a hand's breadth, and knees that bend on flat ground count with it. Beyond that the whole body comes along, so others hit the head where they see it. */
-  private level(eye: number) {
-    const a = this.anatomy, { at, turn } = this, h = a.head * 4, x = turn[h], z = turn[h + 2]
-    const off = at[a.head * 3 + 1] + 0.051 * (1 - 2 * (x * x + z * z)) - eye - 0.04, knees = clamp(this.drop - this.deep, -0.12, 0) * this.state[Ground_], over = off - clamp(off, -0.14 - knees, 0.1)
-    if (over) for (const b of [a.pelvis, a.spine1, a.spine2, a.chest, a.neck, a.head]) at[b * 3 + 1] -= over
+  /** The trunk carries the helmet to the place where the host looks for it, so others hit the head where they see it. */
+  private level(r: RunnerInput, pitch: number, speed: number, free: number) {
+    const a = this.anatomy, { at, turn, state } = this, h = a.head, p = lay(r.eye, pitch, state[Ground_] * Math.min(1, speed / pace.run), state[Air] + state[Hang], state[Slide])
+    spin(v0, 0, turn, h * 4, 0, 0.077, 0, at[h * 3], at[h * 3 + 1], at[h * 3 + 2])
+    v0[1] -= r.eye + p[1]; v0[2] += p[0]
+    // On a slope the legs are short enough as it is, so there nothing lifts the body.
+    if (v0[1] < 0) v0[1] *= 1 - smooth(0.1, 0.4, Math.hypot(this.slopeX, this.slopeZ))
+    // A swimmer lies in the water and has a place of their own.
+    const k = (1 - state[Swim] - state[Tread]) * free
+    for (const b of [a.pelvis, a.spine1, a.spine2, a.chest, a.neck, a.head]) for (let i = 0; i < 3; i++) at[b * 3 + i] -= v0[i] * k
   }
   /** Low in the air the hips come closer to the middle, and the back turns about them as one piece. The helmet stays over its spot and at its height. `face` is the turn of the helmet, which does not change. */
   private closer(face: Float64Array) {
@@ -672,7 +680,8 @@ export class RunnerRig {
     // The elbow makes way for the Ram.
     const [low, level, up] = TUCK[held] ?? TUCK[0], tuck = level + (low - level) * smooth(0, 0.7, -pitch) + (up - level) * smooth(0, 0.7, pitch), l = a.upper[1] * 3
     this.tuck += (tuck - this.tuck) * (this.fresh ? 1 : ease(dt, 0.06))
-    let ux = other[0] - at[l], uy = other[1] - at[l + 1], uz = other[2] - at[l + 2]
+    // That shoulder is still where the last frame had it, so it goes along with the chest first.
+    let ux = other[0] - at[l] - at[c] + chestWas[0], uy = other[1] - at[l + 1] - at[c + 1] + chestWas[1], uz = other[2] - at[l + 2] - at[c + 2] + chestWas[2]
     const wide = Math.hypot(ux, uy, uz) || 1; ux /= wide; uy /= wide; uz /= wide
     about(q1, 0, ux, uy, uz, -this.tuck); spin(otherPole, 0, q1, 0, otherPole[0], otherPole[1], otherPole[2])
     // Where the left arm is too short for its grip, as in a slide with the aim up, both hands bring the tool closer.
@@ -840,6 +849,12 @@ export class RunnerRig {
       for (let i = 0; i < 2; i++) if (feet[i].held) {
         const th = a.thigh[i] * 3, o = i * 8, e = this.ankle
         spin(v0, 0, turn, p * 4, bones.offset[th], bones.offset[th + 1], bones.offset[th + 2], at[p * 3], at[p * 3 + 1], at[p * 3 + 2])
+        const aside = Math.hypot(e[o] - v0[0], e[o + 2] - v0[2]), within = Math.sqrt(Math.max(0, long * long - (v0[1] - e[o + 1]) ** 2))
+        // On a flat floor a foot that stands too wide comes closer, so that whoever gets up is as tall as the host has them.
+        if (aside > within && lowest > -0.01) {
+          const x = (v0[0] - e[o]) * (1 - within / aside), z = (v0[2] - e[o + 2]) * (1 - within / aside), f = feet[i]
+          e[o] += x; e[o + 2] += z; f.x += x * c + z * s; f.z += z * c - x * s
+        }
         const flat = long * long - (e[o] - v0[0]) ** 2 - (e[o + 2] - v0[2]) ** 2
         sink = Math.max(Math.min(sink, e[o + 1] + Math.sqrt(Math.max(0, flat)) - v0[1]), sink - 0.12)
       }

@@ -2,7 +2,7 @@
 // It first takes on the flat colour of its paint, as bright as what lies behind. Then that colour opens from the aim outwards, and a thin veil around the picture is left.
 // While a shot of the Riveter or the Arc would meet one of those bodies, a small ring stays close around the aim and never on it. Where shots pass, the middle is clear.
 // Only the picture of a body changes. It stays where it is, with its shadow and sound, because what one sees is what one hits.
-import { behind, meetRunner, type Meeting } from '../../sim/shapes.ts'
+import { behind, meetRunner, type Body, type Meeting } from '../../sim/shapes.ts'
 import { Blocks, createTrace } from '../../sim/solids.ts'
 import type { Space } from '../../sim/space.ts'
 import { tools } from '../../sim/tuning.ts'
@@ -45,7 +45,7 @@ export const grows = (last: number, passes: boolean, dt: number) => last + clamp
 
 /** Whoever shoots and whoever stands there, as the picture shows them. */
 export type Shooter = Pick<Runner, 'slot' | 'team' | 'alive' | 'x' | 'y' | 'z' | 'eye' | 'tool'>
-export type Target = Pick<Runner, 'slot' | 'team' | 'alive' | 'x' | 'y' | 'z' | 'eye'> & { safeLeft?: number }
+export type Target = Body & Pick<Runner, 'slot' | 'team' | 'alive'> & { safeLeft?: number }
 /** What flies or lies around, as the picture shows it. */
 export type Loose = Pick<Projectile, 'kind' | 'age' | 'x' | 'y' | 'z'>
 /** How thick a shot is for `World.line`, for the tools whose shot meets one runner in the moment in which it leaves. A Plumbline goes through everybody, and shards and slugs fly for a while. For those nobody says anything. */
@@ -66,7 +66,7 @@ export function stops<T extends Target>(by: Shooter, view: Point & { yaw: number
   let first: T | null = null, least = space.ray(wall, x, y, z, x + dx, y + dy, z + dz).t
   for (const r of close) {
     if (r.slot === by.slot || !r.alive || r.safeLeft || by.team !== -1 && by.team === r.team) continue
-    if (!meetRunner(x, y, z, dx, dy, dz, r.x, r.y, r.z, r.eye, thick, met) || met.t >= least) continue
+    if (!meetRunner(x, y, z, dx, dy, dz, r, thick, met) || met.t >= least) continue
     // An eye inside a rival meets only one who stands before it.
     if (met.t === 0 && behind(x, z, dx, dz, r.x, r.z)) continue
     first = r; least = met.t

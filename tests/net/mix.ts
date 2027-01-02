@@ -8,7 +8,7 @@ import { meetRunner } from '../../src/sim/shapes.ts'
 import { createTrace } from '../../src/sim/solids.ts'
 import { Button } from '../../src/sim/types.ts'
 import { TICK, body } from '../../src/sim/tuning.ts'
-import type { Frame } from '../../src/net/client.ts'
+import type { Frame, VisibleRunner } from '../../src/net/client.ts'
 import { course, put } from '../sim/yard.ts'
 import { play } from './links.ts'
 
@@ -20,7 +20,7 @@ function trial(mode: typeof modes[number], rtt: number, every: number, seed: num
   if (mode === 'peek') b.box([0, 0, -6], [30, 5, -5])
   const solids = [course.level.solids[0], ...b.finish(-20).solids]
   const map = { ...course, level: { ...course.level, solids } }
-  const truth: Vec[] = [], pictures: { at: number; pos: Vec; eye: Vec; wall: number }[] = []
+  const truth: Vec[] = [], pictures: { at: number; pos: VisibleRunner; eye: Vec; wall: number }[] = []
   const trace = createTrace()
   const random = createRandom(seed)
   let frame: Frame | undefined, hits = 0, shots = 0, hidden = 0
@@ -92,7 +92,7 @@ function trial(mode: typeof modes[number], rtt: number, every: number, seed: num
     drawn++
     const r = actual(at)
     if (!meetRunner(a.x, a.y, a.z, 2 * (p.x - a.x), 2 * (p.y + 1.18 - a.y), 2 * (p.z - a.z),
-      r.x, r.y, r.z, body.eye, 0, hit) || hit.t >= wall) ghosts++
+      { ...p, ...r, eye: body.eye }, 0, hit) || hit.t >= wall) ghosts++
   }
   for (let i = 1; i < pictures.length; i++) {
     const a = pictures[i - 1], b = pictures[i]
