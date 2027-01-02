@@ -846,14 +846,15 @@ export class RunnerRig {
         const mx = (f.ox * c - f.oz * s) + wx * far, mz = (f.ox * s + f.oz * c) + wz * far
         f.under = level + f.off - r.y; f.bx = v2[0] + mx; f.bz = v2[2] + mz
         lowest = Math.min(lowest, floorAt(f, 0, 0))
-        // Nobody stands in deep water, so there only a true floor stops the feet.
-        if (wet > 0 && !r.grounded) f.under = this.find(r, fx, fz) ? Math.min(f.under, floor.y - r.y) + CLEAR * swims : f.under - wet
+        // Nobody stands in deep water, so there only a true floor stops the feet. Where they want to be stays the same.
+        const stands = f.under
+        if (wet > 0 && !r.grounded) f.under += ((this.find(r, fx, fz) ? Math.min(stands, floor.y - r.y) + CLEAR * swims : stands - 1) - stands) * smooth(0, 0.3, swims)
         about(q3, 0, 0, 1, 0, f.oyaw)
         mul(q2, 0, q3, 0, q2, 0)
         const flat = clamp(1 - (v2[1] - 0.03) / 0.14, 0, 1), tip = Math.hypot(f.ax, f.az)
         if (tip > 0.01) { about(q3, 0, -f.az / tip, 0, f.ax / tip, Math.atan(tip) * (0.35 + 0.65 * flat)); mul(q2, 0, q3, 0, q2, 0) }
         // From the ball back to the ankle.
-        spin(v1, 0, q2, 0, -bones.offset[to * 3], -bones.offset[to * 3 + 1], -bones.offset[to * 3 + 2], v2[0] + mx, v2[1] + f.under + f.lift, v2[2] + mz)
+        spin(v1, 0, q2, 0, -bones.offset[to * 3], -bones.offset[to * 3 + 1], -bones.offset[to * 3 + 2], v2[0] + mx, v2[1] + stands + f.lift, v2[2] + mz)
         v1[1] += sunk(q2, v1[1] - floorAt(f, v1[0], v1[2]), f)
         this.ankle[i * 8] = v1[0]; this.ankle[i * 8 + 1] = v1[1]; this.ankle[i * 8 + 2] = v1[2]
         // Low and aiming at the floor, the left knee opens and leaves room for the Ram.
