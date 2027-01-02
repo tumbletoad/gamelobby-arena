@@ -773,7 +773,7 @@ export class RunnerRig {
     let lowest = 0
     for (let i = 0; i < 2; i++) {
       const th = a.thigh[i], sh = a.shin[i], fo = a.foot[i], to = a.toe[i], f = feet[i]
-      const free = ground < 0.02
+      const free = ground < 0.02, dry = !r.water && state[Swim] < 0.05
       // Clip pose in the model: q0 thigh, q1 shin, q2 foot. v0 hip, v1 ankle, v2 ball.
       const own = free ? 1 : wet, lead = free ? turn : wet > 0 ? under : t, h = lead === under ? 0 : p * 4, x0 = base.hips[0] + UNDER[0] * this.aloft, y0 = base.hips[1], z0 = base.hips[2] + UNDER[1] * this.aloft
       spin(v0, 0, lead, h, bones.offset[th * 3], bones.offset[th * 3 + 1], bones.offset[th * 3 + 2], x0 + (at[p * 3] - x0) * own, y0 + (at[p * 3 + 1] - y0) * own, z0 + (at[p * 3 + 2] - z0) * own)
@@ -793,7 +793,8 @@ export class RunnerRig {
         at[sh * 3] = v0[0] + kx; at[sh * 3 + 1] = v0[1] + ky; at[sh * 3 + 2] = v0[2] + kz
         // Only the floor stops it, in a slide and just before a landing.
         f.under = r.grounded ? 0 : -9; f.bx = v1[0]; f.bz = v1[2]; f.ax = f.az = 0; f.known = false
-        if (this.find(r, r.x + v1[0] * c + v1[2] * s, r.z - v1[0] * s + v1[2] * c)) {
+        // The last trace of a swim on dry land keeps the legs to the clip, as ever.
+        if (!(dry && state[Swim]) && this.find(r, r.x + v1[0] * c + v1[2] * s, r.z - v1[0] * s + v1[2] * c)) {
           const gx = -floor.nx / floor.ny, gz = -floor.nz / floor.ny
           f.under = floor.y - r.y + CLEAR * swims; f.ax = gx * c - gz * s; f.az = gx * s + gz * c
         }

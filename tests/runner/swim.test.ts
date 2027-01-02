@@ -19,7 +19,7 @@ const boots = [0, 1, 2, 3].map((level): Shape => {
   return { name, at: Float32Array.from(take(at, 3)), uv: Float32Array.from(take(uv, 2)), joints: Uint16Array.from(take(joints, 4)), weights: Float32Array.from(take(weights, 4)), index: new Uint32Array() }
 })
 
-interface Way { from: [number, number, number]; steps: number; keys: (i: number) => Partial<Command>; /** The water of a chamber of Sluice: up, or down. */ water?: 1 | -1; /** Never has a floor underfoot. */ floats?: true }
+interface Way { from: [number, number, number]; steps: number; keys: (i: number) => Partial<Command>; /** The water of a chamber of Sluice: up, or down. */ water?: 1 | -1; /** Never has a floor underfoot. */ floats?: true; /** On Sluice as it is. */ plain?: true }
 const low = Button.slide, out = degrees(180), east = degrees(-90), west = degrees(90)
 const ways: Record<string, Way> = {
   'walks in': { from: [35, 0, -17], steps: 110, keys: () => ({ forward: 1 }) },
@@ -39,8 +39,8 @@ const ways: Record<string, Way> = {
 }
 
 /** Plays a way and gives every step of it, with the floor under each place. */
-function travel({ from, steps, keys, water, floats }: Way) {
-  const world = water ? new World(sluice, { teams: [0, 1], settings: {}, random: createRandom(3), countdown: 0 }) : start(), trace = createTrace(), track: Runner[] = []
+function travel({ from, steps, keys, water, floats, plain }: Way) {
+  const world = water || plain ? new World(sluice, { teams: [0, 1], settings: {}, random: createRandom(3), countdown: 0 }) : start(), trace = createTrace(), track: Runner[] = []
   if (water) {
     const { rules } = world, plain = rules.machine.bind(rules), pool = sluice.level.water.findIndex(w => w.id === 'ember/chamber')
     let n = 0
@@ -56,7 +56,7 @@ function travel({ from, steps, keys, water, floats }: Way) {
     floor.y = y + 0.5 - 2 * trace.t; floor.nx = trace.nx; floor.ny = trace.ny; floor.nz = trace.nz
     return true
   }
-  return { track, ground }
+  return { track, ground, space: world.space }
 }
 
 /** The most that a boot may move between two pictures, in metres against the body. On land a run with a jump and a slide reaches 0.85, 0.43 and 0.26. */
@@ -88,5 +88,33 @@ for (const [name, way] of Object.entries(ways)) test(`the boots of somebody who 
     assert.ok(far < limit, says)
     // As deep as anybody on land.
     assert.ok(deep < 0.03, says)
+  }
+})
+
+test('a slide down a dry ramp after a swim has the legs as before the floor of a swimmer counted', () => {
+  const { track, space } = travel({ from: [-25, -3.3, -23.25], steps: 420, plain: true, keys: i => ({ forward: i < 230 || i >= 254 ? 1 : 0, yaw: i < 238 ? west : east, buttons: i >= 296 ? low : 0 }) })
+  const ankles = ['footL', 'footR'].map(name => names.indexOf(name) * 3), under = createTrace()
+  assert.ok(track[330]!.sliding && track[330]!.water === 0 && track[419]!.y < track[300]!.y - 1, 'slides down in the dry')
+  for (const [fps, limit] of [[60, 0.33], [144, 0.33]] as const) {
+    const rig = new RunnerRig(anatomy)
+    // As in the game, where the floor is felt with a little box.
+    rig.ground = (x, y, z, floor) => {
+      space.sweep(under, x, y + 0.55, z, x, y - 0.6, z, 0.05, 0.05, 0.05, Blocks.runners)
+      if (under.t >= 1 || under.inside) return false
+      floor.y = y + 0.5 - 1.15 * under.t; floor.nx = under.nx; floor.ny = under.ny; floor.nz = under.nz
+      return true
+    }
+    let most = 0, was: number[] | undefined
+    for (let k = 0; ; k++) {
+      const time = k * 120 / fps, i = Math.floor(time), f = time - i, a = track[i], b = track[i + 1]
+      if (!b || i > 380) break
+      const near = f < 0.5 ? a! : b, mix = (key: 'x' | 'y' | 'z' | 'vx' | 'vy' | 'vz' | 'eye') => a![key] + (b[key] - a![key]) * f
+      rig.update({ ...near, x: mix('x'), y: mix('y'), z: mix('z'), vx: mix('vx'), vy: mix('vy'), vz: mix('vz'), eye: mix('eye'), yaw: near.yaw * ANGLE, pitch: 0 }, 1 / fps)
+      const now = ankles.flatMap(i => Array.from(rig.at.subarray(i, i + 3)))
+      if (was && i > 312) for (const j of [0, 3]) most = Math.max(most, Math.hypot(now[j]! - was[j]!, now[j + 1]! - was[j + 1]!, now[j + 2]! - was[j + 2]!))
+      was = now
+    }
+    console.log(`slide after a swim, ${fps} pictures: ${(most * 100).toFixed(1)} cm`)
+    assert.ok(most < limit, `${(most * 100).toFixed(1)} cm in one of ${fps} pictures`)
   }
 })
