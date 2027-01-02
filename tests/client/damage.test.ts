@@ -14,7 +14,7 @@ import { helmetAt, meetRunner } from '../../src/sim/shapes.ts'
 import { Button } from '../../src/sim/types.ts'
 import { body, TICK, countdown } from '../../src/sim/tuning.ts'
 import { play } from '../net/links.ts'
-import { course, degrees, pitchDegrees, put, start } from '../sim/yard.ts'
+import { course, degrees, pitchDegrees, press, put, start } from '../sim/yard.ts'
 import type { Cause } from '../../src/sim/types.ts'
 import { Page } from './page.ts'
 
@@ -187,6 +187,22 @@ test('A solid wall or the water surface still hides the entire silhouette', () =
   world.space = { sees: () => true, water: (_x, _y, z) => z < -40 ? 3 : -100 }
   hit(12); draw(0.1)
   assert.deepEqual(says(), [])
+})
+
+test('Whoever dives has no number as soon as the water is over them, although the eye comes down later', () => {
+  const sim = start(), r = put(sim, 0, 35, 1.7, -21), says: string[][] = []
+  for (let i = 0; i < 62; i++) {
+    sim.step([press({ forward: 1, buttons: i < 60 ? 0 : Button.slide })])
+    if (i !== 59 && i !== 61) continue
+    const { world, view, runners, hit, draw, says: now } = display()
+    world.space = { sees: () => true, water: (x, y, z) => sim.space.water(x, y, z) }
+    Object.assign(view, { x: 35, y: 4, z: -10 })
+    Object.assign(runners[1]!, r, { slot: 1 })
+    hit(12); draw()
+    says.push(now())
+  }
+  assert.ok(r.low && r.water >= 2 && r.eye > 1.3, 'dives, and the eye is still high')
+  assert.deepEqual(says, [['body 12'], []])
 })
 
 test('It goes along with its rival, and where they went out of sight it still counts but tells no place', () => {
