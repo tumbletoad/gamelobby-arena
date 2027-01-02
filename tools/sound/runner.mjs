@@ -65,6 +65,16 @@ const floors = {
   },
 }
 
+/** Concrete gives nothing back, and then a step is only its click. So a slab answers under it, grit lies where the click was, and the lift stays narrow. */
+const dead = {
+  under({ lay, tune, between }, slab, lift, grit) {
+    lay('slab', { take: [3], db: slab, pitch: between(.62, .84), high: 130, low: 900, fade: .05, hold: .02 })
+    tune('bell', 290, .7, lift)
+    lay('boot.gravel', { db: grit, pitch: between(.95, 1.15), high: 1500, length: .12, rise: .006, fade: .035 })
+  },
+  over: [5200, .71, -14], bite: [3500, 1.8],
+}
+
 /** What a runner on its side leaves on a floor: [layer, take, level, speed, lowest, highest]. */
 const skids = {
   concrete: [['gravelrun', 0, 0, 1.25, 200, 9000], ['scrape.steel', 2, -6, .62, 500, 7000]],
@@ -81,28 +91,32 @@ const skids = {
 
 export function runner(add) {
   for (const [material, floor] of Object.entries(floors)) {
-    const wet = material === 'water'
-    add('step.' + material, 'feet', 10, .4, -15.3, s => {
+    const wet = material === 'water', dull = material === 'concrete'
+    add('step.' + material, 'feet', 10, .4, dull ? -16.7 : -15.3, s => {
       const { lay, thump, between } = s
       const toe = between(.052, .088)
       thump({ db: blow[material] ?? 0, from: between(128, 146), to: between(68, 78), slide: .012, fade: between(.02, .026) })
       floor(s, 0, 0, 1)
       // The sole rolls over the plate at its tip: the same floor, later, lighter and a little brighter.
       floor(s, toe, between(-13, -9), between(1.12, 1.26))
-      s.tune('bell', ...bite, (sharp[material] ?? 5) + 1.5)
+      if (dull) dead.under(s, -1, 6.5, -4)
+      s.tune('bell', ...(dull ? dead.bite : bite), (sharp[material] ?? 5) + (dull ? 6.8 : 1.5))
       // Steel studs under the sole. Small, but they carry the height and the direction of a step.
-      lay('ratchet', { take: studs, db: -6, pitch: between(.84, 1), high: 2400, bell: [3600, 1, 8], fade: .01 })
-      lay('ratchet', { take: studs, at: toe, db: -11, pitch: between(.94, 1.1), high: 2600, bell: [3600, 1, 6], fade: .008 })
+      lay('ratchet', { take: studs, db: dull ? -10 : -6, pitch: between(.84, 1), high: 2400, bell: [3600, 1, 8], fade: .01 })
+      lay('ratchet', { take: studs, at: toe, db: dull ? -17 : -11, pitch: between(.94, 1.1), high: 2600, bell: [3600, 1, 6], fade: .008 })
+      if (dull) s.tune('over', ...dead.over)
     }, 1.35)
     if (!wet) add(`step.${material}.soft`, 'feet', 5, .36, -17, s => {
       const { lay, between } = s
       // Weight is put down instead of dropped: no blow, more of the sole.
       floor(s, 0, -2, between(1.02, 1.1))
       floor(s, between(.085, .115), -5, between(1.1, 1.2))
-      s.tune('bell', ...bite, (sharp[material] ?? 5) + (material === 'grate' ? -2 : 4))
+      if (dull) dead.under(s, -1, 7, -6)
+      s.tune('bell', ...(dull ? dead.bite : bite), (sharp[material] ?? 5) + (material === 'grate' ? -2 : dull ? 7.4 : 4))
       lay('leather', { at: .01, db: -11, high: 300, length: .2, rise: .02, fade: .06 })
-      lay('ratchet', { take: studs, db: -4, pitch: between(.84, 1), high: 2400, bell: [3600, 1, 8], fade: .01 })
-      lay('ratchet', { take: studs, at: between(.085, .115), db: -9, pitch: between(.94, 1.1), high: 2600, bell: [3600, 1, 6], fade: .008 })
+      lay('ratchet', { take: studs, db: dull ? -11 : -4, pitch: between(.84, 1), high: 2400, bell: [3600, 1, 8], fade: .01 })
+      lay('ratchet', { take: studs, at: between(.085, .115), db: dull ? -17 : -9, pitch: between(.94, 1.1), high: 2600, bell: [3600, 1, 6], fade: .008 })
+      if (dull) s.tune('over', ...dead.over)
     })
     add('land.' + material, 'feet', 5, .66, -13.5, s => {
       const { lay, thump, between } = s

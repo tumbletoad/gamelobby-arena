@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readdirSync } from 'node:fs'
 import { test } from 'node:test'
 // @ts-expect-error The sound tools are plain JavaScript.
-import { decoded } from '../../tools/sound/analyse.mjs'
+import { band, decoded } from '../../tools/sound/analyse.mjs'
 // @ts-expect-error The sound tools are plain JavaScript.
 import { desk, rate } from '../../tools/sound/desk.mjs'
 
@@ -20,6 +20,17 @@ test('every take in the game starts and ends in silence', { skip: deaf }, () => 
     })
   }
   assert.ok(count > 900)
+})
+
+test('a step on concrete has more body than click', { skip: deaf }, () => {
+  const power = (pcm: Float32Array, lo: number, hi: number) => band([pcm], 0, .05, lo, hi)
+  let count = 0
+  for (const { id, takes } of decoded('assets/sound')) if (/^step\.concrete(\.soft)?$/.test(id)) takes.forEach((pcm: Float32Array, n: number) => {
+    count++
+    const click = 10 * Math.log10(power(pcm, 4000, 16000) / power(pcm, 150, 600))
+    assert.ok(click < -8, `${id}/${n}: ${click.toFixed(1)} dB`)
+  })
+  assert.equal(count, 15)
 })
 
 test('the desk lets a blow that is there at once rise within half a millisecond', () => {
