@@ -4,11 +4,11 @@ import { element, readable, scale, text, toggle, type HudOptions } from './index
 
 const nth = (n: number) => n + (['st', 'nd', 'rd'][n - 1] ?? 'th')
 
-/** Who is ahead, by how much and how long it lasts. The own side is always on the left. A viewer has none and sees Ember there, or the best of all. */
+/** Who is ahead, by how much and how long it lasts. The own side is always on the left. A viewer has none and sees Ember there, or the best of all. In practice it is the only side with somebody on it. */
 export function createScore(parent: HTMLElement, { slots, self, colors, teamNames }: HudOptions) {
   const box = element(parent, 'score')
   element(box, 'back fades')
-  const teams = teamNames.length > 0, viewer = !slots[self], team = slots[self]?.team ?? 0
+  const teams = teamNames.length > 0, viewer = !slots[self], team = slots[self]?.team ?? Math.min(...slots.map(s => s.team))
   const side = (name: string) => {
     const node = element(box, 'side ' + name)
     const label = element(node, 'fades', 'span'), number = element(node, '', 'b'), bar = element(node, 'bar fades')

@@ -98,10 +98,10 @@ test('A viewer reads of each change of the lead near the end, with the name of w
 })
 
 /** The screen over a small scene that the test changes. */
-function screen(settings: Record<string, unknown> = {}, count = 3) {
+function screen(settings: Record<string, unknown> = {}, count = 3, team = -1) {
   const preferences = (more: object): Preferences => readPreferences({ ...defaults, ...more }), root = new Page()
-  const slots = Array.from({ length: count }, (_, i) => ({ id: `${i}`, name: `Name${i}`, team: -1, bot: true }))
-  const sheet = createWatch(root as never, { slots: slots as never, self: count, colors: slots.map(() => '#888'), teamNames: [], preferences: preferences(settings), sound: true })
+  const slots = Array.from({ length: count }, (_, i) => ({ id: `${i}`, name: `Name${i}`, team, bot: true }))
+  const sheet = createWatch(root as never, { slots: slots as never, self: count, colors: slots.map(() => '#888'), teamNames: team < 0 ? [] : teams, preferences: preferences(settings), sound: true })
   const runners = slots.map((_, slot) => ({ slot, alive: true, x: slot * 2 - 2, y: 0, z: -10, eye: 1.62, health: 100, shield: 50, tool: 1, ammo: [0, 7, 0, 0, 0] }))
   const tally = slots.map(() => ({ kills: 0, deaths: 0, damage: 0, shots: 0, hits: 0, streak: 0, best: 0 }))
   const frame = {
@@ -175,6 +175,17 @@ test('A map for more than eight names them all, and its numbers still end at eig
   assert.equal(s.tags().length, 12)
   s.flight.watching = 11; s.run()
   assert.match(s.box('with').textContent, /12 Name11/)
+})
+
+test('Whoever watches a practice reads the score of the side that plays', () => {
+  for (const [team, name] of teams.entries()) {
+    const s = screen({}, 1, team)
+    Object.assign(s.frame, { practice: true, teamPoints: [0, 0].with(team, 2) }); s.run()
+    const [own, other] = s.root.all('side')
+    assert.match(own.textContent, new RegExp(name + '.*2'))
+    assert.doesNotMatch(own.style.color, /undefined/)
+    assert.ok(other.is('hidden'))
+  }
 })
 
 test('H takes everything away. A silent host shows, and after the end it does not', () => {
