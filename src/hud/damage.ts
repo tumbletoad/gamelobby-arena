@@ -103,11 +103,12 @@ export function createDamage(parent: HTMLElement, rival: (slot: number) => boole
   function sees(r: Frame['runners'][number], { space }: Scene, view: View): boolean {
     const below = space.water(view.x, view.y, view.z) > view.y
     const at = (x: number, y: number, z: number) => { sample.x = x; sample.y = y; sample.z = z; return inSight(sample, space, view, below) }
-    // Whoever goes low in water lies under it before the eye is down, and less high than the helmet that shots look for.
+    // Whoever goes low in water lies under it before the eye is down, and less high than the helmet that shots look for: a head of 0.17 m to each side around 0.88 m, up to 1.07 m.
     const dives = r.low && space.water(r.x, r.y, r.z) > r.y
     if (dives) { head.x = r.x; head.y = r.y + 0.88; head.z = r.z } else helmetAt(r, head)
-    const parts = [{ x: head.x, y: head.y, z: head.z, wide: helmet[0] }, ...bodyAt(dives ? figure.eyeLow : r.eye).map(v => ({ x: r.x, y: r.y + (v.bottom + v.top) / 2, z: r.z, wide: v.radius }))]
-    if (parts.some(p => at(p.x, p.y, p.z)) || at(head.x, head.y + helmet[1], head.z) || at(r.x, r.y + 0.01, r.z)) return true
+    const crown = dives ? r.y + 1.07 : head.y + helmet[1], trunk = dives ? bodyAt(figure.eyeLow).slice(0, 1) : bodyAt(r.eye)
+    const parts = [{ x: head.x, y: head.y, z: head.z, wide: dives ? 0.17 : helmet[0] }, ...trunk.map(v => ({ x: r.x, y: r.y + (v.bottom + v.top) / 2, z: r.z, wide: v.radius }))]
+    if (parts.some(p => at(p.x, p.y, p.z)) || at(head.x, crown, head.z) || at(r.x, r.y + 0.01, r.z)) return true
     const dx = r.x - view.x, dz = r.z - view.z, distance = Math.hypot(dx, dz)
     return distance > 0 && parts.some(({ x, y, z, wide }) => {
       const sx = dz * wide / distance, sz = -dx * wide / distance

@@ -205,6 +205,17 @@ test('Whoever dives has no number as soon as the water is over them, although th
   assert.deepEqual(says, [['body 12'], []])
 })
 
+test('Somebody low in a flood has a number as long as the top of the head is over the water', () => {
+  for (const [over, expected] of [[0.02, ['head 24']], [-0.01, []]] as const) {
+    const { world, view, runners, hit, draw, says } = display()
+    Object.assign(runners[1]!, { low: true, eye: body.eyeLow })
+    Object.assign(view, { y: 3 })
+    world.space = { sees: () => true, water: (_x, _y, z) => z < -5 ? 1.07 - over : -100 }
+    hit(24, { head: true }); draw()
+    assert.deepEqual(says(), expected, `${over} m over the water`)
+  }
+})
+
 test('It goes along with its rival, and where they went out of sight it still counts but tells no place', () => {
   const { draw, hit, runners, shown, world } = display()
   hit(16); draw()
