@@ -210,6 +210,52 @@
           "text": "Two more, up to four."
         }
       ]
+    },
+    {
+      "title": "Watching",
+      "text": "You can watch a match instead of playing it. You take no place in the round, and you see everybody, also through walls.",
+      "entries": [
+        {
+          "name": "Fly",
+          "text": "The camera flies where you look, with the same keys as a runner. The wheel makes it faster or slower.",
+          "uses": [
+            {
+              "key": "forward",
+              "text": "Hold to fly. The keys for back, left and right work the same way."
+            },
+            {
+              "key": "jump",
+              "text": "Hold to go up."
+            },
+            {
+              "key": "slide",
+              "text": "Hold to go down."
+            }
+          ]
+        },
+        {
+          "name": "Go along with a runner",
+          "text": "The number keys pick one as well. Press a key for running to fly on from there.",
+          "uses": [
+            {
+              "key": "fire",
+              "text": "The runner nearest the middle of the picture, then the next."
+            },
+            {
+              "key": "alt",
+              "text": "The one before."
+            },
+            {
+              "key": "jump",
+              "text": "Through their eyes or from behind."
+            }
+          ]
+        },
+        {
+          "name": "A clean picture",
+          "text": "H hides everything but the picture, and shows it again."
+        }
+      ]
     }
   ],
   "stats": [
