@@ -22,8 +22,10 @@ export const levels = {
 export type Bus = keyof typeof levels
 /** How far each group gives way while a step lands nearby, at least. Guns keep the weight they have under any threat, and what somebody has to hear at once never gives way. */
 const aside: Partial<Record<Bus, number>> = { feet: 1, confirm: 1, tool: 1, blast: 1, alarm: 1, objective: 1, score: .5, body: .5, injury: .35 }
-/** Guns step back further for a signal than for a step, and everything stays back for so many seconds. */
-const under: Partial<Record<Bus, number>> = { tool: .3, blast: .28 }, hold = .2
+/** Guns step back further for a signal than for a step. */
+const under: Partial<Record<Bus, number>> = { tool: .3, blast: .28 }
+/** Seconds that everything stays back for a step and for a signal, and that the contact band stays open for a step. */
+const hold = { step: .136, signal: .2, contact: .074 }
 export const voiceLimit = 32
 
 export function attenuation(bus: Bus, distance: number) {
@@ -43,6 +45,34 @@ export function doppler(dx: number, dy: number, dz: number, d: number, source: V
 export function approach(param: AudioParam, value: number, time: number, tau: number) {
   if (tau === 0) param.value = value
   else param.setTargetAtTime(value, time, tau)
+}
+
+/** Seconds on the clock of the device during which others stay back. */
+type Gap = [from: number, to: number]
+/** Adds a gap. Those that touch become one, and those that are long over go. */
+function widen(gaps: Gap[], from: number, to: number, now: number) {
+  for (let i = gaps.length - 1; i >= 0; i--) {
+    const [start, end] = gaps[i]
+    if (end < now - 1) gaps.splice(i, 1)
+    else if (start <= to && end >= from) { from = Math.min(from, start); to = Math.max(to, end); gaps.splice(i, 1) }
+  }
+  gaps.push([from, to])
+}
+/** Plans a value again from now on: as low as the lowest open gap asks, and back to `rest` after the last one. A glide that is under way goes on as it was. */
+function follow(param: AudioParam, rest: number, asks: (readonly [Gap[], number])[], fall: number, rise: number, now: number) {
+  const turns = asks.flatMap(([gaps]) => gaps.flat()).sort((a, b) => a - b)
+  let value = rest, tau = 0, due = false
+  param.cancelScheduledValues(now)
+  for (const t of turns) {
+    if (t > now && due) { approach(param, value, now, tau); due = false }
+    const next = asks.reduce((low, [gaps, v]) => gaps.some(([from, to]) => from <= t && t < to) ? Math.min(low, v) : low, rest)
+    if (next === value) continue
+    tau = next < value ? fall : rise
+    value = next
+    if (t > now) approach(param, value, t, tau)
+    else due = true
+  }
+  if (due) approach(param, value, now, tau)
 }
 
 export function mixer(ctx: BaseAudioContext, destination: AudioNode) {
@@ -79,40 +109,30 @@ export function mixer(ctx: BaseAudioContext, destination: AudioNode) {
     }
     bus.connect(name === 'feet' ? water : world)
   }
-  /** When a step, and when a signal, stops holding the others down. */
-  let submerged = false, step = 0, signal = 0
+  /** Who gives way, and by how much for a step and for a signal. */
+  const giving = names.map(name => {
+    const [, , , , gain, threat] = levels[name]
+    return { fader: buses[name].gain, gain, step: Math.min(threat, aside[name] ?? .28), signal: under[name] ?? threat }
+  }).filter(({ step, signal }) => step < 1 || signal < 1)
+  const steps: Gap[] = [], signals: Gap[] = [], contacts: Gap[] = []
+  let submerged = false
   function dive(underwater: boolean) {
     if (submerged === underwater) return
     submerged = underwater
     approach(water.frequency, submerged ? 884 : 19600, ctx.currentTime, .023)
   }
-  /** Opens a gap for something that is heard `late` seconds from now. */
+  /** Opens a gap for something that is heard `late` seconds from now. Whatever asks later may be heard earlier, so every gap that is still open or to come counts, in any order. */
   function duck(foot: boolean, late = 0) {
-    const t = ctx.currentTime + late
+    const now = ctx.currentTime, t = now + late
     if (foot) {
-      for (const cut of [world, feedback]) {
-        cut.gain.cancelScheduledValues(t)
-        approach(cut.gain, cut === world ? -9 : -4, t, .002)
-        approach(cut.gain, 0, t + .074, .041)
-      }
+      widen(contacts, t, t + hold.contact, now)
+      for (const [cut, depth] of [[world, -9], [feedback, -4]] as const) follow(cut.gain, 0, [[contacts, depth]], .002, .041, now)
     }
-    if (t + .066 < (foot ? step : signal)) return
-    if (foot) step = t + .136
-    else signal = t + hold
-    const end = Math.max(step, signal)
-    approach(back.gain, .2, t, .005)
-    approach(back.gain, 1, end, .12)
-    for (let i = 0; i < names.length; i++) {
-      const name = names[i]
-      const [, , , , gain, threat] = levels[name], held = under[name] ?? threat, low = Math.min(threat, aside[name] ?? .28, signal > t ? held : 1)
-      if (low === 1) continue
-      const fader = buses[name].gain
-      fader.cancelScheduledValues(t)
-      if (t < step) approach(fader, gain * low, t, .005)
-      // What a step held down further comes back to where the signal keeps it.
-      if (signal > step) approach(fader, gain * held, Math.max(t, step), t < step ? .12 : .005)
-      approach(fader, gain, end, .12)
-    }
+    // Steps of a crowd that fall into the same gap need no new one.
+    if (foot && steps.some(([from, to]) => from <= t && t + .066 < to)) return
+    widen(foot ? steps : signals, t, t + hold[foot ? 'step' : 'signal'], now)
+    follow(back.gain, 1, [[steps, .2], [signals, .2]], .005, .12, now)
+    for (const { fader, gain, step, signal } of giving) follow(fader, gain, [[steps, gain * step], [signals, gain * signal]], .005, .12, now)
   }
   return { master, buses, back, dive, duck, disconnect: () => ceiling.disconnect() }
 }
