@@ -341,6 +341,15 @@ test('Behind a runner no wall comes between, and the picture never jumps back ou
   assert.ok(apart(f.place(), [r.x, r.y + r.eye, r.z]) > 2.8)
 })
 
+test('From behind, a low roof and a look at the sky do not push the picture into the body', () => {
+  const f = flight(), r = put(f.world, 0, -35, 0, 2, { eye: body.eyeLow, low: true })
+  const far = () => apart(f.place(), [r.x, r.y + r.eye, r.z])
+  f.tap('Digit1'); f.tap('Space'); f.run(1)
+  assert.ok(far() > 3 && f.view.y < 1.3 - 0.1, `${far()} at ${f.place()}`)
+  Object.assign(r, { x: 5, z: 40, eye: body.eye, low: false, pitch: degrees(60) }); f.run(1)
+  assert.ok(far() > 2 && f.view.y > 0.1, `${far()} at ${f.place()}`)
+})
+
 test('A newly pressed key lets go where the picture is, and one that is still held does not', () => {
   const f = flight(), r = put(f.world, 1, 5, 0, 40, { yaw: degrees(120), pitch: 30000, vx: 8 })
   f.key('KeyW', true); f.run(0.2)

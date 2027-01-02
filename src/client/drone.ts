@@ -141,9 +141,12 @@ export function createDrone(level: Level, input: DroneInput, start: { x: number;
     const flat = Math.cos(view.pitch), x = Math.sin(view.yaw) * flat, y = -Math.sin(view.pitch), z = Math.cos(view.yaw) * flat
     const high = r.y + r.eye + offset
     const top = high + feel.over * space.sweep(hit, r.x, high, r.z, r.x, high + feel.over, r.z, room, room, room, Blocks.all).t
-    const free = feel.back * space.sweep(hit, r.x, top, r.z, r.x + x * feel.back, top + y * feel.back, r.z + z * feel.back, room, room, room, Blocks.all).t
+    let free = feel.back * space.sweep(hit, r.x, top, r.z, r.x + x * feel.back, top + y * feel.back, r.z + z * feel.back, room, room, room, Blocks.all).t
+    // Under a low ceiling and over the floor it goes on level, or it would end in the head of whoever it follows.
+    const bend = free, rest = feel.back - free
+    if (hit.ny) free += rest * space.sweep(hit, r.x + x * free, top + y * free, r.z + z * free, r.x + x * feel.back, top + y * free, r.z + z * feel.back, room, room, room, Blocks.all).t
     back = Math.min(free, back ? back + (feel.back - back) * (1 - Math.exp(-feel.out * dt)) : r.alive ? feel.back : 1.2)
-    view.x = r.x + x * back; view.y = top + y * back; view.z = r.z + z * back
+    view.x = r.x + x * back; view.y = top + y * Math.min(back, bend); view.z = r.z + z * back
   }
 
   return {
