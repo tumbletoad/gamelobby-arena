@@ -90,6 +90,8 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
   const struck: number[] = [], bounced: number[] = []
   /** Shots that hit the listener lately, and shots that seem to have missed. */
   const taken: number[] = [], passing: { shot: number; left: number; fresh: boolean; id: string; params: Params }[] = []
+  /** The step in which the listener last died or came back. Whatever was fired up to then passed an earlier life. */
+  let turn = -1
   const here = { top: 0, still: 0 }, there = { top: 0, still: 0 }
 
   /** No two contacts run at quite the same speed, besides the takes that the engine turns through. */
@@ -120,7 +122,7 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
     if (own || ear && at.position && away(at.position) < 9) audio.play(id, { ...at, gain, pitch: loose(.06) })
   }
   function passes(e: Extract<GameEvent, { type: 'shot' }>) {
-    if (!ear || (e.tool !== Tool.riveter && e.tool !== Tool.plumbline)) return
+    if (!ear || e.tick <= turn || (e.tool !== Tool.riveter && e.tool !== Tool.plumbline)) return
     const x = e.tx - e.x, y = e.ty - e.y, z = e.tz - e.z, length = x * x + y * y + z * z
     const k = ((ear.x - e.x) * x + (ear.y - e.y) * y + (ear.z - e.z) * z) / length
     if (!(k > 0 && k < 1) || k * k * length < 9) return
@@ -129,6 +131,12 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
     // A rod goes through several runners, and only names the first.
     if (d < miss && !taken.includes(shot)) passing.push({ shot, left: doubt, fresh: true, id: e.tool === Tool.riveter ? 'miss.rivet' : 'miss.rail',
       params: { position, owner: e.slot, gain: 1 - .6 * d / miss, pitch: loose(.05) } })
+  }
+
+  /** The listener died or came back. That news comes at once, and the shots from before and after it come in any order. */
+  function change(tick: number) {
+    turn = Math.max(turn, tick)
+    for (let i = passing.length - 1; i >= 0; i--) if (passing[i].shot < shotOf(0, turn + 1)) passing.splice(i, 1)
   }
 
   function cue(at: SoundCue) {
@@ -232,7 +240,7 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
           if (event.feat) audio.play('feat.' + event.feat)
         }
         if (own || runner) audio.play('death', at)
-        if (own) passing.length = 0
+        if (own) change(event.tick)
         break
       case 'splash':
         // Keep the first water entry emphatic. A runner repeatedly
@@ -250,7 +258,7 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
         const s = strides.get(owner)
         if (s) { hush(s); strides.delete(owner) }
         audio.play('spawn', at)
-        if (own) passing.length = 0
+        if (own) change(event.tick)
         break
       }
       case 'throw': audio.play('throw', at); break

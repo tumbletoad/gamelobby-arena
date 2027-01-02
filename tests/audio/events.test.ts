@@ -320,6 +320,28 @@ test('a near miss that still waits is not heard after the page was away, nor in 
   }
 })
 
+test('a shot passes the life in which it was fired, in whatever order the news of both comes', () => {
+  const end = { slot: 0, tick: 600, type: 'death', attacker: 1, cause: 'plumbline', vx: 0, vy: 0, vz: 0, feat: null, run: 1 } as const
+  const start = { slot: 0, tick: 600, type: 'spawn', yaw: 0 } as const, { tick: _, ...bare } = shot
+  for (const turn of [end, start]) for (const pause of [0, 1, 2]) for (const late of [true, false]) {
+    const { hearing, view, calls } = recorder()
+    view.ear = { x: 0, y: 1.6, z: 0 }
+    const fire = (tick: number) => hearing.hear({ ...bare, tick }, view), count = () => calls.filter(c => c.id === 'miss.rivet').length
+    const play = (pictures: number) => { for (let i = 0; i < pictures; i++) hearing.frame(view, 1 / 120) }
+    if (late) { hearing.hear(turn, view); play(pause) }
+    for (const tick of [597, 603, 600, 599, 601]) fire(tick)
+    if (!late) { play(pause); hearing.hear(turn, view) }
+    play(20)
+    assert.equal(count(), 2, `${turn.type}, ${late ? 'shots' : 'life'} last, ${pause} pictures apart`)
+    // News of an earlier change that was lost on its way takes nothing back.
+    fire(620)
+    hearing.hear({ ...turn, tick: 590 }, view)
+    fire(595)
+    play(20)
+    assert.equal(count(), 3)
+  }
+})
+
 test('a near miss gives the hit forty milliseconds from the picture that heard the shot, however long a picture lasts', () => {
   for (const dt of [1 / 144, 1 / 60, 1 / 30, .05, .2]) {
     const { hearing, view, calls } = recorder()

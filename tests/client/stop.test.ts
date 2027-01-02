@@ -15,14 +15,14 @@ registerHooks({ resolve: (name, context, next) => next(context.parentURL?.endsWi
 /** How many pictures the game asked for, and how many came. */
 const pictures = { asked: 0, came: 0 }, ask = requestAnimationFrame
 const canvas = Object.assign(new EventTarget(), { style: {} })
-let resize = () => {}
+let resize = () => {}, look = () => {}
 Object.assign(globalThis, {
   window: globalThis, innerWidth: 64, innerHeight: 64, devicePixelRatio: 1,
   requestAnimationFrame(work: FrameRequestCallback) { pictures.asked++; return ask(now => { pictures.came++; work(now) }) },
   // Whoever takes the mouse also asks when the window is left.
-  addEventListener(type: string, run: () => void) { log.push(type === 'blur' ? 'make mouse' : 'use window'); if (type === 'resize') resize = run },
+  addEventListener(type: string, run: () => void) { log.push(type === 'blur' ? 'make mouse' : 'use window'); if (type === 'resize') resize = run; if (type === 'visibilitychange') look = run },
   // The game holds the mouse all the time, so one sees when it lets go.
-  document: Object.assign(new EventTarget(), { pointerLockElement: canvas, exitPointerLock() { log.push('end mouse') }, getElementById: () => canvas }),
+  document: Object.assign(new EventTarget(), { hidden: false, pointerLockElement: canvas, exitPointerLock() { log.push('end mouse') }, getElementById: () => canvas }),
 })
 const { play } = await import('../../src/client/game.ts')
 
@@ -31,7 +31,7 @@ const place = async (): Promise<object> => { await wait('map'); return part('map
 async function start(t: TestContext, { hold = '', view = place, ready = () => {}, last = () => {} } = {}) {
   const errors = t.mock.method(console, 'error', () => {}), m = match(2), said: unknown[] = []
   let arrive = () => {}, end = () => {}, change = (_next: object) => {}, hear = (_from: 'server', _data: Uint8Array) => {}
-  log.length = pictures.asked = pictures.came = 0
+  log.length = heard.events.length = pictures.asked = pictures.came = 0
   resize = () => {}
   card.last = last
   Object.assign(late, { name: hold, comes: new Promise<void>(done => { arrive = done }) })
@@ -153,4 +153,31 @@ test('the hearing learns which snapshot came last, and that none comes any more'
   for (let i = 0; i < 60; i++) await pass(TICK)
   assert.ok(log.slice(before).filter(line => line === 'use hearing').length > 50)
   assert.equal(heard.news, last)
+})
+
+test('a page that is out of sight while the place loads is mute before the map can make a sound, and heard again with the page', async t => {
+  const hide = (hidden: boolean) => { Object.assign(document, { hidden }); look() }
+  t.after(() => { Object.assign(document, { hidden: false }) })
+  for (const hidden of [true, false]) {
+    let mute: boolean | undefined
+    Object.assign(document, { hidden })
+    const { said, go, arrive } = await start(t, { hold: 'map', view: () => { mute = heard.mute; return place() } })
+    assert.equal(mute, hidden)
+    for (const next of [!hidden, hidden, true, false]) { hide(next); assert.equal(heard.mute, next) }
+    assert.deepEqual(said, [])
+    arrive()
+    await go(5)
+    assert.deepEqual([heard.mute, ...said], [false, 'ready'])
+  }
+})
+
+test('every event is heard from where the picture with it is seen, also the first ones of a new life', async t => {
+  const { go, host: { world } } = await start(t)
+  await go(Math.ceil(world.liveFrom / 2) + 30)
+  world.runners[0].y = world.map.level.floor - 1
+  const from = heard.events.length
+  await go(150)
+  const events = heard.events.slice(from)
+  assert.deepEqual(events.map(e => e.type).filter(type => type === 'death' || type === 'spawn'), ['death', 'spawn'])
+  for (const { type, ear, seen } of events) assert.equal(ear, seen, type)
 })

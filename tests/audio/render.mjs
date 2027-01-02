@@ -99,20 +99,24 @@ export async function handoff(headphones) {
   return { first, reveal, stride, timed, simultaneous, loadMs, ...info(result) }
 }
 
-/** How loud 100 ms are while the page is there, put away, turned up meanwhile, and back. */
+/** How loud 100 ms are at four moments: on a page that is put away between the first and the last, and on one that stays. Both are turned up to twice as loud meanwhile. */
 export async function away() {
-  const context = new OfflineAudioContext(2, rate * 2, rate)
-  if (typeof context.suspend !== 'function') return null
-  const audio = createAudio(core, { context, mapLoad: map('sluice'), trace: () => false })
-  await audio.ready
-  audio.listener(origin, 0, 0)
-  audio.loop('sea', {})
-  audio.state({ health: 100, shield: 20, shieldReturning: false, water: 0, ramReady: true })
-  const steps = [[.5, () => audio.mute(true)], [1, () => audio.settings({ volume: 1 })], [1.5, () => audio.mute(false)]]
-  for (const [at, act] of steps) void context.suspend(at).then(() => { act(); return context.resume() })
-  const data = (await context.startRendering()).getChannelData(0)
-  audio.dispose()
-  return [.35, .85, 1.35, 1.85].map(at => Math.hypot(...data.subarray(at * rate, (at + .1) * rate)) / Math.sqrt(.1 * rate))
+  const levels = []
+  for (const gone of [true, false]) {
+    const context = new OfflineAudioContext(2, rate * 2, rate)
+    if (typeof context.suspend !== 'function') return null
+    const audio = createAudio(core, { context, mapLoad: map('sluice'), trace: () => false, volume: .5 })
+    await audio.ready
+    audio.listener(origin, 0, 0)
+    audio.loop('sea', {})
+    audio.state({ health: 100, shield: 20, shieldReturning: false, water: 0, ramReady: true })
+    const steps = [[.5, () => audio.mute(gone)], [1, () => audio.settings({ volume: 1 })], [1.5, () => audio.mute(false)]]
+    for (const [at, act] of steps) void context.suspend(at).then(() => { act(); return context.resume() })
+    const data = (await context.startRendering()).getChannelData(0)
+    audio.dispose()
+    levels.push([.35, .85, 1.35, 1.85].map(at => Math.hypot(...data.subarray(at * rate, (at + .1) * rate)) / Math.sqrt(.1 * rate)))
+  }
+  return levels
 }
 
 export async function unlockProbe() {
