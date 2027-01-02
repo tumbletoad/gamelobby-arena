@@ -49,7 +49,13 @@ export function lineOf(e: { name: string; value: number; slot: number }, slot: n
   return e.name === 'overtime' ? ['Take the lead to win'] : null
 }
 
-export function createPanel({ panel, newsLine, slot, names: runners, colors }: Pick<ViewKit, 'panel' | 'newsLine' | 'slot' | 'names' | 'colors'>) {
+/** The same for a viewer, for whom everybody is somebody else. */
+export function toldOf(e: { name: string; value: number; slot: number }, runners: readonly string[]): [message: string, about?: number] | null {
+  if (e.name === 'down') return [`${runners[e.slot]} took the holder down, +${e.value}`, e.slot]
+  return e.name === 'overtime' ? ['The next to lead wins'] : lineOf(e, runners.length, runners)
+}
+
+export function createPanel({ panel, newsLine, slot, names: runners, colors, viewer = false }: Pick<ViewKit, 'panel' | 'newsLine' | 'slot' | 'names' | 'colors' | 'viewer'>) {
   panel.innerHTML = `<style>${style}</style><div class="sun plate"><div class="now fades"><svg viewBox="0 0 40 40"><circle class="rest" cx="20" cy="20" r="15"/><circle class="beat" cx="20" cy="20" r="15"/><circle class="disc" cx="20" cy="20" r="8"/></svg><div>${['where', 'who'].map(name => `<span class="${name}"><i></i><b></b><i class="after"></i></span>`).join('')}</div></div><div class="next none"><span>Next light</span><b></b></div></div>`
   const part = <T extends Element = HTMLElement>(name: string) => panel.querySelector<T>(name)!
   const box = part('.sun'), face = part<SVGElement>('svg'), beat = part<SVGElement>('.beat'), disc = part<SVGElement>('.disc'), who = part('.who'), next = part('.next'), to = part('.next b'), say = newsLine()
@@ -124,8 +130,8 @@ export function createPanel({ panel, newsLine, slot, names: runners, colors }: P
       // The brass in the floor knows the way up. As soon as the next place is known it leads there, and no longer to this one.
       const below = stations[stationNames[at]].at[1] - feet > climb && (gone || state.next < 0)
       if (early) second('No shot counts yet')
-      else if (split && (owner < 0 || owner === slot)) second('Be alone in the light')
-      else if (owner < 0) second(below ? 'Follow the floor arrows' : 'Empty')
+      else if (split && (owner < 0 || owner === slot)) second(viewer ? 'Several stand in it' : 'Be alone in the light')
+      else if (owner < 0) second(below && !viewer ? 'Follow the floor arrows' : 'Empty')
       else if (owner === slot) second('Stay alone in the light')
       else if (split || left) second(`+${worth.holder} for taking `, runners[owner], ' down')
       else second(`+${worth.holder} for taking them down`)
@@ -156,7 +162,7 @@ export function createPanel({ panel, newsLine, slot, names: runners, colors }: P
     event(e: GameEvent, frame: ViewFrame) {
       mark.event(e)
       if (e.type !== 'map' || !holds(e, frame)) return
-      const line = lineOf(e, slot, runners)
+      const line = viewer ? toldOf(e, runners) : lineOf(e, slot, runners)
       if (line) words.add({ e, back: say(...line) })
     },
   }

@@ -68,7 +68,7 @@ export function createMachineSound(audio: ArenaAudio, level: Level, team: number
   function event(e: GameEvent, frame: ViewFrame) {
     if (e.type !== 'map') return
     if (e.name === 'round') {
-      audio.play(e.value < 0 ? 'cw.round.draw' : e.value === team ? 'cw.round.won' : 'cw.round.lost',
+      audio.play(e.value < 0 ? 'cw.round.draw' : team < 0 || e.value === team ? 'cw.round.won' : 'cw.round.lost',
         { gain: frame.phase === 'over' ? .53 : 1 })
     } else if (e.name.startsWith('weight.')) {
       audio.play('cw.' + e.name, { position: e, pitch: 1.12 - .05 * e.value })
@@ -81,7 +81,7 @@ export function createMachineSound(audio: ArenaAudio, level: Level, team: number
     } else if (e.name === 'last') {
       audio.play('cw.last')
     } else if (e.name === 'bridge') {
-      audio.play(e.value < 0 ? 'cw.bridge.open' : e.value === team ? 'cw.bridge.ours' : 'cw.bridge.theirs')
+      audio.play(e.value < 0 ? 'cw.bridge.open' : e.value === Math.max(0, team) ? 'cw.bridge.ours' : 'cw.bridge.theirs')
     }
   }
 
