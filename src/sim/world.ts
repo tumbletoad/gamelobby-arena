@@ -547,15 +547,18 @@ export class World implements Outside {
     const streaks = deaths.map(d => this.tally[d.victim.slot].streak)
     const praise = deaths.map(({ victim, attacker, cause, shot, dropped }, i): { feat: Feat | null; run: number } => {
       if (!attacker) return { feat: null, run: 0 }
-      const mine = this.tally[attacker.slot], run = this.runs[attacker.slot]
+      const mine = this.tally[attacker.slot], run = this.runs[attacker.slot], rival = victim.slot < this.practised
       mine.kills++
-      mine.best = Math.max(mine.best, ++mine.streak)
-      run.count = run.count && this.tick - run.tick < credit ? Math.min(7, run.count + 1) : 1
-      run.tick = this.tick
+      // Targets make no streak. Each is a single one, however fast they fall.
+      if (rival) {
+        mine.best = Math.max(mine.best, ++mine.streak)
+        run.count = run.count && this.tick - run.tick < credit ? Math.min(7, run.count + 1) : 1
+        run.tick = this.tick
+      }
       const picked = shot === 'direct' || cause === 'plumbline'
       const feat = shot === 'return' ? 'return' : dropped && cause === 'fall' ? 'drop' : shot === 'bounce' ? 'bounce' : attacker.alive && attacker.tether ? 'tether'
         : picked && victim.airborne >= 60 ? 'air' : streaks[i] >= 5 ? 'end' : attacker.alive && attacker.health <= 15 ? 'edge' : null
-      return { feat, run: run.count }
+      return { feat, run: rival ? run.count : 1 }
     })
     for (const { victim } of deaths) {
       victim.alive = false

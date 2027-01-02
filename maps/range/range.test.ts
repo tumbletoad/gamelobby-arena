@@ -8,9 +8,10 @@ import { idle } from '../../src/sim/runner.ts'
 import { free } from '../../src/sim/move.ts'
 import { Blocks, createTrace } from '../../src/sim/solids.ts'
 import { ANGLE_STEPS } from '../../src/sim/math.ts'
-import { TICK, body, countdown, items, vitals } from '../../src/sim/tuning.ts'
+import { TICK, body, countdown, vitals } from '../../src/sim/tuning.ts'
 import { Button, type Command, type Runner } from '../../src/sim/types.ts'
 import { ArenaAuthority } from '../../src/net/authority.ts'
+import { slotsFor } from '../../src/net/slots.ts'
 import type { Controls } from '../../src/net/client.ts'
 import { play } from '../../tests/net/links.ts'
 import { match } from '../../tests/net/match.ts'
@@ -105,7 +106,29 @@ test('whatever lies here is back within half a second', () => {
   me.ammo[1] = 0
   run(0.6)
   assert.ok(me.ammo[1] > 0, 'it fills up while one stands there')
-  assert.ok(item.wait <= 60 && item.wait < items.breaker.wait)
+  me.x += 5
+  for (const [i, { kind }] of world.items.entries()) {
+    // Somebody who can use all of it takes it once and goes on.
+    const taker = Object.assign(me, { x: world.items[i].x, y: world.items[i].y + 0.02, z: world.items[i].z, vx: 0, vz: 0, health: 10, shield: 0, charges: 0, ammo: me.ammo.map(() => 0) })
+    while (world.items[i].wait) run(1 / TICK)
+    while (!world.items[i].wait) run(1 / TICK)
+    taker.x += 5
+    let steps = 0
+    while (!world.events.some(e => e.type === 'return' && e.item === i) && steps < 1000) { run(1 / TICK); steps++ }
+    assert.equal(steps, 60, kind)
+  }
+})
+
+test('a target is no rival: whoever takes them down one after another gets no streak for it', () => {
+  const { world, me, targets, run } = begin(), runs: number[] = []
+  for (let i = 0; i < 6; i++) {
+    for (const r of targets) if (r.alive) world.hurt(r, 250, me, 'riveter', 0, 0, 0)
+    runs.push(...world.events.flatMap(e => e.type === 'death' ? [e.run] : []))
+    run(1)
+  }
+  assert.ok(runs.length >= 2 * targets.length && runs.every(n => n === 1), runs.join(' '))
+  assert.deepEqual([world.tally[me.slot].streak, world.tally[me.slot].best], [0, 0])
+  assert.ok(slotsFor(match(2, 'range'), sim).every(s => s.bot === (s.name === 'Target')))
 })
 
 test('friends take the places of the last targets, and everybody has a start of their own', () => {

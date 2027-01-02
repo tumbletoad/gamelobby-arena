@@ -57,7 +57,7 @@ export function slotsFor(match: Match, { teams, seats = most, practice }: Pick<M
     }
     return {
       slot, team, bot: !player, id,
-      name: player?.name ?? names[slot - match.players.length],
+      name: player?.name ?? (practice ? 'Target' : names[slot - match.players.length]),
       color: String(player?.settings.color ?? colors[slot]),
     }
   })
