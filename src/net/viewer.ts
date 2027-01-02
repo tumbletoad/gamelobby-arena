@@ -54,7 +54,10 @@ export function createViewer({ map, match }: { map: MapSim; match: Match }): Cli
       const next = b?.runners[i]
       // Nobody runs this far between two pictures. It is a new life, a new round or a jump of the machine.
       const go = whole && Math.abs(next!.x - r.x) + Math.abs(next!.y - r.y) + Math.abs(next!.z - r.z) < 3
-      return { ...r, ...pose(r, go ? next! : r, f) }
+      const shown = { ...r, ...pose(r, go ? next! : r, f) }
+      // The height of a stair comes with its event, as in the picture of whoever climbs it. Only then can a camera soften it.
+      if (go) for (const e of due) if (e.type === 'step' && e.slot === i && e.tick > a.tick && e.tick <= b!.tick) shown.y -= e.rise * f
+      return shown
     })
     const projectiles: Projectile[] = []
     for (const p of a.projectiles) {

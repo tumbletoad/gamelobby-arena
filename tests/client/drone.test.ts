@@ -5,14 +5,17 @@ import { test } from 'node:test'
 import { createDrone, DroneInput } from '../../src/client/drone.ts'
 import { readPreferences } from '../../src/client/preferences.ts'
 import type { Level, MapSim } from '../../src/map/contract.ts'
+import { Broadcaster } from '../../src/net/broadcast.ts'
 import type { Frame } from '../../src/net/client.ts'
+import { createViewer } from '../../src/net/viewer.ts'
 import { deck } from '../../maps/counterweight/plan.ts'
 import { great } from '../../maps/heliostat/layout.ts'
 import { ANGLE } from '../../src/sim/math.ts'
 import { Blocks, createTrace } from '../../src/sim/solids.ts'
-import { body, tools } from '../../src/sim/tuning.ts'
-import { Button, Tool } from '../../src/sim/types.ts'
-import { degrees, put, start } from '../sim/yard.ts'
+import { body, TICK, tools } from '../../src/sim/tuning.ts'
+import { Button, Tool, type Command } from '../../src/sim/types.ts'
+import { match } from '../net/match.ts'
+import { course, degrees, press, put, start } from '../sim/yard.ts'
 
 const game = JSON.parse(readFileSync(new URL('../../game.json', import.meta.url), 'utf8'))
 const defaults = Object.fromEntries(game.localSettings.map((s: { id: string; default: unknown }) => [s.id, s.default]))
@@ -274,6 +277,52 @@ test('Through the eyes it is the picture of that runner, also through the sight,
   r.alive = false; f.run(1)
   assert.equal(drone.eyes(frame), -1, 'nobody looks through the eyes of the dead')
   assert.ok(apart(f.place(), [r.x, r.y + r.eye, r.z]) > 1)
+})
+
+/** What a viewer sees who goes along with a runner over the wire, and how high the eyes of that runner really were at each step. */
+function along({ at, yaw, rate, behind, hand }: { at: [number, number, number]; yaw: number; rate: number; behind?: boolean; hand(step: number): Partial<Command> }) {
+  const world = start(), r = put(world, 0, ...at), host = new Broadcaster(), viewer = createViewer({ map: course, match: match(2) })
+  const preferences = readPreferences(defaults), input = new DroneInput(preferences), drone = createDrone(course.level, input, { x: 0, y: 3, z: 0, yaw: 0 })
+  const truth: number[] = [], seen: { y: number; tick: number }[] = []
+  input.press(0, 'Digit1', true)
+  for (let t = 1, n = 0, asked = false; t <= 1.5 * TICK; t++) {
+    world.step([press({ yaw: degrees(yaw), ...hand(t) }), null])
+    truth[t] = r.y + r.eye
+    const bytes = host.step(world)
+    if (bytes) viewer.receive(bytes, t * 1000 / TICK)
+    for (; n * TICK / rate <= t; n++) {
+      const now = n * 1000 / rate, frame = viewer.frame(now, undefined as never)
+      if (!frame) continue
+      for (const e of frame.events) drone.event(e)
+      const { y } = drone.update(frame, now, preferences)
+      if (behind && !asked) { asked = true; input.press(now, 'Space', true) } else seen.push({ y, tick: frame.tick })
+    }
+  }
+  return { seen, truth }
+}
+
+test('On a stair the picture of whoever goes along only rises or only sinks, and softly, at every frame rate', () => {
+  for (const rate of [60, 120, 144]) for (const behind of [false, true]) for (const [z, yaw, way] of [[5, 180, 1], [16, 0, -1]]) {
+    const { seen } = along({ at: [42, way < 0 ? 1.08 : 0, z], yaw, rate, behind, hand: () => ({ forward: 1 }) })
+    const steps = seen.slice(1).map(({ y }, i) => (y - seen[i].y) * way), what = `${rate} ${behind ? 'behind' : 'eyes'} ${way}`
+    assert.ok((seen.at(-1)!.y - seen[0].y) * way > 1, what)
+    assert.ok(Math.min(...steps) > -0.002, `${what}: back by ${Math.min(...steps)}`)
+    // A stair of 18 cm would otherwise come in one picture.
+    assert.ok(Math.max(...steps) < 0.09, `${what}: at once ${Math.max(...steps)}`)
+  }
+})
+
+test('Through a slide and a jump the picture is where the eyes of that runner were', () => {
+  const hand = (t: number) => ({ forward: 1, buttons: t > 40 && t < 90 ? Button.slide : t > 125 && t < 130 ? Button.jump : 0 })
+  for (const rate of [60, 144]) {
+    const { seen, truth } = along({ at: [0, 0, 50], yaw: 0, rate, hand })
+    const heights = seen.map(({ y, tick }) => {
+      const a = Math.max(2, Math.floor(tick / 2) * 2), b = Math.min(truth.length - 1, a + 2), right = truth[a] + (truth[b] - truth[a]) * (tick - a) / 2
+      assert.ok(Math.abs(y - right) < 0.003, `${y} and not ${right} at ${tick}`)
+      return y
+    })
+    assert.ok(Math.min(...heights) < body.eyeLow + 0.01 && Math.max(...heights) > body.eye + 0.2, `${Math.min(...heights)} to ${Math.max(...heights)}`)
+  }
 })
 
 test('Behind a runner no wall comes between, and the picture never jumps back out', () => {
