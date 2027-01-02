@@ -10,6 +10,7 @@ export class Page {
   }
   is(name: string) { return this.className.split(' ').includes(name) }
   append(...nodes: (Page | string)[]) { for (const node of nodes) if (node instanceof Page) { node.remove(); node.parent = this; this.children.push(node) } else this.own += node }
+  before(node: Page) { const { parent } = this; if (!parent) return; node.remove(); parent.children.splice(parent.children.indexOf(this), 0, node); node.parent = parent }
   prepend(node: Page) { this.append(node) }
   remove() { if (this.parent) this.parent.children = this.parent.children.filter(node => node !== this); this.parent = null }
   replaceChildren(...nodes: (Page | string)[]) { this.children = []; this.own = ''; this.markup = ''; this.append(...nodes) }

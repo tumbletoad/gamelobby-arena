@@ -47,6 +47,7 @@ function display(rivals = 3) {
     hear: (e: GameEvent, f: object) => hud.event(e, f as never),
     shards: () => [...live].filter(([id, looks]) => id.startsWith('shard') && looks.length).length,
     shows: () => marks.filter(id => live.get(id)!.length),
+    list: () => root.all('feed')[0]!.children.map(line => line.textContent.replace(/\s+/g, ' ').trim()),
     numbers: () => box.children.filter(node => Number(node.style.opacity) > 0.05).map(node => `${node.children[0]!.className} ${node.children[0]!.textContent.trim()} ${node.style.transform}`).sort(),
   }
 }
@@ -212,6 +213,15 @@ test('a kill takes no newer break on somebody else away, also when its word come
   for (const news of [[last, kill, broke], [broke, last, kill], [broke, kill, last]]) assert.deepEqual(inTime(news).shows(), ['broke', 'kill'])
   for (const news of [[last, kill], [kill, last]]) assert.deepEqual(inTime(news).shows(), ['kill'], 'the blow itself is older')
   assert.deepEqual(inTime([{ ...broke, tick: 606 }, kill]).shows(), ['kill'], 'an older one steps back')
+})
+
+test('the list of kills goes by the steps of the host, and within one by the order in which it tells them', () => {
+  const falls: News[] = [[501, 1], [503, 2], [503, 3], [503, 1], [507, 2]].map(([tick, slot]) => ({ type: 'death', tick: tick!, slot: slot!, attacker: -1, cause: 'fall', run: 0 })), [one, two, three, four, five] = falls as [News, News, News, News, News]
+  const list = (...news: News[]) => inTime(news).list().map(text => Number(text.at(-1)))
+  assert.deepEqual(list(one, two), [1, 2])
+  assert.deepEqual(list(two, one), [1, 2], 'the snapshot of the first was lost')
+  for (const news of [[one, two, three, four], [two, one, three, four], [two, three, four, one]]) assert.deepEqual(list(...news), [2, 3, 1], 'it keeps the last three')
+  assert.deepEqual(list(five, two, three), [2, 3, 2])
 })
 
 test('the word of an earlier death that comes after the first hits on the next life leaves only those', () => {

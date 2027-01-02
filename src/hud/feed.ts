@@ -1,5 +1,6 @@
 import type { Frame } from '../net/client.ts'
 import type { Cause, GameEvent } from '../sim/types.ts'
+import { newer, type Rank } from '../sim/volley.ts'
 import { arrowhead } from './friends.ts'
 import { element, readable, type HudOptions } from './index.ts'
 
@@ -17,6 +18,8 @@ export function createFeed(parent: HTMLElement, { slots, self, colors }: Pick<Hu
   const fade = [{ opacity: 1 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }]
   /** A line that is about others. All of it is this bright, the tool as well. */
   const faint = [{ opacity: 0.7 }, { opacity: 0.7, offset: 0.7 }, { opacity: 0 }]
+  /** When each line happened. */
+  const listed = new WeakMap<Element, Rank>()
   function named(slot: number) {
     const node = document.createElement('span')
     node.textContent = slots[slot]?.name ?? ''
@@ -34,6 +37,10 @@ export function createFeed(parent: HTMLElement, { slots, self, colors }: Pick<Hu
       how.textContent = word(e)
       if (e.attacker >= 0 && e.attacker !== e.slot) line.append(named(e.attacker), how, named(e.slot))
       else line.append(how, named(e.slot))
+      // The word of an earlier fall can come later. The list goes by the steps of the host, and within one by the order in which it tells them.
+      const when: Rank = { tick: e.tick, at: e.tick, kind: 0, amount: 0 }
+      listed.set(line, when)
+      ;[...box.children].find(other => newer(listed.get(other)!, when))?.before(line)
       while (box.children.length > 3) box.firstElementChild!.remove()
       line.animate(own ? fade : faint, { duration: own ? 5500 : 3500 }).onfinish = () => line.remove()
       return true
