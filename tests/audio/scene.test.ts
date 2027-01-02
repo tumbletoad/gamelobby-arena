@@ -103,6 +103,19 @@ for (const id of [...readdirSync('maps').filter(id => id !== 'range' && existsSy
   assert.deepEqual(spots.filter((_, i) => free[i] < 240 * .4), [])
 })
 
+test('the guard asks the point itself, however thin the thing around it or near the one above it', async () => {
+  const map = await load('counterweight', 2)
+  // A cable of Ember's deck on its way up. A short ray upwards gets out of the sling and called this free.
+  const heard: number[] = [], spots = map.bits.filter(bit => bit.id === 'cable').flatMap(places), ear = { x: -27.8, y: 6.232, z: -2.5 }
+  let t = 7
+  const scene = createScene({ play: (_, params) => { const why = map.buried(params!.position!); heard.push(t); assert.equal(why, '', `${JSON.stringify(params!.position)} after ${t.toFixed(3)} s`) } }, [{ id: 'cable', at: spots, every: [.1, .2] }], place => map.shape.free(place), createRandom(75))
+  for (; t < 12; t += 1 / 60) { map.at(t); scene.update(ear, 1 / 60) }
+  assert.ok(heard.length > 5)
+  // Just under a solid, and just inside it.
+  const solid = map.sim.level.solids.find(s => s.blocks === Blocks.all && s.faces === 6 && s.min[1] > 3)!, x = (solid.min[0] + solid.max[0]) / 2, z = (solid.min[2] + solid.max[2]) / 2
+  assert.ok(map.shape.free({ x, y: solid.min[1] - .02, z }) && !map.shape.free({ x, y: solid.min[1] + .02, z }))
+})
+
 test('a place inside the machine or under water stays silent, where a review heard them', async () => {
   for (const [id, state, ear, at, seconds] of [
     ['counterweight', {}, [-27.8, 1.6, -2.5], [-18.5, -6, 3], 7.483], ['counterweight', {}, [-27.8, 1.6, -2.5], [-9.6, 5, -4.4], 11.633],
