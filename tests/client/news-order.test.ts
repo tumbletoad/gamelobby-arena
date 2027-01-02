@@ -160,6 +160,37 @@ test('what broke a rival in the last round does not reach the picture of this on
   }
 })
 
+test('what the own body did before a new life or a new round moves neither the camera nor the hands of this one', () => {
+  const done = [{ type: 'land', speed: 9, surface: null }, { type: 'kick', nx: 1, nz: 0 }, { type: 'step', rise: 0.3 }, { type: 'fire', tool: 0, alt: false }, { type: 'throw' }] as const
+  const anew = { spawn: (w: World) => w.spawn(w.runners[0]), round: (w: World) => w.restart(60) }
+  // The word of the old deed can come after that of the start.
+  for (const [name, begin] of Object.entries(anew)) for (const before of [0, 4]) for (const from of [0, 836, 838, 840, 842, 844]) for (const until of from ? [842, 846, 860] : [0]) {
+    const camera = createCamera(0), old: string[] = [], fresh: string[] = []
+    let life = false, most = 0
+    play({
+      map: course, steps: 841 + TICK, paths: [{ rtt: 90, held: step => step >= from && step <= until ? Infinity : 0 }],
+      input: () => ({ take: () => ({ yaw: 0, pitch: 0, forward: 0, right: 0, tool: -1, buttons: 0 }) }) as never,
+      afterTick(w) {
+        const [self] = w.runners
+        if (w.tick === 841 - before) for (const e of done) w.emit(self, e)
+        if (w.tick === 841) { if (name === 'spawn') { self.alive = false; w.tally[0].deaths++ }; begin(w) }
+        if (w.tick === 901) w.emit(self, done[0])
+      },
+      picture(_, f) {
+        for (const e of f.events) camera.event(e, true)
+        const view = camera.update(f, { yaw: 0, pitch: 0 }, readPreferences({}))
+        life ||= f.tally[0].deaths > 0 || f.liveFrom > 800
+        if (!life) return
+        for (const e of f.events) if (done.some(one => one.type === e.type)) (e.tick > 841 ? fresh : old).push(e.type)
+        if (!fresh.length) most = Math.max(most, Math.abs(view.roll), Math.abs(f.self.y + f.self.eye - view.y))
+      },
+    })
+    assert.ok(life)
+    const what = `${name}, ${before} steps before, packets ${from} to ${until} lost`
+    assert.deepEqual([old, most < 1e-6, fresh], [[], true, ['land']], `${what}: ${most}`)
+  }
+})
+
 test('the numbers end the same in every order', () => {
   const ends = new Set<string>()
   // All within a quarter of a second, so that each number still stands 0.62 s after the last hit, and no sign is held any more.

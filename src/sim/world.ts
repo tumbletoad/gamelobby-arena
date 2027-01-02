@@ -524,7 +524,7 @@ export class World implements Outside {
       Object.assign(this.pushed[victim.slot], { by: attacker.slot, tick: this.tick })
     }
     const held = victim.shield > 0, broke = shielded && !held, last = this.broken[victim.slot], by = attacker ? attacker.slot : -1
-    // The pieces of one blast do not all land in the same step.
+    // The pieces of one blast do not all land in the same step. A later tick of the Arc within that time counts as well: the break keeps its moment to itself.
     const more = !shielded && last.by === by && last.cause === cause && this.tick - last.tick < APART
     if (broke) Object.assign(last, { by, cause, tick: this.tick })
     this.emit(victim, {
