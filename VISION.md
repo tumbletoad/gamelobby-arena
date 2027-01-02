@@ -20,9 +20,9 @@ No tool wins everywhere. If somebody holds the long one, get close or stay out o
 
 ## You hear the saw before you see it
 
-The Breaker kicks in your hands. A fistful of nails tears across the doorway and rattles off the iron behind it. Then the teeth of a spinning saw skim your ear, blue fire running round the rim. You hear it bite the far wall. You have just enough time to duck on the way back.
+The Breaker kicks in your hands. A fistful of nails tears across the doorway and rattles off the iron behind it. A whine climbs to a shriek so fast you flinch before you see the saw. Fire runs round the teeth as it spins past your ear. You hear it bite the far wall. You have just enough time to duck on the way back.
 
-Every tool should feel a little too powerful for whoever built it. Even the Riveter you start with drives a shaft of steel home with a deep, precise hammer blow. The Arc strains like a live cable until you feel it in your teeth. The Plumbline splits the air clean across the yard. A Piledriver slug going off under the bridge should make you feel the weight of the bridge. A thrown charge gives one last little clink before the room kicks back.
+Every tool should feel a little too powerful for whoever holds it. Even the Riveter you start with drives a shaft of steel home with a deep, precise hammer blow. The Arc strains like a live cable until you feel it in your teeth. The Plumbline splits the air clean across the yard. A Piledriver slug going off under the bridge should make you feel the weight of the bridge. A thrown charge gives one last little clink before the room kicks back.
 
 They all came from the same workshop. You can hear a steel breech slam shut and steam spit out of a hot valve. Underneath, something impossible is winding up again. Give each tool its own rhythm, from the first moving part to the last breath as it cools. You should know what just missed you and how long you have before it can fire again.
 
@@ -30,7 +30,7 @@ They all came from the same workshop. You can hear a steel breech slam shut and 
 
 A rivet strikes your shield with a hard knock. You grab an armour pickup and hear a fresh plate lock into place. When you come back, the suit seals around you. You can hear the difference between a shield giving way and a blow that costs you health.
 
-Behind cover, a valve opens. A thin hiss swells into a strange electric hum as the shield knits itself back together. At full strength the latch catches. A rivet halfway through cuts the rise short. You know to stay down.
+Behind cover, a valve opens. A thin hiss swells into a strange electric hum as the shield knits itself back together. A rivet cuts the hum dead halfway up. You stay down. The next time you hear the latch catch at full strength and step back into the doorway.
 
 Let the guns and the big blasts fill the hall. The boots on the stairs are quieter. Even in the middle of a fight you should hear that they’re on your left, two flights up and getting closer.
 
