@@ -11,9 +11,9 @@ const blow = { concrete: -1, tile: 1, iron: -5, glass: 1, wood: -2 }
 
 /** One foot on one floor. `p` is the speed of the tape: lower is heavier. `db` and `t` place the foot. */
 const floors = {
-  concrete({ lay, between }, t, db, p) {
-    lay('boot.paving', { at: t, db, pitch: between(.84, .98) * p, fade: .07, hold: .03 })
-    lay('heel', { at: t, db: db - 3, pitch: between(.86, 1) * p, fade: .03 })
+  concrete({ lay, between }, t, db, p, rise) {
+    lay('boot.paving', { at: t, db, pitch: between(.84, .98) * p, fade: .07, hold: .03, rise })
+    lay('heel', { at: t, db: db - 3, pitch: between(.86, 1) * p, fade: .03, rise })
     lay('boot.gravel', { at: t + .004, db: db - 14, pitch: between(1.1, 1.3) * p, high: 1800, length: .14, fade: .04 })
   },
   tile({ lay, between }, t, db, p) {
@@ -67,12 +67,14 @@ const floors = {
 
 /** Concrete gives nothing back, and then a step is only its click. So a slab answers under it, grit lies where the click was, and the lift stays narrow. */
 const dead = {
-  under({ lay, tune, between }, slab, lift, grit) {
-    lay('slab', { take: [3], db: slab, pitch: between(.62, .84), high: 130, low: 900, fade: .05, hold: .02 })
+  under({ lay, tune, between }, slab, lift, grit, rise) {
+    lay('slab', { take: [3], db: slab, pitch: between(.62, .84), high: 130, low: 900, fade: .05, hold: .02, rise })
     tune('bell', 290, .7, lift)
     lay('boot.gravel', { db: grit, pitch: between(.95, 1.15), high: 1500, length: .12, rise: .006, fade: .035 })
   },
   over: [5200, .71, -14], bite: [3500, 1.8],
+  /** Seconds in which a foot that is put down takes the floor. A blow is there at once, and then even a soft step smacks. */
+  rise: .01,
 }
 
 /** What a runner on its side leaves on a floor: [layer, take, level, speed, lowest, highest]. */
@@ -109,10 +111,11 @@ export function runner(add) {
     if (!wet) add(`step.${material}.soft`, 'feet', 5, .36, -17, s => {
       const { lay, between } = s
       // Weight is put down instead of dropped: no blow, more of the sole.
-      floor(s, 0, -2, between(1.02, 1.1))
-      floor(s, between(.085, .115), -5, between(1.1, 1.2))
-      if (dull) dead.under(s, -1, 7, -6)
-      s.tune('bell', ...(dull ? dead.bite : bite), (sharp[material] ?? 5) + (material === 'grate' ? -2 : dull ? 7.4 : 4))
+      const rise = dull ? dead.rise : 0
+      floor(s, 0, -2, between(1.02, 1.1), rise)
+      floor(s, between(.085, .115), -5, between(1.1, 1.2), rise)
+      if (dull) dead.under(s, -1, 7, -6, rise)
+      s.tune('bell', ...(dull ? dead.bite : bite), (sharp[material] ?? 5) + (material === 'grate' ? -2 : dull ? 8.2 : 4))
       lay('leather', { at: .01, db: -11, high: 300, length: .2, rise: .02, fade: .06 })
       lay('ratchet', { take: studs, db: dull ? -11 : -4, pitch: between(.84, 1), high: 2400, bell: [3600, 1, 8], fade: .01 })
       lay('ratchet', { take: studs, at: between(.085, .115), db: dull ? -17 : -9, pitch: between(.94, 1.1), high: 2600, bell: [3600, 1, 6], fade: .008 })

@@ -6,7 +6,7 @@ import { test } from 'node:test'
 // @ts-expect-error The sound tools are plain JavaScript.
 import { band, decoded } from '../../tools/sound/analyse.mjs'
 // @ts-expect-error The sound tools are plain JavaScript.
-import { desk, rate } from '../../tools/sound/desk.mjs'
+import { desk, filter, rate } from '../../tools/sound/desk.mjs'
 
 const deaf = spawnSync('ffmpeg', ['-version'], { windowsHide: true }).error && 'needs FFmpeg'
 
@@ -31,6 +31,16 @@ test('a step on concrete has more body than click', { skip: deaf }, () => {
     assert.ok(click < -8, `${id}/${n}: ${click.toFixed(1)} dB`)
   })
   assert.equal(count, 15)
+})
+
+test('a soft step on concrete is put down and does not smack', { skip: deaf }, () => {
+  for (const { id, takes } of decoded('assets/sound')) if (id === 'step.concrete.soft') takes.forEach((pcm: Float32Array, n: number) => {
+    const body = filter(filter(Float64Array.from(pcm.subarray(0, .05 * rate)), 'high', 150), 'low', 2000)
+    const tenth = .1 * body.reduce((sum: number, v: number) => sum + v * v, 0)
+    let sum = 0
+    const at = body.findIndex((v: number) => (sum += v * v) > tenth) / rate * 1000
+    assert.ok(at > 4.2, `${id}/${n}: a tenth of it is there after ${at.toFixed(1)} ms`)
+  })
 })
 
 test('the desk lets a blow that is there at once rise within half a millisecond', () => {
