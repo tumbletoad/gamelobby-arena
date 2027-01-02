@@ -130,7 +130,7 @@ export type GameEvent = { tick: number; slot: number; seq?: number } & (
   | { type: 'fire'; tool: number; alt: boolean }
   | { type: 'dry' | 'swap'; tool: number }
   | { type: 'shot'; tool: number; x: number; y: number; z: number; tx: number; ty: number; tz: number; /** Surface or runner that stopped it. */ surface: Surface | null; victim: number; nx: number; ny: number; nz: number }
-  | { type: 'impact' | 'bounce'; kind: ProjectileKind; x: number; y: number; z: number; nx: number; ny: number; nz: number; surface: Surface | null }
+  | { type: 'impact' | 'bounce'; kind: ProjectileKind; x: number; y: number; z: number; nx: number; ny: number; nz: number; surface: Surface | null; /** How fast a charge or a disc came straight into it, in m/s. */ speed?: number }
   | { type: 'explode'; kind: ProjectileKind; x: number; y: number; z: number; radius: number }
   | { type: 'hit'; attacker: number; cause: Cause; amount: number; /** Only of a hit that broke a shield: the part of `amount` that went on to the body. */ through?: number; /** Only of a shield that holds: the level that is left, see `strain`. Of somebody out of sight neither is told. */ left?: number; /** Only of a last blow: the part of `amount` that its victim had nothing left for. */ spare?: number; /** The rest of the blow that broke this shield a moment ago, or a later tick of the same Arc. The break has that moment to itself. */ rest?: true; shield: boolean; broke: boolean; head: boolean; x: number; y: number; z: number }
   | { type: 'shield-break' | 'shield-return' | 'throw' | 'slide' }

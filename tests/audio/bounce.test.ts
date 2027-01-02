@@ -10,6 +10,7 @@ import { steps, TICK, tools } from '../../src/sim/tuning.ts'
 import { impacts } from '../../tools/sound/impacts.mjs'
 // @ts-expect-error The recipes are plain JavaScript.
 import { runner } from '../../tools/sound/runner.mjs'
+import { play } from '../net/links.ts'
 import { course, degrees, pitchDegrees, press, put, start } from '../sim/yard.ts'
 
 /** A wall of iron 12 m in front of a floor of wood, with another behind the thrower. */
@@ -25,23 +26,26 @@ function hall() {
 }
 type Sound = { id: string; at: number; params: Params }
 
-/** Runner 0 does something once, and `self` hears it at so many pictures a second. */
-function listen({ self = 0, pitch = 0, yaw = 0, tool = -1, button = 0, fps = 60, ear = { x: 0, y: 1.6, z: 0 }, victim = false, space = true, seconds = 1.35, teams = [-1, -1] }) {
+/** Runner 0 does something once, and `self` hears it at so many pictures a second. What the host tells comes `lag` steps after the picture that has it, and picture `miss` shows nothing that flies. */
+function listen({ self = 0, pitch = 0, yaw = 0, tool = -1, button = 0, fps = 60, ear = { x: 0, y: 1.6, z: 0 }, victim = false, space = true, seconds = 1.35, teams = [-1, -1], lag = 0, miss = -1, rest = false, rays = { count: 0 } }) {
   const world = start(teams, hall()), sounds: Sound[] = [], add = (id: string, params: Params = {}) => { sounds.push({ id, at: world.tick / TICK, params: { ...params, position: params.position && { ...params.position } } }) }
   const hearing = createHearing({ play: add, loop: () => ({ update() {}, stop() {} }) })
   const thrower = put(world, 0, 0, 0, 0, { charges: 2, owned: 31, tool: Math.max(0, tool), toolNext: Math.max(0, tool) })
   thrower.ammo[Tool.breaker] = 12
   put(world, 1, victim ? 0 : 40, 0, victim ? -1 : 12)
-  const view: HearingView = { self, ear, runners: world.runners, body: world.runners[self], space: space ? world.space : undefined }
-  let events: typeof world.events = []
+  const view: HearingView = { self, ear, runners: world.runners, body: world.runners[self] }
+  if (space) view.space = { ray: (...a) => { rays.count++; return world.space.ray(...a) } }
+  let events: typeof world.events = [], picture = 0
   for (let n = 1; n < steps(seconds); n++) {
     const buttons = n === 2 ? button : 0
     world.step([press({ yaw: degrees(yaw), pitch: pitchDegrees(pitch), buttons }), press()])
     events.push(...world.events)
     if (n % Math.round(TICK / fps)) continue
-    view.projectiles = world.projectiles
-    for (const event of events) hearing.hear(event, view)
-    events = []
+    picture++
+    view.projectiles = picture === miss ? [] : world.projectiles
+    if (picture === miss && rest) hearing.rest()
+    for (const event of events) if (event.tick + lag <= world.tick) hearing.hear(event, view)
+    events = events.filter(event => event.tick + lag > world.tick)
     hearing.frame(view, 1 / fps)
   }
   return sounds.filter(s => /^(bounce|knock|impact)/.test(s.id))
@@ -49,8 +53,8 @@ function listen({ self = 0, pitch = 0, yaw = 0, tool = -1, button = 0, fps = 60,
 const gap = (list: Sound[]) => list.slice(1).map((s, i) => s.at - list[i].at)
 
 test('a charge comes to rest: every rebound quieter and sooner than the one before, on the floor that it meets', () => {
-  for (const fps of [20, 60, 120]) {
-    const all = listen({ button: Button.charge, pitch: -12, fps, self: 1, ear: { x: 30, y: 1.6, z: 0 } })
+  for (const fps of [20, 60, 120]) for (const lag of [0, 18]) {
+    const all = listen({ button: Button.charge, pitch: -12, fps, lag, self: 1, ear: { x: 30, y: 1.6, z: 0 } })
     const body = all.filter(s => s.id.startsWith('bounce.')), floor = all.filter(s => s.id.startsWith('knock.'))
     assert.ok(body.length > 2 && body.length < 7, `${body.length} rebounds`)
     assert.deepEqual(floor.map(s => s.params.gain), body.map(s => s.params.gain))
@@ -64,20 +68,22 @@ test('a charge comes to rest: every rebound quieter and sooner than the one befo
   }
 })
 
-test('two charges side by side are each heard by their own speed', () => {
+test('two charges side by side are each heard by their own speed, and in the middle when nobody tells it', () => {
   const calls: Sound[] = [], hearing = createHearing({ play: (id, params = {}) => { calls.push({ id, at: 0, params }) }, loop: () => ({ update() {}, stop() {} }) })
-  const p = { kind: 'charge', index: 0, seq: -1, age: 30, bounces: 1, stuck: -1, x: 20, y: .2, z: 0, vx: 3, vz: 0, ox: 0, oy: 0, oz: 0 } as const
-  const view: HearingView = { self: 0, runners: [], ear: { x: 0, y: 1.6, z: 0 }, projectiles: [{ ...p, id: 1, owner: 1, vy: 1.4 }, { ...p, id: 2, owner: 2, x: 20.5, vy: 6 }] }
-  for (const slot of [1, 2]) hearing.hear({ type: 'bounce', slot, tick: 9, kind: 'charge', surface: 'tile', x: 20.2, y: .12, z: 0, nx: 0, ny: 1, nz: 0 }, view)
-  assert.deepEqual(calls.map(c => c.id), ['bounce.charge.soft', 'knock.tile', 'bounce.charge', 'knock.tile'])
+  const view: HearingView = { self: 0, runners: [], ear: { x: 0, y: 1.6, z: 0 } }
+  for (const speed of [3, 12, undefined, .3]) hearing.hear({ type: 'bounce', slot: 1, tick: 9, kind: 'charge', surface: 'tile', x: 20.2, y: .12, z: 0, nx: 0, ny: 1, nz: 0, speed }, view)
+  assert.deepEqual(calls.map(c => c.id), ['bounce.charge.soft', 'knock.tile', 'bounce.charge', 'knock.tile', 'bounce.charge', 'knock.tile'])
   assert.ok(calls[0].params.gain! < .4 && calls[2].params.gain === 1)
+  assert.ok(calls[4].params.gain! > .5 && calls[4].params.gain! < .7)
 })
 
 test('a disc rings by the wall it meets and harder straight on than along it', () => {
-  const shot = (yaw: number) => listen({ button: Button.alt, tool: Tool.breaker, yaw, seconds: 1, self: 1, ear: { x: 30, y: 1.6, z: 0 } }).filter(s => s.id === 'knock.iron')[0]
-  const straight = shot(0), along = shot(65)
-  assert.equal(straight.params.gain, 1)
-  assert.ok(along.params.gain! < .9 && along.params.gain! >= .35, `${along.params.gain}`)
+  for (const lag of [0, 12, 18]) {
+    const shot = (yaw: number) => listen({ button: Button.alt, tool: Tool.breaker, yaw, lag, seconds: 1.25, self: 1, ear: { x: 30, y: 1.6, z: 0 } }).filter(s => s.id === 'knock.iron')[0]
+    const straight = shot(0), along = shot(65)
+    assert.equal(straight.params.gain, 1)
+    assert.ok(along.params.gain! < .9 && along.params.gain! >= .35, `${along.params.gain}`)
+  }
 })
 
 test('the pellets of one shot are one sound at a wall, with a body by their number, and one where they end', () => {
@@ -137,12 +143,94 @@ test('the host gives an own pellet another number without a second sound', () =>
   assert.deepEqual(calls, ['bounce.fragment.1', 'impact.iron'])
 })
 
-test('somebody unseen leaves rebounds that get softer, and nothing of what only rolls', () => {
+test('somebody unseen leaves rebounds that get softer', () => {
   const calls: Sound[] = [], hearing = createHearing({ play: (id, params = {}) => { calls.push({ id, at: 0, params }) }, loop: () => ({ update() {}, stop() {} }) })
   const view: HearingView = { self: 0, runners: [], ear: { x: 0, y: 1.6, z: 0 } }
-  for (const wait of [1, .4, .2, .01, 3]) { hearing.frame(view, wait); hearing.cue({ id: 'bounce.charge', x: 12, y: 0, z: 4 }, view) }
+  for (const wait of [1, .4, .2, 3]) { hearing.frame(view, wait); hearing.cue({ id: 'bounce.charge', x: 12, y: 0, z: 4 }, view) }
   assert.deepEqual(calls.map(c => c.id), ['bounce.charge', 'bounce.charge.soft', 'bounce.charge.soft', 'bounce.charge'])
   assert.ok(calls[2].params.gain! < calls[1].params.gain! && calls[1].params.gain! < calls[0].params.gain!)
+})
+
+test('two people unseen on two sides of the listener each leave their own rebounds', () => {
+  const calls: Sound[] = [], hearing = createHearing({ play: (id, params = {}) => { calls.push({ id, at: 0, params }) }, loop: () => ({ update() {}, stop() {} }) })
+  const view: HearingView = { self: 0, runners: [], ear: { x: 0, y: 1.6, z: 0 } }
+  for (const wait of [1, .3]) for (const x of [4, -4]) { hearing.frame(view, x > 0 ? wait : .05); hearing.cue({ id: 'bounce.charge', x, y: 2, z: 0 }, view) }
+  assert.deepEqual(calls.map(c => c.id), ['bounce.charge', 'bounce.charge', 'bounce.charge.soft', 'bounce.charge.soft'])
+})
+
+test('a picture that misses the pellets, or a rest, plays none of their contacts again', () => {
+  const count = (more: object) => {
+    const ids = listen({ button: Button.fire, tool: Tool.breaker, self: 1, ...more }).map(s => s.id)
+    return [ids.filter(id => id.startsWith('bounce.')).length, ids.filter(id => id.startsWith('impact.fragment.')).length]
+  }
+  for (const fps of [30, 60, 120, 240]) {
+    const whole = count({ fps }), flown = Math.ceil(.62 * fps)
+    assert.equal(whole[0], 1)
+    for (let miss = 1; miss < flown; miss++) for (const rest of [false, true]) {
+      const [turns, ends] = count({ fps, miss, rest })
+      assert.equal(turns, 1, `${fps} pictures, without ${miss}, rest ${rest}`)
+      assert.ok(ends <= whole[1] + 1, `${ends} ends of ${whole[1]}`)
+    }
+  }
+})
+
+test('one look for each pellet and each of its two walls is enough', () => {
+  for (const fps of [30, 60, 120]) for (const self of [0, 1]) for (const yaw of [0, 25, 50, 65]) {
+    const rays = { count: 0 }
+    listen({ button: Button.fire, tool: Tool.breaker, fps, self, yaw, rays })
+    assert.ok(rays.count > 0 && rays.count <= 18, `${rays.count} rays at ${fps} pictures, ${yaw} degrees`)
+  }
+})
+
+test('a new round ends whatever flies without a sound', () => {
+  for (const round of [0, 900]) {
+    const calls: string[] = [], world = start([-1, -1], hall()), hearing = createHearing({ play: id => { calls.push(id) }, loop: () => ({ update() {}, stop() {} }) })
+    const p = { id: 7, owner: 1, kind: 'fragment', index: 0, seq: -1, age: 20, bounces: 1, stuck: -1, x: 0, y: 1, z: -10.5, vx: 0, vy: 0, vz: -62, ox: 0, oy: 0, oz: 0 } as const
+    const view: HearingView = { self: 0, runners: world.runners, space: world.space, ear: { x: 0, y: 1.6, z: 0 }, projectiles: [p], round: 0 }
+    hearing.frame(view, 1 / 60)
+    hearing.frame({ ...view, projectiles: [], round }, 1 / 60)
+    assert.deepEqual(calls, round ? [] : ['impact.fragment.1', 'impact.iron'])
+  }
+})
+
+test('over a real path the thrower, somebody who sees it and the host hear every contact once, each as loud as it was hard', () => {
+  const map = hall(), full = { charge: 12, puck: 18 }
+  for (const path of [{ rtt: 0 }, { rtt: 100 }, { rtt: 150 }, { rtt: 100, jitter: 20, loss: .03 }, { rtt: 150, jitter: 20, loss: .03 }]) for (const kind of ['charge', 'puck'] as const) {
+    const screens = [0, 1, 2].map(self => {
+      const calls: Sound[] = []
+      return { calls, view: { self, runners: [] } as HearingView, hearing: createHearing({ play: (id, params = {}) => { if (id.startsWith('knock.')) calls.push({ id, at: 0, params }) }, loop: () => ({ update() {}, stop() {} }) }) }
+    })
+    const told: { id: string; gain: number }[] = []
+    play({
+      map, steps: 1000, paths: [path, path, { rtt: 0 }],
+      input: slot => ({ take(ms) {
+        const t = Math.round(ms * TICK / 1000), now = !slot && t >= 600 && t < 606
+        return press({ yaw: degrees(slot ? 90 : 20), pitch: pitchDegrees(slot ? 0 : -12), buttons: !now ? 0 : kind === 'charge' ? Button.charge : Button.alt })
+      } }),
+      afterTick(w) {
+        if (w.tick === 480) {
+          const r = put(w, 0, 0, 0.004, 1.3, { charges: 2, owned: 31, tool: Tool.breaker, toolNext: Tool.breaker })
+          r.ammo[Tool.breaker] = 12
+          put(w, 1, 24, 0.004, 1); put(w, 2, 24, 0.004, 5)
+        }
+        for (const e of w.events) if ((e.type === 'bounce' || e.type === 'impact') && e.kind === kind && !(kind === 'charge' && e.speed! < .5)) {
+          told.push({ id: 'knock.' + e.surface, gain: Math.max(kind === 'puck' ? .35 : 0, Math.min(1, (e.speed! / full[kind]) ** .75)) })
+        }
+      },
+      picture(i, f) {
+        const { view, hearing } = screens[i]
+        Object.assign(view, { body: f.self, ear: { x: f.self.x, y: f.self.y + 1.6, z: f.self.z }, runners: f.runners, projectiles: f.projectiles, space: f.space, tick: f.tick, news: f.net.serverTick, round: f.liveFrom })
+        for (const event of f.events) hearing.hear(event, view)
+        hearing.frame(view, 1 / 60)
+      },
+    })
+    assert.ok(told.length > 2, `${told.length} contacts`)
+    for (const [i, { calls }] of screens.entries()) {
+      const what = `${kind}, ${JSON.stringify(path)}, screen ${i}: ${calls.map(c => c.params.gain!.toFixed(2))} of ${told.map(c => c.gain.toFixed(2))}`
+      assert.deepEqual(calls.map(c => c.id), told.map(c => c.id), what)
+      assert.ok(calls.every((c, n) => Math.abs(20 * Math.log10(c.params.gain! / told[n].gain)) < 2), what)
+    }
+  }
 })
 
 /** What each recipe gives in LUFS and the mixer's trim, in dB. */

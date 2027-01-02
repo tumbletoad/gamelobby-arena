@@ -49,6 +49,8 @@ export function writeEvent(b: Bits, e: GameEvent | Cue, tick: number, self: numb
       if (b.flag(!!e.spare)) b.delta(e.spare!, 0, GRID)
       b.flag(!!e.rest)
       break
+    // By the root, so soft contacts stay apart. All from 19 m/s are one.
+    case 'impact': case 'bounce': if (e.kind !== 'rivet') b.uint(4, Math.min(15, Math.round(Math.sqrt(12 * Math.max(0, e.speed!))))); break
     case 'explode': b.delta(e.radius, 0, 100); break
     case 'death':
       b.uint(4, e.attacker + 1); b.uint(4, causes.indexOf(e.cause))
@@ -80,7 +82,10 @@ export function readEvent(b: Bits, tick: number, names?: readonly string[]): Gam
     case 'fire': return { ...base, type, tool: b.uint(3), alt: b.flag() }
     case 'dry': case 'swap': return { ...base, type, tool: b.uint(3) }
     case 'shot': return { ...base, type, tool: b.uint(3), ...position(), ...contact(), tx: grid(), ty: grid(), tz: grid(), victim: b.uint(4) - 1 }
-    case 'impact': case 'bounce': return { ...base, type, kind: kinds[b.uint(3)], ...position(), ...contact() }
+    case 'impact': case 'bounce': {
+      const kind = kinds[b.uint(3)]
+      return { ...base, type, kind, ...position(), ...contact(), ...(kind !== 'rivet' && { speed: b.uint(4) ** 2 / 12 }) }
+    }
     case 'explode': return { ...base, type, kind: kinds[b.uint(3)], ...position(), radius: b.delta(0, 0, 100) }
     case 'hit': {
       const hit = { ...base, type, ...position(), attacker: b.uint(4) - 1, cause: causes[b.uint(4)], amount: grid(), shield: b.flag(), broke: b.flag(), head: b.flag() }

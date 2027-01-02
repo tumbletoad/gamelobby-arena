@@ -94,7 +94,7 @@ test('every event, including a named moving objective, survives a packet with ot
     { type: 'map', name: 'next', value: 3, ...at }, { type: 'map', name: 'valve.1.ember', value: -1, ...at },
     { type: 'fire', tool: 2, alt: true }, { type: 'dry', tool: 0 }, { type: 'swap', tool: 3 },
     { type: 'shot', ...at, ...contact, tx: 1, ty: 77.25, tz: 205, tool: 4, victim: -1 },
-    { type: 'impact', ...at, ...contact, kind: 'rivet' }, { type: 'bounce', kind: 'charge', ...at, ...contact },
+    { type: 'impact', ...at, ...contact, kind: 'rivet' }, { type: 'bounce', kind: 'charge', ...at, ...contact, speed: 3 },
     { type: 'explode', ...at, kind: 'slug', radius: 3.4 }, { type: 'hit', ...at, amount: 82, through: 30, shield: false, broke: true, head: true, attacker: 0, cause: 'water' },
     { type: 'hit', ...at, amount: 20, through: 0, shield: false, broke: true, head: false, attacker: 0, cause: 'arc' }, { type: 'hit', ...at, amount: 9, left: 6, shield: true, broke: false, head: false, attacker: 0, cause: 'arc' },
     { type: 'hit', ...at, amount: 100, spare: 92.5, shield: false, broke: false, head: false, attacker: 0, cause: 'piledriver' },

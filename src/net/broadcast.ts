@@ -17,7 +17,7 @@ const pictures = 2 * every / apart
 const memory = steps(0.5)
 /** The lobby passes on no more bytes than this in one message. */
 export const most = 16384
-const version = 0xc6
+const version = 0xd0
 /** Nobody's own slot. */
 const nobody = -1
 

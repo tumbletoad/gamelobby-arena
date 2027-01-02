@@ -1,6 +1,6 @@
 import type { Vec } from '../sim/math.ts'
 import type { SoundCue } from '../net/cues.ts'
-import { flight } from '../sim/projectiles.ts'
+import { flight, rolls } from '../sim/projectiles.ts'
 import { DT, move, steps, TICK, tools } from '../sim/tuning.ts'
 import { Blocks, createTrace, type Surface } from '../sim/solids.ts'
 import type { Space } from '../sim/space.ts'
@@ -29,6 +29,8 @@ export interface HearingView {
   tick?: number
   /** The step of the last snapshot that arrived. The shown moment of the others creeps on without one. */
   news?: number
+  /** The step at which its round begins. */
+  round?: number
   /** Which life of the listener that snapshot shows, from `lifeOf`. */
   life?: number
 }
@@ -61,17 +63,18 @@ interface Stride {
   detonating: boolean
 }
 
-/** What the ear remembers of something that flies. */
-type Flown = Pick<Projectile, 'owner' | 'kind' | 'x' | 'y' | 'z' | 'vx' | 'vy' | 'vz'>
-/** A pellet of the Breaker. It turns at one wall and ends at the next. `told` counts which of the two were heard. */
-interface Pellet extends Flown { age: number; bounces: number; told: number; last: number }
+type Flown = Pick<Projectile, 'owner' | 'age' | 'bounces' | 'x' | 'y' | 'z' | 'vx' | 'vy' | 'vz'>
+/** Where a pellet meets a wall, and at which age in steps. */
+interface Wall extends Vec { age: number; surface?: Surface | null }
+/** A pellet of the Breaker. It turns at one wall and ends at the next. `told` counts which of the two were heard, `gone` the seconds without it, and `ahead` is its next wall once somebody looked. */
+interface Pellet extends Flown { told: number; last: number; gone: number; ahead?: Wall | null }
 
 /** From this distance a report is another sound: no mechanics, more weight. */
 const far = 30
 /** A shot that passes the ear within this distance is felt as a near miss. */
 const miss = 2.4
 /** A charge and a disc sound as they were recorded when they meet a wall at this speed, in m/s straight into it. */
-const hard = { charge: 12, puck: 20 }
+const hard = { charge: 12, puck: 18 }
 /** Pellets of one shot that meet walls within so many metres and seconds are one sound. */
 const together = 3, soon = .06
 /** News that arrived this many seconds ago says nothing about now. */
@@ -95,7 +98,7 @@ function anchor(r: HeardRunner, lift: number) {
 /** Call hear for each new prediction or authoritative event, then frame once per picture. */
 export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
   const strides = new Map<number, Stride>()
-  const flights = new Map<number, { sound: Loop; last: number; was: Flown }>()
+  const flights = new Map<number, { sound: Loop; last: number }>()
   const pellets = new Map<number, Pellet>(), trace = createTrace()
   const glimpses: { sound: Loop; left: number; at: SoundCue }[] = []
   const velocity = { x: 0, y: 0, z: 0 }
@@ -111,12 +114,12 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
   let ear: Readonly<Vec> | undefined
   let random = 7919
   const struck: number[] = []
-  /** The last rebound that somebody unseen left behind, and the seconds since. */
-  let rebound: SoundCue | undefined, calm = 0
+  /** The last rebounds that people unseen left behind: where, in which direction, and the seconds since. */
+  const rebounds: { x: number; z: number; angle: number; calm: number }[] = []
   /** Rods that hit the listener lately, and shots of this picture that passed close by. */
   const taken: number[] = [], passing: { shot: number; id: string; params: Params }[] = []
   /** The life that the last picture showed, and the step of the snapshot that showed it first. Whatever was fired up to then passed an earlier one. */
-  let life: number | undefined, since = -1
+  let life: number | undefined, since = -1, round: number | undefined
   const here = { top: 0, still: 0 }, there = { top: 0, still: 0 }
 
   /** No two contacts run at quite the same speed, besides the takes that the engine turns through. */
@@ -148,6 +151,12 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
     if (own || ear && at.position && away(at.position) < 9) audio.play(id, { ...at, gain, pitch: loose(.06) })
   }
   function follow(view: HearingView) {
+    if (view.round !== round) {
+      // What flew in the last round met no wall. It is just gone.
+      round = view.round
+      pellets.clear()
+      rebounds.length = 0
+    }
     if (view.life !== life) { life = view.life; since = view.news ?? -1 }
   }
   function passes(e: Extract<GameEvent, { type: 'shot' }>) {
@@ -176,9 +185,12 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
       glimpses.push({ sound: audio.loop(at.id, params), left: .24, at })
     } else if (at.id === 'bounce.charge') {
       // Nobody tells how hard it came down. The less time between two of them, the lower it jumped.
-      const gap = rebound && Math.hypot(at.x - rebound.x, at.z - rebound.z) < 9 ? calm : Infinity
-      rebound = at; calm = 0
-      if (gap > .1) audio.play(gap < .5 ? 'bounce.charge.soft' : at.id, { ...params, gain: .8 * Math.min(1, Math.max(.3, gap * 1.6)) })
+      // Close by, the same distance may be on the other side, and then it is another charge.
+      const { x, z } = at, angle = ear ? Math.atan2(z - ear.z, x - ear.x) : 0
+      const i = rebounds.findIndex(o => Math.hypot(x - o.x, z - o.z) < 9 && Math.cos(angle - o.angle) > .7), gap = rebounds[i]?.calm ?? Infinity
+      if (i >= 0) rebounds.splice(i, 1)
+      rebounds.push({ x, z, angle, calm: 0 })
+      audio.play(gap < .5 ? 'bounce.charge.soft' : at.id, { ...params, gain: .8 * Math.min(1, Math.max(.3, gap * 1.6)) })
     } else audio.play(report(at.id, at), params)
   }
 
@@ -189,52 +201,46 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
   }
   /** A charge or a disc that meets a wall: the thing itself, and the floor that answers, both by how hard it came. */
   function knock(e: Extract<GameEvent, { type: 'impact' | 'bounce' }>, kind: 'charge' | 'puck', view: HearingView) {
-    function nearest(list: Iterable<Flown>) {
-      let best: Flown | undefined, near = 4
-      for (const q of list) {
-        const d = q.owner === e.slot && q.kind === kind ? Math.hypot(q.x - e.x, q.y - e.y, q.z - e.z) : 4
-        if (d < near) { near = d; best = q }
-      }
-      return best
-    }
-    const across = (q: Flown) => q.vx * e.nx + q.vy * e.ny + q.vz * e.nz
-    // After its last wall a disc is gone. The picture before still had it.
-    const now = nearest(view.projectiles ?? none), was = nearest(Array.from(flights.values(), f => f.was)), p = now ?? was
-    const along = p ? across(p) : -hard[kind] * .6
-    // The picture may be a moment before the wall or after it.
-    let into = along < 0 ? -along : along / flight[kind].keep
-    // A charge that jumps too low stays down at once, so only the picture before knows how it came. What rolls came no faster before either.
-    if (into < .6 && was) into = Math.min(2.4, -across(was))
-    if (into < .6) return
-    let gain = Math.min(1, (into / hard[kind]) ** .75)
+    const { speed = hard[kind] / 2 } = e
+    if (kind === 'charge' && speed < rolls) return
+    let gain = Math.min(1, (speed / hard[kind]) ** .75)
     if (kind === 'puck') gain = Math.max(.35, gain)
     if (ear && view.body?.alive !== false && threatens()) gain = .6 + gain
     const at = { position: e, owner: e.slot }, pitch = (1.12 - .12 * Math.min(1, gain)) * loose(.03)
-    audio.play(kind === 'charge' && into < 5 ? 'bounce.charge.soft' : 'bounce.' + kind, { ...at, gain, pitch })
+    audio.play(kind === 'charge' && speed < 5 ? 'bounce.charge.soft' : 'bounce.' + kind, { ...at, gain, pitch })
     if (e.surface) audio.play('knock.' + e.surface, { ...at, gain, pitch })
 
     /** A charge that comes to rest within its own reach, or a disc on its way to the ear. Only that may be as loud as a step. */
     function threatens() {
-      const x = ear!.x - e.x, y = ear!.y - e.y, z = ear!.z - e.z
-      if (kind === 'charge') return (e.slot === view.self || foe(e.slot, view)) && Math.hypot(x, y, z) < tools.charge.radius + 1.4
-      if (!p || e.type === 'impact' || !foe(e.slot, view)) return false
-      const back = along < 0 ? -2 * along : 0, vx = p.vx + back * e.nx, vy = p.vy + back * e.ny, vz = p.vz + back * e.nz
-      const t = (x * vx + y * vy + z * vz) / (vx * vx + vy * vy + vz * vz)
-      return t > 0 && t < .7 && Math.hypot(x - vx * t, y - vy * t, z - vz * t) < 1.6
+      if (kind === 'charge') return (e.slot === view.self || foe(e.slot, view)) && away(e) < tools.charge.radius + 1.4
+      if (e.type === 'impact' || !foe(e.slot, view)) return false
+      // The picture shows it a moment before this wall or after it.
+      return !!view.projectiles?.some(p => {
+        if (p.owner !== e.slot || p.kind !== kind || Math.hypot(p.x - e.x, p.y - e.y, p.z - e.z) > tools.breaker.alt.speed * .25) return false
+        const along = p.vx * e.nx + p.vy * e.ny + p.vz * e.nz, from = along < 0 ? e : p, back = along < 0 ? -2 * along : 0
+        const vx = p.vx + back * e.nx, vy = p.vy + back * e.ny, vz = p.vz + back * e.nz
+        const x = ear!.x - from.x, y = ear!.y - from.y, z = ear!.z - from.z
+        const t = (x * vx + y * vy + z * vz) / (vx * vx + vy * vy + vz * vz)
+        return t > 0 && t < .7 && Math.hypot(x - vx * t, y - vy * t, z - vz * t) < 1.6
+      })
     }
   }
-  /** Looks along the path of a pellet for so many seconds, back with a negative number. Says whether a wall is there, and where. */
-  function wall(p: Flown, seconds: number, space: Pick<Space, 'ray'>) {
-    space.ray(trace, p.x, p.y, p.z, p.x + p.vx * seconds, p.y + p.vy * seconds, p.z + p.vz * seconds, Blocks.shots)
+  /** The wall on the path of a pellet within so many steps, back with a negative number. */
+  function wall(p: Flown, within: number, space: Pick<Space, 'ray'>): Wall | undefined {
+    const t = within * DT
+    space.ray(trace, p.x, p.y, p.z, p.x + p.vx * t, p.y + p.vy * t, p.z + p.vz * t, Blocks.shots)
     if (trace.t === 1 || trace.inside) return
-    const k = seconds * trace.t
-    return { x: p.x + p.vx * k + trace.nx * .05, y: p.y + p.vy * k + trace.ny * .05, z: p.z + p.vz * k + trace.nz * .05, surface: trace.solid?.surface }
+    const k = t * trace.t
+    return { age: p.age + within * trace.t, x: p.x + p.vx * k + trace.nx * .05, y: p.y + p.vy * k + trace.ny * .05, z: p.z + p.vz * k + trace.nz * .05, surface: trace.solid?.surface }
   }
-  /** Seconds that a pellet still flies, at most `most`. */
-  const left = (p: Pellet, most: number) => Math.min(most, (flight.fragment.life - p.age) * DT)
+  /** The next wall of a pellet, if it meets one within so many steps. It flies straight, so one look for each is enough. */
+  function next(p: Pellet, within: number, space: Pick<Space, 'ray'>) {
+    if (p.ahead === undefined) p.ahead = wall(p, flight.fragment.life - p.age, space) ?? null
+    return p.ahead && p.ahead.age <= p.age + within ? p.ahead : undefined
+  }
   /** Everybody finds the walls that pellets meet in the own picture. All that arrive together are one sound. */
-  function scatter(view: HearingView, mute: boolean, lost: boolean) {
-    const { space } = view, met: { p: Pellet; end: boolean; at: NonNullable<ReturnType<typeof wall>> }[] = []
+  function scatter(view: HearingView, dt: number, mute: boolean, lost: boolean) {
+    const { space } = view, met: { p: Pellet; end: boolean; at: Wall }[] = []
     if (!space) return
     for (const p of view.projectiles ?? none) {
       if (p.kind !== 'fragment' || (p.owner === view.self ? mute : lost)) continue
@@ -242,29 +248,33 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
       const key = p.owner === view.self && p.seq >= 0 ? -1 - p.seq * 16 - p.index : p.id
       let q = pellets.get(key)
       if (!q) pellets.set(key, q = { told: 0 } as Pellet)
-      q.owner = p.owner; q.kind = p.kind; q.age = p.age; q.bounces = p.bounces; q.last = sequence
+      const { ahead, age } = q, turned = p.bounces !== q.bounces
+      q.owner = p.owner; q.age = p.age; q.bounces = p.bounces; q.last = sequence; q.gone = 0
       q.x = p.x; q.y = p.y; q.z = p.z; q.vx = p.vx; q.vy = p.vy; q.vz = p.vz
+      if (turned) q.ahead = undefined
       if (!p.bounces || q.told) continue
       q.told = 1
-      // One of a rival is well on its way in the first picture that has it. What it met long ago is no news.
-      const at = wall(q, -Math.min(p.age * DT, .15), space)
+      // A machine may have moved since the look ahead. And one of a rival is well on its way in the first picture that has it. What it met long ago is no news.
+      const at = ahead && ahead.age > age - 1 && ahead.age < p.age + 1 ? ahead : wall(q, -Math.min(p.age, steps(.15)), space)
       if (at) met.push({ p: q, end: false, at })
     }
     for (const [key, p] of pellets) if (p.last !== sequence) {
-      pellets.delete(key)
-      if (!p.bounces || p.told > 1 || (p.owner === view.self ? mute : lost)) continue
+      const left = p.last === sequence - 1
+      // A picture may miss one that flies on. What was heard of it stays known for as long as it can fly.
+      if ((p.gone += dt) > flight.fragment.life * DT) pellets.delete(key)
+      if (!left || !p.bounces || p.told > 1 || (p.owner === view.self ? mute : lost)) continue
       // It may have hit somebody, or flown out of sight.
-      const at = wall(p, left(p, .05), space)
-      if (at) met.push({ p, end: true, at })
+      const at = next(p, steps(.05), space)
+      if (at) { p.told = 2; met.push({ p, end: true, at }) }
     }
     while (met.length) {
       const { p: { owner }, end, at } = met[0], close = (o: Vec) => Math.hypot(o.x - at.x, o.y - at.y, o.z - at.z) < together
       let count = 0
       for (let i = met.length - 1; i >= 0; i--) if (met[i].p.owner === owner && met[i].end === end && close(met[i].at)) { met.splice(i, 1); count++ }
       // Those that come in the next moment are in this sound already.
-      for (const p of pellets.values()) if (p.owner === owner && p.told === +end && p.bounces === +end) {
-        const next = wall(p, left(p, soon), space)
-        if (next && close(next)) { p.told++; count++ }
+      for (const p of pellets.values()) if (p.last === sequence && p.owner === owner && p.told === +end && p.bounces === +end) {
+        const o = next(p, steps(soon), space)
+        if (o && close(o)) { p.told++; count++ }
       }
       const size = count > 5 ? 3 : count > 2 ? 2 : 1
       audio.play((end ? 'impact' : 'bounce') + '.fragment.' + size, { owner, position: at, pitch: loose(.05) })
@@ -391,7 +401,7 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
     ear = view.ear
     follow(view)
     splashAge += dt
-    calm += dt
+    for (let i = rebounds.length - 1; i >= 0; i--) if ((rebounds[i].calm += dt) > 1) rebounds.splice(i, 1)
     // The pawl seats 100 ms into its sample. Follow the actual cooldown,
     // including the last frame before continuous fire resets it.
     const body = view.body
@@ -499,7 +509,7 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
       rush.update(wind)
     } else if (rush) { rush.stop(); rush = undefined }
 
-    scatter(view, mute, lost)
+    scatter(view, dt, mute, lost)
     for (const p of view.projectiles ?? none) {
       // The centre fragment represents a whole fan until it collides.
       if (p.stuck !== -1 || (p.kind === 'fragment' && p.index !== 0) || (p.owner === view.self ? mute : lost)) continue
@@ -508,12 +518,10 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
       velocity.x = p.vx; velocity.y = p.vy; velocity.z = p.vz
       let f = flights.get(p.id)
       if (!f) {
-        f = { sound: audio.loop('fly.' + p.kind, moving), last: sequence, was: {} as Flown }
+        f = { sound: audio.loop('fly.' + p.kind, moving), last: sequence }
         flights.set(p.id, f)
       }
       f.last = sequence
-      const { was } = f
-      was.owner = p.owner; was.kind = p.kind; was.x = p.x; was.y = p.y; was.z = p.z; was.vx = p.vx; was.vy = p.vy; was.vz = p.vz
       f.sound.update(moving)
     }
     for (const [id, f] of flights) if (f.last !== sequence) {
@@ -529,13 +537,15 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
     for (const s of strides.values()) hush(s)
     for (const f of flights.values()) f.sound.stop()
     flights.clear()
-    pellets.clear()
+    // What ends meanwhile is no news afterwards, but what was heard stays known.
+    for (const p of pellets.values()) p.last = -1
     rush?.stop()
     rush = undefined
   }
   function dispose() {
     rest()
     strides.clear()
+    pellets.clear()
   }
   return { hear, cue, frame, rest, dispose }
 }

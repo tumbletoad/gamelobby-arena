@@ -1,4 +1,5 @@
 import type { Vec } from '../sim/math.ts'
+import { rolls } from '../sim/projectiles.ts'
 import { toolNames, type GameEvent } from '../sim/types.ts'
 import type { Bits } from './bits.ts'
 
@@ -35,7 +36,8 @@ export function sound(e: GameEvent): string | undefined {
     case 'shield-break': case 'shield-return': return e.type === 'shield-break' ? 'shield.break' : 'shield.return'
     case 'ram': return 'ram.' + e.on
     case 'tether': return e.on ? 'arc.alt' : 'release'
-    case 'pickup': case 'return': case 'explode': case 'bounce': return e.type + '.' + e.kind
+    case 'bounce': return e.kind === 'charge' && e.speed! < rolls ? undefined : 'bounce.' + e.kind
+    case 'pickup': case 'return': case 'explode': return e.type + '.' + e.kind
     case 'impact': return 'impact.concrete'
   }
 }

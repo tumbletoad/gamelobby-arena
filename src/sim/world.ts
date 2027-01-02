@@ -664,12 +664,13 @@ export class World implements Outside {
           const { machine, before } = this.space, { mover } = wall
           const sinks = p.kind === 'charge' && mover >= 0 ? Math.min(0, machine.poses[mover].y - before.poses[mover].y) * TICK : 0
           p.vy -= sinks
+          const speed = -(p.vx * nx + p.vy * ny + p.vz * nz)
           const bounced = bounce(p, nx, ny, nz)
           p.leaves &&= 0
           const quiet = p.kind === 'charge' && Math.abs(p.vy) + Math.abs(p.vx) + Math.abs(p.vz) < 1
           p.vy += sinks
           if (p.kind !== 'fragment' && !quiet) {
-            this.emit(owner, { type: bounced ? 'bounce' : 'impact', kind: p.kind, x: p.x, y: p.y, z: p.z, nx: snap(nx), ny: snap(ny), nz: snap(nz), surface })
+            this.emit(owner, { type: bounced ? 'bounce' : 'impact', kind: p.kind, x: p.x, y: p.y, z: p.z, nx: snap(nx), ny: snap(ny), nz: snap(nz), surface, speed })
           }
           if (!bounced) { this.remove(p); continue }
         }
