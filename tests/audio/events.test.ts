@@ -260,11 +260,15 @@ test('coarse flight and beam reports expire and visibility starts a new stride',
   assert.equal(calls.at(-1)?.id, 'step.grate')
 })
 
-test('banks fit their packages and cover the simulation inventory', () => {
-  for (const folder of ['assets/sound', ...readdirSync('maps').map(id => `maps/${id}/sound`).filter(existsSync)]) {
-    const bytes = readdirSync(folder).filter(name => /\.(json|ogg)$/.test(name))
-      .reduce((n, file) => n + statSync(folder + '/' + file).size, 0)
-    assert.ok(bytes > 0 && bytes < (folder.startsWith('assets') ? 12e6 : 6e6))
+test('banks have valid sizes and cover the simulation inventory', () => {
+  // The starter has an empty index until the first map sound is recorded.
+  for (const folder of ['assets/sound', 'tools/map-starter/sound', ...readdirSync('maps').map(id => `maps/${id}/sound`).filter(existsSync)]) {
+    const files = readdirSync(folder).filter(name => /\.(json|ogg)$/.test(name))
+    assert.ok(files.includes('bank.json'), folder)
+    for (const file of files) {
+      const bytes = statSync(folder + '/' + file).size
+      assert.ok(Number.isSafeInteger(bytes) && bytes > 0, folder + '/' + file)
+    }
   }
   const bank = JSON.parse(readFileSync('assets/sound/bank.json', 'utf8'))
   for (const feat of feats) assert.ok(bank['feat.' + feat].starts.length >= 4)

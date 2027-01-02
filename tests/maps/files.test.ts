@@ -4,7 +4,18 @@ import { test } from 'node:test'
 import { build } from 'esbuild'
 import { toolNames } from '../../src/sim/types.ts'
 // @ts-expect-error The build scripts are plain JavaScript.
-import { bundle, derived, root } from '../../tools/maps.mjs'
+import { bundle, derived, report, root, size, weigh } from '../../tools/maps.mjs'
+
+test('The build reports large packages and counts the art of the tools once', t => {
+  const lines: string[] = []
+  t.mock.method(console, 'log', (line: string) => lines.push(line))
+  report('core', { all: 2_500_000_000, tools: 120_000_000, sound: 2_380_000_000 })
+  assert.match(lines[0]!, /core\s+2500\.0 MB\s+tools\s+120\.0\s+sound\s+2380\.0/)
+  const { all, tools, ...parts } = weigh(root + 'assets')
+  assert.equal(tools, size(root + 'assets/tools'))
+  assert.ok(tools > 0)
+  assert.equal(all, tools + Object.values<number>(parts).reduce((sum, bytes) => sum + bytes, 0))
+})
 
 test('game.json, src/maps.ts and the table in README.md follow from the folders in maps/', () => {
   for (const [path, text] of Object.entries(derived().files)) {

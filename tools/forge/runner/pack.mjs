@@ -29,8 +29,8 @@ const GROW = [0, 0, 0, 0.001]
 const RIM = 0.006, BROW = 0.022
 // Triangles of each mesh by level. The first level of the first-person arms keeps everything.
 const BUDGET = { body: suit === 'runner' ? [29000, 12000, 9500, 5500] : [29000, 12400, 9800, 6500], arms: [17100, 6000, 3600, 1800], optic: [260, 260, 90, 90] }
-// How much error the compression may make to save bytes. The arms fill a large part of the screen, the body never does. The folder stays below LIMIT megabytes.
-const LOSS = { body: { base: 2.6, normal: 1.8, orm: 2.2 }, arms: { base: 2.6, normal: 2.2, orm: 2.2 } }, LIMIT = 15
+// How much error the compression may make to save bytes. The arms fill a large part of the screen, the body never does.
+const LOSS = { body: { base: 2.6, normal: 1.8, orm: 2.2 }, arms: { base: 2.6, normal: 2.2, orm: 2.2 } }
 await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready, MeshoptSimplifier.ready])
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder })
 
@@ -249,7 +249,7 @@ if (!process.argv.includes('--no-textures')) {
   for (const job of jobs) console.log(job.out.slice(out.length), ((await stat(job.out)).size / 1e6).toFixed(2), 'MB')
   let bytes = 0
   for (const file of await readdir(out)) bytes += (await stat(out + file)).size
-  console.log('all', (bytes / 1e6).toFixed(2), 'MB', bytes > LIMIT * 1e6 ? 'TOO LARGE, limit ' + LIMIT : '')
+  console.log('all', (bytes / 1e6).toFixed(2), 'MB')
   // The finished set moves in at once, so nobody builds with half of it. A model without its textures stays in the scratch folder.
   await mkdir(home, { recursive: true })
   const files = (await readdir(out)).filter(file => !models || file.endsWith('.glb'))

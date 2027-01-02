@@ -13,7 +13,7 @@ const deaf = spawnSync('ffmpeg', ['-version'], { windowsHide: true }).error && '
 test('every take in the game starts and ends in silence', { skip: deaf }, () => {
   let count = 0
   for (const root of ['assets/sound', ...readdirSync('maps').map(id => `maps/${id}/sound`).filter(existsSync)]) {
-    for (const { id, cue, takes } of decoded(root)) if (!cue.loop) takes.forEach((pcm: Float32Array, n: number) => {
+    for (const { id, cue, takes } of decoded(root, { edgesOnly: true })) if (!cue.loop) takes.forEach((pcm: number[], n: number) => {
       count++
       assert.ok(Math.abs(pcm[0]) < .03, `${root} ${id}/${n} starts at ${pcm[0]}`)
       assert.ok(Math.abs(pcm.at(-1)!) < .01, `${root} ${id}/${n} ends at ${pcm.at(-1)}`)
@@ -25,7 +25,7 @@ test('every take in the game starts and ends in silence', { skip: deaf }, () => 
 test('a step on concrete has more body than click', { skip: deaf }, () => {
   const power = (pcm: Float32Array, lo: number, hi: number) => band([pcm], 0, .05, lo, hi)
   let count = 0
-  for (const { id, takes } of decoded('assets/sound')) if (/^step\.concrete(\.soft)?$/.test(id)) takes.forEach((pcm: Float32Array, n: number) => {
+  for (const { id, takes } of decoded('assets/sound', { select: (name: string) => /^step\.concrete(\.soft)?$/.test(name) })) takes.forEach((pcm: Float32Array, n: number) => {
     count++
     const click = 10 * Math.log10(power(pcm, 4000, 16000) / power(pcm, 150, 600))
     assert.ok(click < -8, `${id}/${n}: ${click.toFixed(1)} dB`)
@@ -34,7 +34,7 @@ test('a step on concrete has more body than click', { skip: deaf }, () => {
 })
 
 test('a soft step on concrete is put down and does not smack', { skip: deaf }, () => {
-  for (const { id, takes } of decoded('assets/sound')) if (id === 'step.concrete.soft') takes.forEach((pcm: Float32Array, n: number) => {
+  for (const { id, takes } of decoded('assets/sound', { select: (name: string) => name === 'step.concrete.soft' })) takes.forEach((pcm: Float32Array, n: number) => {
     const body = filter(filter(Float64Array.from(pcm.subarray(0, .05 * rate)), 'high', 150), 'low', 2000)
     const tenth = .1 * body.reduce((sum: number, v: number) => sum + v * v, 0)
     let sum = 0

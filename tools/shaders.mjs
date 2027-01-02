@@ -23,7 +23,7 @@ if (options.inside) await inside(options.inside)
 else outside()
 
 function outside() {
-  const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 30 }).trim()
+  const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim()
   const commit = git('rev-parse', '--short', options.against), name = tree === root ? 'here' : tree.slice(root.length).startsWith('\\.audit') || tree.startsWith(join(root, '.audit')) ? tree.slice(join(root, '.audit').length + 1).replace(/[\\/]/g, '-') : basename(tree)
   const tool = createHash('sha1').update([fileURLToPath(import.meta.url), ...readdirSync(join(here, 'shaders')).map(file => join(here, 'shaders', file))].map(file => readFileSync(file, 'utf8')).join('')).digest('hex')
   const maps = options.map === 'all' ? readdirSync(join(tree, 'maps')).filter(id => existsSync(join(tree, 'maps', id, 'map.json'))) : options.map.split(',')
@@ -53,7 +53,11 @@ function outside() {
       if (!existsSync(made) || readFileSync(made, 'utf8') !== tool) {
         const copy = mkdtempSync(join(kept, 'copy-'))
         try {
-          execFileSync('tar', ['-x', '-C', '.'], { cwd: copy, input: execFileSync('git', ['archive', commit, 'src', 'assets', 'game.json', 'package.json', `maps/${map}`], { cwd: root, maxBuffer: 1 << 30 }) })
+          // Keep the reference game out of Node's stdout buffer, regardless of asset size.
+          const archive = join(copy, 'reference.tar')
+          execFileSync('git', ['archive', '--format=tar', '--output', archive, commit, '--', 'src', 'assets', 'game.json', 'package.json', `maps/${map}`], { cwd: root })
+          execFileSync('tar', ['-xf', 'reference.tar'], { cwd: copy })
+          rmSync(archive)
           run(copy, map, join(copy, 'texts'))
           writeFileSync(join(copy, 'texts/made.json'), tool)
           // Another run may have made the same meanwhile.

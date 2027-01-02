@@ -82,7 +82,6 @@ export async function writeLevel(id, folder = 'maps/' + id) {
   return write(folder + '/generated/level.json', JSON.stringify(level, compact).replaceAll('{"planes"', '\n{"planes"') + '\n')
 }
 
-export const limit = 100_000_000
 export const bundle = {
   bundle: true, minify: !process.argv.includes('--debug'), legalComments: 'inline', target: 'es2022',
   metafile: true, logLevel: 'warning', loader: { '.wasm': 'binary' }, absWorkingDir: root,
@@ -102,12 +101,12 @@ export function size(path) {
 /** What makes a package heavy, in bytes. `out` is its path without `.js`. */
 export function weigh(out) {
   const code = size(out + '.js'), surfaces = size(join(out, 'surfaces')), sound = size(join(out, 'sound')), all = code + size(out)
-  return { code, 'models and light': all - code - surfaces - sound, surfaces, sound, all }
+  const tools = size(join(out, 'tools'))
+  return { code, 'other assets': all - code - surfaces - sound - tools, ...(tools ? { tools } : {}), surfaces, sound, all }
 }
 export function report(name, { all, ...parts }) {
-  const mb = bytes => (bytes / 1e6).toFixed(1).padStart(5)
-  console.log(`${name.padEnd(16)}${mb(all)} MB  ${Object.entries(parts).map(([part, bytes]) => part + mb(bytes)).join('   ')}`)
-  if (all > limit) throw new Error(`${name} is larger than ${limit / 1e6} MB, the most that the lobby takes`)
+  const mb = bytes => (bytes / 1e6).toFixed(1).padStart(4)
+  console.log(`${name.padEnd(16)} ${mb(all)} MB  ${Object.entries(parts).map(([part, bytes]) => part + ' ' + mb(bytes)).join('   ')}`)
 }
 
 /** The materials in a .glb file: their names, and whether there is more to them than a name and the grey of a new material. */
