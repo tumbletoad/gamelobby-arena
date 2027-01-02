@@ -17,7 +17,7 @@ const pictures = 2 * every / apart
 const memory = steps(0.5)
 /** The lobby passes on no more bytes than this in one message. */
 export const most = 16384
-const version = 0xc5
+const version = 0xc6
 /** Nobody's own slot. */
 const nobody = -1
 
@@ -29,7 +29,7 @@ function whole(b: Bits, s: Snapshot, fields: Record<string, number>, base?: Snap
   s.runners.forEach((r, i) => {
     const old = base?.runners[i]
     pose(b, r, old)
-    if (r.tether) for (const k of anchor) r[k] = b.delta(r[k], old?.[k], 1024)
+    anchor(b, r, old)
     inventory(b, r, old)
   })
   rules(b, s, fields, base)

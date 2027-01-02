@@ -2,6 +2,7 @@ import { createAudio, createHearing } from '../../src/audio/index.ts'
 import { Space } from '../../src/sim/space.ts'
 import { Blocks, createTrace } from '../../src/sim/solids.ts'
 import { ANGLE } from '../../src/sim/math.ts'
+import { returning } from '../../src/sim/runner.ts'
 import { move, TICK } from '../../src/sim/tuning.ts'
 import { sim as sluice } from '../../maps/sluice/sim.ts'
 import { sim as heliostat } from '../../maps/heliostat/sim.ts'
@@ -186,7 +187,7 @@ export async function render({ scene, seconds, frames, mapId }) {
       place.update(view)
       audio.listener({ x: r.x, y: r.y + r.eye, z: r.z }, r.yaw * ANGLE, r.pitch * ANGLE, { x: r.vx, y: r.vy, z: r.vz })
       audio.state({ health: r.alive ? r.health : 0, shield: r.shield, water: r.water,
-        shieldReturning: r.shieldWait === 0 && r.shield < 100, ramReady: !r.ramWait })
+        shieldReturning: returning(r), ramReady: !r.ramWait })
       hearing.frame(ears, dt)
       return
     }

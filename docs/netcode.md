@@ -32,7 +32,7 @@ Hidden sounds carry anonymous cues with 16 bearings, 8 m distance bands and coar
 
 ## Watching
 
-Somebody who only watches has no slot and sends nothing. The host sends one message for all viewers through `sendSpectators`, 20 times a second, and only while somebody watches. Its format has a version of its own, `0xc5`, so neither side can mistake it for a snapshot. It was `0xc0` before hits told more of a shield. See [broadcast.ts](../src/net/broadcast.ts) and [viewer.ts](../src/net/viewer.ts).
+Somebody who only watches has no slot and sends nothing. The host sends one message for all viewers through `sendSpectators`, 20 times a second, and only while somebody watches. Its format has a version of its own, `0xc6`, so neither side can mistake it for a snapshot. It was `0xc0` before hits told more of a shield, and `0xc5` before the anchor of a tether stopped building on a picture without one. See [broadcast.ts](../src/net/broadcast.ts) and [viewer.ts](../src/net/viewer.ts).
 
 Nobody confirms anything, so each message stands alone. It holds the last twelve steps as six whole pictures, each written as the difference from the one before, and every event of the last half second. One lost message leaves no gap in the movement, and nine in a row lose no shot, death or sound. Only a message that is full leaves out the oldest of them. Whoever comes in the middle sees the round as it is with the first message.
 

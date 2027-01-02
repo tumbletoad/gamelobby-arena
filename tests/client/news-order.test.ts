@@ -8,7 +8,10 @@ import { createRandom } from '../../src/sim/random.ts'
 import { createRunner } from '../../src/sim/runner.ts'
 import { TICK, vitals } from '../../src/sim/tuning.ts'
 import { Button, Tool, type GameEvent } from '../../src/sim/types.ts'
+import { ArenaAuthority } from '../../src/net/authority.ts'
+import { createClient } from '../../src/net/client.ts'
 import { play } from '../net/links.ts'
+import { match } from '../net/match.ts'
 import { course, degrees, put } from '../sim/yard.ts'
 import { createCamera } from '../../src/client/camera.ts'
 import type { World } from '../../src/sim/world.ts'
@@ -189,6 +192,34 @@ test('what the own body did before a new life or a new round moves neither the c
     assert.ok(life)
     const what = `${name}, ${before} steps before, packets ${from} to ${until} lost`
     assert.deepEqual([old, most < 1e-6, fresh], [[], true, ['land']], `${what}: ${most}`)
+  }
+})
+
+test('a page that comes back right after a start draws nothing of the life before it, also when the first word of the start is lost', () => {
+  const m = match(1), still = { take: () => ({ yaw: 0, pitch: 0, forward: 0, right: 0, tool: -1, buttons: 0 }) } as never
+  for (const hidden of [0, 90, 200, 300]) for (const lost of [[], [842], [842, 844], [842, 844, 846]]) {
+    const camera = createCamera(0), old: string[] = []
+    let now = 0, most = 0, drawn = 0
+    const client = createClient({ map: course, match: m, selfId: 'p0', send: bytes => host.input('p0', bytes, 0) })
+    const host: ArenaAuthority = new ArenaAuthority(course, m, { update() {}, finish() {}, send(bytes) { if (!lost.includes(now)) client.receive(bytes, now * 1000 / TICK) } }), { world } = host, [self] = world.runners
+    for (now = 1; now <= 900; now++) {
+      host.tick(now)
+      if (now === 837) world.emit(self, { type: 'land', speed: 9, surface: null })
+      if (now === 841) { self.alive = false; world.tally[0].deaths++; world.spawn(self) }
+      // A page that is put away draws nothing and sends nothing, and still hears the host.
+      if (now % 2 || now > 842 - hidden && now < 844) continue
+      const f = client.frame(now * 1000 / TICK, still)
+      if (!f) continue
+      for (const e of f.events) camera.event(e, true)
+      const view = camera.update(f, { yaw: 0, pitch: 0 }, readPreferences({}))
+      if (!f.tally[0].deaths) continue
+      drawn++
+      for (const e of f.events) if (e.type === 'land' && e.tick <= 841) old.push(e.type)
+      most = Math.max(most, Math.abs(f.self.y + f.self.eye - view.y))
+    }
+    client.dispose(); host.dispose()
+    assert.ok(drawn)
+    assert.deepEqual([old, most < 1e-6], [[], true], `put away for ${hidden} steps, packets ${lost} lost: ${most}`)
   }
 })
 

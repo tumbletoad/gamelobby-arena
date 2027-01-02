@@ -106,11 +106,13 @@ class Peer {
     s.notices.length = s.projectiles.length = 0
     this.interest.filter(w, r, s, events, common.projectiles)
     // An old command can turn the new body before the first picture reaches its owner.
-    // Carry the facing until that picture gets through, while the input stream is live.
+    // Carry the word of the start until that picture gets through, while the input stream is live.
+    // After a reset too: a page that was put away has confirmed nothing yet, and only this word
+    // tells it which news belongs to the life before.
     let extra: Notice | undefined
     for (const n of this.pending.values()) {
       if (n.retry <= tick) s.notices.push(n)
-      else if (n.id === this.facing && r.alive && q.ack && tick - n.event.tick < retention) extra = n
+      else if (n.id === this.facing && r.alive && (q.ack || this.epochStart) && tick - n.event.tick < retention) extra = n
     }
     // Command numbers restart at one after resync. Keep earlier launches on
     // their authority IDs so they cannot claim a new prediction's handle.

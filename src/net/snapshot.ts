@@ -88,7 +88,7 @@ export function capture(w: World, reuse?: Snapshot): Snapshot {
 }
 
 const motion = ['x', 'y', 'z', 'vx', 'vy', 'vz'] as const
-export const anchor = ['tetherX', 'tetherY', 'tetherZ'] as const
+const ends = ['tetherX', 'tetherY', 'tetherZ'] as const
 const counters = [
   'ride', 'slideRest', 'loose', 'airborne', 'kicks', 'held', 'ramWait', 'shieldWait', 'safeLeft', 'toolNext',
   'toolWait', 'toolAltWait', 'owned', 'charges', 'chargeWait', 'respawnLeft', 'hop', 'blocked', 'jumpRest', 'lowRest',
@@ -107,6 +107,13 @@ export function pose(b: Bits, r: VisibleRunner, old: VisibleRunner | undefined) 
   r.water = b.uint(2, r.water)
   r.tool = b.uint(3, r.tool)
   r.tether = b.flag(r.tether)
+}
+
+/** Where a tether holds. A picture without one does not tell, so nothing may build on what it has there. Only `own` tells always. */
+export function anchor(b: Bits, r: VisibleRunner, old: VisibleRunner | undefined, own = false) {
+  if (!r.tether && !own) return
+  const was = own || old?.tether ? old : undefined
+  for (const k of ends) r[k] = b.delta(r[k], was?.[k], GRID)
 }
 
 export function inventory(b: Bits, r: Runner, old?: Runner) {
@@ -154,10 +161,7 @@ function state(b: Bits, s: Snapshot, self: number, fields: Record<string, number
     if (!(s.visible & (1 << i))) continue
     const r = s.runners[i], prev = base && (base.visible & (1 << i)) ? base.runners[i] : undefined
     pose(b, r, prev)
-    if (r.tether || i === self) {
-      const was = prev && (i === self || prev.tether) ? prev : undefined
-      for (const k of anchor) r[k] = b.delta(r[k], was?.[k], GRID)
-    }
+    anchor(b, r, prev, i === self)
     if (i === self) inventory(b, r, prev)
     else {
       // Only whether the body can be contacted, and how strained a shield looks. The timer and the numbers stay private.

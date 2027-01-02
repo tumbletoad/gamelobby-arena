@@ -13,9 +13,9 @@ import { capture, type Snapshot } from '../../src/net/snapshot.ts'
 import { createViewer, delay } from '../../src/net/viewer.ts'
 import { idle } from '../../src/sim/runner.ts'
 import { TICK, vitals } from '../../src/sim/tuning.ts'
-import type { GameEvent, Runner } from '../../src/sim/types.ts'
+import { Button, Tool, type GameEvent, type Runner } from '../../src/sim/types.ts'
 import type { World } from '../../src/sim/world.ts'
-import { course, put, start } from '../sim/yard.ts'
+import { course, degrees, press, put, start } from '../sim/yard.ts'
 import { match } from './match.ts'
 
 const maps = await Promise.all(['sluice', 'heliostat', 'counterweight'].map(async id => ({
@@ -211,16 +211,16 @@ test('Whatever happens comes with the first picture that holds what it did, and 
 })
 
 test('What a runner has and does changes with its word, and only the body glides ahead of it', () => {
-  const kept = ({ alive, health, shield, shieldWait, safeLeft, tool, toolNext, ammo, owned, charges, held, tether }: Runner): Record<string, unknown> =>
-    plain({ alive, health, shield, shieldWait, safeLeft, tool, toolNext, ammo, owned, charges, held, tether })
+  const kept = ({ alive, health, shield, shieldWait, safeLeft, tool, toolNext, ammo, owned, charges, held, tether, tetherX, tetherY, tetherZ }: Runner): Record<string, unknown> =>
+    plain({ alive, health, shield, shieldWait, safeLeft, tool, toolNext, ammo, owned, charges, held, tether, anchor: tether && [tetherX, tetherY, tetherZ] })
   // On a clean line, and with two messages lost again and again. Then the next picture is eight steps away.
   for (const rate of [60, 120]) for (const lost of [false, true]) {
     const r = round(maps[0]!, { mode: 'deathmatch' }), states: ReturnType<typeof kept>[][] = [], seen = new Set<string>()
     r.world.rules.step = (step => (w: World) => {
       step.call(r.world.rules, w)
-      // No bot pulls with the Arc.
-      const puller = w.runners[7]!
-      puller.tether = puller.alive && w.tick % 90 < 45
+      // No bot pulls with the Arc. Each pull holds somewhere else.
+      const puller = w.runners[7]!, pull = Math.floor(w.tick / 90)
+      Object.assign(puller, { tether: puller.alive && w.tick % 90 < 45, tetherX: 3 + pull, tetherY: 4.5, tetherZ: -5 - pull })
     })(r.world.rules.step)
     r.game.tick = (tick => (t: number) => { tick.call(r.game, t); states[t] = capture(r.world).runners.map(kept) })(r.game.tick)
     const frames = watch(r, 20 * TICK, i => lost && i % 7 > 4 ? undefined : 20, rate)
@@ -231,7 +231,30 @@ test('What a runner has and does changes with its word, and only the body glides
         if (before) for (const name in now) if (JSON.stringify(now[name]) !== JSON.stringify(before[name])) seen.add(name)
       })
     })
-    for (const name of ['health', 'shield', 'safeLeft', 'tool', 'ammo', 'tether']) assert.ok(seen.has(name), name)
+    for (const name of ['health', 'shield', 'safeLeft', 'tool', 'ammo', 'tether', 'anchor']) assert.ok(seen.has(name), name)
+  }
+})
+
+test('The cable of a second pull hangs where it holds from its first picture, also with a message lost', () => {
+  // The pulls begin at every place in a message, and each message is lost once.
+  for (let shift = 0; shift < every; shift++) for (const lost of [-1, 0, 1, 2, 3, 4, 5]) {
+    const w = start(), broadcaster = new Broadcaster(), viewer = createViewer({ map: course, match: match(2) }), states: unknown[] = [], anchors = new Set<string>()
+    const first = 48 + shift, second = first + 9
+    const holds = ({ tether, tetherX, tetherY, tetherZ }: Runner) => tether ? [tetherX, tetherY, tetherZ] : null
+    for (let t = 1; t <= 110; t++) {
+      if (t === first) put(w, 0, 15, 0, 0, { tool: Tool.arc, toolNext: Tool.arc, owned: 31, ammo: [0, 0, 60, 0, 0] })
+      const on = t >= first && t < first + 6 || t >= second
+      w.step([press({ buttons: on ? Button.alt : 0, yaw: degrees(t < second ? -90 : -60) }), press()])
+      states[w.tick] = holds(w.runners[0]!)
+      const bytes = broadcaster.step(w)
+      if (bytes && Math.floor((t - 48) / every) !== lost) viewer.receive(bytes, t * ms)
+      const f = viewer.frame(t * ms, undefined as never)
+      if (!f) continue
+      const now = holds(f.runners[0] as Runner)
+      assert.deepEqual(now, states[f.net.serverTick], `step ${f.net.serverTick}, pulls from ${first}, message ${lost} lost`)
+      if (now) anchors.add(String(now))
+    }
+    assert.equal(anchors.size, 2)
   }
 })
 
@@ -369,7 +392,7 @@ test('Nothing but a whole message of this kind counts', () => {
   assert.ok(unpack(bytes, w))
   for (let n = 0; n < bytes.length; n++) assert.equal(unpack(bytes.subarray(0, n), w), null)
   assert.equal(unpack(new Uint8Array([...bytes, 0]), w), null)
-  for (const version of [0xb6, 0xb7, 0xb8, 0xb9, 0xba, 0xbc, 0xbe, 0xbf, 0xc0, 0xc1]) assert.equal(unpack(new Uint8Array([version, ...bytes.subarray(1)]), w), null)
+  for (const version of [0xb6, 0xb7, 0xb8, 0xb9, 0xba, 0xbc, 0xbe, 0xbf, 0xc0, 0xc1, 0xc5]) assert.equal(unpack(new Uint8Array([version, ...bytes.subarray(1)]), w), null)
   const viewer = createViewer({ map: course, match: match(2) })
   viewer.receive(new Uint8Array(40), 0)
   assert.equal(viewer.frame(1, undefined as never), null)
