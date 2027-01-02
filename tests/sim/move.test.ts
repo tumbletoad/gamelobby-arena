@@ -6,6 +6,7 @@ import { Space } from '../../src/sim/space.ts'
 import { Blocks, createTrace } from '../../src/sim/solids.ts'
 import { createRandom } from '../../src/sim/random.ts'
 import { body, energy, kick, leap, move, rise, slide, stance, swim } from '../../src/sim/tuning.ts'
+import { sim as counterweight } from '../../maps/counterweight/sim.ts'
 import { sim as sluice } from '../../maps/sluice/sim.ts'
 import { LevelBuilder } from '../../src/map/build.ts'
 import type { Point } from '../../src/map/contract.ts'
@@ -570,25 +571,51 @@ test('no way of swimming is faster than swimming, on the floor, along a wall, on
   }
 })
 
+/** Nobody swims faster over the ground than this, averaged over three seconds of the way that they covered. A little more than `swim.speed`, because a ramp under water turns some of the way down into way ahead. */
+const most3 = 5.5
+/** Follows the way over the ground. `mean` is the fastest three seconds in one piece. */
+const walked = () => {
+  let trail = [0], mean = 0
+  return {
+    get mean() { return mean },
+    step(way: number, counts: boolean) {
+      if (!counts) { trail = [0]; return }
+      trail.push(trail.at(-1)! + way)
+      if (trail.length > 360) mean = Math.max(mean, (trail.at(-1)! - trail.at(-361)!) / 3)
+    },
+  }
+}
+
 test('no rhythm of jumps makes a swimmer faster over the ground, whichever way they look', () => {
   for (const [place, deep, slope, from, yaw] of [['in deep water', 5, 0, -5, 0], ['up a slope', 1.5, 6, -58, 180], ['down a slope', 1.4, 6, -2, 0]] as const) {
-    let most = { mean: 0, peak: 0, what: '' }
+    let most = { mean: 0, peak: 0, what: '' }, far = ''
     for (let pitch = -60; pitch <= 60; pitch += 20) for (const hold of [2, 6, 15, 30]) for (const every of [20, 60, 120, 240]) for (const buttons of [0, Button.slide]) {
       if (hold >= every) continue
       const world = pool(deep, slope), r = put(world, 0, 5, slope && !yaw ? 1.7 : 1, from)
-      let way = 0, peak = 0, n = 0
+      const way = walked()
+      let peak = 0
       for (let i = 0; i < 600; i++) {
+        const { x, z } = r
         world.step([press({ forward: 1, yaw: degrees(yaw), pitch: pitchDegrees(pitch), buttons: buttons | (i % every < hold ? Button.jump : 0) })])
         // Since the last floor they only swam and leapt.
-        if (r.airborne > 50000) { peak = Math.max(peak, flat(r)); if (i >= 120) { way += flat(r); n++ } }
+        const swam = r.airborne > 50000
+        if (swam) peak = Math.max(peak, flat(r))
+        way.step(Math.hypot(r.x - x, r.z - z), swam && i >= 120)
       }
-      const what = `pitch ${pitch}, ${hold} of ${every} steps${buttons ? ', low' : ''}`, mean = way / (n || 1)
-      if (peak > most.peak) most = { mean: Math.max(mean, most.mean), peak, what }
-      else if (mean > most.mean) most.mean = mean
+      const what = `pitch ${pitch}, ${hold} of ${every} steps${buttons ? ', low' : ''}`
+      if (way.mean > most.mean) { most.mean = way.mean; far = what }
+      if (peak > most.peak) Object.assign(most, { peak, what })
     }
-    console.log(`${place}: ${most.mean.toFixed(2)} m/s on average, ${most.peak.toFixed(2)} at most, ${most.what}`)
+    console.log(`${place}: ${most.mean.toFixed(2)} m/s over three seconds, ${far}, and ${most.peak.toFixed(2)} at most, ${most.what}`)
     assert.ok(most.peak > 5 && most.peak < swim.speed + 0.02, `${place}: ${most.peak.toFixed(2)} m/s, ${most.what}`)
+    assert.ok(most.mean > 5 && most.mean < most3, `${place}: ${most.mean.toFixed(2)} m/s over three seconds, ${far}`)
   }
+  // Low and looking down along a ramp of the flooded Counterweight.
+  const world = new World(counterweight, { teams: [0, 1], settings: {}, random: createRandom(3), countdown: 0 })
+  world.step([]); world.rules.state.fall = world.tick - 6000; world.step([])
+  const r = put(world, 0, -14, 3.21, -8, { airborne: 100, ride: -1, vz: swim.speed }), way = walked()
+  for (let i = 0; i < 420; i++) { const { x, z } = r; world.step([press({ forward: 1, yaw: degrees(180), pitch: pitchDegrees(-60), buttons: Button.slide })]); way.step(Math.hypot(r.x - x, r.z - z), r.water === 3) }
+  assert.ok(way.mean > swim.speed && way.mean < most3, `down a ramp: ${way.mean.toFixed(2)} m/s over three seconds`)
 })
 
 test('no kick, leap or turn beside a wall, in a corner or in a channel makes a swimmer faster over the ground', () => {
@@ -740,6 +767,7 @@ test('a swimmer dives and rises as before the limit, from a standstill and while
 
 test('one step earlier or later for Shift or another view makes little difference to a swimmer', () => {
   const random = createRandom(12), worlds = [3, 5, 9].map(deep => ({ deep, world: pool(deep) }))
+  // Every one is looked at 60 steps after its own key.
   let pairs = 0, uneven = 0, most = 0
   for (let n = 0; n < 600; n++) {
     const { deep, world } = worlds[n % 3]!, moment = Math.floor(random() * 90), hold = random() < 0.3 ? 6 + Math.floor(random() * 30) : 999, vz = random() < 0.4 ? -5 - random() * 6 : 0
@@ -749,15 +777,15 @@ test('one step earlier or later for Shift or another view makes little differenc
     for (let at = moment; at < moment + 12; at++) {
       const r = put(world, 0, 20, y, -60, { vz, airborne: 100, held: 0, kicks: 0, spent: 0, energy: energy.full, eye: body.eye, low: false, lowRest: 0, water: 0, hop: 0, jumped: false })
       let swims = true
-      for (let i = 0; i < moment + 72; i++) { world.step([press(i >= at && i < at + hold ? after : before)]); if (r.grounded) swims = false }
+      for (let i = 0; i < at + 60; i++) { world.step([press(i >= at && i < at + hold ? after : before)]); if (r.grounded) swims = false }
       const now = { speed: flat(r) }
       if (was && swims) { const apart = Math.abs(now.speed - was.speed); pairs++; most = Math.max(most, apart); if (apart > 0.3) uneven++ }
       was = swims ? now : undefined
     }
   }
   console.log(`one step makes ${most.toFixed(2)} m/s at most, and more than 0.3 in ${uneven} of ${pairs} pairs`)
-  // Before swimming had a limit over the ground it was 2.44 m/s at most, and 31 pairs.
-  assert.ok(pairs > 6000 && most < 1.2 && uneven < 31, `${most.toFixed(2)} m/s, ${uneven} of ${pairs}`)
+  // Before swimming had a limit over the ground it was 2.52 m/s at most, and 28 pairs.
+  assert.ok(pairs > 6000 && most < 1.2 && uneven < 25, `${most.toFixed(2)} m/s, ${uneven} of ${pairs}`)
   // Somebody who sets off ahead and then dives.
   const speeds = Array.from({ length: 30 }, (_, shift) => {
     const r = put(worlds[2]!.world, 0, 20, 0, -60, { airborne: 100, held: 0, eye: body.eye, low: false, lowRest: 0, water: 0 })
