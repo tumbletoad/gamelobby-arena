@@ -24,7 +24,7 @@ tests/          Behaviour tests on the simulation, the protocol and the packages
 - **Bit-equal results.** Simulation code uses `+ - * /`, `Math.sqrt`, `Math.floor`, `Math.abs`, `Math.min`, `Math.max` and `Math.round` only. Use `sin` and `cos` from `sim/math.ts`. Engines disagree on the built-in ones. State is rounded to the network precision after every step, so a snapshot loses nothing.
 - **Axes.** Metres. Y is up. Yaw 0 looks along -Z and grows to the left (counter-clockwise seen from above). Pitch grows upward.
 - **A map is data plus small extensions.** `src/map/contract.ts` defines both. A map package receives core helpers through the `kit` argument and imports only types from `src/`, so the core is never packed twice.
-- **Packages.** `dist/core.js` with `dist/core/**`, and for each map `dist/maps/<id>.js` with `dist/maps/<id>/**`. Each package stays below 100,000,000 bytes. The browser gets the core and the one selected map. `dist/gamelobby.json` tells the lobby which SDK the scripts were built with.
+- **Packages.** `dist/core.js` with `dist/core/**`, and for each map `dist/maps/<id>.js` with `dist/maps/<id>/**`. The build reports each package's size. Every player needs the core, so keep map-specific assets with their map. `dist/gamelobby.json` tells the lobby which SDK the scripts were built with.
 - **Files arrive through the lobby.** The game frame has no network. Read files with `session.asset('core' | 'map', path)`.
 - **Erasable TypeScript.** Tests run with Node's type stripping. No enums, no parameter properties. Relative imports carry `.ts`.
 

@@ -102,7 +102,7 @@ export function size(path) {
 export function weigh(out) {
   const code = size(out + '.js'), surfaces = size(join(out, 'surfaces')), sound = size(join(out, 'sound')), all = code + size(out)
   const tools = size(join(out, 'tools'))
-  return { code, 'models and light': all - code - surfaces - sound - tools, ...(tools ? { tools } : {}), surfaces, sound, all }
+  return { code, 'other assets': all - code - surfaces - sound - tools, ...(tools ? { tools } : {}), surfaces, sound, all }
 }
 export function report(name, { all, ...parts }) {
   const mb = bytes => (bytes / 1e6).toFixed(1).padStart(4)
