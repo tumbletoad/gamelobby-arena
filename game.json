@@ -34,6 +34,10 @@
           "text": "What is left once the shield is gone. It does not come back by itself. With the Riveter and the Plumbline a hit to the head hurts more, but only the part of it that gets past the shield. Break the shield first, then aim high."
         },
         {
+          "name": "Damage numbers",
+          "text": "Hits on the same opponent up to 0.9 seconds apart add up. A shield shows a shield hit and a split shield means it broke. A chevron marks a headshot and a diamond marks a kill. Turn off Damage numbers in Settings to hide them."
+        },
+        {
           "name": "Falling",
           "text": "No fall hurts. Falling off the map ends the life."
         }
