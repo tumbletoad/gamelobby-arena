@@ -33,7 +33,7 @@ Units are metres and seconds. The simulation runs at 120 steps per second.
 | Ledges | A ledge missed by up to 0.4 m is climbed without a stop. |
 | Ram jump | Ram the floor. With a jump about 5 m high. |
 | Ramps | Jumping on an upward slope adds the climb to the jump. |
-| Water | Wading slows. Diving hides you. Nobody swims faster than 5.4 m/s over the ground, and no leap or kick out of the water beats that. Whoever enters faster loses the rest little by little within about two seconds, in the water and in leaps out of it. |
+| Water | Wading slows. Diving hides you. Nobody swims faster than 5.4 m/s over the ground, and no leap or kick out of the water beats that. Whoever enters faster loses the rest little by little within about two seconds, in the water and in the air after it, also when a Ram or a blast threw them out. |
 
 Every number that decides the feel stands in `src/sim/tuning.ts` with a sentence. `node tools/play/feel.ts --out feel.png` draws the moves as curves, and `--against` shows another copy of the source beside them.
 
