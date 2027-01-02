@@ -1,7 +1,7 @@
 import { Blocks, createTrace } from './solids.ts'
 import type { Space } from './space.ts'
 import { ANGLE, aim, cos, sin, snap } from './math.ts'
-import { DT, body, kick, move, slide, stance, swim, tools } from './tuning.ts'
+import { DT, body, energy, kick, leap, move, rise, slide, stance, swim, tools } from './tuning.ts'
 import { Button, Tool, type Command, type Emit, type Runner } from './types.ts'
 
 // One step of one runner through the level. The authority and the prediction both call this.
@@ -48,19 +48,23 @@ export function moveRunner(r: Runner, cmd: Command, space: Space, emit: Emit): v
   // Only time on the feet gives the legs the strength for the next push.
   if (r.slideRest > 0 && r.grounded && !r.low) r.slideRest--
   if (r.loose > 0) r.loose--
-  if (r.jumpRest > 0) r.jumpRest--
+  if (r.landRest > 0) r.landRest--
+  if (r.spent > 0) r.spent--
+  else if (r.energy < energy.full) r.energy++
 
   // One press is one jump. A button that stays down would jump again from the very crate that it just reached.
   const wantsJump = (cmd.buttons & Button.jump) !== 0, presses = (pressed & Button.jump) !== 0
   // Just over an edge counts as the floor.
   const stands = r.grounded || !r.jumped && r.airborne <= move.coyote
-  // A press waits for the legs as long as they need, and for the floor for a moment.
-  if (r.hop > 0 && !(stands && r.jumpRest)) r.hop--
+  // A press is kept for a moment, until there is a floor and the last takeoff is long enough ago. A wall is asked only once.
+  const early = r.spent - (energy.wait - energy.again)
+  if (r.hop > 0) r.hop--
   if (r.water >= 2) r.hop = 0
-  else if (stands) {
-    if (presses) r.hop = move.buffer
-    if (r.hop && !r.jumpRest) jump(r, emit)
-  } else if (presses && !wallKick(r, space, emit)) r.hop = move.buffer + 1
+  else if (presses) r.hop = move.buffer + 1
+  if (r.hop && early <= 0) {
+    if (stands) jump(r, emit)
+    else if (presses || early === 0) wallKick(r, space, emit)
+  }
 
   if (r.tether) reel(r, space, cmd, emit)
   if (r.water >= 2) swimming(r, cmd, wantsJump)
@@ -162,9 +166,9 @@ function land(r: Runner, vx: number, vy: number, vz: number, emit: Emit) {
   if (extra > 0) trade(r, extra * extra * slide.fall)
 }
 
-/** The landing of a jump. It costs a little of the speed above a run, and the legs need a moment. */
+/** The landing of a jump. It costs a little of the speed above a run, and the next jump has a moment to save the rest. */
 function touchDown(r: Runner) {
-  r.jumpRest = move.rest
+  r.landRest = move.rest
   const speed = Math.sqrt(r.vx * r.vx + r.vz * r.vz)
   if (speed > move.run) { const k = (speed - (speed - move.run) * move.landing) / speed; r.vx *= k; r.vz *= k }
 }
@@ -178,12 +182,20 @@ function findGround(r: Runner, space: Space, wasGrounded: boolean) {
   r.ride = r.grounded ? ground.mover : -1
 }
 
+/** Pays for a takeoff. Returns the part of its full height that it gets. */
+function takeoff(r: Runner): number {
+  const part = energy.least + (1 - energy.least) * r.energy / energy.full
+  r.energy = Math.floor(r.energy / 2)
+  r.spent = energy.wait
+  r.hop = 0
+  return part
+}
+
 function jump(r: Runner, emit: Emit) {
-  r.vy = Math.max(0, r.vy) * (r.grounded && ground.ny < 0.999 ? 1 : 0) + move.jump
+  r.vy = Math.max(0, r.vy) * (r.grounded && ground.ny < 0.999 ? 1 : 0) + rise(leap.height * takeoff(r))
   r.grounded = false
   r.ride = -1
   r.jumped = true
-  r.hop = 0
   r.sliding = false
   r.airborne = move.coyote + 1
   emit(r, { type: 'jump' })
@@ -200,7 +212,7 @@ function trade(r: Runner, energy: number) {
 const compass = [[1, 0], [0.7071, 0.7071], [0, 1], [-0.7071, 0.7071], [-1, 0], [-0.7071, -0.7071], [0, -1], [0.7071, -0.7071]]
 
 function wallKick(r: Runner, space: Space, emit: Emit): boolean {
-  if (r.kicks >= kick.up.length) return false
+  if (r.kicks >= kick.most) return false
   let best = 1, nx = 0, nz = 0
   // The wall has to be there for the upper half of the body. The side of a crate that the feet pass is none.
   const h = height(r) / 4, y = r.y + h * 3
@@ -217,7 +229,7 @@ function wallKick(r: Runner, space: Space, emit: Emit): boolean {
   // Speed along the wall stays. The legs push off equally hard, however fast the wall was met.
   r.vx += nx * (kick.out - into)
   r.vz += nz * (kick.out - into)
-  r.vy = Math.max(r.vy, kick.up[r.kicks])
+  r.vy = Math.max(r.vy, rise(kick.height * takeoff(r)))
   r.kicks++
   r.kickX = snap(nx); r.kickZ = snap(nz)
   r.tether = false
@@ -288,7 +300,7 @@ function onFoot(r: Runner, cmd: Command, space: Space, emit: Emit, landed: boole
   const aside = Math.sqrt(sx * sx + sy * sy + sz * sz), keep = Math.max(0, aside - (top ? move.turn : move.stop) * DT) / (aside || 1)
   sx *= keep; sy *= keep; sz *= keep
   if (ahead < top) ahead = Math.min(top, ahead + (ahead < 0 ? move.turn : move.start + (move.startLate - move.start) * ahead / top) * DT)
-  else if (!r.jumpRest) ahead = Math.max(top, ahead - (r.low ? move.stop : move.spare) * DT)
+  else if (!r.landRest) ahead = Math.max(top, ahead - (r.low ? move.stop : move.spare) * DT)
   r.vx = sx + x * ahead; r.vy = sy + y * ahead; r.vz = sz + z * ahead
 }
 

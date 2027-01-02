@@ -121,7 +121,7 @@ export class Pilot {
       }
       if (r.grounded && wantsUp && gone >= leg.at - 0.07) {
         // Legs that just landed need a moment. A press now would jump too late.
-        const aimed = r.jumpRest === 0 && (leg.way === Way.tether ? this.onAnchor(r, pitch) : (leg.way !== Way.ram && leg.way !== Way.slug) || pitch < DOWN + 0.16)
+        const aimed = r.landRest === 0 && (leg.way === Way.tether ? this.onAnchor(r, pitch) : (leg.way !== Way.ram && leg.way !== Way.slug) || pitch < DOWN + 0.16)
         if (this.ticks < 150 && !this.lined(r, fx, fz)) { this.back = 40; return 0 }
         if (aimed) { out.buttons |= Button.jump; this.phase = 1; this.since = 0 }
         else { out.x = -ux * 0.4; out.z = -uz * 0.4; return this.ticks > 480 ? -1 : 0 }

@@ -22,7 +22,19 @@ export const leap = { height: 1.9, seconds: 1.02 }
 export const gravity = 20.3
 const fall = 8 * leap.height / (leap.seconds * leap.seconds)
 /** The speed up that carries a runner so many metres high. */
-const rise = (metres: number) => Math.sqrt(2 * fall * metres)
+export const rise = (metres: number) => Math.sqrt(2 * fall * metres)
+
+/** Every takeoff, off a floor or off a wall, gets its height from this energy and then costs half of what was left. Nothing shows it. */
+export const energy = {
+  /** Steps in which it fills from nothing, one unit each. */
+  full: steps(2),
+  /** It begins to fill this long after the last takeoff. */
+  wait: steps(0.5),
+  /** The next takeoff can come this long after the last one. */
+  again: steps(0.25),
+  /** The part of its height that a takeoff has without any energy. */
+  least: 0.2,
+}
 
 export const move = {
   gravity: fall,
@@ -34,13 +46,13 @@ export const move = {
   stop: 30, turn: 58,
   /** Speed above a run fades this slowly, so a slide or a flight flows into the run. */
   spare: 12,
-  /** After the landing of a jump the legs need this long before the next one. Until then no speed above a run is lost, so a well timed jump keeps it. */
+  /** For this long after the landing of a jump no speed above a run is lost, so a well timed next one keeps it. */
   rest: steps(0.08),
   /** The part of the speed above a run that every landing of a jump costs. */
   landing: 0.2,
   /** A jump still counts this long after walking off an edge. */
   coyote: steps(0.1),
-  /** A jump pressed this long before landing still counts. */
+  /** A jump pressed this long before it is possible still counts, before a landing and soon after the last takeoff. */
   buffer: steps(0.12),
   step: 0.46,
   /** Height of a ledge that a jump just missed and still takes. */
@@ -92,8 +104,10 @@ export const slide = {
 export const kick = {
   reach: 0.36,
   out: 4.6,
-  /** The first, second and third kick of a flight rise this high. */
-  up: [0.98, 0.7, 0.46].map(rise),
+  /** How high a kick with all the energy rises. Right after a jump it has half of that, so it is not much more than half as high. */
+  height: 1.63,
+  /** Kicks in one flight. */
+  most: 3,
   /** Same wall again when the normals agree more than this. */
   same: 0.7,
 }

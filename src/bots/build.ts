@@ -3,7 +3,7 @@ import { ANGLE_STEPS, cos, sin } from '../sim/math.ts'
 import { equip, idle } from '../sim/runner.ts'
 import { Blocks, createTrace } from '../sim/solids.ts'
 import type { Space } from '../sim/space.ts'
-import { body, kick, leap, move, ram, slide, tools } from '../sim/tuning.ts'
+import { body, energy, kick, leap, move, ram, slide, stance, swim, tools } from '../sim/tuning.ts'
 import { Button, Tool, type Command, type Runner } from '../sim/types.ts'
 import { World } from '../sim/world.ts'
 import { LINK_BYTES, MOVER, NODE_BYTES, Nav, STATIC, VERSION, WATER, Way, around, halves, pack, type NavData } from './nav.ts'
@@ -37,7 +37,7 @@ const steps = (radians: number) => ((Math.round(radians / (Math.PI * 2) * ANGLE_
 
 export function printOf(level: Level): string {
   const text = JSON.stringify([VERSION, level.solids.map(s => [s.planes, s.blocks]), level.movers.map(m => m.solids.map(s => s.planes)),
-    level.water, level.spawns, level.items, body, move, slide, ram, tools.piledriver.speed, tools.arc.alt])
+    level.water, level.spawns, level.items, body, move, energy, kick, stance, slide, swim, ram, tools.piledriver.speed, tools.arc.alt])
   let a = 2166136261, b = 5381
   for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); a = Math.imul(a ^ c, 16777619); b = Math.imul(b, 33) + c | 0 }
   return (a >>> 0).toString(16) + (b >>> 0).toString(16)
@@ -112,7 +112,7 @@ const probe = createTrace()
 /** Speed along the link when it needs a run-up and when not, speed across, metres beside. */
 const STARTS = [[0.94, 0.86, 0, 0.22], [0.81, 0.74, 0.3, -0.22], [0.81, 0.74, -0.3, 0.22], [0.25, 0.25, 0.74, 0.3], [0.25, 0.25, -0.74, -0.3]].map(([fast, slow, across, beside]) => [fast * move.run, slow * move.run, across * move.run, beside])
 /** Feet over the floor at the top of a jump, and how much higher a wall kick, the Ram and a slug bring them. */
-const TOP = leap.height, KICKED = kick.up[0] * kick.up[0] / (2 * move.gravity), RAMMED = 2.9, SLUGGED = 6.3
+const TOP = leap.height, KICKED = kick.height * (energy.least + (1 - energy.least) / 2), RAMMED = 2.9, SLUGGED = 6.3
 
 const KEYS = { forward: 0, right: 0 }
 

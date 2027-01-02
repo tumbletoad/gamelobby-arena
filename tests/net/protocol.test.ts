@@ -48,7 +48,7 @@ test('full and delta packets preserve local inventory, pose, rule precision and 
   const full = { ...capture(w), visible: 3 }
   const bytes = packSnapshot(full, 0, w.rules.fields)
   Object.assign(b, { shield: 33.5, health: 2, ready: [1, 2, 3, 4, 5], ammo: [0, 12, 100, 8, 6], owned: 31,
-    safeLeft: 12, ramWait: 45, shieldWait: 34, tetherX: 21, toolWait: 9, held: 63 })
+    safeLeft: 12, ramWait: 45, shieldWait: 34, energy: 7, spent: 9, tetherX: 21, toolWait: 9, held: 63 })
   assert.deepEqual(packSnapshot({ ...capture(w), visible: 3 }, 0, w.rules.fields), bytes)
   const decoded = unpackSnapshot(bytes, 0, w, new Map())!
   assert.deepEqual(decoded.runners[0], a)

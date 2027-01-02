@@ -1,6 +1,7 @@
 import { LevelBuilder } from '../../src/map/build.ts'
 import type { Level, MapSim, Rules, RulesOptions } from '../../src/map/contract.ts'
 import { ANGLE_STEPS } from '../../src/sim/math.ts'
+import { energy } from '../../src/sim/tuning.ts'
 import { createRandom } from '../../src/sim/random.ts'
 import { World } from '../../src/sim/world.ts'
 import type { Command } from '../../src/sim/types.ts'
@@ -50,11 +51,11 @@ export function press(more: Partial<Command> = {}): Command {
   return { seq: seq++, yaw: 0, pitch: 0, forward: 0, right: 0, buttons: 0, tool: -1, view: 1e9, ...more }
 }
 
-/** Places a living runner somewhere. */
+/** Places a living runner somewhere, rested. */
 export function put(world: World, slot: number, x: number, y: number, z: number, more: object = {}) {
   const r = world.runners[slot]
   if (!r.alive) world.spawn(r)
-  Object.assign(r, { x, y, z, vx: 0, vy: 0, vz: 0, safeLeft: 0, ...more })
+  Object.assign(r, { x, y, z, vx: 0, vy: 0, vz: 0, safeLeft: 0, energy: energy.full, spent: 0, ...more })
   return r
 }
 

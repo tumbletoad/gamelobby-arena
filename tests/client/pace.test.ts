@@ -27,7 +27,7 @@ test('The same keys bring a runner along the same path at 60, 144 and 240 pictur
         if (step % 10) continue
         for (let i = 10; i; i--) host.step([keys(from + step - i)])
         assert.ok(Math.hypot(self.x - runner.x, self.y - runner.y, self.z - runner.z) < 1e-9, `${rate} pictures a second, step ${from + step}`)
-        for (const k of ['vx', 'vy', 'vz', 'low', 'sliding', 'grounded', 'slideRest', 'jumpRest', 'hop'] as const) assert.equal(self[k], runner[k], `${k} at ${rate} pictures a second, step ${from + step}`)
+        for (const k of ['vx', 'vy', 'vz', 'low', 'sliding', 'grounded', 'slideRest', 'landRest', 'hop'] as const) assert.equal(self[k], runner[k], `${k} at ${rate} pictures a second, step ${from + step}`)
         if (runner.sliding) slid++
         if (!runner.grounded) flew++
       }

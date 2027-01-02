@@ -58,9 +58,13 @@ export interface Runner {
   /** Steps since the ground was left. */
   airborne: number
   jumped: boolean
-  /** Steps until the legs can jump again after a landing. */
-  jumpRest: number
-  /** Steps for which a jump pressed just before landing is remembered. */
+  /** Steps after the landing of a jump in which no speed above a run is lost. */
+  landRest: number
+  /** What is left for the height of the next takeoff, up to `energy.full`. Only the own screen and the host know it. */
+  energy: number
+  /** Steps since the last takeoff, counted down. At 0 the energy fills. */
+  spent: number
+  /** Steps for which a jump that was pressed a little too early is remembered. */
   hop: number
   kicks: number
   kickX: number; kickZ: number
