@@ -1,5 +1,5 @@
 // The camera of somebody who only watches. It flies freely, or goes along with a runner.
-// It stops at everything that stands still, also at the unseen limits for runners, so it never looks at a map from behind its walls.
+// It stops at everything that stands still, also at the unseen limits for runners and its own, so it never looks at a map from behind its walls.
 // It passes whatever the machine moves: a door, a deck or a mirror would push it or lock it in.
 import type { Level } from '../map/contract.ts'
 import type { Frame } from '../net/client.ts'
@@ -9,7 +9,7 @@ import { ANGLE, clamp } from '../sim/math.ts'
 import { Blocks, SolidSet, clearTrace, createTrace } from '../sim/solids.ts'
 import { Button, type GameEvent, type Runner } from '../sim/types.ts'
 import { Input } from './input.ts'
-import type { Preferences } from './preferences.ts'
+import { spare, type Preferences } from './preferences.ts'
 
 const feel = {
   /** Metres a second at the start, the least and the most, and what one notch of the wheel changes. */
@@ -37,8 +37,7 @@ export class DroneInput extends Input {
   clean = false
 
   private own(code: string): string | undefined {
-    const action = this.preferences.actions.get(code)
-    return action && !action.startsWith('tool') ? undefined : /^(Digit[1-8]|KeyH)$/.exec(code)?.[0]
+    return spare(this.preferences, code) ? /^(Digit[1-8]|KeyH)$/.exec(code)?.[0] : undefined
   }
   override uses(code: string) { return !!this.own(code) || super.uses(code) }
   override press(at: number, code: string, down: boolean) {
@@ -59,21 +58,33 @@ export class DroneInput extends Input {
 /** `start` is where the eyes of a runner would be. */
 export function createDrone(level: Level, input: DroneInput, start: { x: number; y: number; z: number; yaw: number }) {
   const view: View = { ...start, pitch: -0.4, roll: 0, fov: 1.8, zoom: 1 }, velocity = { x: 0, y: 0, z: 0 }, hit = createTrace()
-  const still = new SolidSet(level.solids), { room, sky } = feel, { min, max } = level
+  const still = new SolidSet([...level.solids, ...level.limits ?? []]), { room, sky } = feel, { min, max } = level
   const floor = Math.min(...[...level.spawns, ...level.items].map(({ at }) => at[1])) - feel.under
   let speed = feel.speed, watching = -1, inside = true, moved = true, back = 0, offset = 0
   const look = () => input.face(Math.round(view.yaw / ANGLE), Math.round(view.pitch / ANGLE))
   look()
-  move(0, feel.above, 0)
+  begin()
+
+  function begin() {
+    view.x = start.x; view.y = start.y; view.z = start.z
+    move(0, feel.above, 0)
+  }
+
+  /** Whether it is in something that stands still. */
+  function stuck() {
+    still.sweep(clearTrace(hit), view.x, view.y, view.z, view.x, view.y, view.z, room, room, room, Blocks.all)
+    return hit.inside
+  }
 
   /** Goes as far as there is room and then along the wall. Whatever it meets takes that part of the speed. */
   function move(x: number, y: number, z: number) {
     for (let i = 0; i < 4; i++) {
       x = clamp(view.x + x, min[0], max[0]) - view.x; y = clamp(view.y + y, floor, sky) - view.y; z = clamp(view.z + z, min[2], max[2]) - view.z
       still.sweep(clearTrace(hit), view.x, view.y, view.z, view.x + x, view.y + y, view.z + z, room, room, room, Blocks.all)
-      // In a solid, where nothing but a mistake of a map can bring it, it may leave in any direction.
-      const { nx, ny, nz } = hit, t = hit.inside ? 1 : hit.t
+      const { nx, ny, nz, t } = hit, was = { x: view.x, y: view.y, z: view.z }
       view.x += x * t; view.y += y * t; view.z += z * t
+      // A sweep that grazes an edge may end a hair inside, and from there the next one would go through.
+      if (stuck()) { Object.assign(view, was); return }
       if (t === 1) return
       const rest = (x * nx + y * ny + z * nz) * (1 - t), into = Math.min(0, velocity.x * nx + velocity.y * ny + velocity.z * nz)
       x = x * (1 - t) - nx * rest; y = y * (1 - t) - ny * rest; z = z * (1 - t) - nz * rest
@@ -149,8 +160,12 @@ export function createDrone(level: Level, input: DroneInput, start: { x: number;
       const moves = !!(wish.forward || wish.right), leaves = moves && !moved && watching >= 0
       moved = moves
       if (leaves) {
+        const last = frame.runners[watching]
         watching = -1
         velocity.x = velocity.y = velocity.z = 0
+        // On a stair the eyes may still be in a ceiling, and whoever falls may take it where it could not fly to.
+        if (stuck()) { view.x = last.x; view.y = last.y + last.eye; view.z = last.z }
+        if (stuck()) begin()
         look()
         Object.assign(wish, input.aim())
       } else if (watching >= 0 && pressed & Button.jump) { inside = !inside; back = 0 }

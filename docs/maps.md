@@ -35,6 +35,7 @@ b.item('health', [5, 0, 3])
 b.spawn([20, 0, 15], 90)                                                  // a start. A team map adds 0 or 1
 b.free([-6, 4.5, 10], 0)                                                  // a place to return to when only kills count
 b.mark('wheel/0', [10.8, 1.3, 0])                                         // a named place, read as level.marks
+b.limits(() => b.box([-40, -9, 30], [40, 20, 34]))                        // holds back only the camera of a viewer, where it could fly out and see the map from behind
 ```
 
 Every solid is convex. Surfaces are `concrete`, `tile`, `iron`, `grate`, `stone`, `sand`, `wood`, `glass` and `rubber`, for the sound and the marks of shots. Items are `piledriver`, `plumbline`, `breaker`, `arc`, `charges`, `plate`, `health` and `health-large`.
@@ -138,7 +139,7 @@ Its pictures in `.audit/play/<id>` show where runners were, fell and saw each ot
 
 `index.ts` calls `arena({ sim, view })`. `view(kit)` gets three.js, the engine, the sound and an empty `kit.panel` below the score. `kit.plain()` draws the bare shape, so you can play from the first minute. [view.ts](../src/map/view.ts) describes every part. Models, light and sound have [their own page](map-art.md).
 
-- `goal` is one sentence for the countdown, and it stands at the top of the score table during a round. `{ram}` becomes the key of the Ram. The game reads it in every picture, so a getter can say something else before the next round, as in [Counterweight](../maps/counterweight/panel.ts).
+- `goal` is one sentence for the countdown, and it stands at the top of the score table during a round. `{ram}` becomes the key of the Ram. The game reads it in every picture, so a getter can say something else before the next round, as in [Counterweight](../maps/counterweight/panel.ts). With `kit.viewer` it says what the sides do, and asks for nothing.
 - `earns` is one short line in the score table that says what gives points, with its numbers from the rules, as `worth` in [Sluice](../maps/sluice/panel.ts). A map to practise on counts nothing. Its table has the title Practice and the names of the players, and `earns` says what else one can do there.
 - `teamScoreLabel` is one or two words for what the number of a team counts, for example "Floods". The score table then shows that number beside its word instead of in the column of the points.
 - `prompt` says what a Ram would do to a target right now, or `null`.

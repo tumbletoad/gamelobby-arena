@@ -7,6 +7,7 @@ import { readPreferences } from '../../src/client/preferences.ts'
 import type { Level, MapSim } from '../../src/map/contract.ts'
 import type { Frame } from '../../src/net/client.ts'
 import { deck } from '../../maps/counterweight/plan.ts'
+import { great } from '../../maps/heliostat/layout.ts'
 import { ANGLE } from '../../src/sim/math.ts'
 import { Blocks, createTrace } from '../../src/sim/solids.ts'
 import { body, tools } from '../../src/sim/tuning.ts'
@@ -87,14 +88,85 @@ test('The wheel makes it faster and slower between two ends, and not while it go
   assert.equal(f.drone.speed, 1.5)
 })
 
-/** Inside a map there is a floor under everything, but for these places: over the cliff of Heliostat, as long as one cannot look under its yard, and in the shaft of Counterweight, whose decks move. */
-const open: Record<string, (x: number, y: number, z: number) => boolean> = {
-  heliostat: (_, y) => y > -2.01,
+/** The real borders. In Heliostat: the face of the west cliff, the south wall, the limit over the drop, the curve of the great mirror, and north of it only as far as one cannot see its back. */
+const border: Record<string, (x: number, y: number, z: number) => boolean> = {
+  sluice: (x, _, z) => Math.abs(x) < 46.6 && Math.abs(z) < 29,
+  heliostat: (x, y, z) => x > -31.5 && x < 35 && z < 31 && y > -2.01 && y < 20 && (Math.hypot(x - great.x, z - great.z) < great.face || x > 20 && z > -26),
   counterweight: (x, y, z) => y > -7.01 && Math.abs(x) < 35.2 && Math.abs(z) < 14,
 }
-test('However wild the flight, on no map does it see one from behind its walls or from under the ground', async () => {
-  for (const id of ['sluice', 'heliostat', 'counterweight']) {
-    const { sim } = await import(`../../maps/${id}/sim.ts`) as { sim: MapSim }
+/** Within them there is a floor under everything, but for these places: over the drop of Heliostat and in the shaft of Counterweight, whose decks move. */
+const open: Record<string, (x: number) => boolean> = { heliostat: x => x > 21.4, counterweight: () => true }
+const maps = await Promise.all(['sluice', 'heliostat', 'counterweight'].map(async id => ({ id, sim: (await import(`../../maps/${id}/sim.ts`)).sim as MapSim })))
+
+/** All places that the camera can get to on a grid of a quarter of a metre, as water would run from where runners begin. A gap that is narrower than that is for the wild flights below. */
+function flood({ solids, limits = [], spawns, items, min, max }: Level, reach: (x: number, y: number, z: number, floor: boolean) => void) {
+  const step = 0.25, low = [min[0], Math.min(...[...spawns, ...items].map(({ at }) => at[1])) - 2, min[2]], n = [max[0], 26, max[2]].map((v, i) => Math.floor((v - low[i]) / step) + 1)
+  const row = n[0], sheet = row * n[2], full = new Uint8Array(sheet * n[1]), real = new Uint8Array(full.length), ground = new Uint8Array(sheet), seen = new Uint8Array(full.length)
+  const fill = (out: Uint8Array, { planes, min, max }: Level['solids'][number], room: number) => {
+    const [a, b] = [min, max].map((end, high) => end.map((v, i) => Math.max(0, Math.min(n[i] - 1, high ? Math.floor((v + room - low[i]) / step) : Math.ceil((v - room - low[i]) / step)))))
+    for (let y = a[1]; y <= b[1]; y++) for (let z = a[2]; z <= b[2]; z++) next: for (let x = a[0]; x <= b[0]; x++) {
+      const px = low[0] + x * step, py = low[1] + y * step, pz = low[2] + z * step
+      for (let i = 0; i < planes.length; i += 4) {
+        const nx = planes[i], ny = planes[i + 1], nz = planes[i + 2]
+        if (nx * px + ny * py + nz * pz > planes[i + 3] + room * (Math.abs(nx) + Math.abs(ny) + Math.abs(nz))) continue next
+      }
+      out[x + row * z + sheet * y] = 1
+    }
+  }
+  for (const s of [...solids, ...limits]) fill(full, s, 0.15)
+  for (const s of solids) if (s.blocks !== Blocks.runners) {
+    fill(real, s, 0.15)
+    // Also what lies deeper than the camera goes.
+    if (s.min[1] < low[1]) for (let z = 0; z < n[2]; z++) for (let x = 0; x < row; x++) if (!ground[x + row * z]) ground[x + row * z] = +(low[0] + x * step > s.min[0] && low[0] + x * step < s.max[0] && low[2] + z * step > s.min[2] && low[2] + z * step < s.max[2])
+  }
+  const queue: number[] = spawns.map(({ at }) => { const [x, y, z] = at.map((v, i) => Math.round((v + (i === 1 ? body.eye : 0) - low[i]) / step)); return x + row * z + sheet * y })
+  const floor = Uint8Array.from({ length: full.length }, () => 0)
+  for (let i = 0; i < full.length; i++) floor[i] = +(real[i] || (i < sheet ? ground[i] : floor[i - sheet]))
+  for (const i of queue) seen[i] = 1
+  for (let i = queue.pop(); i !== undefined; i = queue.pop()) {
+    const x = i % row, z = Math.floor(i / row) % n[2], y = Math.floor(i / sheet)
+    reach(low[0] + x * step, low[1] + y * step, low[2] + z * step, !!floor[i])
+    const go = (free: boolean, to: number) => { if (free && !full[to] && !seen[to]) { seen[to] = 1; queue.push(to) } }
+    go(x > 0, i - 1); go(x < row - 1, i + 1); go(z > 0, i - row); go(z < n[2] - 1, i + row); go(y > 0, i - sheet); go(y < n[1] - 1, i + sheet)
+  }
+}
+test('No way leads the camera out of a map, and without its limits Heliostat would have some', () => {
+  for (const { id, sim: { level } } of maps) {
+    let places = 0
+    flood(level, (x, y, z, floor) => {
+      places++
+      if (!border[id](x, y, z) || !floor && !open[id]?.(x)) assert.fail(`${id}: out at ${[x, y, z]}`)
+    })
+    assert.ok(places > 1e6, `${id}: ${places}`)
+  }
+  let out = 0
+  const [, { sim: { level } }] = maps
+  flood({ ...level, limits: [] }, (x, y, z) => { if (!border.heliostat(x, y, z)) out++ })
+  assert.ok(out > 1e5, String(out))
+})
+
+test('The way around the great mirror of Heliostat is shut, by hand and for whoever goes along with somebody who falls there', () => {
+  const [, { sim }] = maps, world = start([-1], sim), { level } = world.space, [x, y, z] = level.spawns[0].at
+  const way = (level: Level) => {
+    const f = flight({ world, level, at: { x, y: y + body.eye, z, yaw: 0 } })
+    f.turn(0, -0.4 * 180 / Math.PI / 0.022 / defaults.sensitivity)
+    const go = (code: string, there: () => boolean) => { f.key(code, true); for (let i = 0; i < 600 && !there(); i++) f.run(); f.key(code, false); f.run(0.8) }
+    go('Space', () => f.view.y > 18.5); go('KeyD', () => f.view.x > 27); go('KeyW', () => f.view.z < -33.2)
+    go('ShiftLeft', () => f.view.y < 16.5); go('KeyA', () => f.view.x < -35.5); go('KeyS', () => f.view.z > -12)
+    return f
+  }
+  const before = way({ ...level, limits: [] })
+  assert.ok(before.view.x < -35.5 && before.view.z > -13, `the way out was there: ${before.place()}`)
+  assert.ok(border.heliostat(...way(level).place() as [number, number, number]), String(way(level).place()))
+  const f = flight({ world, level, at: { x, y: y + body.eye, z, yaw: 0 } }), first = f.place()
+  put(world, 0, 30, -1, -30)
+  f.tap('Digit1'); f.hold('KeyW', 0.05)
+  assert.equal(f.drone.watching, -1)
+  assert.ok(apart(f.place(), first) < 1, `it begins again where it did: ${f.place()}`)
+})
+
+test('However wild the flight, on no map does it see one from behind its walls or from under the ground', () => {
+  for (const { id, sim } of maps) {
     const world = start(Array(8).fill(-1), sim), { level, } = world.space, hit = createTrace()
     let seed = 5, met = 0
     const random = () => (seed = seed * 16807 % 2147483647) / 2147483647
@@ -111,7 +183,8 @@ test('However wild the flight, on no map does it see one from behind its walls o
           const [x, y, z] = f.place()
           world.space.sweep(hit, x, y, z, x, y, z, 0, 0, 0, Blocks.all)
           assert.ok(!hit.inside || hit.mover >= 0, `${id}: in ${hit.solid?.name} at ${f.place()}`)
-          assert.ok(world.space.sweep(hit, x, y, z, x, -99, z, 0.14, 0.14, 0.14, Blocks.all).t < 1 || open[id]?.(x, y, z), `${id}: out at ${f.place()}`)
+          assert.ok(world.space.sweep(hit, x, y, z, x, -99, z, 0.14, 0.14, 0.14, Blocks.all).t < 1 || open[id]?.(x), `${id}: nothing under ${f.place()}`)
+          assert.ok(border[id](x, y, z), `${id}: out at ${f.place()}`)
           if (apart(from, f.place()) < 2.5) met++
         }
         f.key(code, false)
@@ -140,6 +213,24 @@ test('It slides along a wall without losing the way beside it, and passes what t
   lift.hold('ShiftLeft', 1)
   lift.hold('KeyW', 1)
   assert.ok(lift.view.z < 48, String(lift.place()))
+})
+
+test('Nothing brings it into a solid, or it would come out on the other side', () => {
+  // A sweep takes a way of less than a millionth of a metre into a surface for one along it.
+  const f = flight({ rate: 20 }), face = 17 - 0.15
+  for (let i = 0; i < 20; i++) f.key('WheelUp', true)
+  f.run()
+  Object.assign(f.view, { x: face - 3e-7, y: 3, z: -37 }); f.drone.velocity.x = 1.4e-5
+  f.run(); f.hold('KeyD', 1)
+  assert.ok(f.view.x < face, `through the thin wall to ${f.view.x}`)
+  // On a stair the eyes are higher than the head for a moment, here in a roof.
+  const low = flight(), r = put(low.world, 0, -35, -0.6, 5)
+  low.tap('Digit1')
+  low.drone.event({ type: 'step', slot: 0, rise: -0.6 } as never); low.run()
+  assert.ok(low.view.y > 1.3)
+  low.hold('KeyA', 0.05); low.hold('Space', 1)
+  assert.equal(low.drone.watching, -1)
+  assert.ok(low.view.y < 1.2 && Math.abs(low.view.x - r.x) < 2, `through the roof to ${low.place()}`)
 })
 
 test('A click goes along with whoever is nearest the middle, then to the next and back, past the dead, and reaches everybody on a map for twelve', () => {

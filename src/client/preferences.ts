@@ -28,6 +28,12 @@ const keys = [
   'nextTool', 'previousTool', 'lastTool', 'scores', 'tool1', 'tool2', 'tool3', 'tool4', 'tool5',
 ]
 
+/** Whether a key is free for a viewer, who has no tools to take in hand. */
+export function spare({ actions }: Preferences, code: string): boolean {
+  const action = actions.get(code)
+  return !action || action.startsWith('tool')
+}
+
 export function readPreferences(settings: Settings): Preferences {
   const actions = new Map<string, string>()
   for (const id of keys) if (typeof settings[id] === 'string') actions.set(settings[id], id)
