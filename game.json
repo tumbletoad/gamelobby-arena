@@ -12,6 +12,10 @@
   "inputs": [
     "keyboard-mouse"
   ],
+  "platforms": [
+    "windows",
+    "macos"
+  ],
   "controls": "shooter",
   "minutes": [
     3,
