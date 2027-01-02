@@ -244,6 +244,8 @@ function wallKick(r: Runner, space: Space, emit: Emit): boolean {
   r.vy = Math.max(r.vy, rise(kick.height * takeoff(r)))
   r.kicks++
   r.kickX = snap(nx); r.kickZ = snap(nz)
+  // Also after a step off an edge. What a kick saves costs the same at the landing as what a jump saves.
+  r.jumped = true
   r.tether = false
   emit(r, { type: 'kick', nx: r.kickX, nz: r.kickZ })
   return true

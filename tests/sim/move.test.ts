@@ -209,6 +209,18 @@ test('the landing of a jump costs a fifth of what is above a run, and a step off
   }
 })
 
+test('a kick after a step off an edge costs the same at the landing as a kick after a jump', () => {
+  const lands = (jumped: boolean) => {
+    const world = pool(2), r = put(world, 0, -1.55, 6, -10, { vz: -12, airborne: 60, jumped })
+    world.step([press({ buttons: Button.jump })])
+    assert.ok(world.events.some(e => e.type === 'kick') && flat(r) > 11, 'kicks at speed')
+    Object.assign(r, { x: 5, y: 3.3, z: 15, vy: -1 })
+    for (let i = 0; i < 120 && !r.grounded; i++) world.step([press({ forward: 1 })])
+    assert.ok(r.grounded); return flat(r)
+  }
+  near(lands(false), lands(true), 0.001, 'speed after the landing')
+})
+
 test('turning with a strafe key gains speed, standing still in the air does not', () => {
   const world = start()
   const r = put(world, 0, 10, 0, 50)
