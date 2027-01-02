@@ -42,7 +42,7 @@ A viewer gets the whole world, without the tests of sight that a player gets. A 
 
 The broadcast only reads the world. [viewer.test.ts](../tests/net/viewer.test.ts) plays the same round with and without viewers and compares the whole world after every step and every byte that the players get. A world too full for a message, at most 16,384 bytes, or a line that fails stops no round either. The viewers then wait for the next message.
 
-`node tests/net/viewer-benchmark.ts` plays eight expert bots. In 120 s on each map the mean message had 1,281 to 1,551 bytes and the largest 2,682, which is about 30 kB/s for each viewer. Each viewer adds that to the upload of the host. The host needs 0.015 ms more in a step, and reading a message takes less than 0.1 ms on an M4.
+`node tests/net/viewer-benchmark.ts` plays eight expert bots. In 120 s on each map the mean message had 1,157 to 1,533 bytes and the largest 2,636, which is about 30 kB/s for each viewer. Each viewer adds that to the upload of the host. The host needs 0.015 ms more in a step, and reading a message takes less than 0.1 ms on an M4.
 
 ## Drawing and shooting
 
