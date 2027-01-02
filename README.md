@@ -69,6 +69,6 @@ The computer that hosts the lobby decides hits, items and score. Every player's 
 
 ## Credits
 
-The models, textures, sounds and maps are original work made with the recipes in this repository. Arena and the GameLobby SDK use the [MIT license](LICENSE).
+The models, textures and maps are original work made with the recipes in this repository. The sounds are our own mixes, laid together from [recordings in the public domain](licenses/sound.txt) and synthetic parts. Arena and the GameLobby SDK use the [MIT license](LICENSE).
 
 The core includes [three.js](https://threejs.org/) and [notices for its graphics libraries](licenses/graphics.txt). Arena adapts the JavaScript wrapper for the Basis Universal texture decoder so it can run with the lobby's content policy. The WebAssembly decoder is unchanged.
