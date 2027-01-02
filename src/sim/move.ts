@@ -44,7 +44,8 @@ export function moveRunner(r: Runner, cmd: Command, space: Space, emit: Emit): v
     land(r, r.vx, r.vy, r.vz, emit)
     if (r.jumped) touchDown(r)
   }
-  r.airborne = r.grounded ? 0 : Math.min(r.airborne + 1, afloat)
+  if (r.grounded) r.airborne = 0
+  else if (r.airborne < afloat - 1) r.airborne++
   // Only time on the feet gives the legs the strength for the next push.
   if (r.slideRest > 0 && r.grounded && !r.low) r.slideRest--
   if (r.loose > 0) r.loose--
@@ -395,7 +396,7 @@ function inAir(r: Runner, cmd: Command) {
   if (r.vy < -move.terminal) r.vy = -move.terminal
 }
 
-/** Steps in the air of whoever swam since the last floor. Leaping out of the water again and again is no quicker than swimming. */
+/** Steps in the air of whoever swam since the last floor. A flight alone never counts so far. Leaping out of the water again and again is no quicker than swimming. */
 export const afloat = 60000
 
 function swimming(r: Runner, cmd: Command, rise: boolean) {
@@ -412,12 +413,11 @@ function swimming(r: Runner, cmd: Command, rise: boolean) {
     const k = Math.max(0, 1 - (speed > swim.speed ? swim.skim : swim.friction) * DT)
     r.vx *= k; r.vy *= k; r.vz *= k
   }
-  const before = r.vx * r.vx + r.vz * r.vz, most = Math.max(before + r.vy * r.vy, swim.speed * swim.speed)
+  const over = Math.max(swim.speed, Math.sqrt(r.vx * r.vx + r.vz * r.vz)), up = Math.max(swim.speed, Math.abs(r.vy))
   if (size > 0.01) accelerate(r, x / size, y / size, z / size, swim.speed * Math.min(1, size), swim.acceleration)
-  // No stroke makes anybody faster than a swimmer, over the ground or up and down. What a floor, a wall, a turn or the way up takes from it would otherwise leave room for more, again and again.
-  limit(r, Math.max(Math.sqrt(before), swim.speed))
-  const room = Math.sqrt(Math.max(0, most - r.vx * r.vx - r.vz * r.vz))
-  r.vy = Math.max(-room, Math.min(room, r.vy))
+  // No stroke makes anybody faster than a swimmer, over the ground or up and down. Each has a limit of its own, so whoever swims ahead still dives and rises.
+  limit(r, over)
+  r.vy = Math.max(-up, Math.min(up, r.vy))
   // At the surface a stroke lifts the chest over an edge.
   if (rise) {
     if (r.water === 2) r.vy = Math.max(r.vy, swim.rise)

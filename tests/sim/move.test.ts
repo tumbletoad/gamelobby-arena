@@ -718,6 +718,61 @@ test('a slide into the sea of Sluice and a leap at once keep the speed, whenever
   }
 })
 
+test('a swimmer dives and rises as before the limit, from a standstill and while swimming ahead, whichever way they look', () => {
+  const b = new LevelBuilder()
+  b.box([-60, -61, -60], [60, -60, 60]); b.water('sea', [-60, -60, -60], [60, 0, 60]); b.mover('lift', () => b.box([-2, -0.25, -2], [2, 0, 2])); b.spawn([0, -30, 0], 0)
+  const world = start([-1], { id: 'sea', teams: 0, level: b.finish(-90), rules: plainRules }), looks = [0, 30, 60, -30, -60]
+  // Metres up in a second, measured before swimming had a limit over the ground. The first row is with the button alone, the others ahead and looking level, up and down.
+  for (const [what, buttons, still, ahead, looking, lookingAhead] of [
+    ['no button', 0, -0.19, -0.36, [-0.29, 2.20, 4.05, -2.61, -4.24], [-0.65, 0.36, 2.52, -1.36, -2.92]],
+    ['Space', Button.jump, 5.04, 4.99, [5.04, 5.16, 5.20, 4.84, 4.45], [5.01, 5.05, 5.13, 4.83, 4.49]],
+    ['Shift', Button.slide, -4.78, -4.95, [-3.54, -2.61, -0.82, -4.24, -4.69], [-2.01, -1.36, -0.61, -2.92, -3.98]],
+  ] as const) for (const swims of [false, true]) for (const [i, before] of [swims ? ahead : still, ...(swims ? lookingAhead : looking)].entries()) {
+    const r = put(world, 0, 0, -30, 0), name = `${swims ? 'swims ahead, ' : ''}${what}${i ? `, ahead, looks ${looks[i - 1]} degrees up` : ''}`
+    if (swims) for (let n = 0; n < 90; n++) world.step([press({ forward: 1 })])
+    const from = r.y
+    for (let n = 0; n < 120; n++) { world.step([press({ forward: i ? 1 : 0, pitch: pitchDegrees(i ? looks[i - 1]! : 0), buttons })]); assert.ok(flat(r) < swim.speed + 0.01, name) }
+    const way = (r.y - from) * Math.sign(before), size = Math.abs(before), slack = Math.max(0.1, size * 0.2)
+    // Whoever already swims ahead gets no faster that way, so more of the stroke goes up or down than before.
+    assert.ok(way > size - slack && way < size + (swims && i ? Math.max(slack, 1) : slack), `${name}: ${(r.y - from).toFixed(2)} m, before ${before}`)
+  }
+})
+
+test('one step earlier or later for Shift or another view makes little difference to a swimmer', () => {
+  const random = createRandom(12), worlds = [3, 5, 9].map(deep => ({ deep, world: pool(deep) }))
+  let pairs = 0, uneven = 0, most = 0
+  for (let n = 0; n < 600; n++) {
+    const { deep, world } = worlds[n % 3]!, moment = Math.floor(random() * 90), hold = random() < 0.3 ? 6 + Math.floor(random() * 30) : 999, vz = random() < 0.4 ? -5 - random() * 6 : 0
+    const y = 3.1 - deep + random() * (deep - 1.5), before = { forward: 1, pitch: pitchDegrees(random() < 0.5 ? 0 : (random() * 2 - 1) * 60), buttons: random() < 0.25 ? Button.jump : 0 }
+    const after = { ...before, ...n % 4 === 0 ? {} : { pitch: pitchDegrees((random() * 2 - 1) * 85) }, ...n % 4 === 2 ? { yaw: degrees(random() * 360) } : {}, buttons: before.buttons | (n % 4 === 1 || n % 4 === 2 ? 0 : Button.slide) }
+    let was: { speed: number } | undefined
+    for (let at = moment; at < moment + 12; at++) {
+      const r = put(world, 0, 20, y, -60, { vz, airborne: 100, held: 0, kicks: 0, spent: 0, energy: energy.full, eye: body.eye, low: false, lowRest: 0, water: 0, hop: 0, jumped: false })
+      let swims = true
+      for (let i = 0; i < moment + 72; i++) { world.step([press(i >= at && i < at + hold ? after : before)]); if (r.grounded) swims = false }
+      const now = { speed: flat(r) }
+      if (was && swims) { const apart = Math.abs(now.speed - was.speed); pairs++; most = Math.max(most, apart); if (apart > 0.3) uneven++ }
+      was = swims ? now : undefined
+    }
+  }
+  console.log(`one step makes ${most.toFixed(2)} m/s at most, and more than 0.3 in ${uneven} of ${pairs} pairs`)
+  // Before swimming had a limit over the ground it was 2.44 m/s at most, and 31 pairs.
+  assert.ok(pairs > 6000 && most < 1.2 && uneven < 31, `${most.toFixed(2)} m/s, ${uneven} of ${pairs}`)
+  // Somebody who sets off ahead and then dives.
+  const speeds = Array.from({ length: 30 }, (_, shift) => {
+    const r = put(worlds[2]!.world, 0, 20, 0, -60, { airborne: 100, held: 0, eye: body.eye, low: false, lowRest: 0, water: 0 })
+    for (let i = 0; i < 63; i++) worlds[2]!.world.step([press({ forward: 1, buttons: i >= shift ? Button.slide : 0 })])
+    return flat(r)
+  })
+  for (let i = 1; i < 30; i++) near(speeds[i]!, speeds[i - 1]!, 0.1, `Shift from step ${i}`)
+})
+
+test('a long flight makes nobody a swimmer', () => {
+  const world = start(), r = put(world, 0, 10, 500, 0, { airborne: 59990, vz: -9 })
+  for (let i = 0; i < 60; i++) world.step([press({ forward: 1 })])
+  assert.ok(!r.grounded && flat(r) > 8.9, `${flat(r).toFixed(2)} m/s`)
+})
+
 test('feet that drop off a kerb tell it, so the picture can follow gently', () => {
   const world = start(), r = put(world, 0, -8, 0.4, -18), drops: number[] = []
   for (let i = 0; i < 60; i++) {
