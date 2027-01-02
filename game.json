@@ -161,7 +161,7 @@
         },
         {
           "name": "Slide",
-          "text": "Needs a short run first. Fastest down stairs and slopes. Jump out of it and keep the speed.",
+          "text": "Needs some speed first. Fastest down stairs and slopes. Jump out of it and keep the speed.",
           "uses": [
             {
               "key": "slide",

@@ -859,7 +859,7 @@ export class RunnerRig {
         sink = Math.max(Math.min(sink, e[o + 1] + Math.sqrt(Math.max(0, flat)) - v0[1]), sink - 0.12)
       }
     }
-    this.drop += (sink - this.drop) * lean_; this.deep += (lowest * 0.9 - this.deep) * lean_
+    this.drop += (sink - this.drop) * lean_
     if (ground >= 0.02) {
       const shift = this.drop * ground
       if (Math.abs(shift) > 1e-4) for (let b = p; b < bones.count; b++) if (!a.lower[b] || b === p) at[b * 3 + 1] += shift
@@ -888,8 +888,6 @@ export class RunnerRig {
     void speed
   }
   private over = 0
-  /** The part of `drop` that follows the floor under the feet. */
-  private deep = 0
   private readonly ankle = new Float64Array(16)
   private readonly toes = new Float64Array(8)
 
