@@ -58,14 +58,17 @@ export function meetCapsule(x: number, y: number, z: number, dx: number, dy: num
 
 export interface Meeting { t: number; head: boolean }
 
-/** First contact of a segment, thickened by `extra`, with a runner at the given place. */
+/** First contact of a segment, thickened by `extra`, with a runner at the given place. The round top of the trunk reaches over the lower half of the helmet. Whoever aims there sees a helmet, so it counts as the head. */
 export function meetRunner(x: number, y: number, z: number, dx: number, dy: number, dz: number,
   rx: number, ry: number, rz: number, eye: number, extra: number, out: Meeting): boolean {
-  out.t = 2; out.head = false
+  out.t = 2
+  let helmet = false, rim = 0
   for (const v of bodyAt(eye)) {
     const t = meetCapsule(x, y, z, dx, dy, dz, rx, rz, ry + v.bottom, ry + v.top, v.radius + extra)
-    if (t < out.t) { out.t = t; out.head = v.head }
+    if (v.head) { helmet = t <= 1; rim = ry + v.bottom - v.radius }
+    if (t < out.t) out.t = t
   }
+  out.head = helmet && y + dy * out.t > rim
   return out.t <= 1
 }
 

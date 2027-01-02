@@ -44,8 +44,10 @@ export function pictures(keys: Keys, pitch = 0) {
 }
 
 for (const [name, keys] of Object.entries(moves)) test(`${name}: a level shot at the drawn helmet meets the head`, () => {
-  const all = pictures(keys).slice(5), worst = all.reduce((a, b) => Math.abs(a.off) > Math.abs(b.off) ? a : b), past = all.filter(p => !p.hit).length
-  console.log(name.padEnd(40), `past ${past}, body ${all.filter(p => p.hit && !p.head).length} of ${all.length}, worst ${(worst.off * 1000).toFixed(0)} mm at ${worst.i}, lowest toe ${(Math.min(...all.map(p => p.feet)) * 1000).toFixed(0)}`)
+  const all = pictures(keys).slice(5), worst = all.reduce((a, b) => Math.abs(a.off) > Math.abs(b.off) ? a : b), past = all.filter(p => !p.hit).length, trunk = all.filter(p => p.hit && !p.head).length
+  console.log(name.padEnd(40), `past ${past}, trunk ${trunk} of ${all.length}, worst ${(worst.off * 1000).toFixed(0)} mm at ${worst.i}, lowest toe ${(Math.min(...all.map(p => p.feet)) * 1000).toFixed(0)}`)
   // The picture of a take-off on the run may lean out by a few centimetres.
   assert.ok(past <= (name.includes('jump on the run') ? 1 : 0), `${past} pictures are past the head`)
+  // Fast starts lean the helmet out ahead of the head for up to 0.2 s.
+  assert.ok(trunk <= (/run|slide|taps/.test(name) ? 11 : 0), `${trunk} pictures of the helmet count as the trunk`)
 })
