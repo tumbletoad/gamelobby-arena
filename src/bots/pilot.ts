@@ -1,7 +1,7 @@
 import { ANGLE_STEPS } from '../sim/math.ts'
 import type { Space } from '../sim/space.ts'
 import { Blocks, createTrace } from '../sim/solids.ts'
-import { move } from '../sim/tuning.ts'
+import { energy, move } from '../sim/tuning.ts'
 import { Button, type Runner } from '../sim/types.ts'
 import { Way } from './nav.ts'
 
@@ -16,7 +16,12 @@ export interface Leg {
   at: number
   /** Where to kick a wall, or what the tether holds. */
   px: number; py: number; pz: number
+  /** The energy it needs to leave the ground with. */
+  energy: number
 }
+
+/** Steps until a runner can jump again with so much energy. */
+export const restOf = (r: Runner, wanted: number): number => Math.max(0, r.spent - (energy.wait - energy.again), r.energy < wanted ? r.spent + wanted - r.energy : 0)
 
 /** What the body and the view should do now. */
 export interface Drive {
@@ -46,7 +51,7 @@ const wall = createTrace()
 export const DOWN = -86 / 180 * Math.PI
 
 export class Pilot {
-  readonly leg: Leg = { way: 0, ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0, at: 0, px: 0, py: 0, pz: 0 }
+  readonly leg: Leg = { way: 0, ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0, at: 0, px: 0, py: 0, pz: 0, energy: 0 }
   /** 0 on the way to the edge, 1 left the ground, 2 used the wall, the Ram or the tool. */
   phase = 0
   ticks = 0
@@ -120,9 +125,10 @@ export class Pilot {
         } else this.back = 0
       }
       if (r.grounded && wantsUp && gone >= leg.at - 0.07) {
-        // Legs that just landed need a moment. A press now would jump too late.
-        const aimed = r.landRest === 0 && (leg.way === Way.tether ? this.onAnchor(r, pitch) : (leg.way !== Way.ram && leg.way !== Way.slug) || pitch < DOWN + 0.16)
+        const aimed = (leg.way === Way.tether ? this.onAnchor(r, pitch) : (leg.way !== Way.ram && leg.way !== Way.slug) || pitch < DOWN + 0.16)
         if (this.ticks < 150 && !this.lined(r, fx, fz)) { this.back = 40; return 0 }
+        // Too soon after the last jump. Goes back as well, and comes again with more height.
+        if (restOf(r, leg.energy)) { this.back = 20; return 0 }
         if (aimed) { out.buttons |= Button.jump; this.phase = 1; this.since = 0 }
         else { out.x = -ux * 0.4; out.z = -uz * 0.4; return this.ticks > 480 ? -1 : 0 }
       } else if (!r.grounded && r.airborne > 1) {
@@ -175,7 +181,7 @@ export class Pilot {
     } else if (leg.way === Way.kick && this.phase === 1) {
       const kx = leg.px - r.x, kz = leg.pz - r.z, k = Math.sqrt(kx * kx + kz * kz) || 1
       out.x = kx / k; out.z = kz / k
-      if (this.since > 4 && r.vy < 2.2 && this.atWall(r, space)) { out.buttons |= Button.jump; this.phase = 2 }
+      if (this.since > 4 && !restOf(r, 0) && r.vy < 2.2 && this.atWall(r, space)) { out.buttons |= Button.jump; this.phase = 2 }
       else if (r.vy < -7) return -1
       return 0
     } else if (leg.way === Way.tether && this.phase === 1) {

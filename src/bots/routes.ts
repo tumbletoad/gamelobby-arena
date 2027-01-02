@@ -1,5 +1,6 @@
 import { Blocks, createTrace } from '../sim/solids.ts'
 import type { Space } from '../sim/space.ts'
+import { TICK, energy } from '../sim/tuning.ts'
 import { Nav, STATIC, Way, halves } from './nav.ts'
 
 // Ways to a goal, as a field over all nodes. Fields are shared by all bots, made a little per
@@ -63,6 +64,7 @@ export class Routes {
     this.across = halves(space.level)
     this.heap = new Int32Array(nav.count + 16)
     this.heapCost = new Float32Array(nav.count + 16)
+    this.lack = new Float32Array(nav.size)
     this.nav.follow(space)
     this.gated = new Uint8Array(nav.count); this.shut = new Uint8Array(nav.count); this.steps = new Uint8Array(nav.count)
     this.findGates()
@@ -170,7 +172,7 @@ export class Routes {
         this.fresh = this.spare ?? { dist: new Float32Array(this.nav.size), next: new Int32Array(this.nav.size) }
         this.spare = null
         this.fresh.dist.fill(Infinity); this.fresh.next.fill(-1)
-        this.fresh.dist[next.goal] = 0
+        this.fresh.dist[next.goal] = 0; this.lack[next.goal] = 0
         this.heapSize = 0
         this.push(next.goal, 0)
         budget -= 50
@@ -191,6 +193,11 @@ export class Routes {
   private spare: { dist: Float32Array; next: Int32Array } | null = null
   private epochOfActive = 0
 
+  /** Seconds that a jump with all the energy has to come after the takeoff before it. */
+  private static readonly again = (energy.wait + energy.full / 2) / TICK
+  /** For each node how long after an arrival there the way on from it can jump as it needs to, when a jump ended there. */
+  private readonly lack: Float32Array
+
   private relax(budget: number): number {
     const { nav } = this, field = this.active!
     const cost = this.costOf(field.key % (KINDS * TASTES))
@@ -200,8 +207,9 @@ export class Routes {
       this.pop()
       if (far > dist[node]) continue
       for (let k = nav.enter[node]; k < nav.enter[node + 1]; k++) {
-        const link = nav.into[k], c = far + cost[link], from = nav.from[link]
-        if (c < dist[from]) { dist[from] = c; next[from] = link; this.push(from, c) }
+        const link = nav.into[k], from = nav.from[link], jumps = nav.energyOf(link) > 0, lack = Math.max(0, this.lack[node] - nav.time[link])
+        const c = far + cost[link] + (jumps ? lack : 0)
+        if (c < dist[from]) { dist[from] = c; next[from] = link; this.lack[from] = jumps ? nav.full[link] ? Routes.again : 0 : lack; this.push(from, c) }
       }
       budget -= nav.enter[node + 1] - nav.enter[node]
     }

@@ -133,7 +133,7 @@ export class Traveller extends Player {
     this.offX = this.miss(); this.offY = this.miss()
     Object.assign(pilot.leg, {
       way: nav.way[k], ax: nav.x[a], ay: nav.y[a], az: nav.z[a], bx: nav.x[b], by: nav.y[b], bz: nav.z[b], at: nav.at[k] + this.normal() * this.hand.slip * move.run,
-      px: p >= 0 ? nav.points[p] : 0, py: p >= 0 ? nav.points[p + 1] : 0, pz: p >= 0 ? nav.points[p + 2] : 0,
+      px: p >= 0 ? nav.points[p] : 0, py: p >= 0 ? nav.points[p + 1] : 0, pz: p >= 0 ? nav.points[p + 2] : 0, energy: nav.energyOf(k),
     })
     pilot.begin()
   }

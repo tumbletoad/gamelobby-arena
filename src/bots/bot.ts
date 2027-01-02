@@ -3,13 +3,13 @@ import { ANGLE, clampPitch, wrapYaw } from '../sim/math.ts'
 import { has } from '../sim/hands.ts'
 import { eyeHeight } from '../sim/move.ts'
 import { Blocks, createTrace } from '../sim/solids.ts'
-import { TICK, leap, move, ram, slide, swim, tools, vitals, items as itemRules } from '../sim/tuning.ts'
+import { TICK, energy, leap, move, ram, slide, swim, tools, vitals, items as itemRules } from '../sim/tuning.ts'
 import { Button, Tool, type Command, type Projectile, type Runner } from '../sim/types.ts'
 import type { World } from '../sim/world.ts'
 import { burst, meet, promise, suits, wanted, type Shot } from './arms.ts'
 import { Hand, turnTo } from './hand.ts'
 import { WATER, MOVER, STATIC, Way } from './nav.ts'
-import { DOWN, Pilot, RUN_UP, createDrive, keysFor } from './pilot.ts'
+import { DOWN, Pilot, RUN_UP, createDrive, keysFor, restOf } from './pilot.ts'
 import { Can, TASTES, type Field, type Routes } from './routes.ts'
 import { LOOK, Senses, type Contact, type Watch } from './senses.ts'
 import type { Ability } from './skill.ts'
@@ -1029,6 +1029,8 @@ export class Bot {
     if (nav.base[a] >= MOVER && nav.base[a] < WATER && r.grounded && r.ride !== nav.base[a] - MOVER && y - r.y > move.step) return false
     if (pushes && this.near({ x, y, z }, 3.4)) this.lower = link
     const low = !pushes || this.hand.pitch < DOWN + 0.3
+    // Waits for the height it needs before the run, not at the edge.
+    if (restOf(r, nav.energyOf(link)) > (flatOf(x - r.x, z - r.z) + nav.at[link]) / move.run * TICK) return false
     if (!need || nav.base[a] !== STATIC || r.water >= 2) {
       if (!this.near({ x, y, z }, 1.15)) return false
       if (low) return true
@@ -1072,7 +1074,7 @@ export class Bot {
     this.coming = -1
     Object.assign(leg, {
       way: nav.way[link], ax: nav.x[a], ay: nav.y[a], az: nav.z[a], bx: nav.x[b], by: nav.y[b], bz: nav.z[b], at: nav.at[link],
-      px: p >= 0 ? nav.points[p] : 0, py: p >= 0 ? nav.points[p + 1] : 0, pz: p >= 0 ? nav.points[p + 2] : 0,
+      px: p >= 0 ? nav.points[p] : 0, py: p >= 0 ? nav.points[p + 1] : 0, pz: p >= 0 ? nav.points[p + 2] : 0, energy: nav.energyOf(link),
     })
     this.pilot.begin()
     this.pilot.deep = false
@@ -1488,7 +1490,7 @@ export class Bot {
     const { r } = this
     const up = this.targetY - r.y
     if (up < move.step || up > leap.height + move.ledge || far > 3 || r.vx * this.wishX + r.vz * this.wishZ > 1.5) { this.pushing = 0; return }
-    if (++this.pushing > 12 && r.grounded) { this.buttons |= Button.jump; this.pushing = 0 }
+    if (++this.pushing > 12 && r.grounded && (r.energy >= energy.full || up < move.step + 0.4)) { this.buttons |= Button.jump; this.pushing = 0 }
   }
   private pushing = 0
 
@@ -1500,7 +1502,8 @@ export class Bot {
   /** Picks up speed on open ground, the way good players travel. */
   private hurry(far: number, engaged: boolean) {
     const { r, skill, world } = this, now = world.tick
-    if (this.coming >= 0 && far < 5 || this.straight < 7 || engaged || skill.strafe === 0 || far < 6) return
+    const nav = this.crew.routes?.nav
+    if (this.coming >= 0 && far < (nav?.full[this.coming] ? 14 : 5) || this.straight < 7 || engaged || skill.strafe === 0 || far < 6) return
     const speed = flatOf(r.vx, r.vz)
     const along = (r.vx * this.wishX + r.vz * this.wishZ) / (speed || 1)
     if (speed < move.run * 0.86 || along < 0.85) return
@@ -1508,7 +1511,7 @@ export class Bot {
       // A slide first, for its push. Then hop.
       if (r.slideRest === 0 && speed < slide.pushLimit - 0.6 && now > this.slideUntil + 40 && this.random() < skill.strafe && this.hopEnds()) this.slideUntil = now + 3
       if (now < this.slideUntil) { this.buttons |= Button.slide; return }
-      if (this.random() < 0.02 + skill.strafe * 0.9 && this.bouncy > 0.55 && this.hopEnds()) { this.buttons |= Button.jump; this.side = -this.side }
+      if (this.random() < 0.02 + skill.strafe * 0.9 && this.bouncy > 0.55 && r.energy > energy.full * 0.5 && this.hopEnds()) { this.buttons |= Button.jump; this.side = -this.side }
       return
     }
     // In the air, wish a little aside of the motion. That adds speed.
