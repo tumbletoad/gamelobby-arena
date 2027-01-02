@@ -67,12 +67,15 @@ export function moveRunner(r: Runner, cmd: Command, space: Space, emit: Emit): v
   }
 
   if (r.tether) reel(r, space, cmd, emit)
+  const start = Math.sqrt(r.vx * r.vx + r.vz * r.vz)
   if (r.water >= 2) swimming(r, cmd, wantsJump)
   else if (r.grounded) onFoot(r, cmd, space, emit, landed)
   else inAir(r, cmd)
 
   const before = r.y, { vx, vy, vz } = r
   const open = !travel(r, space, emit)
+  // Leaning on a wall in the air gives no speed along it.
+  if (!open && !r.grounded && r.water < 2) limit(r, Math.max(start, move.run))
   // Most falls end in the middle of a step. The next one finds the runner standing, without the speed.
   // A tether that lifts right after a landing can meet the same floor again. That is still one landing.
   if (!landed && !r.grounded && r.vy > vy + 0.1 && under(r, space)) land(r, vx, vy, vz, emit)
@@ -225,10 +228,11 @@ function wallKick(r: Runner, space: Space, emit: Emit): boolean {
     best = hit.t; nx = x; nz = z
   }
   if (best === 1) return false
-  const into = Math.min(0, r.vx * nx + r.vz * nz)
-  // Speed along the wall stays. The legs push off equally hard, however fast the wall was met.
-  r.vx += nx * (kick.out - into)
-  r.vz += nz * (kick.out - into)
+  // The legs push off equally hard, however fast the wall was met. They turn a run and add nothing to it, so what they push off takes from the speed along the wall.
+  const out = Math.max(kick.out, r.vx * nx + r.vz * nz), most = Math.max(move.run * move.run, r.vx * r.vx + r.vz * r.vz)
+  const side = r.vz * nx - r.vx * nz, along = Math.sqrt(Math.min(side * side, Math.max(0, most - out * out))) * (side < 0 ? -1 : 1)
+  r.vx = nx * out - nz * along
+  r.vz = nz * out + nx * along
   r.vy = Math.max(r.vy, rise(kick.height * takeoff(r)))
   r.kicks++
   r.kickX = snap(nx); r.kickZ = snap(nz)
@@ -304,6 +308,12 @@ function onFoot(r: Runner, cmd: Command, space: Space, emit: Emit, landed: boole
   r.vx = sx + x * ahead; r.vy = sy + y * ahead; r.vz = sz + z * ahead
 }
 
+/** Holds the speed over the ground down to so much. */
+function limit(r: Runner, most: number) {
+  const now = Math.sqrt(r.vx * r.vx + r.vz * r.vz)
+  if (now > most) { const k = most / now; r.vx *= k; r.vz *= k }
+}
+
 function accelerate(r: Runner, x: number, y: number, z: number, speed: number, rate: number) {
   const missing = speed - (r.vx * x + r.vy * y + r.vz * z)
   if (missing <= 0) return
@@ -327,14 +337,18 @@ function turnTowards(r: Runner, rate: number) {
 
 function inAir(r: Runner, cmd: Command) {
   r.sliding = false
-  const before = Math.sqrt(r.vx * r.vx + r.vz * r.vz), swam = r.airborne === afloat, soft = swam ? swim.speed : move.softLimit
+  const { vx, vz } = r, before = Math.sqrt(vx * vx + vz * vz), swam = r.airborne === afloat, soft = swam ? swim.speed : move.softLimit
   if (wish.speed) {
     const size = Math.sqrt(wish.x * wish.x + wish.z * wish.z)
     const x = wish.x / size, z = wish.z / size
     const onlySide = cmd.right !== 0 && cmd.forward === 0
     const onlyAhead = cmd.right === 0 && cmd.forward !== 0
     if (onlySide) accelerate(r, x, 0, z, move.strafeWish, move.strafe)
-    else accelerate(r, x, 0, z, move.run, r.vx * x + r.vz * z < 0 ? move.airStop : move.air)
+    else {
+      // These keys turn and start a flight. Only turning with a strafe key alone makes it faster than a run.
+      accelerate(r, x, 0, z, move.run, r.vx * x + r.vz * z < 0 ? move.airStop : move.air)
+      limit(r, Math.max(before, move.run))
+    }
     if (onlyAhead) {
       const speed = Math.sqrt(r.vx * r.vx + r.vz * r.vz)
       if (speed > 0.1) {
@@ -353,6 +367,11 @@ function inAir(r: Runner, cmd: Command) {
       const room = swam ? 0 : Math.max(0, Math.min(1, (move.hardLimit - before) / (move.hardLimit - soft)))
       const k = Math.max(before, soft) + (after - Math.max(before, soft)) * room
       r.vx *= k / after; r.vz *= k / after
+    }
+    // Nobody steers back to the wall that they just kicked off. That comes back softly.
+    if (r.kicks && r.spent && (r.vx - vx) * r.kickX + (r.vz - vz) * r.kickZ < 0) {
+      const part = 1 - r.spent / energy.wait
+      r.vx = vx + (r.vx - vx) * part * part; r.vz = vz + (r.vz - vz) * part * part
     }
   }
   r.vy -= move.gravity * (r.tether ? tools.arc.alt.gravity : 1) * DT

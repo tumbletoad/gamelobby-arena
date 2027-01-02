@@ -89,6 +89,8 @@ const along = (build: (b: LevelBuilder) => void, at: object, seconds: number, ke
   }
   return { r, tops, ticks, quick, kicks, far }
 }
+/** Presses Jump as often as a finger can. */
+const taps = (i: number) => i % 8 < 4 ? Button.jump : 0
 const wall = (b: LevelBuilder) => { b.box([2, 0, -300], [3, 30, 40]) }
 
 test('a jump costs half of what is left of the energy, and gets its height from what there was', () => {
@@ -138,6 +140,47 @@ test('two takeoffs are a quarter second apart, a press just before that waits, a
   const { ticks } = along(wall, {}, 1, (_, i) => ({ buttons: i === 0 || i === 20 ? Button.jump : 0 }))
   assert.deepEqual(ticks, [0, 30], 'a kick that was pressed a little early')
   assert.deepEqual(along(wall, {}, 0.8, (_, i) => ({ buttons: i === 0 || i === 10 ? Button.jump : 0 })).ticks, [0], 'one that was pressed much too early')
+})
+
+test('jumping and kicking along one wall loses height each time and gives no speed', () => {
+  for (const [way, keys] of [
+    ['ahead', () => ({})], ['a little into it', () => ({ yaw: degrees(-12) })], ['half into it', () => ({ yaw: degrees(-45) })], ['with the strafe key as well', () => ({ right: 1 })],
+    ['with the strafe key alone', () => ({ yaw: degrees(2), forward: 0, right: 1 })],
+  ] as [string, () => object][]) {
+    const { tops, quick, far, ticks } = along(wall, { vz: -move.run }, 8, (_, i) => ({ forward: 1, buttons: taps(i), ...keys() }))
+    assert.ok(tops.length > 6 && tops[0] < 2.45, `${way}: first ${tops[0]} m`)
+    assert.ok(Math.max(...tops.slice(4)) < 1.2 && Math.max(...tops.slice(8)) < 0.85, `${way}: ${tops.map(t => t.toFixed(2))}`)
+    assert.ok(quick < move.run + 0.05, `${way}: ${quick} m/s`)
+    assert.ok(far > 2, `${way}: ${far} m from the wall`)
+    assert.ok(ticks.every((t, i) => !i || t - ticks[i - 1] >= 30), `${way}: takeoffs at ${ticks}`)
+  }
+  // Jumps off the floor only, leaning on the wall. The keys alone gave up to 13 m/s here.
+  for (const more of [{ forward: 1, yaw: degrees(-45) }, { forward: 1, right: 1 }, { right: 1, yaw: degrees(2) }]) {
+    const { quick } = along(wall, { vz: -move.run }, 8, r => ({ ...more, buttons: r.grounded && !(r.held & Button.jump) ? Button.jump : 0 }))
+    assert.ok(quick < move.run + 0.05, `leaning with ${JSON.stringify(more)}: ${quick} m/s`)
+  }
+})
+
+test('nobody climbs in a corner, round a pillar or by going low', () => {
+  const corner = (b: LevelBuilder) => { b.box([2, 0, -20], [3, 30, 20]); b.box([-20, 0, -3], [3, 30, -2]) }, pillar = (b: LevelBuilder) => { b.box([2, 0, -0.6], [3.2, 30, 0.6]) }
+  for (const [name, build, keys] of [
+    ['corner, from wall to wall', corner, (_, __, kicks) => ({ yaw: kicks % 2 ? 0 : degrees(-90) })], ['corner, straight into it', corner, () => ({ yaw: degrees(-45) })],
+    ['pillar', pillar, r => ({ yaw: degrees(Math.atan2(r.x - 2.6, r.z) * 180 / Math.PI + 20) })],
+  ] as [string, (b: LevelBuilder) => void, (r: Runner, i: number, kicks: number) => object][]) for (const low of [0, Button.slide]) {
+    const { tops, kicks } = along(build, { z: 0 }, 8, (r, i, kicks) => ({ forward: 1, buttons: taps(i) | (r.grounded ? 0 : low), ...keys(r, i, kicks) }))
+    assert.ok(kicks > 3, `${name}: ${kicks} kicks`)
+    // The first flight has the most of everything: a jump and three kicks.
+    assert.ok(tops[0] < (low ? 3.5 : 3) && Math.max(...tops.slice(3)) < tops[0] * 0.6, `${name}, ${low ? 'low' : 'tall'}: ${tops.map(t => t.toFixed(2))}`)
+  }
+})
+
+test('a kick pushes clearly away from the wall, and steering back to it begins softly', () => {
+  const { r, far, kicks } = along(wall, { vz: -move.run }, 0.75, (_, i) => ({ forward: 1, yaw: degrees(-60), buttons: i === 0 || i === 30 ? Button.jump : 0 }))
+  assert.equal(kicks, 1)
+  assert.ok(far > 2 && r.x < 0, `${far} m from the wall, now at ${r.x}`)
+  const away = (yaw: number) => { const w = start(), q = put(w, 0, 19.5, 3, 0, { airborne: 60 }); w.step([press({ buttons: Button.jump })]); const vx = q.vx; for (let i = 0; i < 30; i++) w.step([press({ forward: 1, yaw: degrees(yaw) })]); return q.vx / vx }
+  assert.ok(away(-90) > 0.9, `back to the wall: ${away(-90)} of the push is left after a quarter second`)
+  assert.ok(away(90) >= 1, 'away from it')
 })
 
 test('a well timed jump keeps nearly all of its speed, a landing without one falls back to a run', () => {
@@ -283,7 +326,8 @@ test('a wall kick turns around and rises, and never works twice on the same wall
   world.step([press({ buttons: Button.jump })])
   assert.ok(r.vx < -4, 'away from the wall ' + r.vx)
   assert.ok(r.vy > rise(kick.height) - 0.2)
-  assert.ok(r.vz < -4.8, 'speed along the wall stays')
+  near(flat(r), Math.hypot(6, 5), 0.05, 'a kick turns the speed and adds none')
+  assert.ok(r.vz < -4.4, 'most of the speed along the wall stays')
   world.step([press()])
   Object.assign(r, { x: 19.5, vx: 3 })
   world.step([press({ buttons: Button.jump })])
