@@ -11,6 +11,7 @@ import type { Input, Mouse } from '../client/input.ts'
 import type { Preferences } from '../client/preferences.ts'
 import { boxes, createAside } from './aside.ts'
 import { crosshair } from './crosshair.ts'
+import { createDamage } from './damage.ts'
 import { arrowhead, createFriends } from './friends.ts'
 import { createLessons, lessons, stay } from './lessons.ts'
 import { createScore } from './score.ts'
@@ -113,6 +114,9 @@ export function createHud(root: HTMLElement, options: HudOptions) {
 
   /** What the page calls ends with the display. */
   const ended = new AbortController()
+  /** A friend gives no number, whatever the blow. */
+  const damage = createDamage(hud, slot => slot !== self && (slots[self].team < 0 || slots[slot]?.team !== slots[self].team), ended.signal)
+  damage.configure(options.preferences)
   const score = createScore(hud, options), panel = element(hud, 'panel'), friends = createFriends(), aside = createAside(), giveWay = toggle(hud, 'aside'), covers = boxes(score.box, panel, ended.signal)
   /** The most friends anybody has here. Three with four on each side. */
   const most = Math.max(0, ...options.teamNames.map((_, team) => slots.filter(s => s.team === team).length - 1))
@@ -193,7 +197,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
     teacher.event(e, frame)
     switch (e.type) {
       case 'hit':
-        if (e.attacker === self && e.slot !== self) { aim.hit(e.amount, e.head); if (e.broke) aim.broke() }
+        if (e.attacker === self && e.slot !== self) { aim.hit(e.amount, e.head); damage.hit(e); if (e.broke) aim.broke() }
         if (e.slot === self && e.attacker >= 0 && e.attacker !== self) point(e, frame)
         if (e.slot === self) {
           const wet = e.cause === 'water'
@@ -216,6 +220,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
       case 'death': {
         // A fall after the end counts for nobody.
         if (frame.overAt && e.tick > frame.overAt) break
+        damage.fell(e.slot, e.tick, e.attacker === self)
         const own = e.slot === self || e.attacker === self, line = element(feed, own ? 'own' : '')
         const how = document.createElement('em')
         how.textContent = causes[e.cause]
@@ -250,7 +255,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
         ammoLine.classList.remove('dry'); void ammoLine.offsetWidth; ammoLine.classList.add('dry')
         break
       case 'spawn':
-        if (e.slot === self) { hurt.replaceChildren(); aim.clear() }
+        if (e.slot === self) { hurt.replaceChildren(); aim.clear(); damage.begin(e.tick) }
     }
   }
 
@@ -293,6 +298,8 @@ export function createHud(root: HTMLElement, options: HudOptions) {
     if (frame.self.grounded || frame.self.water > 1) feet = frame.self.y
     const free = !scores && frame.phase !== 'over'
     giveWay(free && aside(frame, view, covers, watched))
+    // What the last blow did stays in sight with it, until the results come.
+    damage.update(frame, view, !scores && watched < 0)
     // First the sentence at the start, then the places it is about.
     const reads = goal !== '' && frame.tick < frame.liveFrom
     drawSigns(frame.self.alive ? reads ? undefined : places : by && [killer], view, frame.time, free, !!by, most && free ? friends(frame, view, watched) : undefined, feet, frame.self.alive ? frame : undefined)
@@ -436,7 +443,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
     set earns(value: string) { table.earns = value },
     /** What the number of a team counts, for its row in the score table. */
     set teamScoreLabel(value: string) { table.teamScoreLabel = value },
-    configure(next: Preferences) { preferences = next; aim.configure(next); writeGoal() },
+    configure(next: Preferences) { preferences = next; aim.configure(next); damage.configure(next); writeGoal() },
     dispose() { ended.abort(); root.replaceChildren() },
   }
 }

@@ -224,7 +224,7 @@ export function packSnapshot(s: Snapshot, self: number, fields: Record<string, n
   extra?: Notice): Uint8Array {
   const b = writer
   b.pos = 0
-  b.uint(8, 0xb5)
+  b.uint(8, 0xba)
   b.uint(16, s.epoch)
   b.uint(24, s.tick)
   b.uint(24, base?.tick)
@@ -265,7 +265,7 @@ export function packSnapshot(s: Snapshot, self: number, fields: Record<string, n
 export function unpackSnapshot(data: Uint8Array, self: number, world: World, history: Map<number, Snapshot>): Snapshot | null {
   if (!(data instanceof Uint8Array) || data.length > limit || data.length < 16) return null
   const b = new Bits(data)
-  if (b.uint(8) !== 0xb5) return null
+  if (b.uint(8) !== 0xba) return null
   const epoch = b.uint(16), tick = b.uint(24), from = b.uint(24)
   const base = history.get(from)
   if (!tick || (from && (!base || base.epoch !== epoch || from >= tick || ((tick - from) & 1)))) return null

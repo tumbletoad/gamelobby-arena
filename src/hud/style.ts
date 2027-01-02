@@ -67,6 +67,19 @@ export const style = `
 .hud .friend { position: absolute; font-size: max(1em, 14.6px); will-change: transform; opacity: 0 }
 .hud .friend svg { position: absolute }
 .hud .feed svg { font-size: max(1em, 14.6px); margin: 0 .2em -.02em -.08em }
+.hud .damage { left: 50%; top: 50%; width: 0; height: 0 }
+.hud .damage div { position: absolute; opacity: 0; will-change: transform }
+.hud .damage p { position: absolute; left: 0; top: -.6em; margin: 0; display: flex; align-items: center; gap: .12em; line-height: 1.2; font-size: 1.15em; white-space: nowrap; transform-origin: 0 50%; text-shadow: none }
+.hud .damage .left p { left: auto; right: 0; flex-direction: row-reverse; transform-origin: 100% 50% }
+.hud .damage b { font-weight: 600; -webkit-text-stroke: .2em rgba(8,12,14,.85); paint-order: stroke fill }
+.hud .damage svg { width: 1.05em; height: 1.05em; overflow: visible; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linejoin: round }
+.hud .damage path:first-child { stroke: rgba(8,12,14,.85); stroke-width: 7.5 }
+.hud .damage .body svg { display: none }
+.hud .damage :is(.shield, .broke) { color: #8fe3f5 }
+.hud .damage .broke path:last-child { fill: currentColor; stroke-width: 1 }
+.hud .damage .head b { font-weight: 700 }
+.hud .damage .kill { color: #ff8a70 }
+.hud .damage .kill path:last-child { fill: currentColor }
 .hud .hurt { left: 50%; top: 50%; width: 0; height: 0 }
 .hud .hurt svg { position: absolute; left: -11em; top: -11em; width: 22em; height: 22em; fill: #ff5038 }
 .hud .hurt path + path { fill: #ff8466 }
@@ -187,7 +200,7 @@ export const style = `
 /* The table lets the world through, so no words may stand below it. */
 .hud.reading :is(.count, .notice, .death:not(.watch)) { visibility: hidden }
 /* Beside the results nothing speaks of the fight any more. Only the score stays with the table. */
-.hud.results > :is(.panel, .feed, .vitals, .carry, .taken, .hurt) { display: none }
+.hud.results > :is(.damage, .panel, .feed, .vitals, .carry, .taken, .hurt) { display: none }
 .hud .table .goal + .earns { margin-top: 0 }
 .hud .table .earns { margin: -.9em 0 .9em; font-size: .92em; opacity: .6; white-space: nowrap }
 .hud .table table { border-collapse: collapse; width: 100% }

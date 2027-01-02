@@ -15,10 +15,10 @@ test('a display that goes away leaves no listener and no observer behind', () =>
   })
   const slots = match(2).players.map(({ id, name }) => ({ id, name, team: -1, bot: false }))
   const hud = createHud(new Page() as never, { slots: slots as never, self: 0, colors: ['#888', '#c33'], teamNames: [], preferences: readPreferences({}), sound: true })
-  // One for the signs, and one for the score and the panel.
+  // One for the signs, one for the score and the panel, and one for the damage numbers, which observe nothing.
   page.dispatchEvent(new Event('resize'))
-  assert.deepEqual([heard, watching.size], [2, 2])
+  assert.deepEqual([heard, watching.size], [3, 2])
   hud.dispose()
   page.dispatchEvent(new Event('resize'))
-  assert.deepEqual([heard, watching.size], [2, 0])
+  assert.deepEqual([heard, watching.size], [3, 0])
 })

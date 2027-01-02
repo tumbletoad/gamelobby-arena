@@ -44,6 +44,7 @@ export function writeEvent(b: Bits, e: GameEvent | Cue, tick: number, self: numb
       break
     case 'hit':
       b.uint(4, e.attacker + 1); b.uint(4, causes.indexOf(e.cause)); b.delta(e.amount, 0, GRID); b.flag(e.shield); b.flag(e.broke); b.flag(e.head)
+      if (b.flag(!!e.spare)) b.delta(e.spare!, 0, GRID)
       break
     case 'explode': b.delta(e.radius, 0, 100); break
     case 'death':
@@ -78,7 +79,7 @@ export function readEvent(b: Bits, tick: number, names?: readonly string[]): Gam
     case 'shot': return { ...base, type, tool: b.uint(3), ...position(), ...contact(), tx: grid(), ty: grid(), tz: grid(), victim: b.uint(4) - 1 }
     case 'impact': case 'bounce': return { ...base, type, kind: kinds[b.uint(3)], ...position(), ...contact() }
     case 'explode': return { ...base, type, kind: kinds[b.uint(3)], ...position(), radius: b.delta(0, 0, 100) }
-    case 'hit': return { ...base, type, ...position(), attacker: b.uint(4) - 1, cause: causes[b.uint(4)], amount: grid(), shield: b.flag(), broke: b.flag(), head: b.flag() }
+    case 'hit': return { ...base, type, ...position(), attacker: b.uint(4) - 1, cause: causes[b.uint(4)], amount: grid(), shield: b.flag(), broke: b.flag(), head: b.flag(), ...(b.flag() && { spare: grid() }) }
     case 'shield-break': case 'shield-return': case 'throw': case 'slide': case 'jump': case 'splash':
       return { ...base, type }
     case 'spawn': return { ...base, type, yaw: b.uint(20) }

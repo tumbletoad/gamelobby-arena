@@ -16,7 +16,9 @@ A fresh Ram press up to ten steps (83 ms) early waits for the cooldown to end. T
 
 ## What arrives
 
-Snapshot version 0xb5 adds one private bit when the local runner is alive and has one to ten steps of Ram cooldown left. Every other snapshot omits it. The input format stays the same. Use the same game build for the authority and its players.
+Use the same game build for the authority and its players. Snapshot version `0xba` adds a flag to each hit. On a lethal hit with damage to spare, the flag is followed by `spare`, the amount beyond the target’s remaining health. The HUD subtracts it from `amount` before adding the damage to the total. The input format stays the same.
+
+Since version `0xb5`, the snapshot includes one private bit when the local runner is alive and has one to ten steps of Ram cooldown left. Every other snapshot omits it.
 
 A shot can start inside a rival standing behind the thrower. Until it clears that rival, the host and that player both let it pass. In the four-bit attachment field, 0 means a surface, 1 means flight, 2–9 name the eight runners and 10 means flight through the recipient. Each player learns only their own exemption. This extension to 0xb5 adds no bytes. Older readers reject code 10.
 
