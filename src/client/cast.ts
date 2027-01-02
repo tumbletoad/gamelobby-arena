@@ -40,6 +40,7 @@ export async function createCast(engine: Engine, { slots, self, colors, level }:
       hands.update(lent ? { ...frame, self: lent } : frame, view, preferences)
       effects.update(frame, view, preferences.motion)
     },
+    outline: crew.outline,
     /** Ends what the runners share. The engine ends all that is its own. */
     dispose() { crew.dispose() },
   }

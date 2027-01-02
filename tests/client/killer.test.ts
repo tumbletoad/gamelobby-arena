@@ -40,7 +40,7 @@ function fall(at: { x: number; z: number }) {
     const view = camera.update(frame, { yaw: 0, pitch: 0 }, preferences), seen = camera.seen(shown)
     for (const event of events) hud.event(event, seen)
     hud.watch(camera.watching, camera.watching >= 0 && camera.choices(frame).length > 1)
-    hud.signs([{ x: 0, y: 2, z: -30, color: '#fff', text: 'Pump', full: false }], view, seen, false)
+    hud.signs([{ x: 0, y: 2, z: -30, color: '#fff', text: 'Pump', full: false }], view, seen, false, () => null)
     hud.update(shown, 0, false, { fps: 60, backend: '', picture: true })
     const sign = root.all('sign').find(node => Number(node.style.opacity ?? 1) > 0.2 && node.textContent.includes('Rival')), spot = project({ x: rival.x, y: rival.eye + 0.18, z: rival.z }, view, 9, 9, { x: 0, y: 0, far: 0, out: false, side: 0 })
     // It stands on their head.
@@ -71,7 +71,7 @@ test('to a killer in view an arrow leads, and after the death a sign stands over
 })
 
 test('the pictures of this test are made in the order of the game', () => {
-  const source = readFileSync(new URL('../../src/client/game.ts', import.meta.url), 'utf8'), calls = ['camera.event(event,', 'camera.update(frame,', 'camera.seen(shown)', 'hud.event(event, seen)', 'hud.watch(camera.watching,', 'hud.signs(place.signs, view, seen,', 'hud.update(shown,']
+  const source = readFileSync(new URL('../../src/client/game.ts', import.meta.url), 'utf8'), calls = ['camera.event(event,', 'camera.update(frame,', 'camera.seen(shown)', 'hud.event(event, seen)', 'hud.watch(camera.watching,', 'cast.update(seen, view,', 'hud.signs(place.signs, view, seen,', 'hud.update(shown,']
   const at = calls.map(call => source.indexOf(call))
   assert.ok(at.every((place, i) => place > (at[i - 1] ?? 0)), String(at))
 })

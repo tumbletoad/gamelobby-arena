@@ -368,7 +368,7 @@ test('the mark on somebody never comes down onto them: without room first its na
     /** The upper end of their helmet lies there on the picture. */
     const at = (x: number, y: number) => {
       Object.assign(holder, { x: x * far / size, y: body.eye + y * far / size - 0.18 - holder.eye }); time++
-      hud.signs([{ ...sign, text: 'Rival', x: holder.x, y: holder.y + holder.eye + 0.18, z: holder.z, above: true, on: 1 }], look({ x: 0, y: 0, z: -1 }, 0), { self, runners: [self, holder], time, tick: 600, liveFrom: 480, phase: 'live', space: { sees: () => true, water: () => -Infinity } } as unknown as Frame, false)
+      hud.signs([{ ...sign, text: 'Rival', x: holder.x, y: holder.y + holder.eye + 0.18, z: holder.z, above: true, on: 1 }], look({ x: 0, y: 0, z: -1 }, 0), { self, runners: [self, holder], time, tick: 600, liveFrom: 480, phase: 'live', space: { sees: () => true, water: () => -Infinity } } as unknown as Frame, false, () => null)
       const node = root.all('sign').at(-1)!, { x: right, y: down } = lies(node)
       return { ...looks(root), right: right / half, up: -down / half }
     }
@@ -394,7 +394,7 @@ test('the mark on somebody never comes down onto them: without room first its na
 
 test('while the sentence at the start stands no place has a sign, and all of them come when it goes', () => {
   const root = new Page(), hud = display(root), self = Object.assign(createRunner(0, 0), { alive: true })
-  const signs = (tick: number) => { hud.signs([sign, { ...sign, x: 9 }], look(sign, 0.3), { self, runners: [self], time: 1 + tick / 120, tick, liveFrom: 480, phase: tick > 480 ? 'live' : 'countdown', space } as unknown as Frame, false); return root.all('sign').filter(node => Number(node.style.opacity) > 0.1).length }
+  const signs = (tick: number) => { hud.signs([sign, { ...sign, x: 9 }], look(sign, 0.3), { self, runners: [self], time: 1 + tick / 120, tick, liveFrom: 480, phase: tick > 480 ? 'live' : 'countdown', space } as unknown as Frame, false, () => null); return root.all('sign').filter(node => Number(node.style.opacity) > 0.1).length }
   assert.equal(signs(100), 2, 'a round without a sentence')
   hud.goal = 'Flood their chamber'
   assert.deepEqual([200, 479, 480, 481].map(signs), [0, 0, 2, 2])

@@ -1,8 +1,9 @@
 import type { Level, Machine } from '../map/contract.ts'
-import { Blocks, SolidSet, clearTrace, createTrace, type Trace } from './solids.ts'
+import { Blocks, SolidSet, clearTrace, covers, createTrace, stops, type Solid, type Trace } from './solids.ts'
 import { cos, sin } from './math.ts'
 import { body } from './tuning.ts'
 
+type Wanted = (x: number, y: number, z: number) => boolean
 interface Place { x: number; y: number; z: number; /** Height of the eye above the soles. Left out it is that of whoever stands. */ eye?: number }
 const outline = [[0, 0], [body.half, body.half], [-body.half, body.half], [body.half, -body.half], [-body.half, -body.half]]
 
@@ -67,6 +68,80 @@ export class Space {
   sees(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): boolean {
     const hit = this.ray(this.probe, x0, y0, z0, x1, y1, z1, Blocks.sight)
     return hit.t === 1 && !hit.inside
+  }
+
+  /** What stood in the way of the last looks of `glimpse`, the newest first. Places close together are mostly behind the same things, and those are quick to ask. */
+  private readonly walls: { solid: Solid; mover: number }[] = []
+  /** The places that may still show, each as its first number, and the box around some of them. */
+  private readonly left: number[] = []
+  private readonly low = [0, 0, 0]
+  private readonly high = [0, 0, 0]
+
+  /** A place on a figure that is `wanted` and that nothing opaque hides from (x, y, z), or -1. `places` has three numbers for each, and the first one is the most likely. */
+  glimpse(x: number, y: number, z: number, places: ArrayLike<number>, wanted: Wanted): number {
+    const { left, low, high } = this
+    if (wanted(places[0], places[1], places[2]) && !this.hides(x, y, z, places[0], places[1], places[2])) return 0
+    if (places.length <= 3) return -1
+    left.length = 0
+    for (let i = 3; i < places.length; i += 3) left.push(i)
+    this.bound(places, 0, left.length)
+    // Gets to know the walls that matter here.
+    for (let i = 0; i < 8; i++) if (!this.hides(x, y, z, (i & 1 ? high : low)[0], (i & 2 ? high : low)[1], (i & 4 ? high : low)[2])) break
+    return this.search(x, y, z, places, wanted, 0, left.length) / 3
+  }
+
+  /** Looks for a place in sight among those that are left, half by half. Answers its first number, or -3. */
+  private search(x: number, y: number, z: number, places: ArrayLike<number>, wanted: Wanted, from: number, to: number): number {
+    const { left, low, high } = this
+    if (to - from > 12) {
+      this.bound(places, from, to)
+      if (this.behind(x, y, z)) return -3
+      let k = 0, n = from
+      for (let i = 1; i < 3; i++) if (high[i] - low[i] > high[k] - low[k]) k = i
+      const middle = (low[k] + high[k]) / 2
+      // Places that are all the same have no halves.
+      if (middle > low[k]) {
+        for (let i = from; i < to; i++) { const place = left[i]; if (places[place + k] < middle) { left[i] = left[n]; left[n++] = place } }
+        const found = this.search(x, y, z, places, wanted, from, n)
+        return found < 0 ? this.search(x, y, z, places, wanted, n, to) : found
+      }
+    }
+    for (let n = from; n < to; n++) { const i = left[n]; if (wanted(places[i], places[i + 1], places[i + 2]) && !this.hides(x, y, z, places[i], places[i + 1], places[i + 2])) return i }
+    return -3
+  }
+
+  private bound(places: ArrayLike<number>, from: number, to: number): void {
+    const { left, low, high } = this
+    low.fill(Infinity); high.fill(-Infinity)
+    for (let n = from; n < to; n++) for (let k = 0; k < 3; k++) { const v = places[left[n] + k]; if (v < low[k]) low[k] = v; if (v > high[k]) high[k] = v }
+  }
+  /** True when one of the walls hides the whole box. What lies behind a convex solid is convex too, so the corners say it for all that is between them. */
+  private behind(x: number, y: number, z: number): boolean {
+    const { walls, low, high } = this
+    for (const wall of walls) {
+      let i = 0
+      while (i < 8 && this.stops(covers, wall, x, y, z, (i & 1 ? high : low)[0], (i & 2 ? high : low)[1], (i & 4 ? high : low)[2])) i++
+      if (i === 8) return true
+    }
+    return false
+  }
+  private stops(by: typeof stops, { solid, mover }: { solid: Solid; mover: number }, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): boolean {
+    if (mover < 0) return by(solid, x0, y0, z0, x1, y1, z1)
+    const { x, y, z, yaw } = this.machine.poses[mover], c = cos(yaw), s = sin(yaw), ax = x0 - x, az = z0 - z, bx = x1 - x, bz = z1 - z
+    return by(solid, c * ax - s * az, y0 - y, s * ax + c * az, c * bx - s * bz, y1 - y, s * bx + c * bz)
+  }
+  private hides(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): boolean {
+    const { walls, probe } = this
+    for (let i = 0; i < walls.length; i++) {
+      const wall = walls[i]
+      if (!this.stops(stops, wall, x0, y0, z0, x1, y1, z1)) continue
+      for (; i > 0; i--) walls[i] = walls[i - 1]
+      walls[0] = wall
+      return true
+    }
+    if (this.sees(x0, y0, z0, x1, y1, z1)) return false
+    if (probe.solid) { walls.unshift({ solid: probe.solid, mover: probe.mover }); if (walls.length > 4) walls.pop() }
+    return true
   }
 
   /** True when a shot from the first point comes within `short` metres of the second. */

@@ -233,6 +233,8 @@ export async function createCrew(engine: Engine, { slots, self, colors }: CrewOp
     },
     muzzle: (slot: number, out: Vector3) => crew[slot]!.body.muzzle(out),
     ram: (slot: number, out: Vector3) => crew[slot]!.body.point('ram_face', out),
+    /** See `RunnerBody.outline`. Nothing for whoever the picture does not have. */
+    outline: (slot: number) => { const body = crew[slot]?.body; return body?.root.visible ? body.outline() : null },
     dispose() {
       if (ended) return
       ended = true

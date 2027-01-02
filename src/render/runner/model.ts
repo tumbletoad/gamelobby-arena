@@ -8,6 +8,7 @@ import { LitMaterial } from '../material/lit.ts'
 import { carried, runnerState, veils, type RunnerState } from '../material/runner.ts'
 import { AGAIN, away, covers, EARLY, FREE, FRIEND, grows, opens, SHUT, SOON, type Point } from './near.ts'
 import { lens, optic } from './optic.ts'
+import { Outline } from './outline.ts'
 import { Bones, clamp, smooth, type RigSource } from './pose.ts'
 import { Anatomy, RunnerRig, type RunnerInput } from './rig.ts'
 
@@ -83,12 +84,14 @@ export class Runners {
   readonly material: { body: Material; arms: Material; optic: Material }
   /** What whoever is right before the eye wears over that, or instead of it. */
   readonly veils = veils()
+  readonly outline: Outline
   private readonly geometry = new Map<string, BufferGeometry>()
 
   private constructor(model: Model, material: Runners['material']) {
     this.anatomy = new Anatomy(new Bones(sourceOf(model)))
     this.material = material
     model.scene.traverse(o => { if ((o as SkinnedMesh).isSkinnedMesh) this.geometry.set(o.name, (o as SkinnedMesh).geometry) })
+    this.outline = new Outline(this.anatomy.bones, name => this.part(name))
   }
 
   /** `load` reads a file of the core package. */
@@ -125,6 +128,7 @@ export class RunnerBody {
   /** Frame of the tool in the right hand. */
   readonly hand = new Group()
   private readonly skeleton: RigSkeleton
+  private readonly ends: Outline
   /** The place of this one among bodies that shots pass, or among those that they do not, from 0 to 1. See `VEIL`. */
   private readonly rank: number
   private readonly levels: SkinnedMesh[][] = []
@@ -146,6 +150,7 @@ export class RunnerBody {
   constructor(kit: Runners, color: RunnerState['color'], seed: number) {
     const { anatomy, material } = kit
     this.rig = new RunnerRig(anatomy, seed)
+    this.ends = kit.outline
     this.rank = seed % 64 / 64
     this.skeleton = new RigSkeleton(anatomy.bones.count)
     this.state = runnerState(color)
@@ -245,6 +250,11 @@ export class RunnerBody {
   point(name: string, out: Vector3): Vector3 {
     this.rig.socket(name, place, turn)
     return out.fromArray(place as unknown as number[]).applyQuaternion(spare.copy(this.root.quaternion)).add(this.root.position)
+  }
+  /** Places in the world that reach as far as the armour does in this picture, three numbers each and the middle first. Good until the next question, also to another body. */
+  outline(): ArrayLike<number> {
+    const { position, rotation } = this.root
+    return this.ends.place(this.skeleton.next, position.x, position.y, position.z, rotation.y)
   }
   /** Where shots leave the tool. */
   muzzle(out: Vector3): Vector3 {
