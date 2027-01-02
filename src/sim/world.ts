@@ -712,6 +712,8 @@ export class World implements Outside {
     }
     this.hit(this.reports.get(p), victim)
     if (p.kind === 'rivet') {
+      // It sticks without damage. That is a part as much as a throw.
+      this.touch(victim, owner, 'riveter', 0)
       p.stuck = victim.slot
       p.ox = snap(p.x - victim.x); p.oy = snap(p.y - victim.y); p.oz = snap(p.z - victim.z)
       this.emit(owner, { type: 'impact', kind: p.kind, x: p.x, y: p.y, z: p.z, nx: snap(-ux), ny: snap(-uy), nz: snap(-uz), surface: null })

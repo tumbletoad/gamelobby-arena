@@ -196,6 +196,37 @@ test('what was sent back belongs to whoever sent it', () => {
   assert.equal(told(world)[0].by, 2)
 })
 
+test('a hot rivet that sticks is a part, for whoever owns it at that moment', () => {
+  for (const before of [false, true]) {
+    const { world, victim, enemy, other } = field()
+    Object.assign(victim, { x: 0, z: -8 }); Object.assign(enemy, { x: 0, z: 0 })
+    if (before) hit(world, victim, other, 4, 'arc')
+    world.step([null, null, press({ buttons: Button.alt })])
+    for (let i = 0; i < 60 && world.projectiles[0]?.stuck !== 0; i++) world.step([])
+    assert.deepEqual([world.projectiles[0]!.stuck, world.tally[2].hits, world.tally[2].damage], [0, 1, 0])
+    wait(world, 200)
+    fall(world, victim)
+    assert.deepEqual([told(world)[0].by, kills(world)], [2, [0, 0, 1, 0]], before ? 'after somebody else' : 'alone')
+  }
+})
+
+test('a hot rivet that was sent back is a part of whoever sent it', () => {
+  for (const before of [false, true]) {
+    const { world, victim, enemy, other } = field()
+    Object.assign(victim, { x: 0, z: 0 }); Object.assign(enemy, { x: 0, z: -8 })
+    if (before) hit(world, victim, other, 4, 'arc')
+    const { shield } = victim
+    world.step([press({ buttons: Button.alt })])
+    for (let i = 0; i < 120 && world.projectiles[0]?.stuck !== 0; i++) {
+      const p = world.projectiles[0], near = !!p && p.owner === 0 && Math.hypot(p.x - enemy.x, p.z - enemy.z) < 2.4
+      world.step([press(), null, press({ yaw: degrees(180), buttons: near ? Button.ram : 0 })])
+    }
+    assert.deepEqual([world.projectiles[0]?.stuck, world.projectiles[0]?.owner, victim.shield], [0, 2, shield], 'it sticks to whoever shot it')
+    fall(world, victim)
+    assert.deepEqual([told(world)[0].by, kills(world)], [2, [0, 0, 1, 0]], before ? 'after somebody else' : 'alone')
+  }
+})
+
 test('a new life and a new round owe nobody anything', () => {
   for (const anew of [(world: World) => { world.kill(world.runners[0], null, 'fall'); while (!world.runners[0].alive) world.step([]) }, (world: World) => world.restart(0)]) {
     const { world, victim, enemy, friend } = field()
