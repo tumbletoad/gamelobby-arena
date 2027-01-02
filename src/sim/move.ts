@@ -45,7 +45,7 @@ export function moveRunner(r: Runner, cmd: Command, space: Space, emit: Emit): v
     if (r.jumped) touchDown(r)
   }
   r.airborne = r.grounded ? 0 : Math.min(r.airborne + 1, 60000)
-  // Only running gives the legs the strength for the next push.
+  // Only time on the feet gives the legs the strength for the next push.
   if (r.slideRest > 0 && r.grounded && !r.low) r.slideRest--
   if (r.loose > 0) r.loose--
   if (r.jumpRest > 0) r.jumpRest--

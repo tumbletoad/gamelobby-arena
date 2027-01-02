@@ -73,7 +73,7 @@ export const stance = {
 export const slide = {
   enter: 5.6,
   leave: 3.4,
-  /** Speed that the start of a slide adds, up to the limit, and how long the feet have to run before the next one adds any. Flights and slides do not count, so a chain of them slows down. */
+  /** Speed that the start of a slide adds, up to the limit, and how long one has to be on the feet, running or standing, before the next one adds any. Flights and slides do not count, so a chain of them slows down. */
   push: 2.6,
   pushLimit: 10.4,
   rest: steps(1),
