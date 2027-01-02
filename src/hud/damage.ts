@@ -2,7 +2,7 @@
 // It tells no place that the eyes do not see. Nobody out of sight gets a number, and one that stands waits where its rival was seen last.
 import type { Frame } from '../net/client.ts'
 import { clamp } from '../sim/math.ts'
-import { bodyAt, helmet, helmetAt } from '../sim/shapes.ts'
+import { bodyAt, drawn, helmetAt } from '../sim/shapes.ts'
 import { TICK } from '../sim/tuning.ts'
 import type { GameEvent } from '../sim/types.ts'
 import type { View } from '../render/engine.ts'
@@ -104,8 +104,8 @@ export function createDamage(parent: HTMLElement, rival: (slot: number) => boole
     const below = space.water(view.x, view.y, view.z) > view.y
     const at = (x: number, y: number, z: number) => { sample.x = x; sample.y = y; sample.z = z; return inSight(sample, space, view, below) }
     helmetAt(r, head)
-    const parts = [{ x: head.x, y: head.y, z: head.z, wide: helmet[0] }, ...bodyAt(r.eye).map(v => ({ x: r.x, y: r.y + (v.bottom + v.top) / 2, z: r.z, wide: v.radius }))]
-    if (parts.some(p => at(p.x, p.y, p.z)) || at(head.x, head.y + helmet[1], head.z) || at(r.x, r.y + 0.01, r.z)) return true
+    const parts = [{ x: head.x, y: head.y, z: head.z, wide: drawn }, ...bodyAt(r.eye).map(v => ({ x: r.x, y: r.y + (v.bottom + v.top) / 2, z: r.z, wide: v.radius }))]
+    if (parts.some(p => at(p.x, p.y, p.z)) || at(head.x, head.y + drawn, head.z) || at(r.x, r.y + 0.01, r.z)) return true
     const dx = r.x - view.x, dz = r.z - view.z, distance = Math.hypot(dx, dz)
     return distance > 0 && parts.some(({ x, y, z, wide }) => {
       const sx = dz * wide / distance, sz = -dx * wide / distance

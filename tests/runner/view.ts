@@ -17,6 +17,8 @@ export const SIZE = 120, CELL = 0.02, seen = new Uint8Array(SIZE * SIZE)
 const depth = new Float32Array(SIZE * SIZE)
 /** The armour in the pose of a rig, with these skin matrices. */
 export const worn = (matrices: Float32Array) => armour.map(a => bend(a.shape, matrices))
+/** The height of the highest point of the helmet. */
+export const crown = (bodies: Float32Array[]) => Math.max(...armour.flatMap(({ shape: { index }, part }, n) => Array.from(index).flatMap((v, i) => part[Math.floor(i / 3)] === HELMET ? [bodies[n][v * 3 + 1]] : [])))
 /** Draws the armour into `seen`, along `d`, with `u` to the right and `v` up. The middle of the picture is a metre above the soles. */
 export function draw(bodies: Float32Array[], d: number[], u: number[], v: number[]) {
   depth.fill(1e9); seen.fill(0)

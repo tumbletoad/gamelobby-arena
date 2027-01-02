@@ -146,13 +146,13 @@ test('A shoulder at either edge of the passage counts, even when the centre is h
 
 test('Heliostat shows a Riveter shot over the lip of the high walk for both seats', () => {
   const map = simFor(heliostat, 'deathmatch')
-  for (const shooter of [0, 1]) for (const [z, health, expected, low] of [[22.5, 100, 'head 24'], [22.9, 100, 'head 24'], [22.9, 10, 'kill 10'], [23.5, 100, ''], [20.64, 100, 'head 24', true]] as const) {
+  for (const shooter of [0, 1]) for (const [z, health, expected, low, hidden] of [[22.5, 100, 'head 24'], [22.9, 100, 'head 24'], [22.9, 10, 'kill 10'], [23.5, 100, ''], [20.64, 100, 'head 24', true], [20.75, 100, '', true, true]] as const) {
     const root = new Page(), victim = 1 - shooter
     const slots = [0, 1].map(i => ({ id: 'p' + i, name: 'P' + i, team: -1, bot: false }))
     const hud = createHud(root as never, { slots: slots as never, self: shooter, colors: ['#888', '#c33'], teamNames: [], preferences: readPreferences({ damageNumbers: true }), sound: true })
-    // Somebody low who leans towards the lip shows only the top of the helmet, well in front of the eye.
+    // Somebody low who leans towards the lip shows only the top of the helmet, well in front of the eye. A little further back nothing shows, though a shot over the lip still counts.
     const head = helmetAt({ ...createRunner(0, -1), x: 11.5, y: 4.504, z, eye: low ? body.eyeLow : body.eye }, { x: 0, y: 0, z: 0 })
-    const angle = low ? Math.atan2(head.y + 0.12 - 1.624, head.z - 7) : Math.atan2(4.5 + 1.74 - 1.62, z - 7)
+    const angle = low ? Math.atan2(head.y + (hidden ? 0.15 : 0.12) - 1.624, head.z - 7) : Math.atan2(4.5 + 1.74 - 1.62, z - 7)
     let fire = false, number = '', dealt = 0
     play({ map, paths: [{ rtt: 0 }, { rtt: 80 }], steps: countdown + TICK,
       input: slot => ({ take: () => ({ yaw: degrees(slot === shooter || !low ? 180 : 0), pitch: slot === shooter || !low ? pitchDegrees(angle * 180 / Math.PI) : 0, forward: 0, right: 0, buttons: slot === shooter ? fire ? Button.fire : 0 : low ? Button.slide : 0, tool: -1 }) }) as never,
@@ -171,7 +171,7 @@ test('Heliostat shows a Riveter shot over the lip of the high walk for both seat
         hud.signs(undefined, { x, y: y + eye, z, yaw: Math.PI, pitch: angle, fov: 1.7, zoom: 1 } as never, f, false)
         for (const tag of root.all('damage')[0]!.children) if (Number(tag.style.opacity) > 0.05) number = tag.children[0]!.className + ' ' + tag.children[0]!.textContent.trim()
       } })
-    assert.equal(Math.round(dealt), expected ? Math.min(24, health) : 0, `host damage at z=${z}, seat ${shooter}`)
+    assert.equal(Math.round(dealt), expected || hidden ? Math.min(24, health) : 0, `host damage at z=${z}, seat ${shooter}`)
     assert.equal(number, expected, `display at z=${z}, seat ${shooter}`)
   }
 })
