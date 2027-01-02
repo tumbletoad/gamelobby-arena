@@ -156,12 +156,13 @@ test('guns give way to a signal longer and further than to a step, and a signal 
 test('every signal and every step gets its whole gap, whichever was asked for first', () => {
   /** Asks at times, each for something heard `late` seconds later, and reads what the groups, the echo and the contact band do then. */
   const played = (asks: [at: number, foot: boolean, late?: number][], times: number[]) => {
-    const ctx = new Paper(), mix = mixer(ctx as unknown as OfflineAudioContext, {} as AudioNode), [band] = ctx.wires.get(mix.back)! as Set<{ gain: Param }>
-    const all = [...asks.map(([at, foot, late]) => ({ at, run: () => mix.duck(foot, late) })), ...times.map(at => ({ at, run: undefined }))].sort((a, b) => a.at - b.at), heard: Record<'tool' | 'machine' | 'back' | 'band', number>[] = []
+    const ctx = new Paper(), mix = mixer(ctx as unknown as OfflineAudioContext, {} as AudioNode), [band] = ctx.wires.get(mix.back)! as Set<{ gain: Param }>, [own] = ctx.wires.get(mix.buses.confirm)! as Set<{ gain: Param }>
+    const all = [...asks.map(([at, foot, late]) => ({ at, run: () => mix.duck(foot, late) })), ...times.map(at => ({ at, run: undefined }))].sort((a, b) => a.at - b.at), heard: Record<'tool' | 'machine' | 'back' | 'band' | 'own' | 'confirm' | 'alarm', number>[] = []
     for (const { at, run } of all) {
       ctx.currentTime = at
       if (run) run()
-      else heard.push({ tool: mix.buses.tool.gain.value / levels.tool[4], machine: mix.buses.machine.gain.value / levels.machine[4], back: mix.back.gain.value, band: band.gain.value })
+      else heard.push({ tool: mix.buses.tool.gain.value / levels.tool[4], machine: mix.buses.machine.gain.value / levels.machine[4], back: mix.back.gain.value, band: band.gain.value, own: own.gain.value,
+        confirm: mix.buses.confirm.gain.value / levels.confirm[4], alarm: mix.buses.alarm.gain.value / levels.alarm[4] })
     }
     return heard
   }
@@ -190,6 +191,15 @@ test('every signal and every step gets its whole gap, whichever was asked for fi
     a.forEach((v, i) => { for (const k of ['tool', 'machine', 'back', 'band'] as const) near(v[k], b[i][k], 1e-9) })
     near(a[3].tool, .3); near(a[3].back, .2)
   }
+  // The contact band opens for 74 ms and comes back, for the confirmation as well. Nothing ever turns down the confirmation or an alarm.
+  const [open, shut, still] = played([[0, true], [.02, false]], [.07, .3, .5])
+  near(open.band, -9, .1); near(open.own, -4, .1); near(shut.band, 0, .1); near(shut.own, 0, .1)
+  for (const v of [open, shut, still]) { near(v.confirm, 1, 1e-9); near(v.alarm, 1, 1e-9) }
+  // Somebody steps while everything comes back from the step before: it goes down again from where it was, and the new gap is a whole one.
+  const [back, again, whole, done] = played([[0, true], [.2, true]], [.2, .203, .33, .8])
+  assert.ok(back.tool > levels.tool[5] + .1 && back.tool < .8 && back.machine > .4 && back.machine < .8)
+  assert.ok(again.tool < back.tool && again.tool > levels.tool[5] + .05, 'no leap')
+  near(whole.tool, levels.tool[5]); near(whole.machine, .28); near(whole.back, .2); assert.ok(done.tool > .97 && done.machine > .97)
 })
 
 test('a hidden rival is heard from the opening their sound comes through, and one in view from where the eye is', async t => {

@@ -61,7 +61,7 @@ function widen(gaps: Gap[], from: number, to: number, now: number): boolean {
   gaps.push([from, to])
   return true
 }
-/** Plans a value again from now on: as low as the lowest open gap asks, and back to `rest` after the last one. A glide that is under way goes on as it was. */
+/** Plans a value again from now on: as low as the lowest open gap asks, and back to `rest` after the last one. A glide that is under way goes on as it was, but for the last trace of one that is over for more than a second, .00007 in gain. */
 function follow(param: AudioParam, rest: number, asks: (readonly [Gap[], number])[], fall: number, rise: number, now: number) {
   const turns = asks.flatMap(([gaps]) => gaps.flat()).sort((a, b) => a - b)
   let value = rest, tau = 0, due = false
