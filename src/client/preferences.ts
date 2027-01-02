@@ -3,7 +3,9 @@ import type { Settings } from 'gamelobby-sdk'
 /** Settings of this device, in the units the game uses. The lobby validates them against game.json. */
 export interface Preferences {
   sensitivity: number
+  /** 1 is the default of Counter-Strike: slower by as much as the angle of the picture gets smaller. */
   zoomSensitivity: number
+  invertY: boolean
   /** Horizontal degrees at 16:9. */
   fov: number
   volume: number
@@ -29,7 +31,8 @@ export function readPreferences(settings: Settings): Preferences {
   for (const id of keys) if (typeof settings[id] === 'string') actions.set(settings[id], id)
   return {
     sensitivity: Number(settings.sensitivity),
-    zoomSensitivity: Number(settings.zoomSensitivity) / 100,
+    zoomSensitivity: Number(settings.zoomSensitivity),
+    invertY: settings.invertY === true,
     fov: Number(settings.fov),
     volume: Number(settings.volume) / 100,
     headphones: settings.headphones === true,

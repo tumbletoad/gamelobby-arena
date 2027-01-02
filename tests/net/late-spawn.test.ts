@@ -14,7 +14,7 @@ function setup() {
   const m = match(1), packets = new Map<number, Uint8Array>()
   const host = new ArenaAuthority(course, m, { update() {}, finish() {}, send(data) { packets.set(host.world.tick, data.slice()) } })
   const client = createClient({ map: course, match: m, selfId: 'p0', send() {} })
-  const input = new Input(readPreferences({ sensitivity: 1, zoomSensitivity: 100, fov: 100 }))
+  const input = new Input(readPreferences({ sensitivity: 1, zoomSensitivity: 1, fov: 100 }))
   function receive(tick: number, at = tick) {
     const packet = packets.get(tick)
     assert.ok(packet)

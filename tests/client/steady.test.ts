@@ -15,7 +15,7 @@ import { openHands } from '../firstperson/picture.ts'
 import { yard } from '../sim/yard.ts'
 import { Page } from './page.ts'
 
-const preferences = readPreferences({ sensitivity: 1, zoomSensitivity: 100, fov: 100, volume: 50, motion: true, crosshair: 'cross' })
+const preferences = readPreferences({ sensitivity: 1, zoomSensitivity: 1, fov: 100, volume: 50, motion: true, crosshair: 'cross' })
 const { person, first } = await openHands()
 const space = new Space(yard()), slots = ['Me', 'Rival'].map((name, i) => ({ id: name, name, team: -1, bot: i > 0 }))
 
@@ -35,7 +35,7 @@ function play(steady = createSteady()) {
     clock += 1 / 120
     const self: Runner = { ...truth, ...fields }
     const frame = {
-      practice: false, self, authorityAlive, runners: [self, rival], dt: 1 / 120, time: clock, tick: Math.round(clock * 120), liveFrom: 0, overAt: 0, outcome: null, phase: 'live', projectiles: [], items: [], space, state: {}, targets: [],
+      practice: false, self, authorityAlive, runners: [self, rival], dt: 1 / 120, time: clock, tick: Math.round(clock * 120), liveFrom: 0, overAt: 0, outcome: null, phase: 'live', zoom: authorityAlive ? tools.plumbline.alt.zoom : 1, projectiles: [], items: [], space, state: {}, targets: [],
       points: [0, 0], teamPoints: [], tally: [0, 1].map(() => ({ kills: 0, deaths: 0, damage: 0, shots: 0, hits: 0, streak: 0, best: 0 })), events, cues: [], net: { rttMs: 90, pending: 0, loss: 0, silentMs: 0, ...net },
     } as unknown as Frame
     const shown = steady(frame)

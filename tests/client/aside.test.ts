@@ -139,7 +139,7 @@ test('After a death it does not tell of anybody whom the look back leaves out', 
   const screen = root.all('hud')[0]!, camera = createCamera(0), space = new Space(yard())
   // Close to the south end of the wall in the east. The rival behind it shows only from further back, where the picture goes.
   const self = Object.assign(createRunner(0, -1), { alive: true, x: 19.4, z: 28.5 }), rival = Object.assign(createRunner(1, -1), { alive: true, x: 23, z: 30.5 })
-  const frame = { self, runners: [self, rival], dt: 1 / 60, time: 0, phase: 'live', space, projectiles: [], authorityAlive: true, state: {}, events: [] } as unknown as Frame
+  const frame = { self, runners: [self, rival], dt: 1 / 60, time: 0, phase: 'live', zoom: 1, space, projectiles: [], authorityAlive: true, state: {}, events: [] } as unknown as Frame
   const aim = { yaw: 0, pitch: 0 }, preferences = readPreferences({ motion: true })
   camera.update(frame, aim, preferences)
   self.alive = false; (frame as { authorityAlive: boolean }).authorityAlive = false

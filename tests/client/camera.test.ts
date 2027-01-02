@@ -15,11 +15,11 @@ import { capture, packSnapshot } from '../../src/net/snapshot.ts'
 import { match } from '../net/match.ts'
 import { course, put, start, yard } from '../sim/yard.ts'
 
-const preferences = (motion = true) => readPreferences({ sensitivity: 1, zoomSensitivity: 100, fov: 100, volume: 50, motion })
+const preferences = (motion = true) => readPreferences({ sensitivity: 1, zoomSensitivity: 1, fov: 100, volume: 50, motion })
 function setup() {
   const self = createRunner(0, -1)
   equip(self)
-  const frame = { self, runners: [self], dt: 1 / 120, time: 0, phase: 'live', space: new Space(yard()) } as unknown as Frame
+  const frame = { self, runners: [self], dt: 1 / 120, time: 0, phase: 'live', zoom: 1, space: new Space(yard()) } as unknown as Frame
   return { self, frame, camera: createCamera(0) }
 }
 const ahead = { yaw: ANGLE_STEPS / 4, pitch: 0 }
@@ -349,7 +349,7 @@ test('The picture through the eyes of a friend is calm on stairs and in fast tur
 test('Whoever waits for the next round watches friends, and can change to another', () => {
   const runners = [1, 1, 0, 1].map((team, slot) => Object.assign(createRunner(slot, team), { alive: true, x: slot * 6, y: 0, z: 8 }))
   const [self] = runners
-  const frame = { self, runners, dt: 1 / 60, time: 0, phase: 'live', space: new Space(yard()) } as unknown as Frame
+  const frame = { self, runners, dt: 1 / 60, time: 0, phase: 'live', zoom: 1, space: new Space(yard()) } as unknown as Frame
   const camera = createCamera(0)
   camera.update(frame, ahead, preferences())
   Object.assign(self, { alive: false, respawnLeft: 60000 })
@@ -389,7 +389,7 @@ test('Whoever waits for the next round watches friends, and can change to anothe
 function wait(places = [[-50, 0], [50, 0], [0, 0], [23, 0], [18, 0]]) {
   const east = Math.round(ANGLE_STEPS * 0.75)
   const runners = places.map(([x, z], slot) => Object.assign(createRunner(slot, slot === 4 ? 1 : 0), { alive: true, x, y: 0, z, yaw: slot === 3 ? ANGLE_STEPS / 4 : east }))
-  const frame = { self: runners[0], runners, dt: 1 / 60, time: 0, phase: 'live', space: new Space(yard()) } as unknown as Frame
+  const frame = { self: runners[0], runners, dt: 1 / 60, time: 0, phase: 'live', zoom: 1, space: new Space(yard()) } as unknown as Frame
   const camera = createCamera(0), run = (seconds: number) => { for (let i = 0; i < seconds * 60; i++) camera.update(frame, ahead, preferences()) }
   run(0.1)
   Object.assign(runners[0], { alive: false, respawnLeft: 60000 })
@@ -592,7 +592,7 @@ test('What somebody out of sight does makes no picture after a death, and a mark
 test('The host tells a waiting player what every friend sees, and the picture through the eyes of one draws only what that one sees', () => {
   const w = start([0, 0, 0, 1]), [a, watched, , enemy] = [put(w, 0, 27, 0.004, 0), put(w, 1, 27, 0.004, 4), put(w, 2, 13, 0.004, 6), put(w, 3, 13, 0.004, 0)]
   const told: GameEvent[] = [], host = new Interest(e => { if (e.type !== 'cue') told.push(e) }), camera = createCamera(0), e = shot(3, enemy.x, enemy.z)
-  const frame = { self: a, runners: w.runners, dt: 1 / 120, time: 0, phase: 'live', space: w.space, projectiles: [] } as unknown as Frame
+  const frame = { self: a, runners: w.runners, dt: 1 / 120, time: 0, phase: 'live', zoom: 1, space: w.space, projectiles: [] } as unknown as Frame
   camera.update(frame, ahead, preferences())
   Object.assign(a, { alive: false, respawnLeft: 600 * 120 })
   for (let i = 0; i < 240; i++) camera.update(frame, ahead, preferences())

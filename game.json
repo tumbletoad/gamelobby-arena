@@ -12,6 +12,187 @@
   "inputs": [
     "keyboard-mouse"
   ],
+  "controls": "shooter",
+  "minutes": [
+    3,
+    12
+  ],
+  "guide": [
+    {
+      "title": "The idea",
+      "text": "Everybody starts each life with the same armour and the same Riveter. Anything stronger lies in the arena, and anyone can get there first. Each map has a machine and its own way to win. Two lines at the top of the screen tell you how."
+    },
+    {
+      "title": "Shield and health",
+      "entries": [
+        {
+          "name": "Shield",
+          "text": "Takes every hit first. It returns when nobody has hit you for a few seconds. Get out of sight, wait, fight again."
+        },
+        {
+          "name": "Health",
+          "text": "What is left once the shield is gone. It does not come back by itself. With the Riveter and the Plumbline a hit to the head hurts more, but only the part of it that gets past the shield. Break the shield first, then aim high."
+        },
+        {
+          "name": "Falling",
+          "text": "No fall hurts. Falling off the map ends the life."
+        }
+      ]
+    },
+    {
+      "title": "Tools",
+      "text": "You carry every tool you pick up. Nothing needs reloading. Each tool has a second fire.",
+      "entries": [
+        {
+          "name": "Riveter",
+          "image": "guide-riveter.webp",
+          "text": "Your start. Exact, and good up to about 20 metres.",
+          "uses": [
+            {
+              "key": "fire",
+              "text": "Single fast shots. Hold to keep firing."
+            },
+            {
+              "key": "alt",
+              "text": "A hot rivet that sticks to a wall or a person. Shoot it and it bursts."
+            }
+          ]
+        },
+        {
+          "name": "Breaker",
+          "image": "guide-breaker.webp",
+          "text": "For a few steps away. Almost nothing beats it there.",
+          "uses": [
+            {
+              "key": "fire",
+              "text": "Nine fragments at once. They bounce off a wall one time."
+            },
+            {
+              "key": "alt",
+              "text": "One heavy puck that bounces three times. Use it around corners."
+            }
+          ]
+        },
+        {
+          "name": "Arc",
+          "image": "guide-arc.webp",
+          "text": "A beam for middle distance. It works as long as you stay on them.",
+          "uses": [
+            {
+              "key": "fire",
+              "text": "Hold the beam on somebody, up to 14 metres."
+            },
+            {
+              "key": "alt",
+              "text": "Hold to grab a wall or ceiling and pull yourself there. Let go to fly on."
+            }
+          ]
+        },
+        {
+          "name": "Piledriver",
+          "image": "guide-piledriver.webp",
+          "text": "Slow and heavy. Aim at the floor beside them. The blast also throws you, so a shot at your own feet is a high jump that also hurts you.",
+          "uses": [
+            {
+              "key": "fire",
+              "text": "One slug that explodes where it lands."
+            },
+            {
+              "key": "alt",
+              "text": "Sets off your slug while it flies. Good against somebody in the air or behind a corner."
+            }
+          ]
+        },
+        {
+          "name": "Plumbline",
+          "image": "guide-plumbline.webp",
+          "text": "For the long view. One strong, exact shot, then a wait. It goes through people.",
+          "uses": [
+            {
+              "key": "fire",
+              "text": "One instant shot, up to 200 metres."
+            },
+            {
+              "key": "alt",
+              "text": "Hold to look through the sight."
+            }
+          ]
+        },
+        {
+          "name": "Charge",
+          "image": "guide-charge.webp",
+          "text": "You start with two.",
+          "uses": [
+            {
+              "key": "charge",
+              "text": "Throws it in an arc. It bounces and bursts after a moment, or when a Riveter or Plumbline hits it."
+            }
+          ]
+        },
+        {
+          "name": "Ram",
+          "image": "guide-ram.webp",
+          "text": "On your left arm, always there. It needs a few seconds between two uses. It works the yellow parts of a map.",
+          "uses": [
+            {
+              "key": "ram",
+              "text": "Shoves what is in front of you. The floor throws you up, a wall throws you back, a person flies, a slug flies back where you aim, a yellow wheel turns."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Moving",
+      "entries": [
+        {
+          "name": "Jump",
+          "text": "Jump beside a wall in the air to kick off it, up to three times before you land.",
+          "uses": [
+            {
+              "key": "jump",
+              "text": "Jump, or kick off a wall."
+            }
+          ]
+        },
+        {
+          "name": "Slide",
+          "text": "Fast, low, and best downhill. Jump out of it and keep the speed.",
+          "uses": [
+            {
+              "key": "slide",
+              "text": "Hold while you run. In water it dives."
+            }
+          ]
+        },
+        {
+          "name": "Ledges",
+          "text": "Keep holding forward at an edge you almost reach, and you climb it."
+        }
+      ]
+    },
+    {
+      "title": "Pickups",
+      "entries": [
+        {
+          "name": "Tools",
+          "text": "They usually return 10 to 15 seconds after somebody took them. Taking one you have fills it up."
+        },
+        {
+          "name": "Health",
+          "text": "Small gives 25, large gives 50."
+        },
+        {
+          "name": "Plate",
+          "text": "Adds 50 to your shield, up to 150 in all."
+        },
+        {
+          "name": "Charges",
+          "text": "Two more, up to four."
+        }
+      ]
+    }
+  ],
   "stats": [
     {
       "id": "kills",
@@ -51,21 +232,26 @@
       "options": [
         {
           "value": "easy",
-          "label": "Easy"
+          "label": "Easy",
+          "description": "Notices you after about 0.6 seconds and aims poorly. Fires in short bursts, and rarely uses a special jump or a second fire. Good for a first evening."
         },
         {
           "value": "regular",
-          "label": "Regular"
+          "label": "Regular",
+          "description": "Reacts in about 0.45 seconds. Kicks off walls, makes Ram jumps and sometimes waits for a pickup to return."
         },
         {
           "value": "hard",
-          "label": "Hard"
+          "label": "Hard",
+          "description": "Reacts in about a third of a second and aims ahead of you. Dodges, leaves a lost fight and often goes for the head."
         },
         {
           "value": "expert",
-          "label": "Expert"
+          "label": "Expert",
+          "description": "Reacts in about 0.2 seconds and aims best of all. Knows when pickups return, sends your shots back with the Ram and moves like a practised player."
         }
-      ]
+      ],
+      "description": "Every level has the same armour and damage, and sees and hears only what a player could."
     }
   ],
   "playerSettings": [
@@ -116,10 +302,12 @@
       "id": "sensitivity",
       "label": "Mouse sensitivity",
       "kind": "number",
-      "default": 2,
+      "default": 1.25,
       "min": 0.1,
       "max": 10,
-      "step": 0.05
+      "step": 0.01,
+      "description": "Turns as far as the same number in Counter-Strike.",
+      "shared": "sensitivity"
     },
     {
       "id": "fov",
@@ -129,7 +317,8 @@
       "min": 80,
       "max": 120,
       "step": 1,
-      "unit": "°"
+      "unit": "°",
+      "shared": "fieldOfView"
     },
     {
       "id": "volume",
@@ -231,12 +420,20 @@
     {
       "id": "zoomSensitivity",
       "label": "Zoom sensitivity",
+      "description": "1.00 is the default of Counter-Strike.",
       "kind": "number",
-      "default": 100,
-      "min": 20,
-      "max": 200,
-      "step": 5,
-      "unit": "%"
+      "default": 1,
+      "min": 0.1,
+      "max": 3,
+      "step": 0.01,
+      "shared": "zoomSensitivity"
+    },
+    {
+      "id": "invertY",
+      "label": "Invert vertical look",
+      "kind": "toggle",
+      "default": false,
+      "shared": "invertY"
     },
     {
       "id": "motion",
@@ -260,117 +457,143 @@
       "id": "forward",
       "label": "Move forward",
       "kind": "key",
-      "default": "KeyW"
+      "default": "KeyW",
+      "shared": "forward",
+      "hold": true
     },
     {
       "id": "back",
       "label": "Move back",
       "kind": "key",
-      "default": "KeyS"
+      "default": "KeyS",
+      "shared": "back",
+      "hold": true
     },
     {
       "id": "left",
       "label": "Move left",
       "kind": "key",
-      "default": "KeyA"
+      "default": "KeyA",
+      "shared": "left",
+      "hold": true
     },
     {
       "id": "right",
       "label": "Move right",
       "kind": "key",
-      "default": "KeyD"
+      "default": "KeyD",
+      "shared": "right",
+      "hold": true
     },
     {
       "id": "jump",
       "label": "Jump",
       "kind": "key",
       "default": "Space",
-      "description": "Hold to keep jumping. Press beside a wall to kick off."
+      "description": "Hold to keep jumping. Press beside a wall to kick off.",
+      "shared": "jump"
     },
     {
       "id": "slide",
       "label": "Slide",
       "kind": "key",
-      "default": "ShiftLeft"
+      "default": "ShiftLeft",
+      "shared": "crouch",
+      "hold": true
     },
     {
       "id": "fire",
       "label": "Fire",
       "kind": "key",
-      "default": "Mouse0"
+      "default": "Mouse0",
+      "shared": "fire"
     },
     {
       "id": "alt",
       "label": "Second fire",
       "kind": "key",
-      "default": "Mouse2"
+      "default": "Mouse2",
+      "shared": "alternate",
+      "hold": true
     },
     {
       "id": "ram",
       "label": "Ram",
       "kind": "key",
       "default": "KeyE",
-      "description": "Shoves the floor, walls, people, projectiles and machines."
+      "description": "Shoves the floor, walls, people, projectiles and machines.",
+      "shared": "melee"
     },
     {
       "id": "charge",
       "label": "Throw charge",
       "kind": "key",
-      "default": "KeyG"
+      "default": "KeyG",
+      "shared": "grenade"
     },
     {
       "id": "nextTool",
       "label": "Next tool",
       "kind": "key",
-      "default": "WheelDown"
+      "default": "WheelDown",
+      "shared": "next"
     },
     {
       "id": "previousTool",
       "label": "Previous tool",
       "kind": "key",
-      "default": "WheelUp"
+      "default": "WheelUp",
+      "shared": "previous"
     },
     {
       "id": "lastTool",
       "label": "Last tool",
       "kind": "key",
-      "default": "KeyQ"
+      "default": "KeyQ",
+      "shared": "lastWeapon"
     },
     {
       "id": "scores",
       "label": "Show scores",
       "kind": "key",
-      "default": "Tab"
+      "default": "Tab",
+      "shared": "scoreboard",
+      "hold": true
     },
     {
       "id": "tool1",
       "label": "Riveter",
       "kind": "key",
-      "default": "Digit1"
+      "default": "Digit1",
+      "shared": "weapon1"
     },
     {
       "id": "tool2",
       "label": "Breaker",
       "kind": "key",
-      "default": "Digit2"
+      "default": "Digit2",
+      "shared": "weapon2"
     },
     {
       "id": "tool3",
       "label": "Arc",
       "kind": "key",
-      "default": "Digit3"
+      "default": "Digit3",
+      "shared": "weapon3"
     },
     {
       "id": "tool4",
       "label": "Piledriver",
       "kind": "key",
-      "default": "Digit4"
+      "default": "Digit4",
+      "shared": "weapon4"
     },
     {
       "id": "tool5",
       "label": "Plumbline",
       "kind": "key",
-      "default": "Digit5"
+      "default": "Digit5",
+      "shared": "weapon5"
     }
   ],
   "maps": [
@@ -382,6 +605,20 @@
       "image": "sluice.webp",
       "minPlayers": 1,
       "maxPlayers": 8,
+      "minutes": [
+        6,
+        12
+      ],
+      "guide": [
+        {
+          "title": "Floods",
+          "text": "Two teams, each with a chamber of water. Three pumps stand in the hall between them. Use the Ram on a pump to open it for your side. One of theirs takes two: the first closes it, the second opens it for you. Every pump you hold sends water into their chamber. Theirs reaches the red line, and you win the flood. Two floods win the match, unless the host picked another number. In a deathmatch the machine rests, and only kills count."
+        },
+        {
+          "title": "Good to know",
+          "text": "The water changes the way. In a low chamber the tunnel under the wall is dry. In a high one the stair floats up to the balcony, so the side that is losing has the fast way."
+        }
+      ],
       "teams": [
         {
           "id": "ember",
@@ -454,6 +691,10 @@
           "name": "Deathmatch",
           "description": "Everybody against everybody. One point for each kill, and the machine rests.",
           "format": "No teams",
+          "minutes": [
+            5,
+            10
+          ],
           "teams": [],
           "settings": [
             {
@@ -483,6 +724,10 @@
           "name": "Team deathmatch",
           "description": "Two teams. One point for each kill, and the machine rests.",
           "format": "Two teams",
+          "minutes": [
+            5,
+            10
+          ],
           "teams": [
             {
               "id": "ember",
@@ -531,6 +776,20 @@
       "image": "heliostat.webp",
       "minPlayers": 1,
       "maxPlayers": 8,
+      "minutes": [
+        3,
+        6
+      ],
+      "guide": [
+        {
+          "title": "The light",
+          "text": "Everybody for themselves. Stand alone in the shaft of sunlight to score a point each second. Somebody else in it stops the points. Bringing down the one who holds the light gives five. No other kill counts. In a deathmatch the machine rests, and every kill counts."
+        },
+        {
+          "title": "Good to know",
+          "text": "The light moves on after a while, and arrows in the floor point to the next place. A Ram on a yellow wheel calls it there early. In the light your Ram returns three times as fast."
+        }
+      ],
       "teams": [],
       "settings": [
         {
@@ -567,6 +826,10 @@
           "name": "Deathmatch",
           "description": "Everybody against everybody. One point for each kill, and the machine rests.",
           "format": "No teams",
+          "minutes": [
+            5,
+            10
+          ],
           "teams": [],
           "settings": [
             {
@@ -596,6 +859,10 @@
           "name": "Team deathmatch",
           "description": "Two teams. One point for each kill, and the machine rests.",
           "format": "Two teams",
+          "minutes": [
+            5,
+            10
+          ],
           "teams": [
             {
               "id": "ember",
@@ -644,6 +911,20 @@
       "image": "counterweight.webp",
       "minPlayers": 1,
       "maxPlayers": 8,
+      "minutes": [
+        5,
+        9
+      ],
+      "guide": [
+        {
+          "title": "Last team standing",
+          "text": "Two teams, and nobody returns before the next round. The last team standing wins it. Five rounds win the match, unless the host picked another number. The living weigh their deck down, so the team with fewer left can rise. Up there the shield returns faster. In a deathmatch the machine rests, everybody returns, and only kills count."
+        },
+        {
+          "title": "Good to know",
+          "text": "Use the Ram on the yellow winch early to lift your own deck one step. After less than half a minute, and sooner when somebody falls, the winch stops, the decks sink and the sea comes in. What the water covers is gone for this round. Go up to the bridge in the middle of the tower."
+        }
+      ],
       "teams": [
         {
           "id": "ember",
@@ -686,6 +967,10 @@
           "name": "Deathmatch",
           "description": "Everybody against everybody. One point for each kill, and the machine rests.",
           "format": "No teams",
+          "minutes": [
+            5,
+            10
+          ],
           "teams": [],
           "settings": [
             {
@@ -715,6 +1000,10 @@
           "name": "Team deathmatch",
           "description": "Two teams. One point for each kill, and the machine rests.",
           "format": "Two teams",
+          "minutes": [
+            5,
+            10
+          ],
           "teams": [
             {
               "id": "ember",

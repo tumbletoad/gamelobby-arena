@@ -42,6 +42,9 @@ export function canFire(r: Runner): boolean {
   return r.ready[r.tool] <= 1 && !(r.held & (r.tool === Tool.breaker ? Button.fire | Button.alt : Button.fire))
 }
 
+/** How many times larger the view shows what it aims at. The picture and the mouse both go by it. */
+export const zoomOf = (r: Pick<Runner, 'alive' | 'tool' | 'held'>) => r.alive && r.tool === Tool.plumbline && r.held & Button.alt ? tools.plumbline.alt.zoom : 1
+
 /** Spends one step of the hands of a runner. Runs after it moved. */
 export function useHands(r: Runner, cmd: Command, before: number, out: Outside): void {
   const buttons = cmd.buttons & ~r.blocked

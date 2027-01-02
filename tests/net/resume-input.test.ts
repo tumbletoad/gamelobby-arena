@@ -21,7 +21,7 @@ function trial(pause: 'page' | 'picture' | 'download' | 'upload' | 'lost' | 'awa
                { from = start, fps = 60, change = { at: Infinity, delay } } = {}) {
   const slot = seat === 'hidden' || seat === 'spectator' ? 1 : 0
   const selfId = 'p' + slot
-  const m = match(slot + 1), input = new Input(readPreferences({ tool5: 'Digit5', fire: 'Mouse0', alt: 'Mouse2', nextTool: 'WheelDown', ram: 'KeyE', charge: 'KeyG', jump: 'Space', forward: 'KeyW', slide: 'KeyC', sensitivity: 2, zoomSensitivity: 100, fov: 100 }))
+  const m = match(slot + 1), input = new Input(readPreferences({ tool5: 'Digit5', fire: 'Mouse0', alt: 'Mouse2', nextTool: 'WheelDown', ram: 'KeyE', charge: 'KeyG', jump: 'Space', forward: 'KeyW', slide: 'KeyC', sensitivity: 2, zoomSensitivity: 1, fov: 100 }))
   const up: Uint8Array[][] = [], down: { data: Uint8Array; at: number }[][] = []
   const throws: number[] = [], shots: number[] = [], shown: number[] = [], sent = new Set<number>(), waits = new Set<number>()
   const signs = new Set<number>(), guessed: number[] = [], jumped: number[] = [], aim: number[] = []
@@ -83,8 +83,7 @@ function trial(pause: 'page' | 'picture' | 'download' | 'upload' | 'lost' | 'awa
       if (t >= start && (f.self.held & ~held & (Button.alt | Button.fire))) clicks++
       held = f.self.held
       input.carry(f.self)
-      input.zoomed = f.self.tool === Tool.plumbline && f.self.alive && (f.self.held & Button.alt) !== 0
-      if (t >= start && !input.zoomed) unscoped++
+      if (t >= start && f.zoom === 1) unscoped++
       assert.ok(Number.isFinite(f.self.yaw) && Number.isFinite(f.self.pitch))
       if (cutOff(f.net)) signs.add(t)
       if (f.net.recovering) {

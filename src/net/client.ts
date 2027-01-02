@@ -13,7 +13,7 @@ import { Clock, playback, stepMs } from './playback.ts'
 import { Contacts } from './contacts.ts'
 import { clamp } from '../sim/math.ts'
 import { ram } from '../sim/tuning.ts'
-import { has } from '../sim/hands.ts'
+import { has, zoomOf } from '../sim/hands.ts'
 import { locate, type SoundCue } from './cues.ts'
 
 export { slotsFor, type Slot } from './slots.ts'
@@ -28,8 +28,10 @@ export interface ClientOptions {
 export interface Controls {
   readonly pressed?: number
   readonly held?: number
-  take(untilMs: number): Omit<Command, 'seq' | 'view'>
-  aim?(): { yaw: number; pitch: number }
+  /** `zoom` is how many times larger the view is in the step that begins. The mouse turns it by that much less. */
+  take(untilMs: number, zoom: number): Omit<Command, 'seq' | 'view'>
+  /** `zoom` as in the picture, see `Frame.zoom`. */
+  aim?(zoom: number): { yaw: number; pitch: number }
   leaveSpectator?(): void
 }
 
@@ -80,6 +82,8 @@ export interface Frame {
   /** Initial authority facing, once per local life. */
   spawn: { yaw: number; pitch: number } | null
   self: Runner
+  /** How many times larger the view shows what it aims at, before the camera moves there. */
+  zoom: number
   /** What the host last said, while `self.alive` may be a guess. */
   authorityAlive: boolean
   /** The previous picture was dead too, but a new life passed in between. */
@@ -157,6 +161,15 @@ export function createClient(options: ClientOptions): Client {
 
   // Zoom is part of aiming. Keep pulling on an attached cable too.
   const scope = () => world.self.tool === Tool.plumbline ? Button.alt : 0
+  let zoom = 1
+  /** How many times larger the own view is now. The mouse and the picture get this one number, so they cannot disagree. */
+  function zoomed(input: Controls): number {
+    const r = world.self
+    if (latest!.overAt || !latest!.runners[slot].alive) zoom = 1
+    // Neutral commands drop the scope, the eye keeps it. A death that is only a guess changes nothing.
+    else if (r.alive) zoom = zoomOf(confirm ? { ...r, held: r.held | ((input.held ?? 0) & scope()) } : r)
+    return zoom
+  }
   function preview(c: Command) {
     if (!confirm || !(c.buttons & (presses | Button.fire)) && c.tool < 0) return c
     const { tool, tether } = world.self
@@ -272,7 +285,7 @@ export function createClient(options: ClientOptions): Client {
     if (interrupted || stale) confirm = seq + 1
     if (interrupted) {
       // Consume changes made against the frozen picture, including a tap in a frame with no steps.
-      muted = input.take(now - 1e-6).buttons & ((presses & ~scope()) | (muted & Button.fire))
+      muted = input.take(now - 1e-6, zoomed(input)).buttons & ((presses & ~scope()) | (muted & Button.fire))
       advanced = now + s.rtt
     }
     const me = s.runners[slot]
@@ -336,7 +349,7 @@ export function createClient(options: ClientOptions): Client {
     fraction = clamp(fraction - count, 0, 1)
     for (let i = 0; i < count; i++) {
       const until = now - (count - 1 - i + fraction) * interval
-      let wish = input.take(until)
+      let wish = input.take(until, zoomed(input))
       const quiet = (interrupted && until < now) || net.unconfirmed || pending.length >= limit
       const held = wish.buttons & ~(input.pressed ?? 0)
       muted &= held
@@ -418,7 +431,9 @@ export function createClient(options: ClientOptions): Client {
       for (const c of pending) if (c.tool >= 0 && has(self, c.tool)) self.toolNext = c.tool
     }
     if (!me.alive) self.held = (self.held & ~Button.fire) | spectatorClick | ((input.held ?? 0) & Button.fire)
-    const aim = input.aim?.() ?? last
+    // The picture needs this step's zoom even when the controls have no aim callback.
+    const viewZoom = zoomed(input)
+    const aim = input.aim?.(viewZoom) ?? last
     if (aim) { self.yaw = aim.yaw; self.pitch = aim.pitch }
     net.error = Math.hypot(correction.x, correction.y, correction.z)
     self.x += correction.x; self.y += correction.y; self.z += correction.z
@@ -434,7 +449,7 @@ export function createClient(options: ClientOptions): Client {
       (lastBody.liveFrom !== s.liveFrom || lastBody.tally[slot].deaths !== s.tally[slot].deaths)
     lastBody = me.alive ? undefined : s
     const result: Frame = {
-      ...picture, authorityAlive: s.runners[slot].alive, practice, runners, view, time: (now - start!) / 1000, dt: elapsed / 1000,
+      ...picture, zoom, authorityAlive: s.runners[slot].alive, practice, runners, view, time: (now - start!) / 1000, dt: elapsed / 1000,
       phase: s.overAt ? 'over' : tick > s.liveFrom ? 'live' : 'countdown',
       spawn, missedLife, liveFrom: s.liveFrom, overAt: s.overAt, outcome: s.outcome, state: s.state, targets: world.rules.targets, score: world.rules.score,
       points: s.points, teamPoints: s.teamPoints, tally: s.tally, events, cues, net,

@@ -15,7 +15,7 @@ import type { GameEvent } from '../../src/sim/types.ts'
 import { yard } from '../sim/yard.ts'
 import { Page } from './page.ts'
 
-const preferences = readPreferences({ sensitivity: 1, zoomSensitivity: 100, fov: 100, volume: 50, motion: true })
+const preferences = readPreferences({ sensitivity: 1, zoomSensitivity: 1, fov: 100, volume: 50, motion: true })
 const slots = ['Me', 'Rival', 'Friend'].map((name, i) => ({ id: name, name, team: i % 2, bot: i > 0 })), space = new Space(yard())
 /** Beside the south end of the wall in the east. The friend sees behind it. */
 const place = { x: 19.4, z: 26 }, hidden = [{ x: 24, z: 25 }, { x: 26, z: 20 }], open = { x: 17, z: 14 }
@@ -32,7 +32,7 @@ function fall(at: { x: number; z: number }) {
     // A living one is told of whom they see, and one who waits long of whom any friend sees.
     const told = [self, friend].some(eyes => (eyes === self || !self.alive) && space.shows(eyes, rival))
     const frame = {
-      practice: false, self, authorityAlive: self.alive, runners: told ? [self, rival, friend] : [self, friend], dt: 1 / 60, time: clock, tick: Math.round(clock * 120), liveFrom: 0, overAt: 0, outcome: null, phase: 'live', projectiles: [], items: [], space, state: {}, targets: [],
+      practice: false, self, authorityAlive: self.alive, runners: told ? [self, rival, friend] : [self, friend], dt: 1 / 60, time: clock, tick: Math.round(clock * 120), liveFrom: 0, overAt: 0, outcome: null, phase: 'live', zoom: 1, projectiles: [], items: [], space, state: {}, targets: [],
       points: [0, 0, 0], teamPoints: [0, 0], tally: slots.map(() => ({ kills: 0, deaths: 0, damage: 0, shots: 0, hits: 0, streak: 0, best: 0 })), events, cues: [], net: { rttMs: 90, pending: 0, loss: 0, silentMs: 0 },
     } as unknown as Frame
     const shown = steady(frame)

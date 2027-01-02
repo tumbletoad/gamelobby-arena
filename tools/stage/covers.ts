@@ -156,7 +156,7 @@ async function begin(cover: Cover, cast: Cast) {
   const lead = Math.round((cover.lead ?? 2) * TICK)
   let seq = 1
   const frame = {
-    practice: true, dt: 0, liveFrom: 0, overAt: 0, outcome: null, phase: 'live', spawn: null, self: world.runners[0], runners: world.runners, items: world.items,
+    practice: true, dt: 0, liveFrom: 0, overAt: 0, outcome: null, phase: 'live', zoom: 1, spawn: null, self: world.runners[0], runners: world.runners, items: world.items,
     machine: world.space.machine, space: world.space, state: world.rules.state, targets: world.rules.targets, points: world.rules.points, teamPoints: world.rules.teamPoints, tally: world.tally, cues: [],
   } as unknown as Frame & ViewFrame
   /** Two steps of the game, and what they look like. */

@@ -310,7 +310,7 @@ export async function effects(engine: Engine): Promise<StageScene> {
       clock += steps / 120
       const self = world.runners[0]!
       const frame = {
-        practice: true, time: clock, dt: steps / 120, tick: world.tick, view: world.tick, liveFrom: 0, overAt: 0, outcome: null, phase: 'live', spawn: null,
+        practice: true, time: clock, dt: steps / 120, tick: world.tick, view: world.tick, liveFrom: 0, overAt: 0, outcome: null, phase: 'live', zoom: 1, spawn: null,
         self, runners: world.runners, projectiles: world.projectiles, items: world.items, machine: world.space.machine, space: world.space, state: {}, points: [], teamPoints: [],
         tally: world.tally, events: happened
       } as unknown as Frame

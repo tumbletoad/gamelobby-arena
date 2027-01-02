@@ -7,7 +7,7 @@ import { idle } from '../../src/sim/runner.ts'
 import { course } from '../sim/yard.ts'
 import { play } from './links.ts'
 
-const preferences = readPreferences({ sensitivity: 1, zoomSensitivity: 100, fov: 100, volume: 50, motion: true }), paths = [30, 60, 90, 180].map(rtt => ({ rtt }))
+const preferences = readPreferences({ sensitivity: 1, zoomSensitivity: 1, fov: 100, volume: 50, motion: true }), paths = [30, 60, 90, 180].map(rtt => ({ rtt }))
 
 /** Everybody goes over the edge once. With `saved` the host catches them just above the depth where they would die. */
 function fall(saved: boolean) {

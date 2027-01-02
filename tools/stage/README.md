@@ -84,6 +84,17 @@ node tools/stage/covers.mjs --sheet .audit/covers/tries.jpg .audit/covers/tries/
 - An edge that is nearly white or nearly black fades into the card of one of the themes.
 - A new map needs one entry in `covers.json`, with `out` set to `maps/<id>/lobby.webp`.
 
+## Pictures of the guide
+
+Each tool in the guide has a small picture, drawn from the model of the game on a transparent background. After a change of a model one command draws them again and writes `art/guide-<name>.webp`, 512x512:
+
+```sh
+node tools/stage/guide.mjs                  # all
+node tools/stage/guide.mjs --out .audit/guide ram
+```
+
+The angles stand in `portraits`. The lobby shows the pictures 72 to 96 pixels wide on light and dark pages, so look at them in that size.
+
 ## Times
 
 The game itself never asks the card how long something takes, on no way of drawing. `clock.ts` hangs itself on an engine from outside for our measurements.

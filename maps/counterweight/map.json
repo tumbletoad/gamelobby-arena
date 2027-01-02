@@ -4,6 +4,7 @@
   "modeName": "Last team standing",
   "teams": 2,
   "players": [1, 8],
+  "minutes": [5, 9],
   "teamScoreLabel": "Rounds won",
   "work": "Winch turns",
   "settings": [
@@ -16,6 +17,16 @@
       "min": 3,
       "max": 7,
       "step": 1
+    }
+  ],
+  "guide": [
+    {
+      "title": "Last team standing",
+      "text": "Two teams, and nobody returns before the next round. The last team standing wins it. Five rounds win the match, unless the host picked another number. The living weigh their deck down, so the team with fewer left can rise. Up there the shield returns faster. In a deathmatch the machine rests, everybody returns, and only kills count."
+    },
+    {
+      "title": "Good to know",
+      "text": "Use the Ram on the yellow winch early to lift your own deck one step. After less than half a minute, and sooner when somebody falls, the winch stops, the decks sink and the sea comes in. What the water covers is gone for this round. Go up to the bridge in the middle of the tower."
     }
   ]
 }
