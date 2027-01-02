@@ -8,7 +8,7 @@ import { idle } from '../../src/sim/runner.ts'
 import { free } from '../../src/sim/move.ts'
 import { Blocks, createTrace } from '../../src/sim/solids.ts'
 import { ANGLE_STEPS } from '../../src/sim/math.ts'
-import { TICK, body, countdown, items, move, vitals } from '../../src/sim/tuning.ts'
+import { TICK, body, countdown, items, vitals } from '../../src/sim/tuning.ts'
 import { Button, type Command, type Runner } from '../../src/sim/types.ts'
 import { ArenaAuthority } from '../../src/net/authority.ts'
 import type { Controls } from '../../src/net/client.ts'
@@ -225,9 +225,7 @@ test('a hot rivet stays where it was when its target goes back to its post, by i
   }
 })
 
-/** The height of a jump. The ledge is measured for the one of 1.9 m. */
-const leap = move.jump * move.jump / (2 * move.gravity)
-test('the ledge takes a kick off the wall, from both sides, and no jump alone', { skip: leap < 1.8 && 'the jump is still the low one' }, () => {
+test('the ledge takes a kick off the wall, from both sides, and no jump alone', () => {
   const { me, world, rules } = begin()
   /** Runs along the west wall, jumps so many metres before the ledge and kicks after so many steps. Answers where one comes down. */
   const go = (way: number, before: number, kick: number, low: boolean) => {
@@ -249,11 +247,11 @@ test('the ledge takes a kick off the wall, from both sides, and no jump alone', 
   }
 })
 
-/** The rules of the lobby itself, out of its own source beside this folder. */
+/** The rules of the lobby itself, out of its own source beside this repository. */
 interface Lobby { validRoundInfo(info: object, match: object, map: object): boolean; validResult(result: object, game: object, map: object): boolean }
 
 test('the lobby takes what the host tells about a round, for 1 to 4 players', async () => {
-  const { validRoundInfo, validResult } = await import(new URL('shared/protocol.ts', new URL('..', import.meta.resolve('gamelobby-sdk'))).href) as Lobby
+  const { validRoundInfo, validResult } = await import(new URL('../../../gamelobby/shared/protocol.ts', import.meta.url).href) as Lobby
   const game = JSON.parse(readFileSync(new URL('../../game.json', import.meta.url), 'utf8')), map = game.maps.find((m: { id: string }) => m.id === 'range')
   for (let players = 1; players <= 4; players++) for (const bots of [0, 8]) {
     const m = { ...match(players, 'range'), modeId: map.modes?.[0]?.id, mapSettings: {} }, updates: [object, object?][] = []

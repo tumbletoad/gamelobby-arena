@@ -17,5 +17,15 @@
         { "value": "walk", "label": "Walk" }
       ]
     }
+  ],
+  "guide": [
+    {
+      "title": "Practice",
+      "text": "Try every tool on targets that never fight back. Ram the yellow wheel to make them walk or stand still. Nothing is counted and no clock runs. Tools and targets come back by themselves. To start again from the beginning, the host ends the match and launches it again."
+    },
+    {
+      "title": "Good to know",
+      "text": "The numbers over the yard are metres from the white line. Jump and slide over the crates, the stones and the slope. The plate at the ledge shows how to kick off a wall."
+    }
   ]
 }
