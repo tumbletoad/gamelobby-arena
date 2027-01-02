@@ -51,6 +51,26 @@ test('whatever pictures a guest names, nobody is hit where they were longer ago 
   }
 })
 
+test('the body of one picture never jumps while the host goes on, however fast somebody falls', () => {
+  const w = start(), r = put(w, 0, 0, 40, 0), a = { x: 0, y: 0, z: 0 }
+  let most = 0, moved = 0
+  for (let i = 0; i < 60; i++) {
+    // 29 m/s, so what lies between two pictures can be just under or over the 3 m of a leap.
+    Object.assign(r, { x: i / 12, y: 40 - i * 19 / 120, z: i / 12, vx: 0, vy: 0, vz: 0 })
+    w.step([null])
+    if (i < rewind + mixed + 4) continue
+    for (let from = w.tick - rewind - mixed; from < w.tick; from++) for (let to = from + 1; to <= Math.min(w.tick, from + mixed); to++) for (const view of [from, (from + to) / 2, to - 0.5]) {
+      const { x, y, z } = w.at(0, view, from, to, -1)
+      Object.assign(a, { x, y, z })
+      w.tick++
+      const on = w.at(0, view, from, to, -1), far = Math.hypot(on.x - a.x, on.y - a.y, on.z - a.z)
+      w.tick--
+      if (view < w.tick - 1) { most = Math.max(most, far); if (far) moved++ }
+    }
+  }
+  assert.ok(moved > 1000 && most < 0.3, `${most} m within a step`)
+})
+
 test('pickup belongs to its taker, a waiting slot cannot tag later events', () => {
   const w = start([-1, -1])
   put(w, 0, 10, 0, 0, { shield: 60, shieldWait: 1 })
