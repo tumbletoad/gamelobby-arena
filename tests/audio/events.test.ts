@@ -175,7 +175,7 @@ test('lasting sounds stop when the news is old and start again with the next', (
   pass(.05, 2, 2)
   assert.ok(active.has('grind.grate'))
   pass(.2, 0, 2)
-  assert.deepEqual(active, new Set(['tether', 'fly.slug', 'fly.puck']))
+  assert.deepEqual(active, new Set(['tether', 'fly.slug']))
   // The next match begins with an earlier moment.
   now = 10; view.news = 0
   pass(.05, 2, 2)

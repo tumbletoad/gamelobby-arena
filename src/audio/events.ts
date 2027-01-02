@@ -108,9 +108,10 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
   }
   /** Nobody fires twice in one step. */
   const shotOf = (slot: number, tick: number) => tick * 16 + slot
-  /** Whether `moment` stands still for too long to let a lasting sound go on. One that wavers in one place stands still too. */
-  function silent(clock: typeof here, moment: number | undefined, dt: number) {
-    if (moment === undefined) return false
+  /** Whether `shown` stands still for too long to let a lasting sound go on. Only whole steps count: a picture shows wavering parts of one that nobody confirms. */
+  function silent(clock: typeof here, shown: number | undefined, dt: number) {
+    if (shown === undefined) return false
+    const moment = Math.floor(shown)
     // News may have come early in a long picture, as in a tab that slept: what it does not cover was silence.
     // Further back is another match or a clock set right.
     if (moment > clock.top || moment < clock.top - steps(.1)) {
@@ -153,7 +154,7 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
       if (beam) { beam.left = .126; return }
       glimpses.push({ sound: audio.loop('beam', params), left: .126, at })
       audio.play(at.id, params)
-    } else if (at.id.startsWith('fly.') || at.id === 'tether') {
+    } else if (at.id.startsWith('fly.')) {
       glimpses.push({ sound: audio.loop(at.id, params), left: .24, at })
     } else audio.play(report(at.id, at), params)
   }
@@ -329,7 +330,7 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
       const distance = Math.hypot(r.x - s.x, r.z - s.z), leap = s.last >= 0 && distance > speed * dt * 2 + .43
       // Nobody climbed out of the water who starts again elsewhere.
       if (leap) s.swam = false
-      if (s.last === sequence - 1 && (swim || r.grounded) && !r.sliding && speed > .6) {
+      if (!quiet && s.last === sequence - 1 && (swim || r.grounded) && !r.sliding && speed > .6) {
         const step = swim ? 2.67 : own ? (s.right ? 1.94 : 1.8) : 1.87
         // Discard teleports and large prediction corrections.
         if (!leap) s.distance += distance
@@ -398,7 +399,7 @@ export function createHearing(audio: Pick<ArenaAudio, 'play' | 'loop'>) {
 
     for (const p of view.projectiles ?? none) {
       // The centre fragment represents a whole fan until it collides.
-      if (p.stuck !== -1 || (p.kind === 'fragment' && p.index !== 0) || (lost && p.owner !== view.self)) continue
+      if (p.stuck !== -1 || (p.kind === 'fragment' && p.index !== 0) || (p.owner === view.self ? mute : lost)) continue
       moving.position = p
       moving.owner = p.owner
       velocity.x = p.vx; velocity.y = p.vy; velocity.z = p.vz
