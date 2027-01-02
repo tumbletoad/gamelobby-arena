@@ -21,6 +21,9 @@ class Peer {
   private epochStart = 0
   queue = new InputQueue()
   private readonly history: Snapshot[] = []
+  /** The pictures that arrived, by their own words. They cannot take one back, or a cheat could choose between which two pictures a shot looks back. */
+  private readonly arrived = new Int32Array(retention >> 1).fill(-1)
+  private readonly known = (tick: number) => this.arrived[(tick % retention) >> 1] === tick
   baseline?: Snapshot
   pending = new Map<number, Notice>()
   serial = 0
@@ -38,6 +41,7 @@ class Peer {
     this.epochStart = tick
     this.baseline = undefined
     this.history.length = 0
+    this.arrived.fill(-1)
     this.pending.clear()
     this.serial = 0
     this.facing = 0
@@ -69,16 +73,17 @@ class Peer {
     if (!batch || batch.epoch !== this.epoch) return
     const sample = this.sample(batch.tick)
     if (!sample) return
-    for (const c of batch.commands) between(c, batch)
     if (!this.queue.accept(batch, tick, rttMs)) return
     if (!this.baseline || batch.tick > this.baseline.tick) this.baseline = sample
     for (let i = 0; i <= 32; i++) {
       if (i && !(batch.mask & (1 << (i - 1)))) continue
       const record = this.sample(batch.tick - 2 * i)
-      if (!record?.notices.length) continue
+      if (!record) continue
+      this.arrived[(record.tick % retention) >> 1] = record.tick
       for (const n of record.notices) this.pending.delete(n.id)
       record.notices.length = 0
     }
+    for (const c of batch.commands) between(c, this.baseline.tick, this.known)
   }
 
   snapshot(w: World, common: Snapshot, events: GameEvent[]) {
