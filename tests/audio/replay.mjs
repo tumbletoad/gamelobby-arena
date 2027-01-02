@@ -80,7 +80,7 @@ function meters(ctx, log, detailed, groups, desert) {
     if (!detailed) return main
     echoes = stems.map(stem => create(ctx, stem.back, headphones))
     const all = key => (...args) => { for (const echo of [main, ...echoes]) echo[key](...args) }
-    return { spaces: main.spaces, heard: main.heard, pull: main.pull, get free() { return main.free },
+    return { spaces: main.spaces, heard: main.heard, pull: main.pull, aside: main.aside, close: main.close, get free() { return main.free },
       add: all('add'), place: all('place'), turn: all('turn'), listen: all('listen'), calm: all('calm'),
       send(s, from) {
         const node = ctx.createGain(), sends = [main, echoes[groupOf.get(from)]].map(echo => echo?.send(s, node))
