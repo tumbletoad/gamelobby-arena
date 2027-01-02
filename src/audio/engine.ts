@@ -70,7 +70,9 @@ interface Voice {
   /** To the echo of the spaces, with the strength at a gain of one. */
   sends: { space: number; node: GainNode; scale: number; end(): void }[]
   sent: number
-  /** When a loop next asks where it is. */
+  /** A loop, or a long call of the map. The head turns and the ear moves on while it sounds. A shot is over before that, however long it fades. */
+  lasts: boolean
+  /** When it next asks where it is. */
   nextRing: number
 }
 
@@ -247,16 +249,19 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
       v.pitch = rate
       approach(v.source.playbackRate, Math.max(.45, Math.min(2.4, rate)), t, initial ? 0 : .012)
     }
-    if (v.clip.loop && !initial && t >= v.nextRing) ring(v)
+    if (v.lasts && !initial && t >= v.nextRing) ring(v)
     if (gain !== v.sent) { v.sent = gain; for (const s of v.sends) approach(s.node.gain, s.scale * gain, t, initial ? 0 : .03) }
     if (!initial && v.clip.loop && level < .003) silence(v, t)
   }
 
+  /** What both ears get of a sound itself. The filters on its way take the most from what is deep. */
+  const plain = (v: Voice) => (v.gain * levels[v.clip.bus][4]) ** 2 * v.cutoff / (v.cutoff + 600) / (1 + 1.5 * Math.max(0, v.floor))
+
   /** Gives a sound the echo of the space it is in, and the walls around it. */
   function reflect(v: Voice, t: number, late: number) {
     const { position: p, obscured } = v.params, bus = v.clip.bus, [, , near, , trim, , , , most] = levels[bus]
-    // What the right ear gets more of the sound itself. The filters on its way take the most from what is deep.
-    const lean = p ? (v.gain * trim) ** 2 * v.x / (Math.hypot(v.x, v.z) || 1) * v.cutoff / (v.cutoff + 600) / (1 + 1.5 * Math.max(0, v.floor)) : 0
+    // How much more of it the right ear gets.
+    const lean = p ? plain(v) * v.x / (Math.hypot(v.x, v.z) || 1) : 0
     const doors = ring(v, lean)
     // A loop moves on, and its walls would stay behind.
     if (!shape || !ways || !most || v.clip.loop || !echo.free) return
@@ -268,7 +273,7 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
     echo.bounce(v.fade, bounces, v.way?.length ?? d, (v.params.gain ?? 1) * trim * .55 * own, p ? level * path : near, t + late + v.clip.length, lean, doors)
   }
 
-  /** Sends a sound into the echo of its space. Loops ask again now and then, because they or the ear move on. With the `lean` of a single sound, doors on the other side never outweigh it. Returns their pull. */
+  /** Sends a sound into the echo of its space. What lasts asks again now and then. With the `lean` of a short sound, doors on the other side never outweigh it. Returns their pull. Beside one that lasts every door stays quiet that lies aside from it on the map, so no turn of the head brings it to the wrong side and none changes its echo. */
   function ring(v: Voice, lean = 0) {
     const { position: p, obscured, gain = 1 } = v.params, bus = v.clip.bus, [, , , , trim, , , wet] = levels[bus], t = ctx.currentTime
     v.nextRing = t + .25
@@ -283,14 +288,16 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
         approach(first.node.gain, scale * gain, t, later ? .1 : 0)
         v.sends.push({ space, scale, ...first })
       } else if (old && !scale && !old.scale) { old.end(); v.sends.splice(v.sends.indexOf(old), 1) }
-      else if (old && Math.abs(scale - old.scale) > .03 * old.scale) approach(old.node.gain, (old.scale = scale) * gain, t, .1)
+      else if (old && Math.abs(scale - old.scale) > .03 * old.scale) approach(old.node.gain, (old.scale = scale) * gain, t, scale ? .1 : .04)
     }
     // The ear reads the distance from the echo beside the sound itself, so that share grows evenly with every metre, also where the sound keeps its level.
     const path = Math.max(d, v.way?.length ?? 0), level = range(bus, path, obscured)
     const fill = wet * trim * own * (p ? level * Math.max(.3, Math.min(4, (path / 8) ** .9)) : 1), home = p ? ways.space(p, obscured) : -1
-    const { here } = ways, across = (s: number) => lean && !v.clip.loop ? Math.min(0, echo.pull(s) * Math.sign(lean)) * gain * gain : 0
+    const { here } = ways, across = (s: number) => lean && !v.lasts ? Math.min(0, echo.pull(s) * Math.sign(lean)) * gain * gain : 0
     // What comes in through the door starts a little echo on this side as well.
-    const share = (s: number) => s === home ? fill : here[s] > .05 ? fill * Math.sqrt(here[s]) * (p ? .35 / (1 + (v.way?.length ?? d) / 12) : 1) : 0
+    const into = (s: number) => s === home ? fill : here[s] > .05 ? fill * Math.sqrt(here[s]) * (p ? .35 / (1 + (v.way?.length ?? d) / 12) : 1) : 0
+    const loud = p && v.lasts ? .12 * plain(v) + 1e-12 : 0
+    const share = (s: number) => { const full = into(s); return loud ? full * Math.sqrt(loud / (loud + echo.aside(s, p!.x - ear.x, p!.z - ear.z) * (full * gain) ** 2)) : full }
     let pull = 0
     for (let s = 0; s < here.length; s++) pull += across(s) * share(s) ** 2
     const less = Math.min(1, Math.sqrt(.3 * Math.abs(lean) / -pull))
@@ -330,7 +337,7 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
     }
     const source = ctx.createBufferSource(), fade = ctx.createGain(), volume = ctx.createGain()
     const v: Voice = { id, params: looped ? params : parameters(params), clip, source, volume, fade,
-      floor: 0, nextLook: 0, nextRing: 0, blocked: !!params.obscured, sends: [], sent: NaN, score, started: t, ended: false,
+      floor: 0, nextLook: 0, nextRing: 0, lasts: looped || (clip.length > .9 && bus !== 'tool' && bus !== 'blast'), blocked: !!params.obscured, sends: [], sent: NaN, score, started: t, ended: false,
       x: NaN, y: NaN, z: NaN, off: { ...zero }, moved: t, gain: NaN, pitch: NaN, cutoff: NaN }
     source.buffer = clip.buffer
     source.connect(fade).connect(volume)

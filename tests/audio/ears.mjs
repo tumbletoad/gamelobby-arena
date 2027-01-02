@@ -9,6 +9,29 @@ export const rate = 48000
 export const maps = readdirSync('maps').filter(id => existsSync(`maps/${id}/sim.ts`))
 const dB = v => 10 * Math.log10(Math.max(1e-14, v))
 
+let browser, closing, pages = 0, ended = false
+/** One more page of the one browser of this check, which ends with its last page. Two at a time are enough for any computer. */
+async function newPage() {
+  if (pages === 2) throw Error('No more than two pages at a time')
+  pages++
+  await closing
+  if (ended) await new Promise(() => {})
+  browser ??= chromium.launch({ channel: 'chrome', headless: true, handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false, args: ['--disable-gpu', '--mute-audio', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] })
+  return (await browser).newPage()
+}
+const soon = (what, name) => Promise.race([what, new Promise((_, fail) => setTimeout(() => fail(Error(name + ' does not close')), 5000).unref())])
+async function closePage(page) {
+  await soon(page.close(), 'The page')
+  // A page that opens meanwhile waits for this, so there are never two browsers.
+  if (!--pages) { const last = browser; browser = undefined; await (closing = soon(last.then(b => b.close()), 'The browser')) }
+}
+// Whoever ends the check ends its browser as well, and nothing opens another one.
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(signal, async () => {
+  ended = true
+  await soon((async () => (await browser)?.close())(), 'The browser').catch(error => console.error(error.message))
+  process.exit(1)
+})
+
 /** `root` holds the engine and the sounds, this checkout or an older copy of it. */
 export async function open(root = '.') {
   const { outputFiles } = await build({ entryPoints: ['tests/audio/rooms-page.mjs'], bundle: true, format: 'iife', globalName: 'page', write: false,
@@ -25,8 +48,7 @@ export async function open(root = '.') {
     const rooms = root + '/maps/' + name + '/generated/rooms.json'
     if (existsSync(rooms)) files[name + '/sound/rooms.json'] = readFileSync(rooms).toString('base64')
   }
-  const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--disable-gpu', '--mute-audio', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] })
-  const page = await browser.newPage()
+  const page = await newPage()
   page.on('console', m => { if (m.type() !== 'log') console.error(m.text()) })
   page.on('pageerror', e => console.error(e.message))
   await page.evaluate(outputFiles[0].text + '\nwindow.page = page; void 0')
@@ -41,15 +63,15 @@ export async function open(root = '.') {
       const bytes = Buffer.from(pcm, 'base64'), all = new Float32Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length)), n = all.length / 2
       return { ms, ears: [all.subarray(0, n), all.subarray(n)] }
     },
-    close: () => browser.close(),
+    close: () => closePage(page),
   }
 }
 
-/** How much louder the right ear gets the first 100 ms of a sound, in dB, or null when nothing came. */
-export function lean(ears) {
+/** How much louder the right ear gets the first 100 ms of a sound, or as many seconds as asked, in dB, or null when nothing came. */
+export function lean(ears, seconds = .1) {
   const from = Math.min(...ears.map(ear => { const i = ear.findIndex(v => Math.abs(v) > 1e-5); return i < 0 ? Infinity : i }))
   if (from === Infinity) return null
-  const [l, r] = ears.map(ear => 1e-12 + power(ear, from, from + .1 * rate))
+  const [l, r] = ears.map(ear => 1e-12 + power(ear, from, from + seconds * rate))
   return 10 * Math.log10(r / l)
 }
 /** One octave around `hz`, two bandpasses in a row. */

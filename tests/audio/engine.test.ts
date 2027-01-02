@@ -11,6 +11,8 @@ import { packMap } from '../../tools/maps.mjs'
 // @ts-expect-error So is the server.
 import { startMatch } from '../../tools/match/server.mjs'
 import { hide } from './hidden.ts'
+import { impulse, strength } from '../../src/audio/echo.ts'
+import { bands, edgeOf, type Rooms } from '../../src/audio/rooms.ts'
 
 // The engine on a device of paper, which writes down what it is told. Its values take their time, as on a real one.
 class Param {
@@ -23,7 +25,11 @@ class Param {
     return due.reduce((from, { v, t, tau }, i) => v + (from - v) * Math.exp((t - (due[i + 1]?.t ?? now)) / tau), this.base)
   }
   set value(v) { this.base = v; this.turns = [] }
-  setTargetAtTime(v: number, t: number, tau: number) { this.turns.push({ v, t, tau }); this.turns.sort((a, b) => a.t - b.t) }
+  setTargetAtTime(v: number, t: number, tau: number) {
+    // What came before is in the value already.
+    if (t === this.ctx.currentTime && this.turns.every(e => e.t <= t)) this.value = this.value
+    this.turns.push({ v, t, tau }); this.turns.sort((a, b) => a.t - b.t)
+  }
   cancelScheduledValues(t: number) { this.turns = this.turns.filter(e => e.t < t) }
 }
 class Paper {
@@ -55,10 +61,32 @@ class Paper {
   get edges() { let n = 0; for (const to of this.wires.values()) n += to.size; return n }
   /** Strength of everything that now goes into the echo of each space. */
   sends() {
-    const into = (a: object) => [...this.wires].filter(([, to]) => to.has(a)).map(([from]) => from as { gain: Param })
-    return [...this.wires.keys()].filter(n => 'echo' in n).map(echo => into(into(echo)[0]).reduce((sum, n) => sum + n.gain.value, 0))
+    const inputs = new Map<object, number>(), wires = [...this.wires].flatMap(([from, to]) => [...to].map(n => [from as { gain: Param }, n] as const))
+    for (const [from, to] of wires) if ('echo' in to) inputs.set(from, 0)
+    for (const [from, to] of wires) if (inputs.has(to)) inputs.set(to, inputs.get(to)! + from.gain.value)
+    return [...inputs.values()]
+  }
+  /** How much louder two speakers give the right ear a sound that goes on, in dB, with what it rings in every space. `first` is its panner. */
+  balance(first: Paper['panners'][number], { spaces }: Rooms) {
+    const before = (a: object) => [...this.wires].find(([, to]) => to.has(a))![0] as { gain: Param; frequency: Param }, after = (a: object) => [...this.wires.get(a) ?? []] as { gain: Param }[]
+    const filter = before(first), direct = (before(filter).gain.value * after(first)[0].gain.value) ** 2, echoes = [...this.wires.keys()].filter(n => 'echo' in n), into = this.sends()
+    const low = (hz: number, edge: number) => 1 / (1 + (hz / edge) ** 4), right = ({ positionX: { value: x }, positionZ: { value: z } }: typeof first) => x / (Math.hypot(x, z) || 1)
+    let all = 0, more = 0
+    // Most of a beam is deep, as with most machines.
+    for (const [b, part] of [.65, .25, .1].entries()) {
+      const own = part * direct * low(bands[b], filter.frequency.value)
+      all += own; more += own * right(first)
+      spaces.forEach((space, s) => {
+        const [inside, outside] = after(echoes[s]).map(n => n.gain.value ** 2), level = loudness.get(space) ?? strength(impulse(48000, space, 31 * s + 7)) ** -.6
+        loudness.set(space, level)
+        const ring = part * into[s] ** 2 * level * space.echo[b].reduce((sum, v, k) => sum + 10 ** (v / 10) * (edgeOf[k + 1] - edgeOf[k]), 0), door = ring * outside * low(bands[b], 3800)
+        all += ring * inside + door; more += door * right(this.panners[14 + s])
+      })
+    }
+    return 10 * Math.log10((all + more) / (all - more))
   }
 }
+const loudness = new Map<object, number>()
 
 async function open(folder: string, settings: Settings & { mapLoad?: Load } = {}, rooms = existsSync(folder + '/generated/rooms.json') ? readFileSync(folder + '/generated/rooms.json', 'utf8') : '') {
   const { sim } = await import(`../../${folder}/sim.ts`) as { sim: MapSim }, ctx = new Paper(), machine = start(sim)
@@ -220,6 +248,47 @@ test('a door on the other side says less than a shot whose depth the height took
   }
   // With the shot to the left and the door to the right, and with both on one side. Chrome heard the door louder at six tenths.
   assert.ok(await through(5) < .35 * await through(30))
+})
+
+test('what lasts stays on its side on speakers with all of its echo, wherever the head turns and whoever runs', async () => {
+  // Places from reviews, where a door was louder than a hidden beam.
+  const known: Record<string, { ear: Vec; yaw: number; shot: Vec }[]> = {
+    heliostat: [{ ear: { x: -7.75, y: 1.6278125, z: 6.25 }, yaw: 266, shot: { x: 18.11862691, y: .4078125, z: 16.96513611 } }],
+    sluice: [{ ear: { x: 36.75, y: 1.62402, z: 1.75 }, yaw: 5, shot: { x: 32.75, y: 5.62391, z: -14.25 } }],
+  }
+  for (const [id, call] of [['heliostat', 'travel'], ['sluice', 'gate.hit'], ['counterweight', 'cw.creak']]) {
+    const folder = 'maps/' + id, rooms = JSON.parse(readFileSync(folder + '/generated/rooms.json', 'utf8')) as Rooms, { audio, ctx, sim } = await open(folder, { headphones: false }), { pairs } = hide(sim, folder)
+    const list = [...known[id] ?? [], ...pairs(30, false, 125), ...pairs(10, true, 125)], deg = Math.PI / 180
+    let played = 0
+    for (const [n, { ear, yaw, shot }] of list.entries()) for (const sound of ['beam', call]) {
+      const at = { x: shot.x, y: shot.y, z: shot.z }, look = (degrees: number) => { ctx.currentTime += 1 / 60; audio.listener(ear, degrees * deg, 0) }
+      // To the right is positive in both.
+      const lean = (degrees: number) => ctx.balance(pan, rooms) * Math.sign((at.x - ear.x) * Math.cos(degrees * deg) - (at.z - ear.z) * Math.sin(degrees * deg)), where = `${id}, ${sound}: ${JSON.stringify({ ear, yaw, shot })}`
+      ctx.currentTime += 9
+      look(yaw)
+      const first = ctx.panners.length, loop = sound === 'beam' ? audio.loop(sound, { position: at }) : void audio.play(sound, { position: at }), pan = ctx.panners[first]
+      if (pan) {
+        played++
+        for (let i = 0; i < 90; i++) { look(yaw); assert.ok(lean(yaw) > -1, `${lean(yaw)} dB after ${i} pictures, ${where}`) }
+        const still = ctx.sends()
+        for (let d = 0; d < 360; d += 6) { look(yaw + d); if (d % 30 === 0) { look(yaw + d); look(yaw + d); assert.ok(lean(yaw + d) > -1, `${lean(yaw + d)} dB at ${yaw + d} degrees, ${where}`) } }
+        assert.deepEqual(ctx.sends().map(v => v.toFixed(4)), still.map(v => v.toFixed(4)), 'a turn of the head changes the echo')
+        // Somebody runs past the doors with the beam. Rooms come and go without a jump in any of them.
+        for (let i = 0, was = still, wrong = 0; loop && i < 90; i++, was = ctx.sends()) {
+          at.x += 8 / 60 * Math.cos(n * 2.4); at.z += 8 / 60 * Math.sin(n * 2.4)
+          loop.update({ position: at })
+          look(yaw)
+          if (ctx.panners.length > first + 1) break
+          wrong = lean(yaw) < -1 ? wrong + 1 : 0
+          assert.ok(wrong < 3, 'on the wrong side for three pictures, ' + where)
+          ctx.sends().forEach((v, s) => assert.ok(v > .6 * was[s] - .001, `space ${s} falls from ${was[s]} to ${v}, ${where}`))
+        }
+      }
+      loop?.stop()
+      for (const source of ctx.sources.splice(0)) source.onended?.()
+    }
+    assert.ok(played > 50, played + ' played')
+  }
 })
 
 test('the echo of another room comes from its door from the first picture on', async () => {

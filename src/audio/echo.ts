@@ -89,7 +89,7 @@ export function createEcho(ctx: BaseAudioContext, out: AudioNode, headphones: bo
   /** Spaces that ring at a time, and reflections on their way. Three spaces are more than anybody tells apart. */
   let most = 3, room = 60
   const walls = sides.map(([x, y, z]) => { const pan = panner(); return { x, y, z, pan, awake: false, from: [pan], users: 0, until: 0 } })
-  const spaces: (Ringing & { input: GainNode; inside: GainNode; outside: GainNode; pan: PannerNode; share: number; through: number; tail: number; early: number; x: number; y: number; z: number; to: Vec; known: boolean })[] = []
+  const spaces: (Ringing & { input: GainNode; inside: GainNode; outside: GainNode; pan: PannerNode; share: number; through: number; tail: number; early: number; steady: number; x: number; y: number; z: number; to: Vec; known: boolean })[] = []
   let turned = 0
   function wake(part: Ringing & Vec & { pan: PannerNode }) {
     if (part.awake) return
@@ -110,6 +110,8 @@ export function createEcho(ctx: BaseAudioContext, out: AudioNode, headphones: bo
       // What a door lets through of the first tenth of a second, in which the ear decides where a sound is.
       let early = 0
       for (let i = 0; i < Math.min(ears[0].length, .1 * ctx.sampleRate); i++) early += ((ears[0][i] + ears[1][i]) / 2 * level) ** 2
+      // And of a sound that goes on, in the band that rings the most.
+      const steady = level ** 2 * Math.max(...room.echo.map(row => row.reduce((sum, v, k) => sum + 10 ** (v / 10) * (edgeOf[k + 1] - edgeOf[k]), 0)))
       const input = ctx.createGain(), convolver = ctx.createConvolver(), inside = ctx.createGain(), outside = ctx.createGain(), dull = ctx.createBiquadFilter()
       input.channelCount = 1
       input.channelCountMode = 'explicit'
@@ -123,7 +125,7 @@ export function createEcho(ctx: BaseAudioContext, out: AudioNode, headphones: bo
       const pan = panner()
       input.connect(convolver).connect(inside)
       convolver.connect(outside).connect(dull).connect(pan)
-      spaces.push({ input, inside, outside, pan, from: [inside, pan], awake: false, users: 0, until: 0, tail: buffer.duration, early, share: 0, through: 0, x: 0, y: 0, z: -1, to: { x: 0, y: 0, z: -1 }, known: false })
+      spaces.push({ input, inside, outside, pan, from: [inside, pan], awake: false, users: 0, until: 0, tail: buffer.duration, early, steady, share: 0, through: 0, x: 0, y: 0, z: -1, to: { x: 0, y: 0, z: -1 }, known: false })
     },
     /** Lets a sound ring in a space until `end` is called. */
     send(s: number, from: AudioNode) {
@@ -153,6 +155,11 @@ export function createEcho(ctx: BaseAudioContext, out: AudioNode, headphones: bo
     },
     /** How much more of the echo of another space the right ear gets through its door, beside a sound as loud as what goes in. */
     pull(s: number) { const { to: { x, z }, through, early } = spaces[s]; return through ** 2 * early * (x * turn.cy - z * turn.sy) / (Math.hypot(x, z) || 1) },
+    /** How much of a sound that goes on comes through the door of another space aside from its own direction on the map, or from behind it, beside a sound as loud as what goes in. */
+    aside(s: number, dx: number, dz: number) {
+      const { to: { x, z }, through, steady } = spaces[s], size = Math.hypot(x, z) * Math.hypot(dx, dz) || 1, along = x * dx + z * dz
+      return through ** 2 * steady * (along > 0 ? Math.abs(x * dz - z * dx) / size : 1)
+    },
     /** Sends what leaves a node back from the walls it meets, each later than the direct sound by its detour. `lean` is how much more of the direct sound the right ear gets, and `doors` what comes from there through doors. Walls on the other side never outweigh it, or a dull shot around a corner would seem to come from there. */
     bounce(from: AudioNode, bounces: Bounce[], direct: number, level: number, reach: number, ends: number, lean = 0, doors = 0) {
       let sum = lean + doors
