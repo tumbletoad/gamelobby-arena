@@ -1459,17 +1459,17 @@ export class Bot {
   }
 
   /**
-   * The way runs right beside the deep: a little to the other side. The keys know only eight directions,
+   * The way runs right beside the deep, or up beside an edge: a little to the other side. The keys know only eight directions,
    * so whoever looks elsewhere while running never goes quite where he wants to, and a drift adds to that.
    */
   private keepOff() {
     const { r, crew } = this, x = this.wishX, z = this.wishZ
     if (!crew.routes || !r.grounded || r.ride >= 0 || r.water >= 1) return
-    const drift = r.vz * x - r.vx * z
+    const drift = r.vz * x - r.vx * z, up = this.targetY > r.y + 0.2
     for (const side of drift < 0 ? [-1, 1] : [1, -1]) {
       const sx = -z * side, sz = x * side, look = 0.4 + Math.max(0, drift * side) * 0.2
       const reach = crew.routes.nav.walk(r.x, r.y, r.z, r.x + x * 0.8 + sx * look, r.z + z * 0.8 + sz * look)
-      if (reach.whole || reach.end !== 'drop' || !this.empty(reach.x + sx * 0.9, reach.y, reach.z + sz * 0.9)) continue
+      if (reach.whole || reach.end !== 'drop' || !(up || this.empty(reach.x + sx * 0.9, reach.y, reach.z + sz * 0.9))) continue
       this.wishX = (x - sx) * Math.SQRT1_2; this.wishZ = (z - sz) * Math.SQRT1_2
       return
     }
