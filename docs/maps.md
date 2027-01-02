@@ -1,6 +1,6 @@
 # Making a map
 
-A map is a place with a machine in it and a way to win that is only there. Every map can also be played as a deathmatch and a team deathmatch, and you get both for nothing. It is one folder in `maps/`. You need Node 22.19 or later, some TypeScript and a browser. `look` takes its pictures with an installed Google Chrome.
+A map is a place with a machine in it and a way to win that is only there. Every map to fight on can also be played as a deathmatch and a team deathmatch, and you get both for nothing. A map to [practise on](#a-map-to-practise-on) has neither. It is one folder in `maps/`. You need Node 22.19 or later, some TypeScript and a browser. `look` takes its pictures with an installed Google Chrome.
 
 ## Start
 
@@ -92,7 +92,7 @@ Under a part that comes down a runner ducks without a key, and stands up as soon
 
 ## Deathmatch
 
-`src/map/modes.ts` holds the rules of the two ways to play that every map has: one point for each kill, up to a number of kills or the end of the time. The machine rests, nobody can work it, and the core writes the goal, the score and the news. Three things make it good on your map.
+`src/map/modes.ts` holds the rules of the two ways to play that every map to fight on has: one point for each kill, up to a number of kills or the end of the time. The machine rests, nobody can work it, and the core writes the goal, the score and the news. Three things make it good on your map.
 
 - `b.free()` in `layout.ts` gives the places where runners return, twelve or more, all over the map, each behind cover and with a way out. They belong to no side. Teams still open on the sides of the map. Without them everybody returns at the starts.
 - `rest(options)` beside `rules` in `sim.ts` gives the machine at rest: `state`, `fields`, `machine` and `affect`, for a map whose machine would otherwise stand still in a bad place or push somebody. Most maps do without it.
@@ -105,9 +105,9 @@ Under a part that comes down a runner ducks without a key, and stands up as soon
 With `"practice": true` in `map.json` and `practice: true` in `sim`, a map has targets instead of bots. [Range](../maps/range) is one.
 
 - Targets take every place behind the players, eight runners in all, whatever the lobby says about bots. `rules()` learns from `players` how many places come first. Only the host gets that number, so nothing that a browser works out may depend on it.
-- `steer(target, world)` in the rules gives the command of a target in each step: where it looks, walks and ducks. A target obeys the same movement as everybody. It takes nothing that lies on the map, and it can be hit from its first step on.
+- `steer(target, world)` in the rules gives the command of a target in each step: where it looks, walks and ducks. A target obeys the same movement as everybody. To put one back at its start, call `world.recall(target)`, which leaves behind what stuck in it. It takes nothing that lies on the map, and it can be hit from its first step on.
 - The lobby hears only of the players. Targets have no score, no result and no place among the computer players.
-- The map has only its own way to play. Without `score` there is no score and no clock, and with an `outcome` that stays `null` nothing ends it.
+- The map has only its own way to play, without the two deathmatches. Without `score` there is no score and no clock, and with an `outcome` that stays `null` nothing ends it.
 - `b.item(kind, at, wait)` takes the steps until a thing returns, where the usual wait is too long.
 
 ## Bots
@@ -139,7 +139,7 @@ Its pictures in `.audit/play/<id>` show where runners were, fell and saw each ot
 `index.ts` calls `arena({ sim, view })`. `view(kit)` gets three.js, the engine, the sound and an empty `kit.panel` below the score. `kit.plain()` draws the bare shape, so you can play from the first minute. [view.ts](../src/map/view.ts) describes every part. Models, light and sound have [their own page](map-art.md).
 
 - `goal` is one sentence for the countdown, and it stands at the top of the score table during a round. `{ram}` becomes the key of the Ram. The game reads it in every picture, so a getter can say something else before the next round, as in [Counterweight](../maps/counterweight/panel.ts).
-- `earns` is one short line in the score table that says what gives points, with its numbers from the rules, as `worth` in [Sluice](../maps/sluice/panel.ts).
+- `earns` is one short line in the score table that says what gives points, with its numbers from the rules, as `worth` in [Sluice](../maps/sluice/panel.ts). A map to practise on counts nothing. Its table has the title Practice and the names of the players, and `earns` says what else one can do there.
 - `teamScoreLabel` is one or two words for what the number of a team counts, for example "Floods". The score table then shows that number beside its word instead of in the column of the points.
 - `prompt` says what a Ram would do to a target right now, or `null`.
 - `signs` mark up to six places through walls. The first letter of `text` stands in the sign, or an `icon`. A sign is `full` when somebody has the place. Set `theirs` when that is the other team, and it gets eight sides. Colour alone does not tell everybody whose it is. Give `ground`, the height of the floor at the place, and a sign in view gets a small arrow up or down while that floor is at least 3 m above or below the feet and rises by more than one in five. A sign on a wall ahead otherwise looks as if its place were right there. Leave `ground` out for a sign on somebody and for one that leads to a stair or round a corner itself. Set `above` when its point is the top of somebody's head, and it covers nobody. Whoever is in `frame.runners` may still be behind a corner, so a sign on somebody asks `frame.sees` first.

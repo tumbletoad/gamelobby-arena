@@ -69,7 +69,7 @@ export function build() {
   b.box([west, ledge, perch.north], [perch.east, perch.height, perch.south], { name: 'perch' })
   // Two knees carry it. They end above every head.
   for (const z of [perch.south - 0.5, perch.north + 0.5])
-    b.hull([z - 0.1, z + 0.1].flatMap((z): Point[] => [[west, ledge - 1.1, z], [west, ledge, z], [perch.east - 0.2, ledge, z]]), { name: 'perch/knee', surface: 'iron' })
+    b.hull([z - 0.1, z + 0.1].flatMap((z): Point[] => [[west, ledge - 0.7, z], [west, ledge, z], [perch.east - 0.2, ledge, z]]), { name: 'perch/knee', surface: 'iron' })
 
   // The wheel on its pier, and the shaft that it drives along the yard.
   const [x, , z] = wheel.at

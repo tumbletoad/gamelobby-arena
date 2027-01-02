@@ -23,8 +23,8 @@ export const crates = { heights: [0.5, 1.1, 1.5, 1.8, 2, 2.5], west: 8.2, size: 
  * Whoever falls short jumps back up.
  */
 export const stones = { north: 23.2, height: 1, at: [[14, 9.4], [2.6, -1.8], [-10.6, -14]] }
-/** Out of reach for one runner, also with a kick off the wall and the feet drawn up. From the head of a friend a plain jump gets there. */
-export const perch = { height: 3.85, thick: 0.4, east: -12, south: -12.5, north: -16.5 }
+/** Too high for a jump, also with the feet drawn up. A jump along the west wall and a kick off it gets there. Its plate shows that, `ledge_plate` in `art/course.py`. */
+export const perch = { height: 3, thick: 0.4, east: -12, south: -12.5, north: -16.5 }
 
 /** A floor and a wall of every material, along the west side from south to north. */
 export const samples: readonly Surface[] = ['concrete', 'stone', 'tile', 'iron', 'grate', 'wood', 'sand', 'rubber', 'glass']

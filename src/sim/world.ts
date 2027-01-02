@@ -571,10 +571,21 @@ export class World implements Outside {
       victim.respawnLeft = Math.max(rewind, this.rules.respawn?.(victim, this) ?? vitals.respawn)
       this.seq = seq
       this.emit(victim, { type: 'death', attacker: attacker ? attacker.slot : -1, cause, vx: victim.vx, vy: victim.vy, vz: victim.vz, ...praise[i] })
-      // A rivet drops off a fallen runner and bursts where it lands.
-      for (const p of this.projectiles) if (p.stuck === victim.slot) { p.stuck = -1; p.bounces = 1; p.vx = p.vz = 0; p.vy = -9 }
+      this.shed(victim)
       this.rules.died?.(victim, attacker, this)
     })
+  }
+
+  /** A rivet drops off a runner who is gone, and bursts where it lands. */
+  private shed(r: Runner): void {
+    for (const p of this.projectiles) if (p.stuck === r.slot) { p.stuck = -1; p.bounces = 1; p.vx = p.vz = 0; p.vy = -9 }
+  }
+
+  /** For rules that put somebody back. Nobody fell, and the next step begins a new life at the start of it. What stuck in them stays behind. */
+  recall(r: Runner): void {
+    r.alive = r.ramQueued = r.tether = false
+    r.respawnLeft = 0
+    this.shed(r)
   }
 
   // Things that fly.

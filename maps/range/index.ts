@@ -12,7 +12,8 @@ arena({
     /** How fast the shaft turns. It needs a moment to get going and to stop. */
     let speed = 0
     return {
-      goal: 'Nobody fights back. {ram} on the yellow wheel makes the targets walk or stand',
+      goal: 'Targets never fight back. {ram} on the yellow wheel makes the targets walk or stand',
+      earns: 'Every tool comes back at once. The plate at the ledge shows how to kick off a wall',
       signs: [sign],
       prompt: (_, { state }) => state.walk ? 'Hold the targets still' : 'Make the targets walk',
       update(frame) {

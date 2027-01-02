@@ -210,6 +210,19 @@ test('Whoever is down has a dim row while the match runs, and nobody has one aft
   assert.deepEqual(dim('over'), [])
 })
 
+test('A map to practise on says what one can do there and who is there, and ranks and counts nobody', () => {
+  const four = ['Me', 'Ada', 'Stand', 'Runner'].map((name, i) => ({ id: name, name, team: -1, bot: i > 1 }))
+  const root = new Page(), table = createTable(root as never, { ...options, slots: four, colors: ['#888', '#c33', '#3c3', '#33c'] } as unknown as typeof options)
+  table.goal.textContent = 'Targets never fight back'; table.earns = 'Everything comes back'
+  const show = (phase: 'live' | 'over', kills: number) => {
+    table.update({ ...frame(phase), practice: true, score: undefined, time: kills, outcome: null, points: [0, 0, 0, 0], tally: four.map((_, i) => ({ kills: i === 1 ? kills : 0, deaths: i, damage: 0 })) } as unknown as Frame, true)
+    const box = root.all('table')[0]!, rows = box.children.at(-1)!.children
+    return [box.children[0]!.textContent.trim(), ...box.children.slice(1, -1).map(node => node.textContent), ...rows.map(row => row.children.map(cell => cell.textContent.trim()).join('|'))]
+  }
+  for (const kills of [1, 9]) assert.deepEqual(show('live', kills), ['Practice', 'Targets never fight back', 'Everything comes back', 'Players', 'Me', 'Ada'])
+  assert.deepEqual(show('over', 20), ['Practice', 'Everything comes back', 'Players', 'Me', 'Ada'])
+})
+
 test('The end of a round is in the open table at once, with no countdown left beside the title', () => {
   const root = new Page(), table = createTable(root as never, options)
   const side = () => root.all('table')[0]!.children[0]!.children[1]!.textContent.trim()

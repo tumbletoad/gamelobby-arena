@@ -1,4 +1,4 @@
-"""Everything to climb, jump and slide on: the crates, the stones, the stair and the slope to the deck, the duct, the room, and the perch for two."""
+"""Everything to climb, jump and slide on: the crates, the stones, the stair and the slope to the deck, the duct, the room, and the ledge that takes a kick off the wall."""
 from works import *
 
 
@@ -90,6 +90,26 @@ def deck():
     kit.place('lamp_bulkhead', (4, 24.2, 2.6), 90)
 
 
+def ledge_plate(at):
+    """How one gets up to the ledge, seen as one stands before it: a jump along the wall, a kick at the ring, and up. Nothing else depends on this picture."""
+    p = Part('perch_plate')
+    m = sign_plate(p, facing(at, X), 1.8, 1.25)
+    floor, ledge, foot = -0.46, 0.1, (-0.06, 0.02)
+    stroke(p, m, (-0.76, floor), (0.76, floor), 0.045)
+    block(p, m, 0.3, ledge - 0.09, 0.8, ledge)
+    for x, y in ((-0.62, floor + 0.05), (0.62, ledge + 0.03)):
+        p.slab([(x - 0.05, y), (x + 0.05, y), (x + 0.075, y + 0.19), (x - 0.075, y + 0.19)], 0.012, m @ move(0, 0, 0.004), 'chalk', 0, back=False)
+        dot(p, m, (x, y + 0.255), 0.052)
+    # Two flights, each through its highest point.
+    for (x0, y0), (x1, y1), top, n in (((-0.48, floor + 0.1), foot, 0.1, 6), (foot, (0.42, ledge + 0.07), 0.26, 6)):
+        for i in range(1, n):
+            t = i / n
+            dot(p, m, (x0 + (x1 - x0) * t, y0 + (y1 - y0) * t + 4 * top * t * (1 - t)), 0.022)
+    ring(p, m, 0.07, 0.03, foot, 20)
+    dot(p, m, foot, 0.025)
+    p.object()
+
+
 def perch():
     s, = place.find('perch$')
     place.skin('perch', place.faces('perch$'), STONE, see=lambda at, n: (0, 0.35 if n.z < -0.5 else 0.15, 0))
@@ -105,10 +125,6 @@ def perch():
             p.bolt((WEST + 0.06, y - 0.07, z), X, 0.02)
             p.bolt((WEST + 0.06, y + 0.07, z), X, 0.02)
     p.box((0.02, s.high.y - s.low.y, 0.2), (s.high.x, (s.low.y + s.high.y) / 2, s.high.z - 0.1), IRON, 0.004)
-    # Two friends, one on the head of the other.
-    m = sign_plate(p, facing((WEST, (s.low.y + s.high.y) / 2, 1.75), X), 0.9, 1.3)
-    for z in (-0.55, 0.0):
-        dot(p, m, (0, z + 0.44), 0.085)
-        p.slab([(-0.1, z), (0.1, z), (0.13, z + 0.33), (-0.13, z + 0.33)], 0.012, m @ move(0, 0, 0.004), 'chalk', 0, back=False)
     p.object()
+    ledge_plate((WEST, (s.low.y + s.high.y) / 2, 1.7))
     kit.place('lamp_bulkhead', (WEST, s.low.y - 0.8, 3.0), -90)

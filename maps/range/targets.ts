@@ -40,7 +40,7 @@ export function createTargets(players: number) {
       mine.moving = walk || far > (mine.moving ? home : away)
       mine.lost = walk || mine.moving || !there ? mine.lost + 1 : 0
       // Under the deck, on a crate or behind a wall. A fresh one takes the place.
-      if (mine.lost > patience && r.alive) { r.alive = false; r.respawnLeft = 0 }
+      if (mine.lost > patience && r.alive) world.recall(r)
 
       const wish = !mine.moving ? steps(post.yaw) : post.faces !== undefined ? steps(post.faces) : far > 0.5 ? heading(x, z) : r.yaw
       // The short way round.

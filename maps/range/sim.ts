@@ -9,12 +9,12 @@ import { createTargets, place } from './targets.ts'
 export const back = TICK * 0.8
 
 function rules({ level, settings, slots, players = slots }: RulesOptions): Rules {
-  /** `walk` is 1 while the targets walk, `turned` the step in which somebody last rammed the wheel. */
-  const state = { walk: settings.targets === 'walk' ? 1 : 0, turned: -1000 }
+  /** `walk` is 1 while the targets walk. */
+  const state = { walk: settings.targets === 'walk' ? 1 : 0 }
   const targets = createTargets(players), isTarget = (slot: number) => slot >= players
   const [x, y, z] = wheel.at
   return {
-    state, fields: { walk: 1, turned: 1 },
+    state, fields: { walk: 1 },
     announcements: ['wheel'],
     points: Array(slots).fill(0), teamPoints: [],
     targets: [{ id: 0, x, y, z, radius: wheel.radius }],
@@ -22,7 +22,6 @@ function rules({ level, settings, slots, players = slots }: RulesOptions): Rules
 
     rammed(_, runner, world) {
       state.walk = 1 - state.walk
-      state.turned = world.tick
       world.announce('wheel', state.walk, x, y, z, runner.slot)
     },
 

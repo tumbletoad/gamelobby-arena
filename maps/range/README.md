@@ -31,12 +31,12 @@ Ram the yellow wheel to make all of them walk, or stand still. As long as they w
 - **Samples.** Along the west wall lie a floor and a wall of each material: concrete, stone, tile, iron, grating, wood, sand, rubber and glass. The plate above each one shows what it is. Hear your steps and look at the marks of shots.
 - **Crates.** 0.5, 1.1, 1.5, 1.8, 2 and 2.5 m high, from south to north. A plain jump reaches the first five. The last one takes a jump with the feet drawn up.
 - **Stones.** Three of them lie behind the start, 1 m high. A jump from a run crosses the first gap, 6.8 m wide. The second is 8.8 m wide and takes a slide before the jump.
-- **Stair and slope.** Both lead up to the deck, 4 m high. The stair is 10 m long and makes a slide faster, the slope is 18 m long and keeps it going. Below both lies open floor.
+- **Stair and slope.** Both lead up to the deck, 4 m high. The stair is 10 m long and makes a slide faster, the slope is 18 m long and keeps it going. The stair is solid, and the slope leaves only the duct open.
 - **Duct.** The passage through the slope is 1.25 m high. Slide or duck.
-- **Perch.** The ledge on the west wall is 3.85 m high. Its plate shows how to get there: one friend on the head of another. The Ram gets there too, and so does a very good kick off the wall.
+- **Perch.** The ledge on the west wall is 3 m high, too high for a jump. Its plate shows how to get there: run along the wall, jump, and press jump again beside the wall. The Ram gets there too.
 - **Room.** Under the deck, with two doors. Sound is closer there.
 
-The stones, the crates and the perch are measured for the jump of 1.87 m in `src/sim/tuning.ts`. Change them with it.
+The stones, the crates and the perch are measured for the jump of 1.9 m in `src/sim/tuning.ts`. Change them with it.
 
 ## The picture
 

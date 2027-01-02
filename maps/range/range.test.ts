@@ -8,7 +8,7 @@ import { idle } from '../../src/sim/runner.ts'
 import { free } from '../../src/sim/move.ts'
 import { Blocks, createTrace } from '../../src/sim/solids.ts'
 import { ANGLE_STEPS } from '../../src/sim/math.ts'
-import { TICK, body, countdown, items, vitals } from '../../src/sim/tuning.ts'
+import { TICK, body, countdown, items, move, vitals } from '../../src/sim/tuning.ts'
 import { Button, type Command, type Runner } from '../../src/sim/types.ts'
 import { ArenaAuthority } from '../../src/net/authority.ts'
 import type { Controls } from '../../src/net/client.ts'
@@ -201,6 +201,52 @@ test('a target comes back from wherever a push can take it, standing and walking
     assert.ok(rules.state)
   }
   assert.deepEqual(lost, [])
+})
+
+test('a hot rivet stays where it was when its target goes back to its post, by itself and by the wheel', () => {
+  for (const wheel of [false, true]) {
+    const { world, rules, targets, me, run } = begin(), r = targets[6], left = place(posts[6]).at
+    // Pushed off the deck into the room below it.
+    Object.assign(r, { x: 6, y: 0.02, z: -21, vx: 0, vy: 0, vz: 0, grounded: false })
+    Object.assign(me, { x: 6, y: 0, z: -18.5 })
+    run(5)
+    const command: Command = { ...idle(world.tick, me.yaw), ...aim(me, r), buttons: Button.alt }
+    for (let i = 0; i < 40 && !world.projectiles.some(p => p.stuck === r.slot); i++) world.step(world.runners.map(o => o === me ? { ...command, seq: i, buttons: i % 20 < 10 ? Button.alt : 0 } : rules.steer!(o, world)))
+    const rivet = world.projectiles.find(p => p.stuck === r.slot)
+    assert.ok(rivet, 'it sticks in the target')
+    if (wheel) rules.rammed!(0, me, world)
+    let most = 0, back = false, was = { ...rivet }
+    run(2.5, () => {
+      if (world.projectiles.includes(rivet)) { most = Math.max(most, Math.hypot(rivet.x - was.x, rivet.y - was.y, rivet.z - was.z)); was = { ...rivet }; assert.ok(rivet.y < deck.height - deck.thick, `it is at ${rivet.y} m`) }
+      back ||= off(r, left) < 1
+    })
+    assert.ok(back, 'the target is on the deck again')
+    assert.ok(most < 0.3, `${most.toFixed(2)} m in one step`)
+  }
+})
+
+/** The height of a jump. The ledge is measured for the one of 1.9 m. */
+const leap = move.jump * move.jump / (2 * move.gravity)
+test('the ledge takes a kick off the wall, from both sides, and no jump alone', { skip: leap < 1.8 && 'the jump is still the low one' }, () => {
+  const { me, world, rules } = begin()
+  /** Runs along the west wall, jumps so many metres before the ledge and kicks after so many steps. Answers where one comes down. */
+  const go = (way: number, before: number, kick: number, low: boolean) => {
+    const from = way < 0 ? perch.south : perch.north, yaw = Math.round((way < 0 ? 15 : 165) / 360 * ANGLE_STEPS)
+    Object.assign(me, { x: -13.3, y: 0.02, z: from - way * (before + 3), vx: 0, vy: 0, vz: 0, grounded: true, kicks: 0, low: false })
+    let jumped = -1
+    for (let i = 0; i < 400; i++) {
+      if (jumped < 0 && (me.z - from) * -way <= before) jumped = i
+      const since = jumped < 0 ? -1 : i - jumped
+      const buttons = (since >= 0 && since < 8 || since >= kick && since < kick + 8 ? Button.jump : 0) | (low && since > 50 ? Button.slide : 0)
+      world.step(world.runners.map(r => r === me ? { ...idle(world.tick, yaw), forward: 1, buttons } : rules.steer!(r, world)))
+      if (since > 20 && me.grounded) return me.y
+    }
+    return -1
+  }
+  for (const way of [-1, 1]) {
+    for (const kick of [50, 54, 58]) assert.ok(Math.abs(go(way, 4, kick, false) - perch.height) < 0.05, `kick after ${kick} steps, way ${way}`)
+    for (const before of [1, 2, 3, 4, 5]) for (const low of [false, true]) assert.ok(go(way, before, 1000, low) < 1, `a jump ${before} m before it, way ${way}`)
+  }
 })
 
 /** The rules of the lobby itself, out of its own source beside this folder. */
