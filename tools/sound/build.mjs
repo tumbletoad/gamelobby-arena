@@ -12,6 +12,7 @@ import { runner } from './runner.mjs'
 import { signals } from './signals.mjs'
 import { heliostat, sluice } from './works.mjs'
 import { counterweight } from './counterweight.mjs'
+import { range } from './range.mjs'
 
 /** Most bytes of a folder, the bench its sounds are made on, and its files. */
 const folders = {
@@ -19,6 +20,7 @@ const folders = {
   'maps/sluice/sound': [6e6, forge, { sluice }],
   'maps/heliostat/sound': [6e6, forge, { heliostat }],
   'maps/counterweight/sound': [6e6, forge, { counterweight }],
+  'maps/range/sound': [2e6, forge, { range }],
 }
 const guard = new Float32Array(rate * .04)
 

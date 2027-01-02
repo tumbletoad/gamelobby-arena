@@ -127,6 +127,8 @@ export class ArenaAuthority implements Authority {
   readonly tickRate = TICK
   readonly world: World
   readonly slots: Slot[]
+  /** Whom the lobby knows. Targets to practise on are things of the map, so it hears nothing of them. */
+  private readonly listed: Slot[]
   readonly computerPlayers: ComputerPlayer[]
   readonly practice: boolean
   private readonly output: AuthorityOutput
@@ -140,16 +142,17 @@ export class ArenaAuthority implements Authority {
   constructor(map: MapSim, match: Match, output: AuthorityOutput, makeBots?: BotFactory) {
     this.output = output
     this.slots = slotsFor(match, map)
-    this.computerPlayers = this.slots.filter(s => s.bot).map(({ id, name, team }) => ({ id, name, team: teamIds[team] ?? null }))
-    this.practice = isPractice(this.slots)
+    this.listed = map.practice ? this.slots.filter(s => !s.bot) : this.slots
+    this.computerPlayers = this.listed.filter(s => s.bot).map(({ id, name, team }) => ({ id, name, team: teamIds[team] ?? null }))
+    this.practice = !!map.practice || isPractice(this.slots)
     const random = createRandom(seedFrom(match.id))
-    this.world = new World(map, { teams: this.slots.map(s => s.team), settings: match.mapSettings, random })
+    this.world = new World(map, { teams: this.slots.map(s => s.team), players: match.players.length, settings: match.mapSettings, random })
     checkMap(this.world)
     this.commands = this.slots.map(() => null)
     for (const s of this.slots) if (!s.bot) this.peers.set(s.id, new Peer(s))
     const slots = this.slots.filter(s => s.bot).map(s => s.slot)
     const skill = match.gameSettings.botSkill
-    if (slots.length && makeBots) {
+    if (slots.length && makeBots && !this.world.rules.steer) {
       this.bots = makeBots(this.world, { slots, random,
         skill: skill === 'easy' || skill === 'hard' || skill === 'expert' ? skill : 'regular' })
     }
@@ -181,7 +184,7 @@ export class ArenaAuthority implements Authority {
     const w = this.world
     if (this.done || tick !== w.tick + 1) return
     for (const s of this.slots) {
-      if (s.bot) this.commands[s.slot] = this.bots?.command(s.slot) ?? null
+      if (s.bot) this.commands[s.slot] = w.rules.steer?.(w.runners[s.slot], w) ?? this.bots?.command(s.slot) ?? null
       else {
         const p = this.peers.get(s.id)!
         this.commands[s.slot] = p.connected ? p.advance(tick) : null
@@ -207,10 +210,10 @@ export class ArenaAuthority implements Authority {
 
   private report() {
     const w = this.world
-    const scores = Object.fromEntries(this.slots.map(s => [s.id, w.rules.points[s.slot]]))
+    const scores = Object.fromEntries(this.listed.map(s => [s.id, w.rules.points[s.slot]]))
     const teams = Object.fromEntries(w.rules.teamPoints.map((score, i) => [teamIds[i], score]))
     if (!w.finished) { this.output.update(scores, teams); return }
-    const stats: Record<string, Scores> = Object.fromEntries(this.slots.map(({ slot, id }) => {
+    const stats: Record<string, Scores> = Object.fromEntries(this.listed.map(({ slot, id }) => {
       const { kills, deaths, damage, hits, shots } = w.tally[slot]
       return [id, { kills, deaths, damage: Math.round(damage), accuracy: shots ? Math.min(100, Math.round(100 * hits / shots)) : 0,
         ...w.rules.work && { machine: w.rules.work[slot] } }]

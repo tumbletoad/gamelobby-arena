@@ -15,7 +15,11 @@ export function createTable(parent: HTMLElement, { slots, self, colors, teamName
   /** The first cell of a row. Its parts stand side by side, and a name that is too long ends in dots. */
   const parts = (row: HTMLElement) => element(element(row, '', 'td'), '', 'div')
 
+  /** A map to practise on counts nothing. Its table says what one can do there and who is there. */
+  const quiet = (frame: Frame) => frame.practice && !frame.score
+
   function title(frame: Frame): [string, string] {
+    if (quiet(frame)) return ['Practice', '']
     if (frame.phase !== 'over') return ['Scores', '']
     const winner = frame.outcome?.winner ?? null
     if (winner === null) return [frame.practice ? 'Practice' : 'Draw', '']
@@ -25,7 +29,8 @@ export function createTable(parent: HTMLElement, { slots, self, colors, teamName
   }
 
   function write(frame: Frame) {
-    const order = slots.map((_, i) => i).sort((a, b) =>
+    const plain = quiet(frame)
+    const order = plain ? slots.flatMap((s, i) => s.bot ? [] : [i]) : slots.map((_, i) => i).sort((a, b) =>
       slots[a].team - slots[b].team || frame.points[b] - frame.points[a] || frame.tally[b].kills - frame.tally[a].kills)
     const [left, right] = title(frame), over = frame.phase === 'over'
     const key = JSON.stringify([left, order, frame.points, frame.teamPoints, frame.tally.map(t => [t.kills, t.deaths, over && Math.round(t.damage)]), frame.runners.map(r => r.alive)])
@@ -45,7 +50,7 @@ export function createTable(parent: HTMLElement, { slots, self, colors, teamName
     // Where a point is a kill, one column says both.
     const same = /^kills?$/.test(frame.score?.unit ?? '')
     // The host keeps the damage of others to itself until the end, because it would tell who fights somewhere else.
-    const labels = ['Runner', ...(same ? [] : ['Points']), 'Kills', 'Deaths', ...(over ? ['Damage'] : [])]
+    const labels = plain ? ['Players'] : ['Runner', ...(same ? [] : ['Points']), 'Kills', 'Deaths', ...(over ? ['Damage'] : [])]
     for (const label of labels) cell(first, label, 'th')
     let team = -1
     for (const slot of order) {
@@ -66,6 +71,7 @@ export function createTable(parent: HTMLElement, { slots, self, colors, teamName
       const name = parts(row)
       element(name, '', 'i').style.background = colors[slot]
       cell(name, s.name, 'span')
+      if (plain) continue
       if (s.bot) cell(name, 'bot', 'small')
       if (!same) cell(row, Math.round(frame.points[slot]))
       cell(row, t.kills); cell(row, t.deaths)

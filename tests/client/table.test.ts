@@ -47,7 +47,7 @@ test('Every map says what gives points, with all numbers of its rules and no oth
 const slots = ['Me', 'Flint'].map((name, i) => ({ id: name, name, team: -1, bot: i > 0 }))
 const options = { slots, self: 0, colors: ['#888', '#c33'], teamNames: [], preferences: readPreferences({}), sound: true } as unknown as Parameters<typeof createHud>[1]
 const frame = (phase: 'live' | 'over') => ({
-  phase, time: 1, outcome: phase === 'over' ? { winner: 0 } : null, points: [6, 2], teamPoints: [], runners: [], tally: slots.map(() => ({ kills: 1, deaths: 0, damage: 0 })),
+  practice: false, phase, time: 1, outcome: phase === 'over' ? { winner: 0 } : null, points: [6, 2], teamPoints: [], runners: [], tally: slots.map(() => ({ kills: 1, deaths: 0, damage: 0 })),
 }) as unknown as Frame
 
 test('The line stands between the heading and the columns, during the round and after it, and is not there when the map says nothing', () => {
@@ -79,7 +79,7 @@ test('The row of a team names what its number counts, and that number stands in 
   assert.deepEqual(said, { Sluice: 'Floods', Heliostat: undefined, Counterweight: 'Rounds won' })
   // The lobby shows the same word beside the result.
   const { maps: listed } = JSON.parse(readFileSync(new URL('../../game.json', import.meta.url), 'utf8')) as { maps: { name: string; teamScoreLabel?: string }[] }
-  assert.deepEqual(Object.fromEntries(listed.map(map => [map.name, map.teamScoreLabel])), said)
+  assert.deepEqual(Object.fromEntries(listed.map(map => [map.name, map.teamScoreLabel])), { ...said, Range: undefined })
   for (const phase of ['live', 'over'] as const) {
     const rest = phase === 'over' ? ['', '', '', ''] : ['', '', '']
     for (const label of [said.Sluice!, said.Counterweight!]) assert.deepEqual(cells(label, phase), [[`Ember ${label} 0`, ...rest], [`Tide ${label} 102`, ...rest]])
@@ -208,6 +208,19 @@ test('Whoever is down has a dim row while the match runs, and nobody has one aft
   }
   assert.deepEqual(dim('live'), ['Flint bot'])
   assert.deepEqual(dim('over'), [])
+})
+
+test('A map to practise on says what one can do there and who is there, and ranks and counts nobody', () => {
+  const four = ['Me', 'Ada', 'Stand', 'Runner'].map((name, i) => ({ id: name, name, team: -1, bot: i > 1 }))
+  const root = new Page(), table = createTable(root as never, { ...options, slots: four, colors: ['#888', '#c33', '#3c3', '#33c'] } as unknown as typeof options)
+  table.goal.textContent = 'Targets never fight back'; table.earns = 'Everything comes back'
+  const show = (phase: 'live' | 'over', kills: number) => {
+    table.update({ ...frame(phase), practice: true, score: undefined, time: kills, outcome: null, points: [0, 0, 0, 0], tally: four.map((_, i) => ({ kills: i === 1 ? kills : 0, deaths: i, damage: 0 })) } as unknown as Frame, true)
+    const box = root.all('table')[0]!, rows = box.children.at(-1)!.children
+    return [box.children[0]!.textContent.trim(), ...box.children.slice(1, -1).map(node => node.textContent), ...rows.map(row => row.children.map(cell => cell.textContent.trim()).join('|'))]
+  }
+  for (const kills of [1, 9]) assert.deepEqual(show('live', kills), ['Practice', 'Targets never fight back', 'Everything comes back', 'Players', 'Me', 'Ada'])
+  assert.deepEqual(show('over', 20), ['Practice', 'Everything comes back', 'Players', 'Me', 'Ada'])
 })
 
 test('The end of a round is in the open table at once, with no countdown left beside the title', () => {

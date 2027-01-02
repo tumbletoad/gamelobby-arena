@@ -1,0 +1,31 @@
+{
+  "name": "Range",
+  "description": "A proving yard to try every tool, jump and slide in. The targets are runners who never fight back. Ram the yellow wheel to make them walk or stand.",
+  "modeName": "Practice",
+  "practice": true,
+  "teams": 0,
+  "players": [1, 4],
+  "settings": [
+    {
+      "id": "targets",
+      "label": "Targets",
+      "description": "The yellow wheel in the yard changes this during play.",
+      "kind": "choice",
+      "default": "stand",
+      "options": [
+        { "value": "stand", "label": "Stand still" },
+        { "value": "walk", "label": "Walk" }
+      ]
+    }
+  ],
+  "guide": [
+    {
+      "title": "Practice",
+      "text": "Try every tool on targets that never fight back. Ram the yellow wheel to make them walk or stand still. Nothing is counted and no clock runs. Tools and targets come back by themselves. To start again from the beginning, the host ends the match and launches it again."
+    },
+    {
+      "title": "Good to know",
+      "text": "The numbers over the yard are metres from the white line. Jump and slide over the crates, the stones and the slope. The plate at the ledge shows how to kick off a wall."
+    }
+  ]
+}

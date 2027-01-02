@@ -15,12 +15,12 @@ import { loadMap, optionsFor, readNav } from './play/maps.ts'
 import { playRound } from './play/round.ts'
 
 type Say = (text: string) => void
-interface About { work?: string; name: string; modeName: string; description: string; teams: number; players: [number, number]; settings: { id: string; kind: string; default: string | number | boolean; min?: number; max?: number; step?: number; options?: { value: string }[] }[] }
+interface About { practice?: true; work?: string; name: string; modeName: string; description: string; teams: number; players: [number, number]; settings: { id: string; kind: string; default: string | number | boolean; min?: number; max?: number; step?: number; options?: { value: string }[] }[] }
 
 const place = (p: Point) => `(${p.map(v => Math.round(v * 10) / 10).join(', ')})`
 
 /** Everything about the entry in the lobby. */
-function entry({ name, modeName, description, teams, players, settings }: About, sim: MapSim, wrong: Say) {
+function entry({ practice, name, modeName, description, teams, players, settings }: About, sim: MapSim, wrong: Say) {
   if (!name || name.length > 80) wrong('map.json: the name needs 1 to 80 letters.')
   if (!modeName || modeName.length > 40) wrong('map.json: modeName is the name of the way to play that is only here, in 1 to 40 letters.')
   if (!description || description.length > 600) wrong('map.json: the description needs 1 to 600 letters.')
@@ -29,6 +29,7 @@ function entry({ name, modeName, description, teams, players, settings }: About,
   const [least, most] = players
   if (!(least >= 1 && least <= most && most <= 8)) wrong('map.json: players is the least and the most, from 1 to 8.')
   if (most !== (sim.seats ?? 8)) wrong(`map.json lets ${most} play, sim.ts has ${sim.seats ?? 'no'} seats, which means ${sim.seats ?? 8}.`)
+  if (!!practice !== !!sim.practice) wrong(practice ? 'map.json says practice, and sim.ts does not.' : 'sim.ts says practice, and map.json does not.')
   if (teams && most % teams) wrong('map.json: a map for two teams needs an even number of players.')
   for (const s of settings) {
     if (!/^[a-z][a-zA-Z0-9-]{0,47}$/.test(s.id)) wrong(`map.json: the setting "${s.id}" needs an id of letters and digits.`)
@@ -59,7 +60,7 @@ export function empty(space: Space, [x, y, z]: Point, yaw: number): boolean {
 }
 
 /** Starts, items and solids. `spaces` are the moments of the machine, and `returns` those in which somebody may start. */
-function shape({ level }: MapSim, spaces: Space[], returns: Space[], [, most]: [number, number], wrong: Say, hint: Say) {
+function shape({ level, practice }: MapSim, spaces: Space[], returns: Space[], [, most]: [number, number], wrong: Say, hint: Say) {
   const t = createTrace(), once = new Set<string>(), tell = (say: Say, text: string) => { if (!once.has(text)) { once.add(text); say(text) } }
   const spots = [...level.spawns.map(s => [`The start at ${place(s.at)}`, s.at] as const), ...level.items.map(i => [`The ${i.kind} at ${place(i.at)}`, i.at] as const)]
   for (const space of new Set([...spaces, ...returns])) {
@@ -82,7 +83,7 @@ function shape({ level }: MapSim, spaces: Space[], returns: Space[], [, most]: [
   for (const team of teams.size ? teams : [-1]) {
     const count = level.spawns.filter(s => s.team === -1 || s.team === team).length, need = teams.size ? most / 2 : most
     if (count < need) wrong(`${teams.size ? `Team ${team} has` : 'There are'} ${count} starts for ${need} runners.`)
-    else if (returns.length > 1 && count < need * 1.5) hint(`${teams.size ? `Team ${team} has` : 'There are'} ${count} starts for ${need} runners. ${Math.ceil(need * 1.5)} or more keep a return from being guessed.`)
+    else if (!practice && returns.length > 1 && count < need * 1.5) hint(`${teams.size ? `Team ${team} has` : 'There are'} ${count} starts for ${need} runners. ${Math.ceil(need * 1.5)} or more keep a return from being guessed.`)
   }
   for (const a of level.solids) for (const b of level.solids) if (a !== b && a.blocks === b.blocks && inside(a, b)) hint(`${a.name ?? 'A solid'} lies completely inside ${b.name ?? 'another'} and does nothing.`)
 }
@@ -138,17 +139,20 @@ export async function check(id: string, root: string, ways: () => Promise<string
   shape(sim, spaces, never ? [world.space] : [world.space, ...spaces], about.players, wrong, hint)
   const settings = Object.fromEntries(about.settings.map(s => [s.id, s.default])), { known, work } = rules(sim, settings, about.players[1], wrong)
   if (work !== !!about.work) wrong(work ? 'sim.ts counts work, and map.json gives that column no name in "work".' : 'map.json names a column in "work", and sim.ts has no work.')
-  const plays: [string, MapSim][] = [['', sim], ...Object.keys(modes).map((mode): [string, MapSim] => [' of ' + mode, simFor(sim, mode)])]
+  // A practice map has one way to play. Its targets may stand in sight, and no round ends it.
+  const plays: [string, MapSim][] = sim.practice ? [] : [['', sim], ...Object.keys(modes).map((mode): [string, MapSim] => [' of ' + mode, simFor(sim, mode)])]
   for (const [of, map] of plays) {
     if (of) rules(map, {}, about.players[1], wrong)
     const views = openings(map, about.players[1])
     for (const view of views.slice(0, 5)) wrong(`At the opening${of}, the runner at ${view}.`)
     if (views.length > 5) wrong(`And ${views.length - 5} more views between starts.`)
   }
-  // Where everybody returns when only kills count. The machine rests then.
-  if (!sim.level.free) hint('No b.free(...) in layout.ts, so runners return at the starts when only kills count.')
-  const { spawns = [] } = simFor(sim, 'deathmatch'), rest = opening(simFor(sim, 'deathmatch'), about.players[1], 1).space
-  shape({ ...sim, level: { ...sim.level, spawns, solids: [] } }, [rest], [rest], about.players, wrong, hint)
+  if (!sim.practice) {
+    // Where everybody returns when only kills count. The machine rests then.
+    if (!sim.level.free) hint('No b.free(...) in layout.ts, so runners return at the starts when only kills count.')
+    const { spawns = [] } = simFor(sim, 'deathmatch'), rest = opening(simFor(sim, 'deathmatch'), about.players[1], 1).space
+    shape({ ...sim, level: { ...sim.level, spawns, solids: [] } }, [rest], [rest], about.players, wrong, hint)
+  }
 
   // The slow parts at the same time: types, the map's own tests, and the package.
   const node = (...args: string[]) => spawnSync(process.execPath, args, { cwd: root, encoding: 'utf8' })
@@ -165,7 +169,7 @@ export async function check(id: string, root: string, ways: () => Promise<string
   // The same place is often wrong in several scenes.
   for (const problem of new Set((await ways()).map(text => text.replace(/, scene \d+/, '')))) wrong(problem[0].toUpperCase() + problem.slice(1) + '.')
 
-  console.log('A round with bots')
+  if (plays.length) console.log('A round with bots')
   const count = Math.max(2, about.players[1])
   for (const [of, map] of plays) {
     const round = playRound({ map, nav: readNav(id), bots: count, skills: ['hard'], seed: 1, settings: of ? {} : settings, trace: false })

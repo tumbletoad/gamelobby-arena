@@ -36,5 +36,10 @@
       "deck+rope": { "through": 7.36, "early": 6.3, "ghost": 0 },
       "weight": { "through": 1.04, "early": 0.4, "ghost": 0 }
     }
+  },
+  "range": {
+    "known": {
+      "air": { "shaft/post": 19, "crate": 16 }
+    }
   }
 }

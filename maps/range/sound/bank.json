@@ -1,0 +1,33 @@
+{
+  "range.on": {
+    "file": "range",
+    "bus": "objective",
+    "starts": [
+      0.04,
+      0.98,
+      1.92
+    ],
+    "length": 0.9,
+    "loop": false
+  },
+  "range.off": {
+    "file": "range",
+    "bus": "objective",
+    "starts": [
+      2.86,
+      3.85,
+      4.84
+    ],
+    "length": 0.95,
+    "loop": false
+  },
+  "range.shaft": {
+    "file": "range",
+    "bus": "machine",
+    "starts": [
+      5.87
+    ],
+    "length": 4,
+    "loop": true
+  }
+}

@@ -7,7 +7,7 @@ import { createRandom } from '../../src/sim/random.ts'
 import { World } from '../../src/sim/world.ts'
 import { empty } from '../../tools/map-check.ts'
 
-for (const { id, maxPlayers } of game.maps) for (const mode of [undefined, ...Object.keys(modes)]) test(`${id}${mode ? ' as ' + mode : ''} deals starts out of sight of every enemy, also for a later round`, () => {
+for (const { id, maxPlayers } of game.maps) if (!maps.get(id)!.sim.practice) for (const mode of [undefined, ...Object.keys(modes)]) test(`${id}${mode ? ' as ' + mode : ''} deals starts out of sight of every enemy, also for a later round`, () => {
   const original = maps.get(id)!.sim, sim = simFor(original, mode), { level } = original, sided = level.spawns.filter(spot => spot.team >= 0)
   // Teams open where the sides of the map open, everybody else where people return.
   const first = !mode ? undefined : !sim.teams || !sided.length ? level.free ?? level.spawns : sided.some(spot => spot.opening) ? sided.filter(spot => spot.opening) : sided

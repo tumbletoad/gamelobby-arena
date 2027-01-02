@@ -82,7 +82,7 @@ export interface ViewFrame {
 export interface MapView {
   /** One short sentence for somebody who has never seen this map. Shown during the countdown and in the score table, and read in every picture, so it may change between two rounds. `{ram}` becomes the key of the Ram, whose name such a player does not know. */
   readonly goal?: string
-  /** What a runner gets points for, in one short line under the heading of the score table. Take the numbers from the rules. */
+  /** What a runner gets points for, in one short line under the heading of the score table. Take the numbers from the rules. On a map to practise on, what else one can do there. */
   readonly earns?: string
   /** What the number of a team counts, in one or two words, for example "Floods". Stands before it in the score table. */
   readonly teamScoreLabel?: string

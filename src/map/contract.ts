@@ -24,7 +24,7 @@ export type Point = [number, number, number]
 export interface Mark { at: Point; size?: Point; yaw?: number }
 /** `yaw` in degrees. `team` is -1 for anybody. A side that has places with `opening` begins every round there and returns to its others. */
 export interface Spawn { at: Point; yaw: number; team: number; opening?: true }
-export interface ItemSpot { kind: ItemKind; at: Point }
+export interface ItemSpot { kind: ItemKind; at: Point; /** Steps until it returns, instead of the usual wait of its kind. */ wait?: number }
 export type ItemKind = 'breaker' | 'arc' | 'piledriver' | 'plumbline' | 'health' | 'health-large' | 'plate' | 'charges'
 
 export interface Pose { x: number; y: number; z: number; /** Radians about Y. */ yaw: number }
@@ -79,12 +79,16 @@ export interface Rules {
   /** Null while the round goes on. */
   outcome(world: World): Outcome | null
   goals(world: World, runner: Runner): Goal[]
+  /** Authority only, for a map to practise on. What a target does in this step. */
+  steer?(target: Runner, world: World): Command
 }
 
 export interface RulesOptions {
   /** Settings of this map, validated by the lobby against game.json. */
   settings: Record<string, string | number | boolean>
   slots: number
+  /** So many slots have a player. They come first, and behind them are bots or targets. Only the authority tells. */
+  players?: number
   level: Level
   random(): number
 }
@@ -95,6 +99,8 @@ export interface MapSim {
   teams: number
   /** The most runners in a match, 8 without it. The same number as in `players` of map.json. */
   seats?: number
+  /** A map to practise on. Every place behind the players is a target that `steer` moves, whatever the settings say about bots. It has only its own way to play, and no end. */
+  practice?: true
   level: Level
   /** Where runners begin, instead of the places of the level. */
   spawns?: Spawn[]

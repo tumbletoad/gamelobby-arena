@@ -28,8 +28,11 @@ export function isPractice(slots: Slot[]) {
   return slots.length < 2 || (slots[0].team >= 0 && slots.every(s => s.team === slots[0].team))
 }
 
-/** Bots fill the match up to the number in the settings, players included, but never above what the map holds. Zero means none. Teams come out even, so each has somebody in it. */
-export function slotsFor(match: Match, { teams, seats = 8 }: Pick<MapSim, 'teams' | 'seats'>): Slot[] {
+/** The most runners that a match can have. */
+const most = 8
+
+/** Bots fill the match up to the number in the settings, players included, but never above what the map holds. Zero means none. Teams come out even, so each has somebody in it. On a map to practise on, targets take every place that is left. */
+export function slotsFor(match: Match, { teams, seats = most, practice }: Pick<MapSim, 'teams' | 'seats' | 'practice'>): Slot[] {
   const fill = Number(match.gameSettings.bots ?? 6)
   const counts = Array<number>(teams).fill(0)
   const reserved = new Set([...teamIds, ...match.players.map(p => p.id)])
@@ -40,7 +43,7 @@ export function slotsFor(match: Match, { teams, seats = 8 }: Pick<MapSim, 'teams
     size = Math.max(size, fill)
     if (teams) size = teams * Math.max(Math.ceil(size / teams), ...counts)
   }
-  size = Math.min(seats, size)
+  size = practice ? most : Math.min(seats, size)
   const names = crew(match)
   return Array.from({ length: size }, (_, slot) => {
     const player = match.players[slot]
@@ -54,7 +57,7 @@ export function slotsFor(match: Match, { teams, seats = 8 }: Pick<MapSim, 'teams
     }
     return {
       slot, team, bot: !player, id,
-      name: player?.name ?? names[slot - match.players.length],
+      name: player?.name ?? (practice ? 'Target' : names[slot - match.players.length]),
       color: String(player?.settings.color ?? colors[slot]),
     }
   })

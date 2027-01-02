@@ -193,5 +193,21 @@
         "does": [{ "from": -1, "aim": [-0.993, -0.11, 0.033], "aimed": true }]
       }
     ]
+  },
+  "range": {
+    "out": "maps/range/lobby.webp",
+    "map": "range",
+    "state": { "walk": 1, "turned": 0 },
+    "lead": 0,
+    "bare": true,
+    "light": { "picture": { "exposure": 0.96, "contrast": 1.17, "saturation": 1.18, "highlights": "#fff3e0", "shadows": "#e2ebf6" } },
+    "moment": 0.2,
+    "camera": { "eye": [-2.3, 0.7, 15], "at": [-4, 3.3, 2], "fov": 80, "roll": -5 },
+    "runners": [
+      { "at": [-3.9, 0, 13.4], "speed": [0, 0, -4], "tool": "arc", "color": "#f2ead8", "shield": 100, "does": [{ "from": -1, "aim": [0.139, -0.06, -0.988], "aimed": true, "press": ["fire"] }] },
+      { "at": [-2.4, 0, 8.8], "speed": [3, 0, 0], "tool": "riveter", "color": "#a678ff", "shield": 60, "does": [{ "from": -1, "aim": [0, 0, 1], "aimed": true, "right": 1 }] },
+      { "at": [-9, 0, 1.5], "speed": [6, 0, 0], "tool": "riveter", "color": "#35c08a", "shield": 100, "does": [{ "from": -1, "aim": [0, 0, 1], "aimed": true, "right": 1 }] },
+      { "at": [1.4, 0, 7], "speed": [0, 0, 0], "tool": "riveter", "color": "#ff7a2e", "shield": 100, "does": [{ "from": -1, "aim": [0, 0, 1], "aimed": true }] }
+    ]
   }
 }

@@ -15,6 +15,8 @@ import {
 
 export interface WorldOptions {
   teams: number[]
+  /** How many of them are players, who come first. */
+  players?: number
   settings: Record<string, string | number | boolean>
   random(): number
   /** Slots that can be won against. Empty slots never spawn. */
@@ -74,6 +76,8 @@ export class World implements Outside {
   /** Whoever was protected when hands began to act. An attack ends it for the next step only. */
   private guarded = 0
   private readonly launched: Projectile[] = []
+  /** From this slot on everybody is a target to practise on. */
+  private readonly practised: number
   /** One report per trigger, shared by every fragment even after a bounce. */
   private readonly reports = new WeakMap<Projectile, ShotReport>()
   /** Whoever falls in one exchange falls at its end, so two who take each other out get the same. */
@@ -98,7 +102,8 @@ export class World implements Outside {
     this.spawns = map.spawns ?? map.level.spawns
     this.lastSpawn = this.spawns.map(() => -100000)
     this.liveFrom = options.countdown ?? countdown
-    this.rules = map.rules({ settings: options.settings, slots: options.teams.length, level: map.level, random: options.random })
+    this.practised = map.practice ? options.players ?? Infinity : Infinity
+    this.rules = map.rules({ settings: options.settings, slots: options.teams.length, players: options.players, level: map.level, random: options.random })
     this.rules.machine(0, this.space.machine)
     this.space.turn()
   }
@@ -243,6 +248,8 @@ export class World implements Outside {
     this.past[r.slot].length = 0
     r.held = this.lastButtons[r.slot] ?? r.held
     equip(r)
+    // The first shot at a fresh target counts.
+    if (r.slot >= this.practised) r.safeLeft = 0
     this.pushed[r.slot].by = -1
     r.x = spot.at[0]; r.y = spot.at[1] + 0.02; r.z = spot.at[2]
     if (careful && !free(r, this.space)) { r.alive = false; return }
@@ -540,15 +547,18 @@ export class World implements Outside {
     const streaks = deaths.map(d => this.tally[d.victim.slot].streak)
     const praise = deaths.map(({ victim, attacker, cause, shot, dropped }, i): { feat: Feat | null; run: number } => {
       if (!attacker) return { feat: null, run: 0 }
-      const mine = this.tally[attacker.slot], run = this.runs[attacker.slot]
+      const mine = this.tally[attacker.slot], run = this.runs[attacker.slot], rival = victim.slot < this.practised
       mine.kills++
-      mine.best = Math.max(mine.best, ++mine.streak)
-      run.count = run.count && this.tick - run.tick < credit ? Math.min(7, run.count + 1) : 1
-      run.tick = this.tick
+      // Targets make no streak. Each is a single one, however fast they fall.
+      if (rival) {
+        mine.best = Math.max(mine.best, ++mine.streak)
+        run.count = run.count && this.tick - run.tick < credit ? Math.min(7, run.count + 1) : 1
+        run.tick = this.tick
+      }
       const picked = shot === 'direct' || cause === 'plumbline'
       const feat = shot === 'return' ? 'return' : dropped && cause === 'fall' ? 'drop' : shot === 'bounce' ? 'bounce' : attacker.alive && attacker.tether ? 'tether'
         : picked && victim.airborne >= 60 ? 'air' : streaks[i] >= 5 ? 'end' : attacker.alive && attacker.health <= 15 ? 'edge' : null
-      return { feat, run: run.count }
+      return { feat, run: rival ? run.count : 1 }
     })
     for (const { victim } of deaths) {
       victim.alive = false
@@ -564,10 +574,21 @@ export class World implements Outside {
       victim.respawnLeft = Math.max(rewind, this.rules.respawn?.(victim, this) ?? vitals.respawn)
       this.seq = seq
       this.emit(victim, { type: 'death', attacker: attacker ? attacker.slot : -1, cause, vx: victim.vx, vy: victim.vy, vz: victim.vz, ...praise[i] })
-      // A rivet drops off a fallen runner and bursts where it lands.
-      for (const p of this.projectiles) if (p.stuck === victim.slot) { p.stuck = -1; p.bounces = 1; p.vx = p.vz = 0; p.vy = -9 }
+      this.shed(victim)
       this.rules.died?.(victim, attacker, this)
     })
+  }
+
+  /** A rivet drops off a runner who is gone, and bursts where it lands. */
+  private shed(r: Runner): void {
+    for (const p of this.projectiles) if (p.stuck === r.slot) { p.stuck = -1; p.bounces = 1; p.vx = p.vz = 0; p.vy = -9 }
+  }
+
+  /** For rules that put somebody back. Nobody fell, and the next step begins a new life at the start of it. What stuck in them stays behind. */
+  recall(r: Runner): void {
+    r.alive = r.ramQueued = r.tether = false
+    r.respawnLeft = 0
+    this.shed(r)
   }
 
   // Things that fly.
@@ -722,11 +743,11 @@ export class World implements Outside {
         return
       }
       const far = (r: Runner) => (r.x - item.x) * (r.x - item.x) + (r.z - item.z) * (r.z - item.z)
-      const near = order.filter(r => r.alive && far(r) <= items.radius * items.radius && item.y - r.y >= -0.6 && item.y - r.y <= 1.7)
+      const near = order.filter(r => r.alive && r.slot < this.practised && far(r) <= items.radius * items.radius && item.y - r.y >= -0.6 && item.y - r.y <= 1.7)
       if (near.length > 1) near.sort((a, b) => far(a) - far(b))
       const r = near.find(r => take(r, item.kind))
       if (!r) return
-      item.wait = items[item.kind].wait
+      item.wait = this.map.level.items[index].wait ?? items[item.kind].wait
       this.follow(orders[r.slot])
       this.emit(r, { type: 'pickup', item: index, kind: item.kind })
       this.seq = undefined
