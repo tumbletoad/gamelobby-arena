@@ -64,15 +64,17 @@ function decode(id) {
 let bytes = 0
 for (const [name, takes] of Object.entries(layers)) {
   const parts = []
-  for (const [id, start, seconds, plan] of takes) {
+  for (const [i, [id, start, seconds, plan]] of takes.entries()) {
+    const what = `take ${i} of ${name}, ${seconds} s from ${start} s in ${id},`
     const first = Math.round(start * rate), n = Math.round(seconds * rate)
     const raw = decode(id).subarray(first, first + n)
-    if (!raw.length) throw Error(name + ' has an empty take of ' + id)
+    if (!n || raw.length < n) throw Error(`${what} is ${raw.length / rate} s long`)
     const pcm = plan ? press(raw, plan, id + '/' + start) : raw
     const take = new Float32Array(n + Math.round(gap * rate))
     const middle = pcm.reduce((a, b) => a + b, 0) / pcm.length
     let peak = 0
     for (const x of pcm) peak = Math.max(peak, Math.abs(x - middle))
+    if (!(peak > 0 && peak < Infinity)) throw Error(what + ' is silent or broken')
     // Every take keeps a full scale of its own, and the ends are free of clicks.
     for (let i = 0; i < pcm.length; i++) take[i] = (pcm[i] - middle) * .89 / peak * Math.min(1, i / 24, (pcm.length - i) / 240)
     parts.push(Buffer.from(take.buffer))
