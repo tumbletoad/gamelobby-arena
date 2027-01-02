@@ -127,15 +127,16 @@ test('a hidden rival is heard from the opening their sound comes through, and on
       // The maps of the game have plenty of corners. A new map may be an open field.
       if (shipped.includes(folder)) assert.ok(list.length >= 400, `${folder} has only ${list.length}`)
       else if (list.length < 400) t.diagnostic(`${folder} has only ${list.length} places for ${obscured ? 'a hidden rival' : 'a rival with the feet behind cover'} instead of 400, so less is checked`)
-      for (const { ear, yaw, told } of list) {
+      // A blast on the floor comes over a low edge just as a step does.
+      for (const id of ['step.concrete', 'explode.slug']) for (const { ear, yaw, told } of list) {
         const a = yaw * Math.PI / 180, from = comes(ear, told, obscured)
         ctx.currentTime += 5
         audio.listener(ear, a, 0)
         const before = ctx.panners.length
-        audio.play('step.concrete', { position: told, obscured })
+        audio.play(id, { position: told, obscured })
         if (ctx.panners.length === before) continue
         const { positionX: { value: x }, positionZ: { value: z } } = ctx.panners[before]
-        assert.ok(Math.hypot(x - (from.x * Math.cos(a) - from.z * Math.sin(a)), z - (from.x * Math.sin(a) + from.z * Math.cos(a))) < 1e-6, `${folder}: ${JSON.stringify({ ear, yaw, told, x, z, from })}`)
+        assert.ok(Math.hypot(x - (from.x * Math.cos(a) - from.z * Math.sin(a)), z - (from.x * Math.sin(a) + from.z * Math.cos(a))) < 1e-6, `${folder}: ${JSON.stringify({ id, ear, yaw, told, x, z, from })}`)
       }
     }
   }

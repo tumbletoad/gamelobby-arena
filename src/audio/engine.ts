@@ -185,9 +185,9 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
     output(on ? .014 : .06)
   }
 
-  /** Whether the picture shows somebody who makes a sound here: the chest, `up` from the sound, the head, a foot or a shoulder. */
-  function inView({ x, y, z }: Vec, up: number) {
-    const wide = body.half / (Math.hypot(x - ear.x, z - ear.z) || 1), sx = (z - ear.z) * wide, sz = (ear.x - x) * wide, see = (dx: number, dy: number, dz: number) => shape!.sees(ear.x, ear.y, ear.z, x + dx, y + up + dy, z + dz)
+  /** Whether the picture shows somebody who makes a sound here: the chest, the head, a foot or a shoulder. Shots, blows and wounds come from the chest. Anything else, such as a blast, counts as if somebody stood on it, for it comes over a low edge as well. */
+  function inView({ x, y, z }: Vec, bus: Bus) {
+    const up = bus === 'tool' || bus === 'body' || bus === 'injury' ? .16 : 1.14, wide = body.half / (Math.hypot(x - ear.x, z - ear.z) || 1), sx = (z - ear.z) * wide, sz = (ear.x - x) * wide, see = (dx: number, dy: number, dz: number) => shape!.sees(ear.x, ear.y, ear.z, x + dx, y + up + dy, z + dz)
     return see(0, 0, 0) || see(0, .53, 0) || see(0, -1.13, 0) || see(sx, 0, sz) || see(-sx, 0, -sz)
   }
 
@@ -209,7 +209,7 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
         const k = clearance / d
         v.blocked = hidden || !shape.open(ear.x, ear.y, ear.z, p.x - dx * k, p.y - dy * k, p.z - dz * k)
         v.way = v.blocked ? ways?.way(p, hidden) : undefined
-        v.seen = !v.blocked || (!hidden && inView(p, bus === 'feet' ? 1.14 : .16))
+        v.seen = !v.blocked || (!hidden && inView(p, bus))
         v.nextLook = t + (d < 12 ? .079 : .152)
       }
       const pan = v.pan
