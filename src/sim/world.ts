@@ -236,6 +236,7 @@ export class World implements Outside {
     for (const r of this.runners) if (this.active[r.slot]) { r.alive = false; r.ramQueued = false }
     this.lastSpawn.fill(-100000)
     for (const run of this.runs) run.count = 0
+    for (const score of this.tally) score.streak = 0
     const came = this.runners.filter(r => this.played(r.slot))
     for (const r of came) this.spawn(r)
     this.part(came, r => this.spawn(r))

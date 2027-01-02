@@ -267,6 +267,17 @@ test('a streak ends with the life, and a run of kills goes over it', () => {
   assert.deepEqual([told(world).map(d => d.run), world.tally[0].streak], [[3], 1], 'an own death between two kills ends the streak alone')
 })
 
+test('a streak and a run of kills both end with the round', () => {
+  const { world, victim, enemy, other } = field()
+  // The shield takes the first one whole.
+  for (const rival of [enemy, other]) { hit(world, rival, victim, 999); hit(world, rival, victim, 999) }
+  assert.deepEqual([told(world).map(d => d.run), world.tally[0].streak], [[1, 2], 2])
+  world.restart(0); world.step([]); enemy.safeLeft = 0
+  world.events = []
+  hit(world, enemy, victim, 999); hit(world, enemy, victim, 999)
+  assert.deepEqual([told(world).map(d => d.run), world.tally[0].streak, world.tally[0].best], [[1], 1, 2], 'whoever lived through the last round begins again, and the best stays')
+})
+
 test('what the rules say of a touch stays with the part of whoever did it, and goes with it', () => {
   let now = false
   const marked: unknown[] = [], world = start([0, 0, 1, 1], { ...course, rules: options => ({ ...plainRules(options), marks: () => now, died(_v, _k, _w, mark) { marked.push(mark) } }) })
