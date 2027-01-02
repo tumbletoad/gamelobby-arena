@@ -211,16 +211,16 @@ test('Whatever happens comes with the first picture that holds what it did, and 
 })
 
 test('What a runner has and does changes with its word, and only the body glides ahead of it', () => {
-  const kept = ({ alive, health, shield, shieldWait, safeLeft, tool, toolNext, ammo, owned, charges, held, tether }: Runner): Record<string, unknown> =>
-    plain({ alive, health, shield, shieldWait, safeLeft, tool, toolNext, ammo, owned, charges, held, tether })
+  const kept = ({ alive, health, shield, shieldWait, safeLeft, tool, toolNext, ammo, owned, charges, held, tether, tetherX, tetherY, tetherZ }: Runner): Record<string, unknown> =>
+    plain({ alive, health, shield, shieldWait, safeLeft, tool, toolNext, ammo, owned, charges, held, tether, anchor: tether && [tetherX, tetherY, tetherZ] })
   // On a clean line, and with two messages lost again and again. Then the next picture is eight steps away.
   for (const rate of [60, 120]) for (const lost of [false, true]) {
     const r = round(maps[0]!, { mode: 'deathmatch' }), states: ReturnType<typeof kept>[][] = [], seen = new Set<string>()
     r.world.rules.step = (step => (w: World) => {
       step.call(r.world.rules, w)
-      // No bot pulls with the Arc.
-      const puller = w.runners[7]!
-      puller.tether = puller.alive && w.tick % 90 < 45
+      // No bot pulls with the Arc. Each pull holds somewhere else.
+      const puller = w.runners[7]!, pull = Math.floor(w.tick / 90)
+      Object.assign(puller, { tether: puller.alive && w.tick % 90 < 45, tetherX: 3 + pull, tetherY: 4.5, tetherZ: -5 - pull })
     })(r.world.rules.step)
     r.game.tick = (tick => (t: number) => { tick.call(r.game, t); states[t] = capture(r.world).runners.map(kept) })(r.game.tick)
     const frames = watch(r, 20 * TICK, i => lost && i % 7 > 4 ? undefined : 20, rate)
@@ -231,7 +231,7 @@ test('What a runner has and does changes with its word, and only the body glides
         if (before) for (const name in now) if (JSON.stringify(now[name]) !== JSON.stringify(before[name])) seen.add(name)
       })
     })
-    for (const name of ['health', 'shield', 'safeLeft', 'tool', 'ammo', 'tether']) assert.ok(seen.has(name), name)
+    for (const name of ['health', 'shield', 'safeLeft', 'tool', 'ammo', 'tether', 'anchor']) assert.ok(seen.has(name), name)
   }
 })
 

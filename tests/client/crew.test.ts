@@ -321,8 +321,9 @@ for (const pictures of [60, 120]) for (const lost of [false, true]) test(`Somebo
     const root = new Page(), sheet = createWatch(root as never, { slots: viewer.slots, self: viewer.slot, colors: ['#888', '#888'], teamNames: [], preferences: readPreferences({}), sound: true })
     return { watching, sheet, bar: () => Number((watching < 0 ? root.all('tag')[0]! : root.all('with')[0]!).all('armour')[0]!.children[0]!.style.transform.match(/\((.*)\)/)![1]), hurt: () => root.all('tag')[0]!.is('hurt') }
   })
+  // So little leaves room for a second mark beside the first. More would melt two into one.
   host.world.rules.step = world => {
-    const [one, other] = world.runners, amount = world.tick === hit ? 40 : world.tick === break_ ? 90 : 0
+    const [one, other] = world.runners, amount = world.tick === hit ? 15 : world.tick === break_ ? whole - 15 + 10 : 0
     if (amount) world.hurt(one!, amount, other!, 'riveter', 0, 0, 0, 1, one!.x, one!.y + 1.2, one!.z + 0.3)
   }
   for (let tick = 1; tick <= end; tick++) {
@@ -341,12 +342,12 @@ for (const pictures of [60, 120]) for (const lost of [false, true]) test(`Somebo
   }
   // The word of each comes with the first picture that has the shield so.
   assert.deepEqual(told.map(([type]) => type), ['hit', 'hit', 'shield-break', 'shield-return'])
-  assert.deepEqual(told.slice(0, 3).map(([, , shield]) => shield), [whole - 40, 0, 0])
+  assert.deepEqual(told.slice(0, 3).map(([, , shield]) => shield), [whole - 15, 0, 0])
   // After a loss the picture stays what it was until the next one that came.
   const back = told[3]![1], late = lost ? 14 : 3, between = (from: number, to: number) => { const all = seen.filter(s => s.at > from && s.at < to); assert.ok(all.length > 10); return all }
   for (const s of between(560, hit - 1)) assert.deepEqual([s.shell, s.lines, s.bars, s.hurt], [1, 0, [1, 1], false])
   for (const s of between(hit + late, break_ - 1)) assert.equal(s.lines, 1, `one hit, one mark, at ${s.at}`)
-  for (const s of between(hit + 20, break_ - 1)) { assert.ok(Math.abs(s.shell - 2 / 3) < 0.01, `${s.at}: ${s.shell}`); for (const bar of s.bars) assert.ok(Math.abs(bar - 2 / 3) < 0.01) }
+  for (const s of between(hit + 20, break_ - 1)) { assert.ok(Math.abs(s.shell - 7 / 8) < 0.01, `${s.at}: ${s.shell}`); for (const bar of s.bars) assert.ok(Math.abs(bar - 7 / 8) < 0.01) }
   for (const s of between(break_ + late, back - 1)) assert.deepEqual([s.shell, s.lines, s.bars, s.hurt], [0, 0, [0, 0], true])
   const fills = between(back + 8, back + vitals.shield / vitals.refill - 8)
   fills.forEach((s, i) => { const last = fills[i - 1]; assert.ok(s.lines > 0 && !s.hurt && (!last || s.shell > last.shell && s.bars.every((bar, k) => bar >= last.bars[k]!)), `filling at ${s.at}`) })

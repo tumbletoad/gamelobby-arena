@@ -138,10 +138,18 @@ test('A grazing hit just below the concrete lip stays hidden for both seats', as
 
 test('A hit on a shield, a break and a hit on health each have a number as soon as a hair of the figure shows over a wall, at every level of detail, and none before', async () => {
   const levels = new Set<number>(), walled = (top: number) => { const b = new LevelBuilder(); b.box([-9, -9, -1.2], [9, top, -1]); return new Space(b.finish(-20)) }
-  const blows = { shield: { shield: true, amount: 15 }, broke: { shield: true, broke: true, amount: 45 }, body: { amount: 20 }, head: { head: true, amount: 30 } }
+  // What the host itself tells of each blow: the shield before it, and the damage of each part of it. After a break the next part is the rest of it.
+  const blows = { 'shield 15': [vitals.shield, [15]], 'broke 52': [45, [52]], 'broke 60': [45, [52, 8]], 'body 20': [0, [20]], 'head 30': [0, [15], 2] } as const
+  const words = (w: World, slot: number, [shield, parts, head = 1]: readonly [number, readonly number[], number?]) => {
+    Object.assign(w.runners[slot]!, { shield, health: vitals.health }); w.events = []; w.tick += TICK
+    for (const amount of parts) { w.hurt(w.runners[slot]!, amount, w.runners[1 - slot]!, 'riveter', 0, 0, 0, head); w.tick++ }
+    return w.events.flatMap(e => e.type === 'hit' ? [e] : [])
+  }
   for (const seat of [0, 1]) for (const far of [3, 7, 15, 40]) {
-    const w = start(), me = put(w, seat, 0, 0, 0), rival = put(w, 1 - seat, 0, 0, -far), crew = await bodies(2, seat)
-    const frame = (space: Space) => ({ self: me, runners: w.runners, space, time: 1, dt: 1 / 60, phase: 'live', liveFrom: 0, events: [] }) as unknown as Frame, open = frame(walled(-8)), view = eyes(open, {})
+    const w = start()
+    w.step([])
+    const me = put(w, seat, 0, 0, 0), rival = put(w, 1 - seat, 0, 0, -far), crew = await bodies(2, seat)
+    const frame = (space: Space) => ({ self: me, runners: w.runners, space, time: w.tick / TICK, dt: 1 / 60, phase: 'live', liveFrom: 0, events: [] }) as unknown as Frame, open = frame(walled(-8)), view = eyes(open, {})
     for (let i = 0; i < 3; i++) crew.update(open, view)
     const { at, level } = crew.armour(rival.slot)
     levels.add(level)
@@ -150,10 +158,12 @@ test('A hit on a shield, a break and a hit on health each have a number as soon 
     for (let i = 0; i < at.length; i += 3) edge = Math.max(edge, view.y + (at[i + 1]! - view.y) / (view.z - at[i + 2]!))
     assert.ok(edge > view.y)
     // A millimetre of the helmet, or a tenth of a millimetre less than nothing.
-    for (const [top, shown] of [[edge - 0.001 / far, true], [edge + 0.0001, false]] as const) for (const [sign, blow] of Object.entries(blows)) {
-      const page = new Page(), damage = createDamage(page as never, s => s === rival.slot)
-      damage.hit({ ...hit(rival.slot, seat), ...blow }); damage.update(frame(walled(top)), view, true, crew.outline)
-      assert.deepEqual(reads(page), shown ? [`${sign} ${blow.amount}`] : [], `${sign} at ${far} m, level ${level}, seat ${seat}, ${shown ? 'in' : 'out of'} sight`)
+    for (const [top, shown] of [[edge - 0.001 / far, true], [edge + 0.0001, false]] as const) for (const [number, blow] of Object.entries(blows)) {
+      const page = new Page(), damage = createDamage(page as never, s => s === rival.slot), told = words(w, rival.slot, blow)
+      assert.deepEqual(told.map(e => [e.broke, !!e.rest]), blow[1].map((_, i) => [number.startsWith('broke') && !i, i > 0]))
+      for (const e of told) damage.hit(e)
+      damage.update(frame(walled(top)), view, true, crew.outline)
+      assert.deepEqual(reads(page), shown ? [number] : [], `${number} at ${far} m, level ${level}, seat ${seat}, ${shown ? 'in' : 'out of'} sight`)
     }
   }
   assert.equal(levels.size, 4)
