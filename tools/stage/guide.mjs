@@ -28,11 +28,11 @@ mkdirSync(folder, { recursive: true })
 
 const { build } = await import('esbuild'), { chromium } = await import('playwright-core'), { default: sharp } = await import('sharp'), { startStage } = await import('./server.mjs')
 const size = 512, drawn = 4 * size, script = join(folder, `.guide-${process.pid}.js`)
-await build({ entryPoints: [join(root, 'tools/stage/guide.ts')], outfile: script, bundle: true, format: 'iife', target: 'es2022', logLevel: 'error', define: { 'import.meta.url': '"https://stage.invalid/"' } })
-const server = await startStage({ files: { guide: script } })
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--hide-scrollbars'] })
-let failed = false
+let server, browser, failed = false
 try {
+  await build({ entryPoints: [join(root, 'tools/stage/guide.ts')], outfile: script, bundle: true, format: 'iife', target: 'es2022', logLevel: 'error', define: { 'import.meta.url': '"https://stage.invalid/"' } })
+  server = await startStage({ files: { guide: script } })
+  browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--hide-scrollbars'] })
   for (const name of names) {
     if (!portraits[name]) throw new Error(`No picture "${name}". There are: ${Object.keys(portraits).join(', ')}`)
     const page = await browser.newPage({ viewport: { width: 800, height: 800 } })
@@ -50,8 +50,9 @@ try {
     console.log(`guide-${name}.webp ${Math.round(done.size / 1000)} kB`)
   }
 } catch (error) { failed = true; console.log(String(error.stack ?? error).slice(0, 1500)) } finally {
-  await browser.close()
-  server.close()
+  // The bundle first, so a start that fails halfway leaves nothing beside the pictures.
   rmSync(script, { force: true })
+  server?.close()
+  await browser?.close()
 }
 process.exit(failed ? 1 : 0)
