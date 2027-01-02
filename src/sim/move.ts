@@ -103,8 +103,8 @@ function posture(r: Runner, cmd: Command, space: Space) {
   const part = (r.eye - body.eyeLow) / (body.eye - body.eyeLow)
   const most = (r.low ? stance.down : stance.up) * (0.4 + 2.4 * part * (1 - part)) * DT
   const change = Math.abs(left) <= most ? left : left < 0 ? -most : most
-  // In the air the feet come up to the body, and go down again where nothing is under them.
-  if (!r.grounded && r.water < 2) {
+  // In the air the feet come up to the body, and go down again where nothing is under them. Feet that touch the floor stay there.
+  if (!r.grounded && r.water < 2 && !under(r, space)) {
     const pull = -change * stance.tuck
     r.y += pull * sweep(space, r, 0, pull, 0).t
   }

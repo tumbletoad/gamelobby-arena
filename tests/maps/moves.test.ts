@@ -82,6 +82,23 @@ test('a landing on a block gives no speed', () => {
   assert.ok(Math.max(...speeds.slice(30)) <= move.run + 0.01, `${Math.max(...speeds.slice(30))} m/s`)
 })
 
+test('going low around a landing leaves it one landing, and a kept press still jumps', () => {
+  for (const id of ['sluice', 'counterweight']) for (let low = 112; low < 134; low++) {
+    const start = id === 'sluice' ? [-20, 0.004, 15] as const : [-30.2, 0.004, 7] as const, yaw = id === 'sluice' ? 270 : 0
+    const { world, r } = on(id, start[0], start[1], start[2]), lands: number[] = [], jumps: number[] = []
+    for (let i = 0, last = 0; i < 200; i++) {
+      const touched = lands.length > 0 && jumps.length < 2
+      world.step([press({ yaw: degrees(yaw), forward: 1, buttons: (i === 2 || i === 119 ? Button.jump : 0) | (i >= low ? Button.slide : 0) })])
+      for (const e of world.events) if (e.type === 'jump') jumps.push(i); else if (e.type === 'land') lands.push(i)
+      if (touched && jumps.length < 2) assert.ok(r.y <= last, `${id}, low from ${low}: the feet leave the floor in step ${i}`)
+      last = r.y
+    }
+    assert.equal(lands.length, 1, `${id}, low from ${low}: landings ${lands}`)
+    // The press waits for the floor and then for the legs. Who goes low much earlier lands too late for it.
+    if (low >= 118) assert.deepEqual(jumps, [2, lands[0] + move.rest - 1], `${id}, low from ${low}`)
+  }
+})
+
 for (const { id } of game.maps) test(`random play on ${id}: no early jump, no eye in a solid, no run under a low ceiling, no speed from a landing`, () => {
   const random = createRandom(959), world = new World(simFor(maps.get(id)!.sim, 'deathmatch'), { teams: Array(8).fill(-1), settings: {}, random: createRandom(3), countdown: 0 })
   const commands = world.runners.map(() => press()), count = { jumps: 0, grace: 0, early: 0, inside: 0, tight: 0, upright: 0, landings: 0, faster: 0 }, blocked = world.runners.map(() => false)
