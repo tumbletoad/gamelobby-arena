@@ -217,6 +217,18 @@ test('a kill tells what was special about it', () => {
   air.world.hurt(air.b, 1000, air.a, 'plumbline', 0, 0, 0)
   assert.equal(death(air.world).feat, 'air')
 
+  // A swimmer has no floor either, and that is nothing special. Neither is a leap out of the water.
+  for (const [y, water] of [[1, 3], [4.5, 0]]) {
+    const { world, a, b } = duel()
+    Object.assign(b, { x: 35, y: 1, z: -25, vx: 0, vy: 0, vz: 0, grounded: false })
+    for (let i = 0; i < 90; i++) world.step([press(), press()])
+    assert.equal(b.water, 3)
+    if (!water) { Object.assign(b, { y, vy: 2 }); world.step([press(), press()]); assert.equal(b.water, 0) }
+    b.shield = 0
+    world.hurt(b, 1000, a, 'plumbline', 0, 0, 0)
+    assert.equal(death(world).feat, null)
+  }
+
   // A push and a fall belong together. How long, and for whom, is in credit.test.ts.
   const drop = duel()
   drop.world.hurt(drop.b, 20, drop.a, 'ram', 5, 3, 0)
