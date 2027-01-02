@@ -410,7 +410,7 @@ export class RunnerRig {
     // Faster than the clip: a little more steps, then longer ones. Slower than a walk: shorter ones.
     const full = share.run * 8.1 + share.walk * 2.6 + share.low * 4, over = speed / full
     const longer = over > 1 ? Math.max(1, over / 1.16) : over < 1 && (fast < 0.02 || low > 0.5) ? 0.42 + 0.58 * over : 1
-    this.stride = Math.min(1.45, longer)
+    this.stride += (Math.min(1.45, longer) - this.stride) * (this.fresh ? 1 : ease(dt, 0.04))
     if (state[Ground_] > 0.02) this.phase = (this.phase + dt * speed / (stride * longer)) % 1
     this.stand = stand
 
