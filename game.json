@@ -217,7 +217,7 @@
       "entries": [
         {
           "name": "Fly",
-          "text": "The camera flies where you look, with the same keys as a runner. The wheel makes it faster or slower.",
+          "text": "The camera flies where you look, with the same keys as a runner.",
           "uses": [
             {
               "key": "forward",
@@ -230,12 +230,20 @@
             {
               "key": "slide",
               "text": "Hold to go down."
+            },
+            {
+              "key": "previousTool",
+              "text": "Faster."
+            },
+            {
+              "key": "nextTool",
+              "text": "Slower."
             }
           ]
         },
         {
           "name": "Go along with a runner",
-          "text": "The number keys pick one as well. Press a key for running to fly on from there.",
+          "text": "The number keys pick one as well. Press any movement key to fly on from there.",
           "uses": [
             {
               "key": "fire",
