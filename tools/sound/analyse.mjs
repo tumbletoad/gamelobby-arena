@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { closeSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, rmSync, writeFileSync } from 'node:fs'
 import { strict as assert } from 'node:assert'
 import { rate } from './desk.mjs'
 
@@ -105,23 +105,52 @@ function tell(name, takes) {
   return { wrong, alike }
 }
 
-/** Every take of a bank as it is after Opus, with its name and cue. */
-export function* decoded(root) {
-  const index = JSON.parse(readFileSync(root + '/bank.json')), files = {}
+/** Decode one file at a time outside the package. A long bank need not fit in
+ * a process pipe or a JS array. Edge checks read only the two end samples. */
+export function* decoded(root, { select = () => true, edgesOnly = false } = {}) {
+  const index = JSON.parse(readFileSync(root + '/bank.json'))
+  const files = new Map()
   for (const [id, cue] of Object.entries(index)) {
-    if (!files[cue.file]) {
-      const { stdout, status, stderr } = spawnSync('ffmpeg', ['-nostdin', '-loglevel', 'error',
-        '-i', root + '/' + cue.file + '.ogg', '-f', 'f32le', '-ar', String(rate), '-ac', '1', 'pipe:1'],
-      { maxBuffer: 96e6, windowsHide: true })
-      assert.equal(status, 0, String(stderr))
-      files[cue.file] = new Float32Array(stdout.buffer, stdout.byteOffset, stdout.byteLength / 4)
-    }
-    const takes = cue.starts.map(start => {
-      const first = Math.round(start * rate)
-      return files[cue.file].subarray(first, first + Math.round(cue.length * rate))
-    })
-    yield { id, cue, takes }
+    if (!select(id, cue)) continue
+    if (!files.has(cue.file)) files.set(cue.file, [])
+    files.get(cue.file).push([id, cue])
   }
+  mkdirSync(output, { recursive: true })
+  for (const [file, entries] of files) {
+    const dir = mkdtempSync(output + '/decode-'), path = dir + '/mono.f32'
+    try {
+      const result = spawnSync('ffmpeg', ['-nostdin', '-loglevel', 'error', '-xerror',
+        '-i', root + '/' + file + '.ogg', '-f', 'f32le', '-ar', String(rate), '-ac', '1', path],
+      { windowsHide: true })
+      if (result.error) throw result.error
+      assert.equal(result.status, 0, String(result.stderr) || 'Could not decode ' + file)
+      const fd = openSync(path, 'r')
+      try {
+        const bytes = fstatSync(fd).size
+        assert.ok(Number.isSafeInteger(bytes) && bytes > 0 && bytes % 4 === 0, file)
+        for (const [id, cue] of entries) {
+          const length = Math.round(cue.length * rate)
+          const takes = cue.starts.map(start => {
+            const first = Math.round(start * rate), end = first + length
+            assert.ok(first >= 0 && length > 0 && end <= bytes / 4, 'Invalid take in ' + id)
+            if (edgesOnly) return [samples(fd, first, 1)[0], samples(fd, end - 1, 1)[0]]
+            return samples(fd, first, length)
+          })
+          yield { id, cue, takes }
+        }
+      } finally { closeSync(fd) }
+    } finally { rmSync(dir, { recursive: true }) }
+  }
+}
+
+function samples(fd, start, count) {
+  const pcm = new Float32Array(count)
+  for (let offset = 0; offset < pcm.byteLength;) {
+    const read = readSync(fd, pcm, offset, pcm.byteLength - offset, start * 4 + offset)
+    assert.ok(read > 0, 'Unexpected end of decoded sound')
+    offset += read
+  }
+  return pcm
 }
 
 /** `core` may be an older copy of the bank, to compare with. */
