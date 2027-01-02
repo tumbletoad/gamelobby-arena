@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { credit, ram, vitals } from '../../src/sim/tuning.ts'
+import { flight } from '../../src/sim/projectiles.ts'
 import { Button, type Cause, type Runner } from '../../src/sim/types.ts'
 import type { World } from '../../src/sim/world.ts'
 import { course, degrees, plainRules, press, put, start } from './yard.ts'
@@ -225,6 +226,20 @@ test('a hot rivet that was sent back is a part of whoever sent it', () => {
     fall(world, victim)
     assert.deepEqual([told(world)[0].by, kills(world)], [2, [0, 0, 1, 0]], before ? 'after somebody else' : 'alone')
   }
+})
+
+test('a charge that kills in the step in which its owner falls begins no new row for them', () => {
+  const { world, victim, enemy } = field()
+  Object.assign(victim, { x: 0, z: 0 }); Object.assign(enemy, { x: 0, z: -40 })
+  world.step([press({ buttons: Button.charge })])
+  const charge = world.projectiles[0]!
+  while (charge.age < flight.charge.life - 1) world.step([])
+  Object.assign(charge, { x: enemy.x, y: 0.2, z: enemy.z + 0.5 })
+  Object.assign(enemy, { health: 1, shield: 0 })
+  hit(world, victim, enemy, 1)
+  fall(world, victim)
+  assert.deepEqual(told(world).map(d => [d.slot, d.by]), [[0, 2], [2, 0]])
+  assert.deepEqual([0, 2].map(i => [world.tally[i].kills, world.tally[i].deaths, world.tally[i].streak]), [[1, 1, 0], [1, 1, 0]])
 })
 
 test('a new life and a new round owe nobody anything', () => {

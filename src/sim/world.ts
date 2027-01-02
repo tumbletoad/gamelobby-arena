@@ -185,6 +185,8 @@ export class World implements Outside {
       this.stock(order, orders)
       for (const r of this.runners) if (r.alive) this.forget(r)
       this.rules.step(this)
+      // A charge may kill after its owner fell in the same step. Their row ends all the same.
+      for (const e of this.events) if (e.type === 'death') this.tally[e.slot].streak = 0
       this.outcome = this.rules.outcome(this)
       if (this.outcome) this.overAt = this.tick
     }
