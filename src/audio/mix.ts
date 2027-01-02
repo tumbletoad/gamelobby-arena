@@ -120,8 +120,8 @@ export function mixer(ctx: BaseAudioContext, destination: AudioNode) {
     const [, , , , gain, threat] = levels[name]
     return { fader: buses[name].gain, gain, step: Math.min(threat, aside[name] ?? .28), signal: under[name] ?? threat }
   }).filter(({ step, signal }) => step < 1 || signal < 1)
-  /** When each of them is heard, for as long as its gap still counts. Everything makes room for a heavy step and a signal, and only your own feet and those of friends for any move of a rival. */
-  const asked = { step: [] as number[], signal: [] as number[], rival: [] as number[] }
+  /** When each of them is heard, for as long as its gap still counts. A step is any move of a rival, or of somebody unseen. */
+  const asked = { step: [] as number[], signal: [] as number[] }
   let submerged = false
   function dive(underwater: boolean) {
     if (submerged === underwater) return
@@ -129,8 +129,7 @@ export function mixer(ctx: BaseAudioContext, destination: AudioNode) {
     approach(water.frequency, submerged ? 884 : 19600, ctx.currentTime, .023)
   }
   function plan(what: keyof typeof asked, now: number) {
-    if (what === 'rival') return follow(kin.gain, 1, [[gaps(asked.rival, hold.contact), .4]], .002, .041, now)
-    if (what === 'step') for (const [cut, depth] of [[world, -9], [feedback, -4]] as const) follow(cut.gain, 0, [[gaps(asked.step, hold.contact), depth]], .002, .041, now)
+    if (what === 'step') for (const [param, rest, low] of [[world.gain, 0, -9], [feedback.gain, 0, -4], [kin.gain, 1, .4]] as const) follow(param, rest, [[gaps(asked.step, hold.contact), low]], .002, .041, now)
     const step = gaps(asked.step, hold.step), signal = gaps(asked.signal, hold.signal)
     follow(back.gain, 1, [[step, .2], [signal, .2]], .005, .12, now)
     for (const to of giving) follow(to.fader, to.gain, [[step, to.gain * to.step], [signal, to.gain * to.signal]], .005, .12, now)

@@ -162,7 +162,7 @@ test('every signal and every step gets its whole gap, whichever was asked for fi
   /** Asks at times, each for something heard `late` seconds later, and reads what the groups, the echo and the contact band do then. */
   const played = (asks: [at: number, foot: boolean, late?: number][], times: number[]) => {
     const ctx = new Paper(), mix = mixer(ctx as unknown as OfflineAudioContext, {} as AudioNode), [band] = ctx.wires.get(mix.back)! as Set<{ gain: Param }>, [own] = ctx.wires.get(mix.buses.confirm)! as Set<{ gain: Param }>
-    const all = [...asks.map(([at, foot, late]) => ({ at, run: () => { mix.duck(foot ? 'step' : 'signal', late); if (foot) mix.duck('rival', late) } })), ...times.map(at => ({ at, run: undefined }))].sort((a, b) => a.at - b.at), heard: Record<'tool' | 'machine' | 'back' | 'band' | 'own' | 'kin' | 'confirm' | 'alarm', number>[] = []
+    const all = [...asks.map(([at, foot, late]) => ({ at, run: () => { mix.duck(foot ? 'step' : 'signal', late) } })), ...times.map(at => ({ at, run: undefined }))].sort((a, b) => a.at - b.at), heard: Record<'tool' | 'machine' | 'back' | 'band' | 'own' | 'kin' | 'confirm' | 'alarm', number>[] = []
     for (const { at, run } of all) {
       ctx.currentTime = at
       if (run) run()
@@ -233,7 +233,7 @@ test('a gap that is taken back before it begins leaves those of others as they w
 
 test('nothing stays back for a gap that is taken back in the very moment it begins', () => {
   // The device does not wait for the page: from one look at its clock to the next a millisecond goes by.
-  for (const what of ['step', 'signal', 'rival'] as const) for (let begins = .1; begins < .106; begins += .0005) {
+  for (const what of ['step', 'signal'] as const) for (let begins = .1; begins < .106; begins += .0005) {
     const ctx = new Paper(), mix = mixer(ctx as unknown as OfflineAudioContext, {} as AudioNode), back = mix.duck(what, begins)
     let clock = .1, runs = true
     Object.defineProperty(ctx, 'currentTime', { get: () => runs ? clock += .001 : clock })
@@ -244,7 +244,7 @@ test('nothing stays back for a gap that is taken back in the very moment it begi
   }
 })
 
-test('your own feet and those of friends give way while a rival moves near you, whatever either of them does', async () => {
+test('everything makes room while a rival moves near you, whatever they do, and never for you or a friend', async () => {
   const { audio, ctx } = await open('maps/sluice'), ear = { x: 9, y: 1.6, z: 3 }, hearing = createHearing(audio)
   const self = { slot: 0, team: 0, alive: true, x: 9, y: 0, z: 3, vx: 0, vy: 0, vz: 0, grounded: true, sliding: false, water: 0, tether: null, surface: 'concrete' }
   audio.listener(ear, 0, 0)
@@ -274,13 +274,11 @@ test('your own feet and those of friends give way while a rival moves near you, 
   for (const move of Object.keys(moves) as (keyof typeof moves)[]) {
     for (const who of ['own', 'friend'] as const) {
       const { out, levels, guns } = moved(move, who)
-      assert.ok(out.includes(kin), `${move} of ${who}`); assert.deepEqual(levels, still)
-      // The guns make room for the heavy ones of a friend.
-      assert.equal(guns < 1, who === 'friend' && move !== 'stride' && move !== 'hop')
+      assert.ok(out.includes(kin), `${move} of ${who}`); assert.deepEqual([...levels, guns], [...still, 1])
     }
     const { out, levels: [before, soon, held, open, after], guns } = moved(move, 'rival')
     assert.ok(!out.includes(kin) && out.length > 4, `${move} of a rival`)
-    assert.equal(guns < 1, move !== 'hop')
+    assert.ok(guns < .43, move)
     assert.ok(before === 1 && soon < .42 && held < .401 && held > .399 && open > .65 && open < .75 && after > .999 && after <= 1, `${move}: ${[before, soon, held, open, after]}`)
   }
   // Somebody unseen may be a rival. Steps from afar are heard, but ask for nothing.

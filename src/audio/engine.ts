@@ -506,9 +506,7 @@ function connect(ctx: AudioContext | OfflineAudioContext, load: Load, options: O
       source.start(t, offset + phase)
     } else source.start(t + late, offset, clip.length)
     voices.push(v)
-    if (foot && !kin && distance < 17) v.gaps.push(mix.duck('rival', late))
-    // The balance of everything else counts heavy steps of friends as well.
-    if (foot ? p && distance < 17 && (params.gain ?? 1) > .52 : bus === 'alarm' || bus === 'objective') v.gaps.push(mix.duck(foot ? 'step' : 'signal', late))
+    if (foot ? !kin && distance < 17 : bus === 'alarm' || bus === 'objective') v.gaps.push(mix.duck(foot ? 'step' : 'signal', late))
     return v
   }
 
