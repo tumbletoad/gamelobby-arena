@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { test } from 'node:test'
 import { createAudio, createHearing, type HearingView, type Load, type Params, type Settings } from '../../src/audio/index.ts'
+import { levels, mixer } from '../../src/audio/mix.ts'
 import { start } from '../../src/audio/rooms.ts'
 import type { MapSim } from '../../src/map/contract.ts'
 import { DroneInput } from '../../src/client/drone.ts'
@@ -131,6 +132,61 @@ test('speakers get an echo for speakers from the start, and headphones get their
     assert.ok(ctx.panners.length > 20 && all(headphones ? 'HRTF' : 'equalpower'))
     audio.settings({ headphones: !headphones })
     assert.ok(all(headphones ? 'equalpower' : 'HRTF'))
+  }
+})
+
+test('guns give way to a signal longer and further than to a step, and a signal to nothing', () => {
+  const ctx = new Paper(), mix = mixer(ctx as unknown as OfflineAudioContext, {} as AudioNode)
+  const at = (t: number, bus: 'tool' | 'objective' | 'machine') => { ctx.currentTime = t; return mix.buses[bus].gain.value / levels[bus][4] }
+  mix.duck(true)
+  const step = at(.1, 'tool')
+  assert.ok(Math.abs(step - levels.tool[5]) < .02 && at(.1, 'objective') === 1 && at(.1, 'machine') < .3)
+  ctx.currentTime = 2
+  mix.duck(false)
+  const signal = at(2.1, 'tool')
+  assert.ok(signal < step - .1)
+  // A step in between neither ends it early nor leaves anything down.
+  mix.duck(true)
+  assert.ok(Math.abs(at(2.19, 'tool') - signal) < .02 && at(2.19, 'objective') === 1)
+  for (const bus of ['tool', 'objective', 'machine'] as const) assert.ok(at(4, bus) > .99)
+})
+
+test('every signal and every step gets its whole gap, whichever was asked for first', () => {
+  /** Asks at times, each for something heard `late` seconds later, and reads what the groups, the echo and the contact band do then. */
+  const played = (asks: [at: number, foot: boolean, late?: number][], times: number[]) => {
+    const ctx = new Paper(), mix = mixer(ctx as unknown as OfflineAudioContext, {} as AudioNode), [band] = ctx.wires.get(mix.back)! as Set<{ gain: Param }>
+    const all = [...asks.map(([at, foot, late]) => ({ at, run: () => mix.duck(foot, late) })), ...times.map(at => ({ at, run: undefined }))].sort((a, b) => a.at - b.at), heard: Record<'tool' | 'machine' | 'back' | 'band', number>[] = []
+    for (const { at, run } of all) {
+      ctx.currentTime = at
+      if (run) run()
+      else heard.push({ tool: mix.buses.tool.gain.value / levels.tool[4], machine: mix.buses.machine.gain.value / levels.machine[4], back: mix.back.gain.value, band: band.gain.value })
+    }
+    return heard
+  }
+  const near = (a: number, b: number, by = .02) => assert.ok(Math.abs(a - b) < by, `${a} is not ${b}`)
+  // One signal holds for 200 ms and one step for 136, and no longer.
+  const [held, free] = played([[0, false]], [.199, .5]), [stood, gone] = played([[0, true]], [.135, .4])
+  near(held.tool, .3); near(held.back, .2); assert.ok(free.tool > .9 && free.back > .9)
+  near(stood.tool, levels.tool[5]); near(stood.machine, .28); assert.ok(gone.tool > .9 && gone.machine > .9)
+  // The second signal while the first still sounds.
+  const [second, after] = played([[0, false], [.12, false]], [.319, .7])
+  near(second.tool, .3); near(second.back, .2); assert.ok(after.tool > .95)
+  // A signal from far away is asked for first and heard last, and so is a step.
+  const [first, last] = played([[0, false, .1], [.016, false]], [.06, .299])
+  for (const { tool, back } of [first, last]) { near(tool, .3); near(back, .2) }
+  const [here, there] = played([[0, true, .1], [.016, true]], [.06, .16])
+  for (const { tool, band } of [here, there]) { near(tool, levels.tool[5]); near(band, -9, .1) }
+  // Steps of two runners 40 ms apart, in both orders. The later one keeps its end.
+  for (const asks of [[[0, true, .005], [0, true, .045]], [[0, true, .045], [0, true, .005]], [[.005, true], [.045, true]]]) {
+    const [end, over] = played(asks as [number, boolean, number?][], [.18, .5])
+    near(end.tool, levels.tool[5]); near(end.machine, .28); near(end.back, .2); assert.ok(over.tool > .9)
+  }
+  // A step and a signal together, in both orders, at once and one after the other.
+  for (const late of [0, .05]) {
+    const times = [.03, .1, .13, .19, .22, .3, .5]
+    const [a, b] = [[[0, true, late], [0, false]], [[0, false], [0, true, late]]].map(asks => played(asks as [number, boolean, number?][], times))
+    a.forEach((v, i) => { for (const k of ['tool', 'machine', 'back', 'band'] as const) near(v[k], b[i][k], 1e-9) })
+    near(a[3].tool, .3); near(a[3].back, .2)
   }
 })
 
