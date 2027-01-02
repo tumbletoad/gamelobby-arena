@@ -8,9 +8,52 @@ import type { GameEvent } from '../../src/sim/types.ts'
 import { toolNames, type Cause } from '../../src/sim/types.ts'
 import { createRandom } from '../../src/sim/random.ts'
 import { idle } from '../../src/sim/runner.ts'
-import { strain, tools, vitals } from '../../src/sim/tuning.ts'
+import { strain, tools, TICK, vitals } from '../../src/sim/tuning.ts'
 import { course, plainRules, put, start } from '../sim/yard.ts'
 import { play } from './links.ts'
+
+/** A break of the shield of slot 0 in the step `broke` and a hit on the body in each of `more`, done inside the step as every hit is. `back` is the step in which the host gives the shield back. */
+function returning(path: Parameters<typeof play>[0]['paths'][number], broke: number, more: number[], see: (shield: number, serverTick: number) => void) {
+  let back = 0
+  const fight: MapSim = { ...course, rules: options => ({ ...plainRules(options), step(w) {
+    const [me, by] = w.runners
+    // The host gives shields back before this, so what returns in this step has done so already.
+    if (w.tick > broke && !back && w.events.some(e => e.type === 'shield-return' && e.slot === 0)) back = w.tick
+    if (w.tick === broke) w.hurt(me, vitals.shield, by, 'riveter', 0, 0, 0)
+    if (more.includes(w.tick)) w.hurt(me, 5, by, 'riveter', 0, 0, 0)
+  } }) }
+  play({ map: fight, steps: broke + 2 * vitals.off + 240, paths: [path, { rtt: 0 }], input: () => ({ take: () => idle(1) }), picture(slot, f) { if (!slot) see(f.self.shield, f.net.serverTick) } })
+  return back
+}
+
+test('the own shield returns when the host says so and never before, also when a hit is still on its way', () => {
+  // A break, then a hit on the body right before the shield would come back.
+  for (const before of [1, 2, 3, 6, 11]) for (const from of [0, 1, 2, 3, 4, 5]) {
+    const broke = 700 + from, last = broke + vitals.off - before
+    const shown: [number, number][] = [], back = returning({ rtt: 90, loss: .03, every: 6 }, broke, [last], (shield, tick) => { if (tick >= broke && shield) shown.push([tick, shield]) })
+    assert.equal(back, last + vitals.off, 'the host')
+    const name = `broken at ${broke}, hit ${before} steps before the return, which is at ${back}: `
+    assert.ok(shown[0]![0] >= back, name + `it shows ${shown[0]![1]} at ${shown[0]![0]}`)
+    assert.ok(shown[0]![0] < back + 20, name + 'not before ' + shown[0]![0])
+  }
+})
+
+test('the word of the return brings what has come back since, and no more than the line is long', () => {
+  const jump = (path: Parameters<typeof returning>[0], broke = 700) => {
+    let first = 0, late = 0
+    const back = returning(path, broke, [], (shield, tick) => { if (tick >= broke && shield && !first) { first = shield; late = tick } })
+    assert.ok(late >= back)
+    return first
+  }
+  // In points of a shield, of which it gets one in two steps.
+  for (const [rtt, most] of [[0, 4], [90, 12], [180, 18]] as const) {
+    const all = [0, 1, 2, 3, 4, 5].map(from => jump({ rtt }, 700 + from))
+    assert.ok(Math.min(...all) > 0 && Math.max(...all) <= most, `${rtt} ms: ${all}`)
+  }
+  // Nothing arrives for a second, and the shield returns at its beginning.
+  const silent = jump({ rtt: 90, held: step => step >= 690 + vitals.off && step < 690 + vitals.off + TICK ? Infinity : 0 })
+  assert.ok(silent > 40 && silent <= 66, `after a second of silence: ${silent}`)
+})
 
 type Hit = Extract<GameEvent, { type: 'hit' }>
 /** What a rival may look like while the host has it so. */

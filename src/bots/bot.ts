@@ -2161,4 +2161,5 @@ export class Bot {
   get stuck(): boolean { return this.stuckCount > 0 }
 }
 
-const senseWeak = (senses: Senses, foe: Contact) => senses.left(foe) <= vitals.health
+/** Without a shield, as far as one sees. */
+const senseWeak = (senses: Senses, foe: Contact) => senses.shield(foe) === 0

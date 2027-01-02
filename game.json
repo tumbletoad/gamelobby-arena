@@ -85,7 +85,7 @@
         {
           "name": "Arc",
           "image": "guide-arc.webp",
-          "text": "A beam for middle distance. It sucks a shield off, faster and faster, and does little to a body.",
+          "text": "A beam for middle distance. It takes twice as much from a shield as from a body.",
           "uses": [
             {
               "key": "fire",

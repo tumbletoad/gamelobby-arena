@@ -157,7 +157,7 @@ export const ram = {
   returnSpeed: 1.25,
 }
 
-/** Push in m/s per point of blast or shot damage. */
+/** Push in m/s per point of the damage of a blast. What hits somebody itself has a `push` of its own below, so how a tool moves people does not follow its damage. */
 export const push = {
   damage: 0.14,
   /** The part of it that counts upward. Runners fall slowly, so less carries them as high. */
@@ -169,14 +169,14 @@ export const push = {
 
 export const tools = {
   riveter: {
-    wait: steps(0.1333), damage: 15, head: 2, range: 120,
+    wait: steps(0.1333), damage: 15, push: 1.12, head: 2, range: 120,
     /** Damage falls to `farDamage` between these distances. Long shots belong to the Plumbline. */
     near: 20, far: 32, farDamage: 7.5,
     alt: { wait: steps(0.75), speed: 42, damage: 45, radius: 2.6, life: steps(3), fuse: steps(0.1) },
   },
   breaker: {
-    wait: steps(0.95), damage: 18, speed: 78, life: steps(0.42), bounces: 1, spread: 0.075, ammo: 12,
-    alt: { wait: steps(0.95), speed: 34, damage: 65, life: steps(2.6), bounces: 3 },
+    wait: steps(0.95), damage: 18, push: 1.96, speed: 78, life: steps(0.42), bounces: 1, spread: 0.075, ammo: 12,
+    alt: { wait: steps(0.95), speed: 34, damage: 65, push: 9.1, life: steps(2.6), bounces: 3 },
   },
   arc: {
     /** `suck` is what it takes from a shield, however much is left of it. */
@@ -184,11 +184,11 @@ export const tools = {
     alt: { range: 17, pull: 30, top: 15.5, drain: steps(0.05), gravity: 0.48 },
   },
   piledriver: {
-    wait: steps(1.15), speed: 38, damage: 120, splash: 90, radius: 3.4, ammo: 8, life: steps(8),
+    wait: steps(1.15), speed: 38, damage: 120, push: 14, splash: 90, radius: 3.4, ammo: 8, life: steps(8),
     alt: { arm: steps(0.12) },
   },
   plumbline: {
-    wait: steps(1.8), damage: 120, head: 1.25, range: 200, ammo: 6,
+    wait: steps(1.8), damage: 120, push: 7, head: 1.25, range: 200, ammo: 6,
     alt: { zoom: 2.6 },
   },
   swap: steps(0.25),

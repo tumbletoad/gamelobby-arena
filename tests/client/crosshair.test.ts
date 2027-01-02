@@ -103,6 +103,20 @@ test('a shot on the shield, on the body and the one that breaks the shield each 
   assert.deepEqual(tell(21, { slot: 0, attacker: 1, broke: true }), [], 'the own shield makes no mark')
 })
 
+test('the word of a break that comes after that of a piece of its blast still has its mark, and after that of the kill it has none', () => {
+  const root = new Page(), slots = ['Me', 'Rival'].map(name => ({ id: name, name, team: -1, bot: false })), made: string[] = []
+  const hud = createHud(root as never, { slots: slots as never, self: 0, colors: ['#888', '#c33'], teamNames: [], preferences: readPreferences({}), sound: true }), svg = root.all('hud')[0]!.querySelector('.aim')
+  for (const id of ['shield', 'hit', 'head', 'broke', 'kill']) Object.assign(svg.querySelector('.' + id), { animate() { made.push(id); return { cancel() {} } } })
+  const runners = [0, 1].map(slot => Object.assign(createRunner(slot, -1), { alive: true }))
+  const tell = (e: object) => hud.event({ slot: 1, attacker: 0, cause: 'breaker', amount: 18, shield: false, broke: false, head: false, x: 0, y: 1, z: 0, ...e } as never, { self: runners[0], runners, time: 1 } as never)
+  tell({ type: 'hit', tick: 68 }); tell({ type: 'hit', tick: 67, broke: true }); tell({ type: 'hit', tick: 67 })
+  assert.deepEqual(made.splice(0), ['hit', 'broke'])
+  tell({ type: 'death', tick: 168, vx: 0, vy: 0, vz: 0, feat: null, run: 1 }); tell({ type: 'hit', tick: 168, broke: true }); tell({ type: 'hit', tick: 167, head: true })
+  assert.deepEqual(made.splice(0), ['kill'], 'the kill says it alone')
+  tell({ type: 'hit', tick: 184, shield: true })
+  assert.deepEqual(made, ['shield'], 'the next shot is told again')
+})
+
 test('health is shown as a danger when a heavy hit ends it, and not yet after the most that a break lets through', () => {
   const whole = display(), danger = (health: number) => { whole({ health }); return whole.health.is('danger') }
   assert.deepEqual([vitals.health, vitals.health - vitals.through, vitals.faint + 1, vitals.faint, 1].map(danger), [false, false, false, true, true])

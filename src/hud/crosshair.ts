@@ -41,24 +41,24 @@ export function crosshair(parent: HTMLElement) {
     ], { duration: ms, easing: 'ease-out' })
   }
 
+  /** Takes a mark away. Those of a shield, a body and a head are one. */
+  function drop(what: 'hit' | 'broke' | 'kill') {
+    for (const id of what === 'hit' ? ['shield', 'hit', 'head'] as const : [what]) for (const a of node[id].getAnimations()) a.cancel()
+  }
+
   return {
     configure(p: Preferences) {
       edge.innerHTML = cross.innerHTML = shapes[p.crosshair]
       svg.style.setProperty('--cross', p.crosshairColor)
     },
-    hit(amount: number, head: boolean, shield = false, light = 1) { flash(shield ? 'shield' : head ? 'head' : 'hit', 0.8 + Math.min(0.5, amount / 140), 190 + amount * 1.5, light) },
-    /** The whole moment is its own, so no other mark stands in it. */
+    /** The last hit alone says what it met. Which news that is, the caller knows, see `rank`. */
+    hit(amount: number, head: boolean, shield = false, light = 1) { drop('hit'); flash(shield ? 'shield' : head ? 'head' : 'hit', 0.8 + Math.min(0.5, amount / 140), 190 + amount * 1.5, light) },
     broke(light = 1) {
-      for (const id of ['shield', 'hit', 'head'] as const) for (const a of node[id].getAnimations()) a.cancel()
       node.broke.animate([{ opacity: light, transform: 'scale(.9)' }, { opacity: light, transform: 'scale(1.75)', offset: 0.3 }, { opacity: light, transform: 'scale(1.95)', offset: 0.55 }, { opacity: 0, transform: 'scale(2.05)' }], { duration: 380, easing: 'ease-out' })
     },
-    /** Says it alone. The hit that did it steps back. */
-    kill() {
-      for (const id of ['shield', 'hit', 'head', 'broke'] as const) for (const a of node[id].getAnimations()) a.cancel()
-      flash('kill', 1.1, 560)
-    },
+    kill() { flash('kill', 1.1, 560) },
+    drop,
     miss() { flash('miss', 1, 240) },
-    clear() { for (const a of svg.getAnimations({ subtree: true })) a.cancel() },
     /** `ready` is the return of the Ram. `fires` says whether the trigger works. Until then the arms of the crosshair stand further out and are dimmer, and a dot alone is open. */
     update(ready: number, active: boolean, fires: boolean) {
       if (active !== visible) svg.style.opacity = (visible = active) ? '' : '0'

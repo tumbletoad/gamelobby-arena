@@ -165,6 +165,8 @@ export function createClient(options: ClientOptions): Client {
   let lastBody: Snapshot | undefined
   let spawn: Frame['spawn'] = null
   let closed = false, delivered = 0, seq = 0, mask = 0, born = -1
+  /** The step in which the life of each runner began, as far as anybody told. What a hit did before is over, however late the word of it comes. */
+  const past = slots.map(() => -1)
   let start: number | undefined
   let prior = 0, nextSend = 0, sentSeq = 0, fraction = 0
   const sends: number[] = []
@@ -239,6 +241,7 @@ export function createClient(options: ClientOptions): Client {
       if (id <= delivered || arrived.has(id)) continue
       arrived.add(id)
       if (event.type === 'cue') { cues.push(locate(event, s.runners[event.ears < 0 ? slot : event.ears])); continue }
+      if (event.type === 'spawn') past[event.slot] = Math.max(past[event.slot], event.tick)
       // By the time a snapshot shows the new life, an old command may have turned it already.
       if (event.type === 'spawn' && event.slot === slot && event.tick > born) { born = event.tick; spawn = { yaw: event.yaw, pitch: 0 } }
       if (event.slot === slot) {
@@ -323,6 +326,8 @@ export function createClient(options: ClientOptions): Client {
     const events: GameEvent[] = []
     let waiting = 0
     for (const e of due) {
+      // A new round is a new life for everybody, and nobody is hurt before it starts.
+      if ((e.type === 'hit' || e.type === 'shield-break' || e.type === 'shield-return') && e.tick <= Math.max(past[e.slot], s.liveFrom)) continue
       if (e.slot === slot || e.type === 'hit' || e.type === 'shield-break' || e.type === 'death' || e.tick <= view) events.push(e)
       else due[waiting++] = e
     }

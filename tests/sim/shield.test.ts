@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createRandom } from '../../src/sim/random.ts'
-import { TICK, items, tools, vitals } from '../../src/sim/tuning.ts'
+import { TICK, items, push, ram, tools, vitals } from '../../src/sim/tuning.ts'
 import { take } from '../../src/sim/hands.ts'
 import { Button, toolNames, type GameEvent } from '../../src/sim/types.ts'
 import { pitchDegrees, press, put, start } from './yard.ts'
@@ -105,6 +105,22 @@ test('a hit while the shield fills starts the shorter wait, and the own blast co
   a.shield = 10
   world.hurt(a, 90, a, 'piledriver', 0, 0, 0)
   assert.deepEqual([a.shield, a.health, a.shieldWait], [0, vitals.health - vitals.through, vitals.off])
+})
+
+test('every tool pushes as it did before shields took more, whatever it hurts', () => {
+  const pushes = (name: typeof toolNames[number], alt: boolean) => {
+    const { world } = pair(), tool = toolNames.indexOf(name), all: number[] = [], hurt = world.hurt.bind(world)
+    world.hurt = (...args) => { const [victim, amount, , , vx, vy, vz] = args; if (victim.slot && amount) all.push(name === 'piledriver' ? Math.hypot(vx, vy - 1.5, vz) : Math.hypot(vx, vy, vz)); hurt(...args) }
+    put(world, 0, 0, 0, 0, { owned: 31, ammo: [0, 99, 99, 99, 99], tool, toolNext: tool, toolWait: 0 })
+    for (let i = 0; i < 60 && !all.length; i++) world.step([press({ buttons: alt ? Button.alt : Button.fire, pitch: pitchDegrees(-4) })])
+    return all[0]!
+  }
+  // In metres per second, along the way of the shot. The Piledriver lifts by 1.5 on top.
+  for (const [name, alt, speed] of [['riveter', false, 1.12], ['breaker', false, 1.96], ['breaker', true, 9.1], ['arc', false, 0.24], ['piledriver', false, 14], ['plumbline', false, 7]] as const) {
+    assert.ok(Math.abs(pushes(name, alt) - speed) < 0.01, `${name}${alt ? ' 2nd' : ''}: ${pushes(name, alt)}`)
+  }
+  // A blast pushes by what it does at that distance.
+  assert.deepEqual([push.damage, tools.riveter.alt.damage, tools.piledriver.splash, tools.charge.damage, ram.shove, ram.lift], [0.14, 45, 90, 85, 13, 3.2])
 })
 
 test('a plate adds half a shield on top of a full one and no more', () => {

@@ -73,9 +73,15 @@ export function createCamera(slot: number) {
   /** The way the look back faces: to who did it, or else as the fallen one did. */
   let course = 0
 
+  /** What shook the own body since the last picture. It waits for that picture, which knows whether a new life has begun. */
+  const shakes: { e: GameEvent; motion: boolean }[] = []
+
   function event(e: GameEvent, motion: boolean) {
     if (e.type === 'death' && e.slot === (watching >= 0 ? watching : slot)) { killer = e.attacker !== e.slot ? e.attacker : -1; fell = e.cause === 'fall'; news = true }
-    if (e.slot !== slot) return
+    if (e.slot === slot) shakes.push({ e, motion })
+  }
+
+  function shake(e: GameEvent, motion: boolean) {
     if (e.type === 'step') offset -= e.rise
     else if (e.type === 'land' && motion) dipSpeed -= Math.min(feel.dipMost, e.speed * feel.dipPerSpeed) * feel.dipRate * Math.E
     else if (e.type === 'kick' && motion) roll += Math.sign(e.nx * Math.cos(view.yaw) - e.nz * Math.sin(view.yaw)) * -feel.kickRoll
@@ -83,19 +89,19 @@ export function createCamera(slot: number) {
       dipSpeed -= feel.breakDip * feel.dipRate * Math.E
       roll += (Math.sign((e.x - view.x) * Math.cos(view.yaw) - (e.z - view.z) * Math.sin(view.yaw)) || 1) * feel.breakRoll
     }
-    else if (e.type === 'spawn') { offset = eye = ducked = dip = dipSpeed = roll = 0 }
   }
 
   function beginLife() {
     alive = true; begun = held = fell = dropped = marked = chosen = false
-    killer = watching = carrier = -1; eye = ducked = way = gone = away = fallen = lag.left = 0
+    killer = watching = carrier = -1; way = gone = away = fallen = lag.left = 0
+    offset = eye = ducked = dip = dipSpeed = roll = 0
   }
 
   /** No living picture survived. Start from this body before hearing who took it down. */
   function forgetDeath({ self, space }: Frame) {
     beginLife()
     news = false
-    offset = eye = ducked = dip = dipSpeed = roll = view.roll = 0
+    view.roll = 0
     view.zoom = 1
     // We never saw the ledge of this fall. Do not borrow the old one.
     view.x = stood.x = self.x; view.z = stood.z = self.z
@@ -110,8 +116,10 @@ export function createCamera(slot: number) {
     view.fov = preferences.fov * Math.PI / 180
     view.zoom += (frame.zoom - view.zoom) * (1 - Math.exp(-dt / feel.zoomTime))
     if (r.alive) {
-      // Nothing of a death goes into the next life. The word of a new one can get lost, so this does not wait for it.
-      if (!alive) beginLife()
+      // Nothing of a life or its death goes into the next one. The word of a new one can get lost, so this goes by the body.
+      if (!alive || frame.spawn) beginLife()
+      for (const { e, motion } of shakes) shake(e, motion)
+      shakes.length = 0
       news = false
       if (r.grounded) { stood.x = r.x; stood.y = r.y; stood.z = r.z }
       offset = clamp(offset * Math.exp(-dt / feel.settle), -0.7, 0.7)
@@ -138,6 +146,7 @@ export function createCamera(slot: number) {
 
     if (alive && frame.authorityAlive) return hold(r, aim, dt, preferences.motion)
     // From here on the death is certain. The picture steps back from the body and turns to who did it.
+    shakes.length = 0
     if (alive) {
       alive = begun = held = false; gone = 0
       // The word of it can get lost. Then it is not the one of an earlier life.

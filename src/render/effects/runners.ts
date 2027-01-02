@@ -5,7 +5,6 @@ import { aim, ANGLE } from '../../sim/math.ts'
 import { Blocks, createTrace } from '../../sim/solids.ts'
 import { body as shape, gravity, ram as push } from '../../sim/tuning.ts'
 import type { GameEvent } from '../../sim/types.ts'
-import { volley } from '../../sim/volley.ts'
 import { graphite, painted, type Plate } from './armour.ts'
 import type { BitLook } from './bits.ts'
 import { WEAK } from './calm.ts'
@@ -91,7 +90,6 @@ export class Runners {
   private readonly ahead = { x: 0, y: 0, z: 0 }
   private readonly trace = createTrace()
 
-  private readonly rest = volley()
   /** The last shield that lit up its runner. */
   private readonly lit = { x: 0, y: 0, z: 0, time: -Infinity }
 
@@ -121,7 +119,7 @@ export class Runners {
     const force = Math.min(2.2, 0.75 + e.amount / 40)
     if (e.shield || e.broke) body.hit.set(x - r.x, e.y - r.y, z - r.z)
     // The burst has its moment to itself. Neither the hit that did it nor the rest of its blast is a wound.
-    if (this.rest(e) || e.broke) return
+    if (e.rest || e.broke) return
     if (e.shield) {
       const far = kit.away(x, e.y, z)
       sprites.add(glint, x + nx * 0.06, e.y, z + nz * 0.06, 0, 0, 0, force * 0.5)

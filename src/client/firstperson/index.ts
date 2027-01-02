@@ -126,7 +126,6 @@ export async function createFirstPerson(engine: Engine, { load, self, color }: F
         case 'ram': motion.startRam(); if (e.on !== 'air') motion.stopRam(); break
         case 'land': motion.land(e.speed); break
         case 'kick': motion.kick(e.nx * Math.cos(eye.yaw) - e.nz * Math.sin(eye.yaw)); break
-        case 'spawn': alive = false; break
       }
     },
 
@@ -135,7 +134,7 @@ export async function createFirstPerson(engine: Engine, { load, self, color }: F
       Object.assign(eye, view)
       hands.visible = r.alive
       if (!r.alive) { alive = false; return }
-      if (!alive) { alive = true; motion.spawn(r.tool); held = r.held }
+      if (!alive || frame.spawn) { alive = true; motion.spawn(r.tool); held = r.held; burning = heat = 0 }
 
       const sy = Math.sin(view.yaw), cy = Math.cos(view.yaw), before = side, faster = ahead
       side = r.vx * cy - r.vz * sy

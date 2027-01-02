@@ -411,13 +411,13 @@ test('hopping at the surface is swimming, and takes as much as swimming', () => 
   assert.equal(r.shield, vitals.shield - drown)
 })
 
-test('the browser knows shield and wait in every step as the host does, however late the news arrives', () => {
+test('the browser knows shield and wait in every step as the host does, however late the news arrives, and only the return waits for its word', () => {
   // Snapshots go out every four steps. The browser returns to the one that has just arrived and runs its own commands again, up to the present.
   const every = 4, blank = 28
   for (const delay of [0, 12, 24]) {
     const world = begin([0, 1, 0, 1]), { state } = world.rules, from = world.tick, at = (seconds: number) => from + seconds * TICK
     const sent = new Map<number, Uint8Array[]>(), commands = new Map<number, Command[]>(), browsers = [0, 1].map(slot => new Prediction(sim, [0, 1, 0, 1], {}, slot))
-    const seen = { sooner: 0, later: 0, refill: 0, top: 0, capped: 0, deep: 0, equal: 0 }, unknown = [0, 0], waits = [0, 0], shields = [0, 0]
+    const seen = { sooner: 0, later: 0, refill: 0, top: 0, capped: 0, deep: 0, held: 0, equal: 0 }, unknown = [0, 0], waits = [0, 0], shields = [0, 0], back = [0, 0], left = [0, 0]
     put(world, 0, 0, sump + 0.02, 4, { shield: 40, shieldWait: 700 }); put(world, 1, 0, sump + 0.02, -4, { shield: 40, shieldWait: 300 })
     const turn = (slot: number) => world.rules.rammed!(0, world.runners[slot], world), hit = (slot: number) => world.hurt(world.runners[slot], 15, null, 'machine', 0, 0, 0)
     const { step } = world.rules
@@ -447,9 +447,17 @@ test('the browser knows shield and wait in every step as the host does, however 
           for (let t = world.tick - delay + 1; t <= world.tick; t++) browser.run(commands.get(t)![slot])
         } else if (browser.tick) browser.run(now[slot])
         const more = r.shieldWait - waits[slot], before = shields[slot]
+        if (waits[slot] && !r.shieldWait) { back[slot] = world.tick; left[slot] = before }
         waits[slot] = r.shieldWait; shields[slot] = r.shield
         // A hit, and what this test marks as moved, is news. Everything else has to be known before a word of it arrives.
         if (!browser.tick || !r.alive || unknown[slot] && world.tick < unknown[slot] + blank) return
+        // Only the return itself waits for the word of the host, because a hit that is still on its way would put it off.
+        if (!r.shieldWait && browser.self.shieldWait) {
+          assert.ok(world.tick - back[slot] < delay + every, `slot ${slot}, ${delay} steps late: the shield is back for ${world.tick - back[slot]} steps`)
+          assert.deepEqual([browser.self.shieldWait, browser.self.shield], [1, left[slot]])
+          seen.held++
+          return
+        }
         assert.deepEqual([browser.self.shieldWait, browser.self.shield], [r.shieldWait, r.shield], `slot ${slot}, ${delay} steps late, ${(world.tick - from) / TICK} s`)
         seen.equal++
         if (more < -1 && r.shieldWait) seen.sooner++
@@ -459,7 +467,7 @@ test('the browser knows shield and wait in every step as the host does, however 
         if (r.water >= 2) seen.deep++
       })
     }
-    for (const [what, n] of Object.entries(seen)) assert.ok(n > (what === 'capped' ? 0 : 50), `${what}: ${n} steps`)
+    for (const [what, n] of Object.entries(seen)) assert.ok(n > (what === 'capped' || what === 'held' ? 0 : 50), `${what}: ${n} steps`)
   }
 })
 

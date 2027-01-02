@@ -75,10 +75,11 @@ test('Neither the hit that breaks a shield nor the rest of its blast looks like 
   const draw = { add() { drawn++ }, spray() { drawn++ } }, eye = new Vector3(0, 1.6, 10)
   const kit = { time: 1, wears: [0, 1].map(() => new Color()), eye, options: { self: 0 }, floor: () => 0, away: () => 9, bits: draw, sprites: draw, rings: draw }
   const effects = new Runners(kit as unknown as Kit), frame = { runners: [{ slot: 1, alive: true, x: 0, y: 0, z: 0, eye: 1.62, water: 0 }] } as unknown as Frame
-  const shown = (tick: number, broke = false) => {
+  const shown = (more: { broke?: boolean; rest?: true } = {}) => {
     drawn = 0
-    effects.hit({ type: 'hit', tick, slot: 1, attacker: 0, cause: 'breaker', amount: 12, shield: false, broke, head: false, x: 0, y: 1, z: 0.4 }, frame)
+    effects.hit({ type: 'hit', tick: 100, slot: 1, attacker: 0, cause: 'breaker', amount: 12, shield: false, broke: false, head: false, x: 0, y: 1, z: 0.4, ...more }, frame)
     return drawn > 0
   }
-  assert.deepEqual([shown(90), shown(100, true), shown(100), shown(102), shown(99), shown(160)], [true, false, false, false, false, true])
+  // In this order and the other way round.
+  for (const order of [[{}, { broke: true }, { rest: true }], [{ rest: true }, { broke: true }, {}]] as const) for (const more of order) assert.equal(shown(more), !('broke' in more || 'rest' in more), JSON.stringify(more))
 })

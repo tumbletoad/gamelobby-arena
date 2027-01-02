@@ -313,6 +313,76 @@ test('a hit tells a bot that crouches behind a crate nothing about who stands on
   assert.ok(rival.alive && hit(false) > 0, 'standing, it sees over the crate')
 })
 
+test('a bot reads the shield of a rival from its cracks, and what it guesses of the body from its own hits', () => {
+  const world = start([-1, -1, -1]), [me, rival, third] = world.runners, watch = new Watch(world), senses = new Senses(watch, me, abilities.expert, () => 0.5), known = senses.contacts[1]
+  const wait = (steps: number) => { for (let i = 0; i < steps; i++) { world.step([idle(world), idle(world), idle(world)]); watch.step(); senses.step(0, 0) } }
+  const hit = (amount: number, by: typeof me) => { world.step([idle(world), idle(world), idle(world)]); world.hurt(rival, amount, by, 'plumbline', 0, 0, 0); watch.step(); senses.step(0, 0) }
+  put(world, 0, -18, 0.01, -12); put(world, 1, -18, 0.01, -20.45); put(world, 2, -18, 0.01, -8)
+  wait(120)
+  assert.ok(known.visible && known.noticed)
+  // More than a whole shield looks whole. After a hit that would take all of a usual one there is half a shield before a whole body.
+  rival.shield = vitals.shield + vitals.plate
+  hit(vitals.shield, me); wait(LOOK)
+  assert.equal(rival.shield, 60)
+  assert.ok(Math.abs(senses.shield(known) - 60) <= 10 && senses.left(known) === senses.shield(known) + vitals.health, String(senses.left(known)))
+  // What somebody else takes off shows as well, at the next look.
+  hit(70, third); wait(LOOK)
+  assert.deepEqual([rival.shield, senses.shield(known), senses.left(known)], [0, 0, vitals.health])
+  hit(20, me)
+  assert.deepEqual([senses.shield(known), senses.left(known)], [0, vitals.health - 20])
+  rival.health = vitals.health
+  wait(vitals.off + 2 * TICK + 10)
+  assert.ok(rival.shield === vitals.shield && senses.shield(known) === vitals.shield)
+})
+
+test('between two looks a bot learns nothing of a shield that is behind cover by then', () => {
+  // `hides`: the rival steps behind the wall in the step after the look.
+  const course = (hides: boolean, blow: (world: World, rival: Runner, me: Runner, third: Runner) => void) => {
+    const world = start([-1, -1, -1]), [me, rival, third] = world.runners, watch = new Watch(world), senses = new Senses(watch, me, abilities.expert, () => 0.5), known = senses.contacts[1]
+    const step = (z: number, x = 26) => { world.step([idle(world), idle(world), idle(world)]); put(world, 0, 22.5, 0.01, 0); put(world, 1, x, 0.01, z); put(world, 2, -18, 0.01, 0); return () => { watch.step(); senses.step(0, 0) } }
+    let looks = 0
+    for (let i = 0; i < 120 || (world.tick + 1) % LOOK; i++) step(-8)()
+    assert.ok(known.visible && known.noticed && senses.shield(known) === vitals.shield)
+    const at = hides ? 18 : 26
+    step(-8, at)()
+    const then = step(-8, at)
+    assert.equal(world.space.shows(me, rival), !hides)
+    blow(world, rival, me, third)
+    then()
+    const now = [senses.shield(known), senses.left(known)], real = rival.shield
+    for (; looks < LOOK; looks++) step(-8, at)()
+    return { now, real, later: senses.shield(known), broke: known.brokeAt > 0 }
+  }
+  const other = course(true, (world, rival, _, third) => world.hurt(rival, 65, third, 'riveter', 0, 0, 0))
+  assert.deepEqual([other.real, other.now, other.later], [vitals.shield - 65, [vitals.shield, vitals.shield + vitals.health], vitals.shield], 'hidden')
+  const seen = course(false, (world, rival, _, third) => world.hurt(rival, 65, third, 'riveter', 0, 0, 0))
+  assert.ok(Math.abs(seen.later - 55) <= 10, `in sight the next look shows it: ${seen.later}`)
+  // That somebody else broke it shows only in sight as well.
+  const broken = (world: World, rival: Runner, _: Runner, third: Runner) => world.hurt(rival, vitals.shield, third, 'riveter', 0, 0, 0)
+  assert.deepEqual([course(true, broken).broke, course(false, broken).broke], [false, true])
+  // The own break is known anywhere, but what went on into the body shows only on somebody in sight.
+  const blow = (world: World, rival: Runner, me: Runner) => { rival.shield = 30; world.hurt(rival, 50, me, 'riveter', 0, 0, 0) }
+  assert.deepEqual(course(true, blow).now, [0, vitals.health])
+  assert.deepEqual(course(false, blow).now, [0, vitals.health - 20])
+})
+
+test('a corner that hides the head and the chest hides what happens to a shield', () => {
+  // From the end of the wall in the east past it to somebody far off. A little further and only a shoulder is in the open.
+  for (const [z, seen] of [[21, true], [19.75, false]] as const) {
+    const world = start([-1, -1, -1]), [me, rival, third] = world.runners, watch = new Watch(world), senses = new Senses(watch, me, abilities.expert, () => 0.5), known = senses.contacts[1]
+    const yaw = Math.atan2(38, -38)
+    const step = (at: number, blow = () => {}) => { world.step([idle(world), idle(world), idle(world)]); put(world, 0, 31, 0.01, at); put(world, 1, -7, 0.01, 58); put(world, 2, -18, 0.01, 0); blow(); watch.step(); senses.step(yaw, 0) }
+    for (let i = 0; i < 360 || (world.tick + 1) % LOOK; i++) step(21)
+    assert.ok(known.visible && known.noticed)
+    step(z, () => { assert.ok(world.space.shows(me, rival)); world.hurt(rival, vitals.shield, third, 'riveter', 0, 0, 0) })
+    assert.equal(known.brokeAt > 0, seen, `a break by others at ${z}`)
+    // So does how much of the own hit went on into the body.
+    Object.assign(rival, { shield: 30, health: vitals.health })
+    step(21); step(z, () => world.hurt(rival, 50, me, 'riveter', 0, 0, 0))
+    assert.equal(known.dealt, seen ? 20 : 0, `the own hit at ${z}`)
+  }
+})
+
 test('a rival who ducks for a moment between two looks is not seen to duck', () => {
   const world = start(), [me, rival] = world.runners, watch = new Watch(world), senses = new Senses(watch, me, abilities.expert, () => 0.5), known = senses.contacts[1]
   put(world, 0, -18, 0.01, -12); put(world, 1, -18, 0.01, -20.45)

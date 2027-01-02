@@ -61,9 +61,9 @@ test('the break of the own shield has an edge of its own, longer than any hit, a
   hit({ tick: 2 }); hit({ tick: 5 })
   assert.deepEqual([rim.is('broke'), fades.length, fades[1]!.over], [true, 2, false], 'its pieces land in several steps')
   hit({ tick: 3, attacker: -1, cause: 'machine' })
-  assert.deepEqual([rim.is('broke'), fades.length], [false, 3], 'something else')
-  hit({ tick: 4, broke: true }); hit({ tick: 20 })
-  assert.deepEqual([rim.is('broke'), rim.is('held'), fades.length], [false, false, 5], 'the next shot is red')
+  assert.deepEqual([rim.is('broke'), fades.length], [true, 2], 'nor does anything else in that moment')
+  hit({ tick: 17 })
+  assert.deepEqual([rim.is('broke'), rim.is('held'), fades.length], [false, false, 3], 'the next shot is red')
   assert.equal(edge({ cause: 'water', broke: true }).broke, false)
 })
 
@@ -86,6 +86,30 @@ test('the newest hit by the step of the host is at the edge, whatever comes in w
   assert.ok(most); assert.equal(praise(490, 2), most)
 })
 
+test('the same hits end in the same edge in every order of their word, and a break wins over the hits around it', () => {
+  const orders = <T>(all: T[]): T[][] => all.length < 2 ? [all] : all.flatMap((one, i) => orders([...all.slice(0, i), ...all.slice(i + 1)]).map(rest => [one, ...rest]))
+  const piece = { attacker: 1, cause: 'breaker', amount: 18 }, other = { attacker: 2, cause: 'riveter', amount: 15 }
+  for (const [news, look] of [
+    [[{ ...piece, tick: 67, shield: true }, { ...piece, tick: 67, broke: true }, { ...piece, tick: 67 }, { ...piece, tick: 68 }], 'broke'],
+    [[{ ...piece, tick: 67, broke: true }, { ...other, tick: 66, shield: true }, { ...other, tick: 70 }], 'broke'],
+    [[{ ...piece, tick: 67, broke: true }, { ...piece, tick: 68 }, { ...other, tick: 84 }], 'red'],
+    [[{ ...piece, tick: 67, shield: true }, { ...other, tick: 84, broke: true }, { ...piece, tick: 90, cause: 'water', attacker: -1 }], 'broke'],
+  ] as const) for (const order of orders<object>([...news])) {
+    const { rim, hit } = hits(true)
+    for (const one of order) hit(one)
+    assert.equal(['broke', 'held', 'wet'].find(name => rim.is(name)) ?? 'red', look, JSON.stringify(order))
+  }
+})
+
+test('of two kills in one step the later one of the row is praised, whichever is told first', () => {
+  const said = [[2, 3], [3, 2]].map(runs => {
+    const { root, tell } = hits(true)
+    for (const run of runs) tell({ type: 'death', tick: 500, slot: 1, attacker: 0, cause: 'charge', vx: 0, vy: 0, vz: 0, feat: null, run })
+    return root.all('notice')[0]!.children.at(-1)?.textContent
+  })
+  assert.deepEqual(said, ['Triple', 'Triple'])
+})
+
 test('with reduced motion it keeps one tone while the hits of a Riveter go on, and the red one is as it was', () => {
   const { frames, time } = edge({ shield: true }, false), wait = 1000 * 0.1333
   assert.equal(typeof time, 'number')
@@ -99,7 +123,7 @@ test('with reduced motion it keeps one tone while the hits of a Riveter go on, a
 test('only the last hit is at the edge, so no rest of a longer fade comes back in its colour', () => {
   for (const motion of [true, false]) for (const [first, then] of [[{ shield: true }, {}], [{}, { shield: true }], [{ cause: 'water' }, {}], [{ shield: true }, { cause: 'water' }], [{ shield: true }, { shield: true }]]) {
     const { rim, fades, hit } = hits(motion)
-    hit(first!); hit(then!)
+    hit(first!); hit({ tick: 2, ...then })
     assert.deepEqual(fades.map(one => one.over), [true, false], JSON.stringify([motion, first, then]))
     assert.equal(rim.is('held'), 'shield' in then!)
   }

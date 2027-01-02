@@ -47,6 +47,7 @@ export function writeEvent(b: Bits, e: GameEvent | Cue, tick: number, self: numb
       if (e.shield) b.uint(3, e.left)
       if (e.broke && b.flag(e.through !== undefined)) b.delta(e.through, 0, GRID)
       if (b.flag(!!e.spare)) b.delta(e.spare!, 0, GRID)
+      b.flag(!!e.rest)
       break
     case 'explode': b.delta(e.radius, 0, 100); break
     case 'death':
@@ -85,7 +86,7 @@ export function readEvent(b: Bits, tick: number, names?: readonly string[]): Gam
       const hit = { ...base, type, ...position(), attacker: b.uint(4) - 1, cause: causes[b.uint(4)], amount: grid(), shield: b.flag(), broke: b.flag(), head: b.flag() }
       // A shield that holds is never at level 0. That stands for one nobody tells of.
       const left = hit.shield && b.uint(3)
-      return { ...hit, ...(left && { left }), ...(hit.broke && b.flag() && { through: grid() }), ...(b.flag() && { spare: grid() }) }
+      return { ...hit, ...(left && { left }), ...(hit.broke && b.flag() && { through: grid() }), ...(b.flag() && { spare: grid() }), ...(b.flag() && { rest: true as const }) }
     }
     case 'shield-break': case 'shield-return': case 'throw': case 'slide': case 'jump': case 'splash':
       return { ...base, type }

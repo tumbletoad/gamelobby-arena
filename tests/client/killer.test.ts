@@ -86,7 +86,8 @@ function tell() {
     for (const line of nodes as Page[]) Object.assign(line, { animate: ([first]: { opacity: number }[], { duration }: { duration: number }) => { lines.push({ own: line.is('own'), bright: first.opacity, ms: duration }); return {} } })
   }
   /** What stands in the box with this name after the event, which finds it empty unless it may `keep` its words. */
-  const read = (box: string, event: object, keep = false) => { const node = root.all(box)[0]!; if (!keep) node.textContent = ''; hud.event({ tick: 1, ...event } as never, frame); return node.textContent }
+  let tick = 0
+  const read = (box: string, event: object, keep = false) => { const node = root.all(box)[0]!; if (!keep) node.textContent = ''; hud.event({ tick: ++tick, ...event } as never, frame); return node.textContent }
   return {
     lines,
     kill: (attacker: number, slot: number, run = 1, feat: string | null = null) => read('notice', { type: 'death', slot, attacker, cause: 'charge', vx: 0, vy: 0, vz: 0, feat, run }),

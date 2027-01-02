@@ -4,7 +4,7 @@ import { TICK, tools, vitals } from '../sim/tuning.ts'
 import { canFire } from '../sim/hands.ts'
 import { ramReady } from '../sim/runner.ts'
 import { Tool, toolNames, type GameEvent } from '../sim/types.ts'
-import { volley } from '../sim/volley.ts'
+import { byAge, newer, rank, type Rank } from '../sim/volley.ts'
 import type { ItemKind } from '../map/contract.ts'
 import type { Sign } from '../map/view.ts'
 import type { View } from '../render/engine.ts'
@@ -198,38 +198,78 @@ export function createHud(root: HTMLElement, options: HudOptions) {
     rim.classList.add('broke'); rim.animate([{ opacity: faint }, { opacity: 0 }], 520)
   }
 
-  const rest = volley()
-  /** The step of the last news that each of these looks shows. Word of something older can come later, and no longer changes them. */
-  const newest = { edge: -1, mark: -1, pickup: -1, praise: -1 }
-  function late(look: keyof typeof newest, tick: number) {
-    if (tick < newest[look]) return true
-    newest[look] = tick
-    return false
+  type Blow = Extract<GameEvent, { type: 'hit' | 'death' }>
+  /**
+   * One look and the news that it may show. Word comes late and in any order, so each piece is kept for a while and the look follows from all of them: the newest one by `rank` that
+   * happened in this life and that nothing in `above` covers. Whatever comes in which order, the same news end in the same look.
+   */
+  function look(show: (e: Blow, frame: Frame) => void, drop: () => void, above: (() => Rank | undefined)[] = []) {
+    /** From old to new. */
+    const all: { e: Blow; rank: Rank }[] = []
+    let shown: typeof all[number] | undefined
+    const newest = () => all.findLast(one => one.rank.tick > born)
+    return {
+      rank: () => newest()?.rank,
+      tell(e: Blow) { all.push({ e, rank: rank(e) }); all.sort((a, b) => byAge(a.rank, b.rank)); if (all.length > 32) all.shift() },
+      settle(frame: Frame) {
+        const best = newest(), now = best && above.every(other => { const over = other(); return !over || newer(best.rank, over) }) ? best : undefined
+        if (now === shown) return
+        shown = now
+        if (now) show(now.e, frame); else drop()
+      },
+    }
+  }
+  // At the crosshair a break covers older hits, and a kill covers older breaks as well. What is newer stands beside them.
+  const kills = look(() => aim.kill(), () => aim.drop('kill'))
+  const breaks = look(() => aim.broke(), () => aim.drop('broke'), [kills.rank])
+  const strikes = look(e => { if (e.type === 'hit') aim.hit(e.amount, e.head, e.shield) }, () => aim.drop('hit'), [kills.rank, breaks.rank])
+  const edge = look(redden, () => fading?.cancel())
+  const settle = (frame: Frame) => { for (const one of [kills, breaks, strikes, edge]) one.settle(frame) }
+  /** The newest pickup and the newest row of kills that were named. */
+  const latest: { pickup?: Rank; praise?: Rank } = {}
+  function news(what: keyof typeof latest, one: Rank) {
+    if (!newer(one, latest[what])) return false
+    latest[what] = one
+    return true
+  }
+  /** The step in which the own life began. Nothing of the one before shows in it. */
+  let born = -1
+  /** The edge of the picture says what the last hit took. */
+  function redden(e: Blow) {
+    if (e.type !== 'hit') return
+    const wet = e.cause === 'water'
+    rim.classList.toggle('held', e.shield); rim.classList.toggle('broke', e.broke && !wet); rim.classList.toggle('wet', wet)
+    const opacity = wet ? 0.7 : e.broke ? preferences.motion ? 1 : 0.6 : Math.min(0.9, 0.2 + e.amount / 110)
+    // The edge has the colour of the last hit. So the rest of a longer fade must not come back in it.
+    fading?.cancel()
+    // For a calm picture the edge of the shield keeps one tone from hit to hit instead of beating with them.
+    fading = e.shield && !wet && !preferences.motion ? rim.animate([{ opacity }, { opacity, offset: 0.6 }, { opacity: 0 }], 480)
+      : rim.animate([{ opacity }, { opacity: 0 }], { duration: wet ? 900 : e.broke ? 520 : 320, easing: 'ease-out' })
+    if (!e.shield && !e.broke && preferences.motion) health.box.animate([{ transform: 'translateX(.5em)' }, { transform: 'translateX(-.3em)' }, { transform: 'none' }], 160)
+  }
+  /** What still moves from the last life stops in the first picture of this one, before anything new. This goes by the body, because the word of a new life can come later or get lost. */
+  let begun = -1
+  function meet({ spawn, time }: Frame) {
+    if (!spawn || time === begun) return
+    begun = time
+    fading?.cancel(); hurt.replaceChildren(); wounds.length = wetUntil = 0
+    for (const node of [shield.box.firstElementChild!, ...shards.map(one => one.node)]) for (const a of node.getAnimations()) a.cancel()
   }
   function event(e: GameEvent, frame: Frame) {
+    meet(frame)
     teacher.event(e, frame)
     switch (e.type) {
       case 'hit':
         if (e.attacker === self && e.slot !== self) damage.hit(e)
-        // The break has the moment to itself, also when the rest of the same blast goes on into the body.
-        if (rest(e)) break
-        if (e.attacker === self && e.slot !== self && !late('mark', e.tick)) { if (e.broke) aim.broke(); else aim.hit(e.amount, e.head, e.shield) }
-        if (e.slot === self && e.attacker >= 0 && e.attacker !== self) point(e, frame)
-        if (e.slot === self && !late('edge', e.tick)) {
-          const wet = e.cause === 'water'
-          if (wet) wetUntil = frame.time + 0.8
-          rim.classList.toggle('held', e.shield); rim.classList.toggle('broke', e.broke && !wet); rim.classList.toggle('wet', wet)
-          const opacity = wet ? 0.7 : e.broke ? preferences.motion ? 1 : 0.6 : Math.min(0.9, 0.2 + e.amount / 110)
-          // The edge has the colour of the last hit. So the rest of a longer fade must not come back in it.
-          fading?.cancel()
-          // For a calm picture the edge of the shield keeps one tone from hit to hit instead of beating with them.
-          fading = e.shield && !wet && !preferences.motion ? rim.animate([{ opacity }, { opacity, offset: 0.6 }, { opacity: 0 }], 480)
-            : rim.animate([{ opacity }, { opacity: 0 }], { duration: wet ? 900 : e.broke ? 520 : 320, easing: 'ease-out' })
-          if (!e.shield && !e.broke && preferences.motion) health.box.animate([{ transform: 'translateX(.5em)' }, { transform: 'translateX(-.3em)' }, { transform: 'none' }], 160)
-        }
+        if (e.slot === self) {
+          if (e.attacker >= 0 && e.attacker !== self && e.tick > born) point(e, frame)
+          if (e.cause === 'water') wetUntil = frame.time + 0.8
+          edge.tell(e)
+        } else if (e.attacker === self) (e.broke ? breaks : strikes).tell(e)
+        settle(frame)
         break
       case 'shield-break':
-        if (e.slot !== self) break
+        if (e.slot !== self || e.tick <= born) break
         shield.box.firstElementChild!.animate([{ color: '#fff', transform: preferences.motion ? 'scale(1.35)' : 'none' }, { transform: 'none' }], { duration: 420, easing: 'ease-out' })
         shatter()
         break
@@ -237,9 +277,9 @@ export function createHud(root: HTMLElement, options: HudOptions) {
         if (!fell(e, frame)) break
         damage.fell(e.slot, e.tick, e.attacker === self)
         if (e.attacker === self && e.slot !== self) {
-          late('mark', e.tick)
-          aim.kill()
-          if (runs[e.run] && !late('praise', e.tick)) say('', 2200, runs[e.run])
+          kills.tell(e); settle(frame)
+          // Of two kills in one step the later one in the row is praised.
+          if (runs[e.run] && news('praise', { tick: e.tick, at: e.tick, kind: e.run, amount: 0 })) say('', 2200, runs[e.run])
         }
         if (e.slot === self) {
           respawnTotal = Math.max(1, frame.self.respawnLeft); told = true
@@ -254,7 +294,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
         break
       }
       case 'pickup':
-        if (e.slot !== self || !(e.kind in labels) || late('pickup', e.tick)) break
+        if (e.slot !== self || !(e.kind in labels) || !news('pickup', { tick: e.tick, at: e.tick, kind: e.item, amount: 0 })) break
         taken.textContent = labels[e.kind]!
         taken.animate([{ opacity: 0, transform: 'translate(-50%, .5em)' }, { opacity: 1, transform: 'translate(-50%, 0)', offset: 0.1 }, { opacity: 1, transform: 'translate(-50%, 0)', offset: 0.7 }, { opacity: 0, transform: 'translate(-50%, 0)' }], { duration: 1300 })
         break
@@ -265,12 +305,14 @@ export function createHud(root: HTMLElement, options: HudOptions) {
         break
       case 'spawn':
         // No hit of the last life shows in this one.
-        if (e.slot === self) { hurt.replaceChildren(); aim.clear(); damage.begin(e.tick); late('mark', e.tick); late('edge', e.tick) }
+        if (e.slot !== self || e.tick <= born) break
+        born = e.tick
+        damage.begin(born); settle(frame)
     }
   }
 
   /** Shows where a hit came from, turning with the view until it fades. */
-  const wounds: { node: SVGElement; x: number; z: number; until: number; tick: number }[] = []
+  const wounds: { node: SVGElement; x: number; z: number; until: number; last: Rank }[] = []
   /** Of plain filled shapes, as everything here. For a mask, a blur or a filter the browser builds a shader when it first shows, and the game stands still for that long. */
   function arrow() {
     const node = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
@@ -282,10 +324,10 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   function point(e: Extract<GameEvent, { type: 'hit' }>, frame: Frame) {
     const from = frame.runners.find(r => r.slot === e.attacker)
     const x = from ? from.x : e.x, z = from ? from.z : e.z
-    const known = wounds.find(w => Math.abs(w.x - x) + Math.abs(w.z - z) < 3)
-    if (known && e.tick < known.tick) return
-    const wound = known ?? { node: arrow(), x, z, until: 0, tick: 0 }
-    wound.tick = e.tick; wound.x = x; wound.z = z; wound.until = frame.time + 0.9
+    const known = wounds.find(w => Math.abs(w.x - x) + Math.abs(w.z - z) < 3), last = { tick: e.tick, at: e.tick, kind: 0, amount: e.amount }
+    if (known && !newer(last, known.last)) return
+    const wound = known ?? { node: arrow(), x, z, until: 0, last }
+    wound.last = last; wound.x = x; wound.z = z; wound.until = frame.time + 0.9
     if (!known) wounds.push(wound)
     wound.node.animate([{ opacity: Math.min(1, 0.55 + e.amount / 100) }, { opacity: 0 }], { duration: 900, easing: 'cubic-bezier(.5,0,.9,.6)', fill: 'forwards' })
   }
@@ -372,6 +414,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
     const r = frame.self
     const alive = r.alive
     clock = frame.time
+    meet(frame)
     if (!tried) rehearse()
     teach(teacher.update(frame, clock >= saidUntil && !scores && (hands === 'held' || hands === 'open') && keyName(preferences, 'alt') !== ''))
     if (alive && told) forget()
