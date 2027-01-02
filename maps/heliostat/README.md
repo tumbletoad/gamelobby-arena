@@ -51,7 +51,7 @@ A Ram on the wheel of a station calls the light there. The light leaves 3.5 s la
 - One Ram jump reaches every floor at 4.5 m: the Sill, the Span, the balcony of the Kiln, and the Ring through its hole. Another one leads from the Span to the gallery, or from the balcony to the top of the Kiln, right over the light.
 - The upper window in the north of the Ring lets you dive into the Dish in 1.3 s.
 - Ram the wheel of the Crown, step into the draught beside it, and be there before the light.
-- Kick off a mirror to get over the next one. All 7 mirrors face the light and turn while it travels.
+- A good jump gets onto the top of any of the 7 mirrors. They face the light and turn while it travels.
 
 ## When only kills count
 
