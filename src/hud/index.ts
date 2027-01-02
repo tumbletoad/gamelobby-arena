@@ -3,7 +3,7 @@ import { ANGLE } from '../sim/math.ts'
 import { TICK, tools, vitals } from '../sim/tuning.ts'
 import { canFire } from '../sim/hands.ts'
 import { ramReady } from '../sim/runner.ts'
-import { Tool, toolNames, type Cause, type GameEvent } from '../sim/types.ts'
+import { Tool, toolNames, type GameEvent } from '../sim/types.ts'
 import type { ItemKind } from '../map/contract.ts'
 import type { Sign } from '../map/view.ts'
 import type { View } from '../render/engine.ts'
@@ -12,7 +12,8 @@ import type { Preferences } from '../client/preferences.ts'
 import { boxes, createAside } from './aside.ts'
 import { crosshair } from './crosshair.ts'
 import { createDamage } from './damage.ts'
-import { arrowhead, createFriends } from './friends.ts'
+import { causes, createFeed } from './feed.ts'
+import { createFriends } from './friends.ts'
 import { createLessons, lessons, stay } from './lessons.ts'
 import { createScore } from './score.ts'
 import { createSigns } from './signs.ts'
@@ -22,10 +23,6 @@ import { style } from './style.ts'
 export const toolLabels = ['Riveter', 'Breaker', 'Arc', 'Piledriver', 'Plumbline'] as const
 /** Words for what one picks up. A tool shows itself in the hands and in the rack, and health in its gauge. No number, because whoever is almost full gets less, and the edge of the screen says what one has. */
 const labels: Partial<Record<ItemKind, string>> = { plate: 'Shield plate', charges: 'Charges' }
-const causes: Record<Cause, string> = {
-  riveter: 'Riveter', breaker: 'Breaker', arc: 'Arc', piledriver: 'Piledriver', plumbline: 'Plumbline',
-  charge: 'Charge', ram: 'Ram', fall: 'Fall', machine: 'Machine', water: 'Water',
-}
 
 /** Seconds between the end and the results, so that the last blow stays in sight. */
 const sight = 1
@@ -58,7 +55,7 @@ export function scale(node: HTMLElement) {
 }
 
 /** The key of an action, as printed on a keyboard. */
-function keyName({ actions }: Preferences, action: string): string {
+export function keyName({ actions }: Preferences, action: string): string {
   const code = [...actions].find(([, a]) => a === action)?.[0] ?? ''
   if (code.startsWith('Mouse')) return ['Left click', 'Middle click', 'Right click'][Number(code[5])] ?? 'Mouse ' + (Number(code[5]) + 1)
   return code.replace(/^(Key|Digit|Arrow)/, '').replace(/([a-z])([A-Z])/g, '$1 $2')
@@ -120,7 +117,7 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   const score = createScore(hud, options), panel = element(hud, 'panel'), friends = createFriends(), aside = createAside(), giveWay = toggle(hud, 'aside'), covers = boxes(score.box, panel, ended.signal)
   /** The most friends anybody has here. Three with four on each side. */
   const most = Math.max(0, ...options.teamNames.map((_, team) => slots.filter(s => s.team === team).length - 1))
-  const feed = element(hud, 'feed'), drawSigns = createSigns(hud, panel, [vitalsBox, carry], most, feed, ended.signal)
+  const { box: feed, fell } = createFeed(hud, options), drawSigns = createSigns(hud, panel, [vitalsBox, carry], most, feed, ended.signal)
   const notice = element(hud, 'notice'), taken = element(hud, 'taken')
   const countBox = element(hud, 'count hidden')
   const count = text(element(countBox, '', 'span')), countNote = element(countBox, '', 'small')
@@ -156,8 +153,6 @@ export function createHud(root: HTMLElement, options: HudOptions) {
   let overSince = Infinity, closed = false
   const name = (slot: number) => slots[slot]?.name ?? ''
   const fade = [{ opacity: 1 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }]
-  /** A line of the list that is about others. All of it is this bright, the tool as well. */
-  const faint = [{ opacity: 0.7 }, { opacity: 0.7, offset: 0.7 }, { opacity: 0 }]
   const teacher = createLessons(self)
   let clock = 0, saidUntil = 0, taught = -1, lesson: Animation | undefined
   /** The last fade of the edge. */
@@ -185,13 +180,6 @@ export function createHud(root: HTMLElement, options: HudOptions) {
     notice.append(lessons[tool])
     lesson = notice.animate([{ opacity: 0 }, { opacity: 1, offset: 0.05 }, { opacity: 1, offset: 0.9 }, { opacity: 0 }], stay * 1000)
   }
-  function named(slot: number) {
-    const node = document.createElement('span')
-    node.textContent = name(slot)
-    node.style.color = readable(colors[slot])
-    if (slot !== self && slots[self].team >= 0 && slots[slot].team === slots[self].team) node.insertAdjacentHTML('afterbegin', arrowhead)
-    return node
-  }
 
   function event(e: GameEvent, frame: Frame) {
     teacher.event(e, frame)
@@ -218,16 +206,8 @@ export function createHud(root: HTMLElement, options: HudOptions) {
           : [{ opacity: 0.6 }, { opacity: 1 }], { duration: 380, easing: 'ease-out' })
         break
       case 'death': {
-        // A fall after the end counts for nobody.
-        if (frame.overAt && e.tick > frame.overAt) break
+        if (!fell(e, frame)) break
         damage.fell(e.slot, e.tick, e.attacker === self)
-        const own = e.slot === self || e.attacker === self, line = element(feed, own ? 'own' : '')
-        const how = document.createElement('em')
-        how.textContent = causes[e.cause]
-        if (e.attacker >= 0 && e.attacker !== e.slot) line.append(named(e.attacker), how, named(e.slot))
-        else line.append(how, named(e.slot))
-        while (feed.children.length > 3) feed.firstElementChild!.remove()
-        line.animate(own ? fade : faint, { duration: own ? 5500 : 3500 }).onfinish = () => line.remove()
         if (e.attacker === self && e.slot !== self) {
           aim.kill()
           if (runs[e.run]) say('', 2200, runs[e.run])

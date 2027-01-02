@@ -100,6 +100,14 @@ Sluice is a cold, clear coast: low side light, raw concrete, green iron and rust
 
 Sound is half of the awareness. Footsteps, slides, kicks and rams have a direction, a distance and a surface. Every tool is recognisable by its first 50 milliseconds. Your own hits have a sound that rises with damage. The machine of the map is audible everywhere and its state can be heard. Walls muffle. Halls ring.
 
+## Watching
+
+Whoever watches flies freely with the keys of a runner, starts and stops softly, and sets the speed with the wheel. The camera stops at everything that stands still, also at the unseen limits for runners, so a map never shows its back. It passes what the machine moves, because a door or a deck would push it.
+
+A click goes along with the runner nearest the middle of the picture, the next with the one after them. A number picks one. The picture is through their eyes with their tool and sight, or from behind. A key for flying lets go right there.
+
+Names, shield and health stand over everybody, also through walls. They get smaller with the distance until only the number is left, so eight of them never cover a fight. H leaves nothing but the picture. Words name the sides and the runners, never "we" or "you", and there are no signs or sounds of an own runner. The keys stand there for ten seconds as the viewer has set them, and go.
+
 ## The screen
 
 No menus, no lobby and no settings in the game. The screen shows health and shield, the current tool and its ammunition, the Ram, the state of the machine and who scored. The centre stays empty except for the crosshair. Its arms are dimmer and stand further out while a heavy tool works, and close in the step in which the next shot can leave. The dot between them never changes. A friend in view wears a white arrowhead, one behind a wall does not.

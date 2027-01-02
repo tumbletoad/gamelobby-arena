@@ -49,7 +49,7 @@ export class Input {
   private pendingTool = -1
   private lastTool = 0
   private owned: Pick<Runner, 'tool' | 'toolNext' | 'owned' | 'ammo'> | null = null
-  private preferences: Preferences
+  protected preferences: Preferences
 
   constructor(preferences: Preferences) { this.preferences = preferences }
 

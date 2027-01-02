@@ -5,12 +5,12 @@ import type { ArenaAuthority } from '../../src/net/authority.ts'
 import { createPilot, type Hand } from './pilot.ts'
 
 export interface Network { /** One way, in milliseconds. */ delay: number; jitter: number; loss: number }
-export type ToWorker = { type: 'open'; match: Match; network: Network; pilots: Skill | null; body: boolean } | { type: 'start' } | { type: 'input'; id: string; payload: Uint8Array }
-export type FromWorker = { type: 'data'; id: string | null; payload: Uint8Array } | { type: 'finish'; result: unknown } | { type: 'late'; ticks: number } | { type: 'hand'; id: string; hand: Hand }
+export type ToWorker = { type: 'open'; match: Match; network: Network; pilots: Skill | null; body: boolean } | { type: 'start' } | { type: 'watch'; on: boolean } | { type: 'input'; id: string; payload: Uint8Array }
+export type FromWorker = { type: 'data'; id: string | null; payload: Uint8Array } | { type: 'public'; payload: Uint8Array } | { type: 'finish'; result: unknown } | { type: 'late'; ticks: number } | { type: 'hand'; id: string; hand: Hand }
 
 export function serve(create: AuthorityFactory, nav: NavData): void {
   const post = (message: FromWorker) => (globalThis as unknown as Worker).postMessage(message)
-  let network: Network = { delay: 0, jitter: 0, loss: 0 }, running = false, step = 1000 / 120
+  let network: Network = { delay: 0, jitter: 0, loss: 0 }, running = false, watched = false, step = 1000 / 120
   const travel = (run: () => void) => {
     if (Math.random() < network.loss) return
     const time = network.delay + Math.random() * network.jitter
@@ -27,6 +27,12 @@ export function serve(create: AuthorityFactory, nav: NavData): void {
           const copy = payload.slice()
           travel(() => post({ type: 'data', id: id ?? null, payload: copy }))
         },
+        get spectators() { return watched && running },
+        sendSpectators(payload) {
+          if (payload.length > 16384) throw new RangeError('Too much for the lobby: ' + payload.length)
+          const copy = payload.slice()
+          travel(() => post({ type: 'public', payload: copy }))
+        },
         update() {},
         finish(...result) { running = false; post({ type: 'finish', result }) },
       })
@@ -36,7 +42,8 @@ export function serve(create: AuthorityFactory, nav: NavData): void {
         const { world } = authority as ArenaAuthority
         pilots = match.players.map(({ id }, slot) => [id, createPilot(world, slot, skill, nav, Math.round((network.delay * 2 + network.jitter) / step) + 5, body)])
       }
-    } else if (data.type === 'input') {
+    } else if (data.type === 'watch') watched = data.on
+    else if (data.type === 'input') {
       travel(() => authority.input(data.id, data.payload, network.delay * 2 + network.jitter))
     } else if (!running) {
       running = true

@@ -204,8 +204,8 @@ export async function createCrew(engine: Engine, { slots, self, colors }: CrewOp
     update(frame: Frame, view: View, eyes = -1) {
       space = frame.space
       for (const { body } of crew) body.root.visible = false
-      const looks = frame.runners.find(r => r.slot === eyes) ?? frame.self, side = looks.team, own = crew[looks.slot]!
-      if (looks.alive) ready(own, frame)
+      const looks = frame.runners.find(r => r.slot === eyes) ?? frame.self, side = looks.team
+      if (looks.alive) ready(crew[looks.slot]!, frame)
       // Nothing of an old picture counts through other eyes, in a new life, at another place or after a pause.
       if (looks.slot !== from.slot || frame.dt > GONE || Math.hypot(view.x - from.x, view.y - from.y, view.z - from.z) > JUMP) {
         light = ring = 0; stopper = -1
@@ -214,7 +214,8 @@ export async function createCrew(engine: Engine, { slots, self, colors }: CrewOp
       Object.assign(from, { x: view.x, y: view.y, z: view.z, slot: looks.slot })
       close.length = 0
       for (const r of frame.runners) if (r.slot !== self) draw(r, frame, view, eyes, side)
-      draw(frame.self, frame, view, eyes, side)
+      // A viewer has no body.
+      if (crew[self]) draw(frame.self, frame, view, eyes, side)
       touch(frame, view, looks)
       // Whoever was seen to fall goes on falling out of sight.
       for (const one of crew) {

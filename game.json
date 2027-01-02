@@ -17,6 +17,7 @@
     "macos"
   ],
   "controls": "shooter",
+  "spectators": true,
   "minutes": [
     3,
     12
