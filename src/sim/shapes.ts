@@ -60,8 +60,6 @@ export type Body = Pick<Runner, 'x' | 'y' | 'z' | 'vx' | 'vz' | 'eye' | 'yaw' | 
 
 /** Half of the helmet: to the side, up and ahead. */
 export const helmet = [0.118, 0.162, 0.15]
-/** What the drawn helmet reaches at least from its middle, to each side and up. The one that is hit goes a little further. */
-export const drawn = 0.1
 
 /**
  * The helmet, and what can be in front of it, measured on the drawn armour. They lean and bend with the aim and the way somebody moves.

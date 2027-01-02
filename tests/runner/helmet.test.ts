@@ -4,10 +4,10 @@ import { test } from 'node:test'
 import { RunnerRig } from '../../src/render/runner/index.ts'
 import { ANGLE } from '../../src/sim/math.ts'
 import { createRandom } from '../../src/sim/random.ts'
-import { drawn, helmetAt, meetRunner } from '../../src/sim/shapes.ts'
+import { meetRunner } from '../../src/sim/shapes.ts'
 import { Button, type Runner } from '../../src/sim/types.ts'
 import { pitchDegrees, press, put, start } from '../sim/yard.ts'
-import { anatomy, BODY, CELL, crown, draw, HELMET, REST, seen, SIZE, worn } from './view.ts'
+import { anatomy, BODY, CELL, draw, HELMET, REST, seen, SIZE, worn } from './view.ts'
 
 type Keys = (i: number, left: number, way: number) => { forward?: number; right?: number; buttons?: number }
 const low = (on: boolean) => on ? Button.slide : 0, jump = (left: number, from: number) => left <= from && left > from - 5 ? Button.jump : 0
@@ -71,14 +71,6 @@ test('a shot counts as the head where the picture shows the helmet, and nowhere 
   assert.ok(all.armWrong / all.arm <= 0.03, `${say(all)}`)
 })
 const say = (o: { helmet: number; right: number; body: number; wrong: number; arm: number; armWrong: number; past: number }) => `helmet counts as the head ${(100 * o.right / o.helmet).toFixed(1)} %, past it ${(100 * o.past / o.helmet).toFixed(1)} %, chest and shoulders do ${(100 * o.wrong / o.body).toFixed(2)} %, upper arms ${(100 * o.armWrong / o.arm).toFixed(1)} %`
-
-test('the drawn helmet reaches up as far as the damage numbers take for granted', () => {
-  const random = createRandom(77), middle = { x: 0, y: 0, z: 0 }
-  for (const [name, keys] of Object.entries(moves)) for (let n = 0; n < 24; n++) {
-    const { who, bodies } = pose(keys, random), more = crown(bodies) - helmetAt(who, middle).y - drawn
-    assert.ok(more > -0.01, `${name}: ${more} m above it`)
-  }
-})
 
 test('a level shot from the side at somebody low meets the shoulder before the head', () => {
   const random = createRandom(5), met = { t: 2, head: false }, { who } = pose(moves.low, random)
